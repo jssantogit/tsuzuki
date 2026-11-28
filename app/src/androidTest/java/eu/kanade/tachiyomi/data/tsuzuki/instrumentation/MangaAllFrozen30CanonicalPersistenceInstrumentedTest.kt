@@ -1291,12 +1291,13 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             val prepared = when (val result = resolver.preparedContent(option)) {
                 is ProviderCallResult.Failure -> {
                     val error = result.error
-                    if (emitFailure) instrument.sendStatus(
+                    val marker = if (emitFailure) "MANGAALL_READER_FAILURE" else "MANGAALL_EXPLICIT_READ_FAILURE"
+                    instrument.sendStatus(
                         1,
                         Bundle().apply {
                             putString(
                                 "stream",
-                                "MANGAALL_READER_FAILURE|index=$index|code=${error.code.name}" +
+                                "$marker|index=$index|code=${error.code.name}" +
                                     "|retryable=${error.retryable}|http=${error.httpStatus ?: 0}" +
                                     "|category=${error.sourceFailureCode?.name ?: "NONE"}" +
                                     "|stage=${error.pageFailureStage?.name ?: "NONE"}",
@@ -1368,7 +1369,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                             putString(
                                 "stream",
                                 "MANGAALL_EXPLICIT_READ|index=$index|ordinal=${ordinal + 1}" +
-                                    "|source=${choice.contentSourceId}|hid=${hash(choice.bindingRef().evidenceProducerId())}" +
+                                    "|source=${choice.contentSourceId}" +
+                                    "|hid=${hash(choice.bindingRef().evidenceProducerId())}" +
                                     "|outcome=$outcome",
                             )
                         },
@@ -1378,7 +1380,6 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             }
             return decodeOption(option, index, emitFailure = true)
         }
-
 
         instrument.sendStatus(
             1,
