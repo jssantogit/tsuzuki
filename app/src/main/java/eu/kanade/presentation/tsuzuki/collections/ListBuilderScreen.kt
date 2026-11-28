@@ -1063,12 +1063,13 @@ private fun NumericFilterControl(
         val empty = minimum.isBlank() && maximum.isBlank()
         val validNumbers = (minimum.isBlank() || min?.isFinite() == true) &&
             (maximum.isBlank() || max?.isFinite() == true)
-        val valid = validNumbers && (min == null || max == null || min <= max) && when {
+        val validOperator = when {
             empty -> true
             min != null && max != null -> canBoth
             min != null -> QueryOperator.GREATER_OR_EQUAL in capability.operators
             else -> QueryOperator.LESS_OR_EQUAL in capability.operators
         }
+        val valid = validNumbers && (min == null || max == null || min <= max) && validOperator
         ModalBottomSheet(
             onDismissRequest = { expanded = false },
             containerColor = colors.surface,

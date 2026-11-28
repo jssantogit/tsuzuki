@@ -58,7 +58,7 @@ class DefaultSkinCollectionsAdminContractTest {
     }
 
     @Test
-    fun `display and remote tri-state selectors use a control segment while real chips remain`() {
+    fun `display cards and remote polarity controls preserve selection semantics`() {
         val builder = readAppSource("collections/ListBuilderScreen.kt")
         val basic = builder.substringAfter("item(key = \"basic\") {")
             .substringBefore("item(key = \"source\")")
@@ -78,7 +78,10 @@ class DefaultSkinCollectionsAdminContractTest {
         segment shouldContain "DefaultSkinShape.Card"
         segment shouldContain "if (!isSelected) onSelected(value)"
         lookupSheet shouldContain "FilterPolarityButton("
-        lookupSheet shouldNotContain "DefaultSkinChoiceChip("
+        lookupSheet shouldContain "DefaultSkinChoiceChip("
+        lookupSheet shouldContain "state.neutral(value)"
+        lookupSheet shouldContain "state.clearDraft()"
+        lookupSheet shouldContain "DefaultSkinToolbarAction(onClick = onApply)"
         lookupSheet shouldContain "val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE"
         lookupSheet shouldContain "if (canExclude)"
         lookupSheet shouldContain "active = included"
