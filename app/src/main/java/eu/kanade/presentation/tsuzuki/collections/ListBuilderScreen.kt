@@ -2254,6 +2254,18 @@ private fun CollectionProviderDescriptor?.localizedSortKeyName(key: CollectionSo
 }
 
 @Composable
+private fun CollectionProviderDescriptor?.localizedSortDisplayName(selection: CollectionSortSelection): String {
+    val label = localizedSortKeyName(selection.key)
+    val capability = this?.sorts?.firstOrNull { it.key == selection.key }
+    if (capability != null && capability.directionMode != SortDirectionMode.ASC_DESC) return label
+    return when (selection.direction) {
+        CollectionSortDirection.ASC -> stringResource(MR.strings.tsuzuki_list_builder_sort_low_to_high, label)
+        CollectionSortDirection.DESC -> stringResource(MR.strings.tsuzuki_list_builder_sort_high_to_low, label)
+        null -> label
+    }
+}
+
+@Composable
 private fun CollectionFilterCapability.localizedLabel(): String = when (val queryField = field) {
     is QueryField.Standard -> queryField.localizedLabel()
     is QueryField.Custom -> id.substringAfterLast('.')

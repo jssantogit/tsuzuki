@@ -37,7 +37,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsTransferState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.handleCollectionCardAction
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
-import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.rounded.MoreVert
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -426,9 +425,8 @@ private fun CollectionsReadyContent(
                 CollectionCard(
                     graph = graph,
                     isDragging = isDragging,
-                    reorderEnabled = reorderEnabled,
                     reorderHandleModifier = if (reorderEnabled) {
-                        Modifier.draggableHandle(onDragStopped = {
+                        Modifier.longPressDraggableHandle(onDragStopped = {
                             val persistedOrder = collections.map { it.collection.id }
                             val displayedOrder = displayedCollections.map { it.collection.id }
                             if (displayedOrder != persistedOrder) {
@@ -487,7 +485,6 @@ private fun CollectionsOverview(
 private fun CollectionCard(
     graph: CollectionUiModel,
     isDragging: Boolean,
-    reorderEnabled: Boolean,
     reorderHandleModifier: Modifier,
     onEdit: (EditorDialog) -> Unit,
     onDelete: (DeleteTarget) -> Unit,
@@ -564,6 +561,7 @@ private fun CollectionCard(
     }
 
     CollectionsAdminSurface(
+        modifier = reorderHandleModifier,
         isDragging = isDragging,
         onClick = onOpen,
     ) {
@@ -572,12 +570,6 @@ private fun CollectionCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (reorderEnabled) {
-                CollectionReorderHandle(
-                    modifier = reorderHandleModifier,
-                    enabled = true,
-                )
-            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -613,30 +605,6 @@ private fun CollectionCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CollectionReorderHandle(
-    modifier: Modifier,
-    enabled: Boolean,
-) {
-    val colors = defaultSkinColors()
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .then(modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = MaterialSymbols.Rounded.DragHandle,
-            contentDescription = stringResource(MR.strings.tsuzuki_collections_reorder),
-            tint = if (enabled) {
-                colors.secondary
-            } else {
-                colors.secondary.copy(alpha = 0.38f)
-            },
-        )
     }
 }
 

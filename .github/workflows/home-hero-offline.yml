@@ -10,6 +10,8 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzuki*Screen.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/search/**'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/collections/**'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/collections/**'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_list_builder.xml'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/profile/**'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/library/CanonicalLibraryScreen.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/detail/**'
@@ -47,7 +49,7 @@ jobs:
         run: |
           ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' \
-            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' \
             --stacktrace
       - name: Report test scope
         run: echo 'HOME_HERO_OFFLINE|domain=PASS|app=PASS|physical=NOT_TESTED|mangaall_live=NOT_STARTED'
