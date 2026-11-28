@@ -72,7 +72,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
-import kotlin.math.roundToInt
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.rounded.Check
@@ -98,6 +97,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.Normalizer
+import kotlin.math.roundToInt
 
 internal enum class ListBuilderMode {
     CREATE,
@@ -1145,6 +1145,23 @@ private fun NumericFilterControl(
                         onMinimumChange = { minimum = it },
                         onMaximumChange = { maximum = it },
                     )
+                }
+                if (scale != null && QueryOperator.GREATER_OR_EQUAL in capability.operators) {
+                    val presets = listOf(0.6f, 0.7f, 0.8f, 0.9f).map { fraction ->
+                        scale.sliderText(scale.minimum + (scale.maximum - scale.minimum) * fraction)
+                    }.distinct()
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        presets.forEach { preset ->
+                            DefaultSkinChoiceChip(
+                                text = "$preset+",
+                                selected = minimum == preset && maximum.isBlank(),
+                                onClick = {
+                                    minimum = preset
+                                    maximum = ""
+                                },
+                            )
+                        }
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (canMin) {
