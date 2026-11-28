@@ -7,6 +7,8 @@ from stage_mangaall_fv30_canonical_live import ASSETS, encode, sha
 EXPECTED = {"fv30a": {8,10,28,30}, "fv30b": {7,17,20,23},
             "fv30c": {1,2,7,14,15,26,29}, "mk30": {25,26,27,28,30}}
 BASE = {"fv30a": (25,29), "fv30b": (26,30), "fv30c": (22,29), "mk30": (19,24)}
+# The validated bilingual-Han change has direct evidence for MK30 index 30 only.
+SELECTED = {"fv30a": set(), "fv30b": set(), "fv30c": set(), "mk30": {30}}
 
 def stage():
     fv = json.loads(Path("canonical-history/fv/summary.json").read_text())
@@ -31,12 +33,14 @@ def stage():
         eligible = {r["index"] for r in plan["works"] if r["eligible"]}
         assert eligible == pending | set(result["passedIndices"])
         assert not pending.intersection(result["passedIndices"])
+        selected = SELECTED[cohort]
+        assert selected <= pending
         for row, receipt in zip(plan["works"],receipts["works"]):
             assert row["index"] == receipt["index"]
-            if row["index"] not in pending:
+            if row["index"] not in selected:
                 row.update(eligible=False)
         plan["works"] = [r if r["eligible"] else dict(index=r["index"],eligible=False) for r in plan["works"]]
-        receipts["works"] = [r if r["index"] in pending else dict(index=r["index"]) for r in receipts["works"]]
+        receipts["works"] = [r if r["index"] in selected else dict(index=r["index"]) for r in receipts["works"]]
         plan["priorCanonicalSummarySha256"] = sha(Path("canonical-history/mk/summary.json" if cohort=="mk30" else "canonical-history/fv/summary.json").read_bytes())
         raw = encode(plan)
         receipts["planSha256"] = sha(raw)
@@ -44,11 +48,13 @@ def stage():
         receipt_path.write_bytes(encode(receipts))
         for shard in range(3):
             for lang in ("ja","ko","zh"):
-                if any(r["index"] in pending and (r["index"]-1)//10==shard and r["originalLanguage"]==lang for r in lock["works"]):
+                if any(r["index"] in selected and (r["index"]-1)//10==shard and r["originalLanguage"]==lang for r in lock["works"]):
                     matrix.append(dict(cohort=cohort,shard=shard,profile=lang))
     assert sum(map(len,EXPECTED.values())) == 20
+    assert sum(map(len,SELECTED.values())) == 1
+    assert matrix == [dict(cohort="mk30", shard=2, profile="zh")]
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
-    print("CANONICAL_FOCUSED|eligible=20|prior_passed=92|approved_reexecuted=0|inventory=DIAGNOSTIC")
+    print("CANONICAL_FOCUSED|eligible=1|prior_passed=92|approved_reexecuted=0|inventory=DIAGNOSTIC")
 
 if __name__ == "__main__":
     stage()

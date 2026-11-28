@@ -193,15 +193,15 @@ def aggregate():
                               stageCounts=stage_counts)
         print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
     total = sum(r["passed"] for r in results.values())
-    assert sum(r["eligible"] for r in results.values()) == 20
+    assert sum(r["eligible"] for r in results.values()) == 1
     root = Path("fv30-canonical-live-results")
     root.mkdir(exist_ok=True)
-    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=20,
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=1,
         originalCorpus=120, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
-    print(f"FV30_CANONICAL_LIVE|verified={total}/20|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    print(f"CANONICAL_FOCUSED|recovered={total}/20|historical_passed=92|accumulated={92+total}/112|inventory=NOT_PROVEN")
-    return total == 20
+    print(f"FV30_CANONICAL_LIVE|verified={total}/1|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    print(f"CANONICAL_FOCUSED|recovered={total}/1|historical_passed=92|accumulated={92+total}/112|inventory=NOT_PROVEN")
+    return total == 1
 
 
 def main():
