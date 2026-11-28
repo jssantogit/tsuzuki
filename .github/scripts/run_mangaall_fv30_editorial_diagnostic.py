@@ -131,6 +131,60 @@ def run(rows, digest, job):
     return complete
 
 
+def validate_receipt(receipt, row):
+    """Keep assisted evidence bound to its exact editorial context."""
+    if any(receipt.get(k) != row[k] for k in ("index", "cohort", "catalog")):
+        return False
+    flags = {
+        "alternativeQueryUsed": row["query"] != row["originalTitle"],
+        "creatorConstraintUsed": bool(row["creators"]),
+        "editionExtentUsed": row["minimumVolumes"] is not None,
+    }
+    if any(receipt.get(k) is not v for k, v in flags.items()):
+        return False
+    status = receipt.get("status")
+    if status == "CATALOG_IDENTITY_ATTESTED":
+        identity = receipt.get("identityDigest")
+        credits = receipt.get("creatorDigests")
+        return (isinstance(identity, str) and re.fullmatch(r"[0-9a-f]{64}", identity) is not None
+                and isinstance(credits, list) and bool(credits)
+                and all(isinstance(c, str) and re.fullmatch(r"[0-9a-f]{64}", c) for c in credits)
+                and len(set(credits)) == len(credits)
+                and all(hashlib.sha256(" ".join(creator_key(n)).encode()).hexdigest() in credits
+                        for n in row["creators"]))
+    return (isinstance(status, str) and status not in ("", "NOT_OBSERVED", "INVALID_ATTESTATION", "RESOLVED")
+            and receipt.get("identityDigest") is None and receipt.get("creatorDigests") == [])
+
+
+def selftest(rows):
+    row = next(r for r in selected(rows, "a-shiki") if r["minimumVolumes"] is not None)
+    record = dict(schemaVersion=1, mode="DIRECT_LIVE_ANDROID_CATALOG_ONLY",
+                  catalogSource=row["catalog"], canonical="NOT_EXECUTED_HOST",
+                  status="RESOLVED", provider=row["catalog"], providerId="42",
+                  externalIds={}, catalogsQueried=1, catalogsFailed=0,
+                  format=row["format"].upper(), creatorsAttested=True,
+                  authors=row["creators"], artists=[], query=row["query"], caseId=case_id(row["query"]),
+                  retrievalHintUsed=False, creatorConstraintUsed=bool(row["creators"]),
+                  creatorAliasesUsed=False, editionExtentUsed=True)
+
+    def line(data):
+        return "MANGAALL_CATALOG_ATTESTATION|" + encoded(data)
+
+    seen, invalid = parse(line(record), [row])
+    assert invalid == 0 and validate_receipt(seen[row["index"]], row)
+    receipt = seen[row["index"]]
+    assert receipt["status"] == "CATALOG_IDENTITY_ATTESTED"
+    for field, value in (("editionExtentUsed", False), ("creatorConstraintUsed", False),
+                         ("query", "Unknown"), ("authors", ["Wrong creator"])):
+        assert parse(line(dict(record, **{field: value})), [row])[1] == 1
+    assert parse(line(record) + "\\n" + line(record), [row])[1] == 1
+    for field, value in (("editionExtentUsed", False), ("catalog", "mangaupdates"),
+                         ("identityDigest", "not-a-hash"), ("creatorDigests", ["0" * 64])):
+        assert not validate_receipt(dict(receipt, **{field: value}), row)
+    from run_mangaall_fv30_first_pass import parse as first_pass_parse
+    assert first_pass_parse(line(dict(record, creatorConstraintUsed=False)), [dict(row, title=row["query"])])[1] == 1
+
+
 def aggregate(rows, digest):
     valid, result = True, []
     for job in JOBS:
@@ -144,7 +198,8 @@ def aggregate(rows, digest):
         works = doc.get("works", [])
         valid &= (doc.get("schemaVersion") == 1 and doc.get("scope") == SCOPE
                   and doc.get("planSha256") == digest and doc.get("job") == job and doc.get("complete") is True
-                  and len(works) == len(keys) and {(r["cohort"], r["index"], r["catalog"]) for r in works} == keys)
+                  and len(works) == len(keys) and {(r["cohort"], r["index"], r["catalog"]) for r in works} == keys
+                  and all(validate_receipt(r, next(g for g in group if g["index"] == r["index"])) for r in works))
         result.extend(works)
     candidates = {(r["cohort"], r["index"]) for r in result if r["status"] == "CATALOG_IDENTITY_ATTESTED"}
     expected = sum(len(selected(rows, job)) for job in JOBS)
@@ -166,6 +221,7 @@ def main():
     args = parser.parse_args()
     rows, digest = load()
     if args.check:
+        selftest(rows)
         assert sum(len(selected(rows, job)) for job in JOBS) == 13
         assert all(len({r["query"] for r in selected(rows, job)}) == len(selected(rows, job)) for job in JOBS)
         print("FV30_EDITORIAL|preflight=PASS|pending=11|observations=13|firstPass=UNCHANGED")
