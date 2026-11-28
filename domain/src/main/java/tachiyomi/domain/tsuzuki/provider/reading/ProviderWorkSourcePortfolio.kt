@@ -225,6 +225,22 @@ object ProviderWorkSourcePortfolio {
         }
     }
 
+    /**
+     * Conservative veto for a competing HID. A complete normalized credit may
+     * prevent automatic elimination of that rival, but never grants binding
+     * authority. Even incomplete source details may contain such a credit.
+     */
+    internal fun hasPossibleCreatorMatch(
+        providerId: ProviderId,
+        candidate: ProviderWorkCandidate,
+        verifiedNames: Set<String>,
+    ): Boolean {
+        val expectedKeys = verifiedNames.flatMap(::creatorKeys).toSet()
+        if (expectedKeys.isEmpty()) return false
+        return candidate.authors.any { name -> creatorKeys(name).any(expectedKeys::contains) } ||
+            hasCatalogAttestedRomanization(providerId, candidate, verifiedNames)
+    }
+
     private fun creatorKeys(name: String): Set<String> = buildSet {
         val normalized = Normalizer.normalize(name, Normalizer.Form.NFC)
         // A public creator credit may explicitly publish the Latin spelling

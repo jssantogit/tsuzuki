@@ -1223,7 +1223,12 @@ class CollectProviderReadingEvidenceTest {
             ),
             refreshedAt = 42L,
         )
-        for (rivalAuthors in listOf(listOf("Arakawa Hiromu"), emptyList())) {
+        for (rivalAuthors in listOf(
+            listOf("Arakawa Hiromu"),
+            listOf("Arakawa Hiromu (荒川弘)"),
+            listOf("Hiromu Arakawa (荒川 弘)"),
+            emptyList(),
+        )) {
             val bindings = MemoryBindingRepository()
             val collector = CollectProviderReadingEvidence(
                 canonicalTitleRepository = titleRepository(canonicalTitle),

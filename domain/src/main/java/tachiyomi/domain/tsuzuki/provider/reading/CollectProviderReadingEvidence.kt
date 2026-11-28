@@ -1165,7 +1165,12 @@ class CollectProviderReadingEvidence private constructor(
                     contender.authors.any { normalizedCreator(it) in strictCreatorKeys.orEmpty() } &&
                     matches.filter { it.externalWorkId != contender.externalWorkId }.all { rival ->
                         rival.authors.isNotEmpty() &&
-                            rival.authors.none { normalizedCreator(it) in strictCreatorKeys.orEmpty() }
+                            rival.authors.none { normalizedCreator(it) in strictCreatorKeys.orEmpty() } &&
+                            !ProviderWorkSourcePortfolio.hasPossibleCreatorMatch(
+                                target.registration.descriptor.id,
+                                rival,
+                                canonicalCreators.orEmpty(),
+                            )
                     }
             }
             // Only one currently readable English source may be selected when
