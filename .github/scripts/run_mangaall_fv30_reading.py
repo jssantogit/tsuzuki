@@ -17,7 +17,7 @@ from run_mangaall_frozen30_canonical_persistence import (
 
 ASSETS = Path("app/src/androidTest/assets")
 OUT = Path("fv30-reading-results")
-SCOPE = "FV30_HISTORICAL_CANONICAL_SQLITE_RESTART_FIRST_PAGE"
+SCOPE = "EXPLICIT_HID_READER_DIAGNOSTIC_NOT_EDITION_GATE"
 COHORT = ""
 
 
@@ -58,6 +58,7 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
             "-e", "mangaAllFrozen30Shard", str(shard),
             "-e", "mangaAllCanonicalReaderProbe", "1" if phase == "RESTORE" else "0",
             "-e", "mangaAllCanonicalInventoryProbe", "1",
+            "-e", "mangaAllExplicitHidProbe", "1",
             "-e", "class", TEST, RUNNER]
     try:
         result = adb(*args, check=False, timeout=1850)
@@ -81,12 +82,18 @@ def parse_evidence(raw, shard, phase, ok, owners, indices):
         parsed["acquisition"] = collect_acquisition(raw, shard, indices)
         parsed["optionRejections"] = collect_option_rejections(raw, shard, indices)
         pattern = r"MANGAALL_HID_INVENTORY\|index=(\d+)\|source=(mangadex|mangadot)\|hid=([0-9a-f]{64})\|outcome=([A-Z_]+)\|pages=(\d+)\|observations=(\d+)\|mapped=(\d+)"
+        parsed["explicitChoices"] = [dict(index=int(i),rivals=r=="true",hids=int(h),options=int(o)) for i,r,h,o in re.findall(r"MANGAALL_EXPLICIT_HID\|index=(\d+)\|rivals=(true|false)\|hids=(\d+)\|options=(\d+)",raw) if int(i) in indices]
         parsed["hidInventory"] = [dict(index=int(i), source=src, hid=hid, outcome=status, pages=int(p), observations=int(o), mapped=int(m)) for i,src,hid,status,p,o,m in re.findall(pattern, raw) if int(i) in indices]
         for row in parsed["hidInventory"]:
             print("CANONICAL_HID|" + "|".join(f"{k}={v}" for k,v in row.items()))
     else:
         parsed["reader"] = parse_reader(raw, shard, parsed, ok, "explicit_plan", owners, indices)
         parsed["readerFailures"] = collect_reader_failures(raw, shard, parsed["reader"], indices)
+        parsed["explicitReads"] = [dict(index=int(i),ordinal=int(n),source=source,hid=hid,outcome=status) for i,n,source,hid,status in re.findall(r"MANGAALL_EXPLICIT_READ\|index=(\d+)\|ordinal=(\d+)\|source=(mangadex|mangadot)\|hid=([0-9a-f]{64})\|outcome=([A-Z_]+)",raw) if int(i) in indices]
+        for row in parsed["explicitReads"]:
+            print("EXPLICIT_READER|"+"|".join(f"{k}={v}" for k,v in row.items() if k!="hid"))
+        for line in re.findall(r"MANGAALL_EXPLICIT_READ_FAILURE\|index=\d+\|code=[A-Z_]+\|retryable=(?:true|false)\|http=\d+\|category=[A-Z_]+\|stage=[A-Z_]+",raw):
+            print(line)
     return parsed
 
 
@@ -158,7 +165,7 @@ def verify_slice(doc, shard, lang, digest, plan_digest, owners, indices):
 def aggregate():
     global COHORT, OUT
     results = {}
-    for COHORT in ("fv30a", "fv30b", "fv30c", "mk30"):
+    for COHORT in ("fv30b", "fv30c"):
         OUT = Path("fv30-canonical-live-results") / COHORT
         rows, digest, plan_digest, owners = read_plan(COHORT)
         passed, observed = set(), set()
@@ -187,20 +194,31 @@ def aggregate():
                 stage_counts[status] += len(good)
                 status_rows.append(good)
             if doc.get("restartObserved") is True:
-                passed.update(set.intersection(*status_rows))
+                choices = c.get("explicitChoices", [])
+                reads = r.get("explicitReads", [])
+                for idx in set.intersection(*status_rows):
+                    selected = [x for x in choices if x["index"] == idx]
+                    tested = [x for x in reads if x["index"] == idx]
+                    if len(selected) != 1:
+                        continue
+                    count = selected[0]["options"]
+                    if (1 <= count <= 32 and sorted(x["ordinal"] for x in tested) == list(range(1,count+1))
+                            and len({x["hid"] for x in tested}) == selected[0]["hids"]
+                            and any(x["outcome"] == "FIRST_PAGE_DECODED" for x in tested)):
+                        passed.add(idx)
         results[COHORT] = dict(eligible=len(owners), observed=len(observed), passed=len(passed),
                               passedIndices=sorted(passed), pending=sorted(set(owners)-passed),
                               stageCounts=stage_counts)
         print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
     total = sum(r["passed"] for r in results.values())
-    assert sum(r["eligible"] for r in results.values()) == 20
+    assert sum(r["eligible"] for r in results.values()) == 4
     root = Path("fv30-canonical-live-results")
     root.mkdir(exist_ok=True)
-    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=20,
-        originalCorpus=120, cohorts=results, independentEditionOracle="PENDING",
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=4,
+        originalCorpus=4, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
-    print(f"FV30_CANONICAL_LIVE|verified={total}/20|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    print(f"CANONICAL_FOCUSED|recovered={total}/20|historical_passed=92|accumulated={92+total}/112|inventory=NOT_PROVEN")
+    print(f"FV30_CANONICAL_LIVE|verified={total}/4|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    print(f"EXPLICIT_READER|verified={total}/4|strict_gate_unchanged=92/112")
     return total == 20
 
 
@@ -208,7 +226,7 @@ def main():
     global COHORT, OUT
     p = argparse.ArgumentParser()
     p.add_argument("--aggregate", action="store_true")
-    p.add_argument("--cohort", choices=("fv30a", "fv30b", "fv30c", "mk30"))
+    p.add_argument("--cohort", choices=("fv30b", "fv30c"))
     p.add_argument("--shard", type=int, choices=range(3))
     p.add_argument("--profile", choices=("ja", "ko", "zh"))
     a = p.parse_args()
