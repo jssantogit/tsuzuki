@@ -100,6 +100,28 @@ class ListBuilderDescriptorTest {
         )
     }
 
+    @Test
+    fun `numeric draft rejects invalid bounds and unsupported operators without clearing an existing filter`() {
+        val filter = CollectionFilterCapability(
+            id = "score",
+            field = QueryField.SCORE,
+            placement = FilterPlacement.QUICK,
+            operators = setOf(QueryOperator.GREATER_OR_EQUAL, QueryOperator.BETWEEN),
+            execution = setOf(FilterExecutionMode.REMOTE_EXACT),
+            valueSource = FilterValueSource.DecimalRange,
+            multiValueMode = MultiValueMode.SINGLE,
+            numericScale = CollectionNumericScale(0, 10, 10),
+        )
+        filter.validNumericDraft("7.25", "", true) shouldBe true
+        filter.validNumericDraft("7", "9", true) shouldBe true
+        filter.validNumericDraft("", "", true) shouldBe true
+        filter.validNumericDraft("9", "7", true) shouldBe false
+        filter.validNumericDraft("80", "", true) shouldBe false
+        filter.validNumericDraft("", "9", true) shouldBe false
+        filter.validNumericDraft("NaN", "", true) shouldBe false
+        filter.validNumericDraft("7.25", "", false) shouldBe false
+    }
+
     private fun descriptor(
         id: String,
         quick: List<QueryField>,

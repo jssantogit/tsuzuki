@@ -51,7 +51,7 @@ jobs:
       - name: Compile and run Home regressions
         run: |
           ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
-            :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' \
+            :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' --tests '*CollectionProviderSwitchPlannerTest' \
             :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' \
             --stacktrace
       - name: Report test scope

@@ -37,6 +37,7 @@ object CollectionProviderSwitchPlanner {
         target: ProviderQueryCapabilities,
         query: QueryExpression?,
         sort: CollectionSortSelection,
+        sourceDescriptor: CollectionProviderDescriptor? = null,
     ): CollectionProviderSwitchPlan {
         require(sourceProviderId.isNotBlank()) { "Source Collection providerId cannot be blank" }
 
@@ -52,7 +53,11 @@ object CollectionProviderSwitchPlanner {
         val preserved = mutableListOf<QueryExpression>()
 
         normalized.simpleTerms().forEach { term ->
-            if (term.canSurvive(target) && candidateRemainsExecutable(preserved, term, target)) {
+            if (
+                term.hasCompatibleNumericScale(sourceDescriptor, target.descriptor) &&
+                term.canSurvive(target) &&
+                candidateRemainsExecutable(preserved, term, target)
+            ) {
                 preserved += term
             } else {
                 removed += term
@@ -72,6 +77,27 @@ object CollectionProviderSwitchPlanner {
             sort = sort.takeIf { preservesSort },
             removedSort = sort.takeUnless { preservesSort },
         )
+    }
+
+    // A native numeric threshold is not portable between different units.
+    // Keep the original query untouched and expose an incompatible term through the existing confirmation.
+    private fun QueryExpression.hasCompatibleNumericScale(
+        source: CollectionProviderDescriptor?,
+        target: CollectionProviderDescriptor,
+    ): Boolean {
+        val predicate = when (this) {
+            is QueryExpression.Predicate -> this
+            is QueryExpression.Not -> expression as? QueryExpression.Predicate ?: return false
+            else -> return true
+        }
+        val sourceScales = source?.capabilitiesFor(predicate.field).orEmpty()
+            .filter { it.accepts(predicate) }.mapNotNull { it.numericScale }
+        val targetScales = target.capabilitiesFor(predicate.field)
+            .filter { it.accepts(predicate) }.mapNotNull { it.numericScale }
+        if (sourceScales.isEmpty() && targetScales.isEmpty()) return true
+        return sourceScales.any { from ->
+            targetScales.any { to -> from.minimum == to.minimum && from.maximum == to.maximum }
+        }
     }
 
     private fun QueryExpression.canSurvive(target: ProviderQueryCapabilities): Boolean {

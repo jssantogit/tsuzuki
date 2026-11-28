@@ -165,6 +165,8 @@ internal fun ListBuilderScreen(
                 target = target,
                 query = editor.currentQuery(),
                 sort = editor.sort,
+                sourceDescriptor = providerCapabilities[editor.providerId]?.descriptor
+                    ?: providerDescriptors.firstOrNull { it.providerId == editor.providerId },
             )
         ) {
             is CollectionProviderSwitchPlan.Blocked -> {
@@ -1096,18 +1098,8 @@ private fun NumericFilterControl(
     if (expanded) {
         val min = minimum.toDoubleOrNull()
         val max = maximum.toDoubleOrNull()
-        val empty = minimum.isBlank() && maximum.isBlank()
-        val validNumbers = (minimum.isBlank() || min?.isFinite() == true) &&
-            (maximum.isBlank() || max?.isFinite() == true)
-        val validOperator = when {
-            empty -> true
-            min != null && max != null -> canBoth
-            min != null -> QueryOperator.GREATER_OR_EQUAL in capability.operators
-            else -> QueryOperator.LESS_OR_EQUAL in capability.operators
-        }
         val scale = capability.numericScale
-        val validScale = scale == null || (min == null || scale.contains(min)) && (max == null || scale.contains(max))
-        val valid = validNumbers && validScale && (min == null || max == null || min <= max) && validOperator
+        val valid = capability.validNumericDraft(minimum, maximum, decimal)
         ModalBottomSheet(
             onDismissRequest = { expanded = false },
             containerColor = colors.surface,
@@ -2059,6 +2051,30 @@ private fun QueryExpression.Predicate?.toStringBounds(): Pair<String, String> {
                 (range.upper as? QueryValue.StringValue)?.value.orEmpty()
         }
         else -> "" to ""
+    }
+}
+
+internal fun CollectionFilterCapability.validNumericDraft(
+    minimum: String,
+    maximum: String,
+    decimal: Boolean,
+): Boolean {
+    if (minimum.isBlank() && maximum.isBlank()) return true
+    fun parse(value: String): Double? = if (decimal) value.toDoubleOrNull() else value.toLongOrNull()?.toDouble()
+    val min = parse(minimum)
+    val max = parse(maximum)
+    if (minimum.isNotBlank() && min?.isFinite() != true) return false
+    if (maximum.isNotBlank() && max?.isFinite() != true) return false
+    val scale = numericScale
+    if (scale != null) {
+        if (min != null && !scale.contains(min)) return false
+        if (max != null && !scale.contains(max)) return false
+    }
+    return when {
+        min != null && max != null -> min <= max && QueryOperator.BETWEEN in operators
+        min != null -> QueryOperator.GREATER_OR_EQUAL in operators
+        max != null -> QueryOperator.LESS_OR_EQUAL in operators
+        else -> false
     }
 }
 
