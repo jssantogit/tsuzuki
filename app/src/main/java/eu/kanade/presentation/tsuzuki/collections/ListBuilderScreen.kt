@@ -61,7 +61,6 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -895,60 +894,14 @@ private fun DescriptorFilterControl(
         FilterValueSource.IntegerRange,
         FilterValueSource.DecimalRange,
         -> {
-            val range = positivePredicate.toNumericBounds()
-            Column(modifier = modifier) {
-                Text(capability.localizedLabel(), style = MaterialTheme.typography.labelMedium)
-                Text(
-                    stringResource(MR.strings.tsuzuki_list_builder_range_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = defaultSkinColors().secondary,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BuilderNumericField(
-                        label = stringResource(MR.strings.tsuzuki_list_builder_minimum),
-                        value = range.first,
-                        enabled = editor.filtersEditable,
-                        allowDecimal = source == FilterValueSource.DecimalRange,
-                        onValueChange = { value ->
-                            onEditorChange(
-                                editor.replaceFieldTerm(
-                                    field = capability.field,
-                                    negated = false,
-                                    predicate = capability.rangeExpression(
-                                        minimum = value,
-                                        maximum = range.second,
-                                        decimal = source == FilterValueSource.DecimalRange,
-                                    ),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    BuilderNumericField(
-                        label = stringResource(MR.strings.tsuzuki_list_builder_maximum),
-                        value = range.second,
-                        enabled = editor.filtersEditable,
-                        allowDecimal = source == FilterValueSource.DecimalRange,
-                        onValueChange = { value ->
-                            onEditorChange(
-                                editor.replaceFieldTerm(
-                                    field = capability.field,
-                                    negated = false,
-                                    predicate = capability.rangeExpression(
-                                        minimum = range.first,
-                                        maximum = value,
-                                        decimal = source == FilterValueSource.DecimalRange,
-                                    ),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            NumericFilterControl(
+                capability = capability,
+                editor = editor,
+                bounds = positivePredicate.toNumericBounds(),
+                decimal = source == FilterValueSource.DecimalRange,
+                onEditorChange = onEditorChange,
+                modifier = modifier,
+            )
         }
 
         FilterValueSource.DateRange -> {
@@ -1058,6 +1011,126 @@ private fun DescriptorFilterControl(
                 onFilterLookup = onFilterLookup,
                 modifier = modifier,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NumericFilterControl(
+    capability: CollectionFilterCapability,
+    editor: ListEditorState,
+    bounds: Pair<String, String>,
+    decimal: Boolean,
+    onEditorChange: (ListEditorState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = defaultSkinColors()
+    var expanded by remember(capability.id) { mutableStateOf(false) }
+    var minimum by remember(capability.id, bounds) { mutableStateOf(bounds.first) }
+    var maximum by remember(capability.id, bounds) { mutableStateOf(bounds.second) }
+    val label = capability.localizedLabel()
+    val any = stringResource(MR.strings.tsuzuki_list_builder_any)
+    val canBoth = QueryOperator.BETWEEN in capability.operators
+    val canMin = canBoth || QueryOperator.GREATER_OR_EQUAL in capability.operators
+    val canMax = canBoth || QueryOperator.LESS_OR_EQUAL in capability.operators
+    val summary = when {
+        bounds.first.isNotBlank() && bounds.second.isNotBlank() -> "${bounds.first} – ${bounds.second}"
+        bounds.first.isNotBlank() -> "≥ ${bounds.first}"
+        bounds.second.isNotBlank() -> "≤ ${bounds.second}"
+        else -> any
+    }
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .clip(DefaultSkinShape.Control)
+            .clickable(enabled = editor.filtersEditable, role = Role.Button) {
+                minimum = bounds.first
+                maximum = bounds.second
+                expanded = true
+            }.padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = colors.secondary)
+        }
+        Icon(MaterialSymbols.AutoMirroredRounded.ArrowRight, contentDescription = null, tint = colors.secondary)
+    }
+    if (expanded) {
+        val min = minimum.toDoubleOrNull()
+        val max = maximum.toDoubleOrNull()
+        val empty = minimum.isBlank() && maximum.isBlank()
+        val validNumbers = (minimum.isBlank() || min?.isFinite() == true) &&
+            (maximum.isBlank() || max?.isFinite() == true)
+        val valid = validNumbers && (min == null || max == null || min <= max) && when {
+            empty -> true
+            min != null && max != null -> canBoth
+            min != null -> QueryOperator.GREATER_OR_EQUAL in capability.operators
+            else -> QueryOperator.LESS_OR_EQUAL in capability.operators
+        }
+        ModalBottomSheet(
+            onDismissRequest = { expanded = false },
+            containerColor = colors.surface,
+            contentColor = colors.foreground,
+            tonalElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().imePadding().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    DefaultSkinToolbarAction(onClick = {
+                        minimum = ""
+                        maximum = ""
+                    }) {
+                        Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
+                    }
+                }
+                Text(
+                    text = "${minimum.ifBlank { any }} – ${maximum.ifBlank { any }}",
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (canMin) {
+                        BuilderNumericField(
+                            label = stringResource(MR.strings.tsuzuki_list_builder_minimum),
+                            value = minimum,
+                            onValueChange = { minimum = it },
+                            allowDecimal = decimal,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (canMax) {
+                        BuilderNumericField(
+                            label = stringResource(MR.strings.tsuzuki_list_builder_maximum),
+                            value = maximum,
+                            onValueChange = { maximum = it },
+                            allowDecimal = decimal,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                DefaultSkinPrimaryButton(
+                    text = stringResource(MR.strings.tsuzuki_list_builder_apply),
+                    enabled = valid,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onEditorChange(
+                            editor.replaceFieldTerm(
+                                field = capability.field,
+                                negated = false,
+                                predicate = capability.rangeExpression(minimum, maximum, decimal),
+                            ),
+                        )
+                        expanded = false
+                    },
+                )
+            }
         }
     }
 }
@@ -1257,6 +1330,12 @@ private fun RemoteLookupFilterSheet(
     val colors = defaultSkinColors()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE
+    var knownLabels by remember(capability.id) { mutableStateOf(emptyMap<QueryValue, String>()) }
+    LaunchedEffect(lookupState) {
+        if (lookupState is CollectionFilterLookupState.Ready) {
+            knownLabels = knownLabels + lookupState.options.associate { it.value to it.label }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1310,6 +1389,20 @@ private fun RemoteLookupFilterSheet(
                         capability.localizedLabel(),
                     ),
                 )
+                val selectedValues = state.draft.includeValues.map { it to true } +
+                    state.draft.excludeValues.map { it to false }
+                if (selectedValues.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(selectedValues) { (value, included) ->
+                            val name = knownLabels[value] ?: value.localizedLabel()
+                            DefaultSkinChoiceChip(
+                                text = "${if (included) "+" else "−"} $name ×",
+                                selected = included,
+                                onClick = { onStateChange(state.neutral(value)) },
+                            )
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1369,7 +1462,9 @@ private fun RemoteLookupFilterSheet(
                                                     } else {
                                                         RemoteLookupValueSelection.INCLUDE
                                                     }
-                                                    onStateChange(state.selectValue(option.value, selection, capability))
+                                                    onStateChange(
+                                                        state.selectValue(option.value, selection, capability),
+                                                    )
                                                 },
                                             )
                                             if (canExclude) {

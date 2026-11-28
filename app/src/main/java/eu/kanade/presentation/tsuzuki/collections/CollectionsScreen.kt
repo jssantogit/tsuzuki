@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionCardAction
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
@@ -42,7 +41,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.handleCollectionCardAction
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.DragHandle
-import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.MoreVert
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -500,8 +498,6 @@ private fun CollectionCard(
     onOpen: () -> Unit,
 ) {
     val collection = graph.collection
-    val previewFolders = graph.folders.take(COLLECTION_PREVIEW_FOLDER_COUNT)
-    val hiddenFolderCount = graph.folders.size - previewFolders.size
     var menuExpanded by remember(collection.id) { mutableStateOf(false) }
     val colors = defaultSkinColors()
     val newFolderAction = if (collection.origin == CollectionOrigin.USER) {
@@ -521,7 +517,24 @@ private fun CollectionCard(
     } else {
         emptyList()
     }
-    val menuActions = newFolderAction + listOf(
+    val editAction = if (collection.origin == CollectionOrigin.USER) {
+        listOf(
+            CollectionsAdminMenuAction(
+                title = stringResource(MR.strings.tsuzuki_collections_edit),
+                onClick = {
+                    handleCollectionCardAction(
+                        collection,
+                        CollectionCardAction.EDIT,
+                        onOpen = {},
+                        onEdit = { onEdit(EditorDialog.RenameCollection(it)) },
+                    )
+                },
+            ),
+        )
+    } else {
+        emptyList()
+    }
+    val menuActions = (newFolderAction + editAction + listOf(
         CollectionsAdminMenuAction(
             title = stringResource(MR.strings.tsuzuki_collections_duplicate),
             onClick = onDuplicate,
@@ -543,7 +556,7 @@ private fun CollectionCard(
                 )
             },
         ),
-    ).map { action ->
+    )).map { action ->
         action.copy(
             onClick = {
                 menuExpanded = false
@@ -556,99 +569,50 @@ private fun CollectionCard(
         isDragging = isDragging,
         onClick = onOpen,
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = collection.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.foreground,
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            MR.plurals.tsuzuki_collections_admin_folder_count,
-                            graph.folders.size,
-                            graph.folders.size,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondary,
-                    )
-                }
-
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.MoreVert,
-                            contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
-                            tint = colors.foreground,
-                        )
-                    }
-                    CollectionsAdminOverflowMenu(
-                        expanded = menuExpanded,
-                        onDismiss = { menuExpanded = false },
-                        actions = menuActions,
-                    )
-                }
-            }
-
-            if (previewFolders.isEmpty()) {
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_collections_no_folders),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.secondary,
-                )
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = previewFolders.joinToString(separator = " · ") { it.folder.title },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.secondary,
-                    )
-                    if (hiddenFolderCount > 0) {
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_collections_more_folders, hiddenFolderCount),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.secondary,
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (reorderEnabled) {
                 CollectionReorderHandle(
                     modifier = reorderHandleModifier,
-                    enabled = reorderEnabled,
+                    enabled = true,
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                if (collection.origin == CollectionOrigin.USER) {
-                    IconButton(
-                        onClick = {
-                            handleCollectionCardAction(collection, CollectionCardAction.EDIT, onOpen = {
-                            }, onEdit = { onEdit(EditorDialog.RenameCollection(it)) })
-                        },
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Edit,
-                            contentDescription = stringResource(MR.strings.tsuzuki_collections_edit),
-                            tint = colors.foreground,
-                        )
-                    }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = collection.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.foreground,
+                )
+                Text(
+                    text = pluralStringResource(
+                        MR.plurals.tsuzuki_collections_admin_folder_count,
+                        graph.folders.size,
+                        graph.folders.size,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                )
+            }
+            Box {
+                DefaultSkinToolbarAction(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.MoreVert,
+                        contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
+                        tint = colors.foreground,
+                    )
                 }
+                CollectionsAdminOverflowMenu(
+                    expanded = menuExpanded,
+                    onDismiss = { menuExpanded = false },
+                    actions = menuActions,
+                )
             }
         }
     }
@@ -1025,4 +989,3 @@ internal data class DeleteTarget(
 )
 
 private const val COLLECTION_LIST_HEADER_COUNT = 1
-private const val COLLECTION_PREVIEW_FOLDER_COUNT = 3
