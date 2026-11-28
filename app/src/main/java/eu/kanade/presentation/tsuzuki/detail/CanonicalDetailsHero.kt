@@ -314,7 +314,7 @@ internal fun CanonicalDetailsHero(
                             } else {
                                 skinColors.surfaceMuted
                             },
-                            DefaultSkinShape.Control,
+                            DefaultSkinShape.Action,
                         ).semantics { selected = state.libraryEntry != null },
                     ) {
                         Icon(
@@ -340,7 +340,7 @@ internal fun CanonicalDetailsHero(
                 }
                 if (state.isRefreshing) {
                     LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(2.dp),
                         color = skinColors.accent,
                         trackColor = skinColors.surfaceMuted,
                     )

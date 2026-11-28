@@ -1009,7 +1009,7 @@ private fun DetailsToolbar(
             onClick = onBack,
             modifier = Modifier.background(
                 colors.surface.copy(alpha = 0.94f),
-                DefaultSkinShape.Control,
+                DefaultSkinShape.Action,
             ),
         ) {
             Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
@@ -1021,7 +1021,7 @@ private fun DetailsToolbar(
                 },
                 modifier = Modifier.background(
                     colors.surface.copy(alpha = 0.94f),
-                    DefaultSkinShape.Control,
+                    DefaultSkinShape.Action,
                 ),
             ) {
                 Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
@@ -1029,6 +1029,7 @@ private fun DetailsToolbar(
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
+                offset = androidx.compose.ui.unit.DpOffset(0.dp, 8.dp),
                 shape = DefaultSkinShape.Card,
                 containerColor = colors.surface,
                 tonalElevation = 0.dp,

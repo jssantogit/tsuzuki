@@ -11,6 +11,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -18,6 +28,7 @@ import kotlin.coroutines.cancellation.CancellationException
 @Inject
 class GetHomeHero(
     private val integrationRegistry: IntegrationRegistry,
+    private val diagnosticRecorder: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
 ) {
 
     fun subscribe(
@@ -45,20 +56,67 @@ class GetHomeHero(
     ): List<CatalogItem> {
         require(limit > 0) { "Hero discovery limit must be positive" }
         require(count > 0) { "Hero candidate count must be positive" }
-        integrationRegistry.awaitReady()
-
-        val first = discover(limit, count)
-        if (first.items.isNotEmpty() || !first.hadFailure) return first.items
-
-        // One bounded retry only for actual failures, not for an empty or disabled catalog.
-        delay(RETRY_DELAY_MILLIS)
-        return discover(limit, count).items
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.HOME_HERO_DISCOVERY,
+            subsystem = DiagnosticSubsystem.INTEGRATION,
+        )
+        try {
+            integrationRegistry.awaitReady()
+            trace.event(
+                subsystem = DiagnosticSubsystem.INTEGRATION,
+                name = DiagnosticEventName.HOME_HERO_REGISTRY_READY,
+                stage = DiagnosticStage.LOOKUP,
+                outcome = DiagnosticOutcome.READY,
+            )
+            val first = discover(limit, count, trace, 1)
+            val result = if (first.items.isEmpty() && first.hadFailure) {
+                delay(RETRY_DELAY_MILLIS)
+                discover(limit, count, trace, 2)
+            } else {
+                first
+            }
+            trace.event(
+                subsystem = DiagnosticSubsystem.INTEGRATION,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = when {
+                    result.items.isNotEmpty() -> DiagnosticOutcome.SUCCEEDED
+                    result.hadFailure -> DiagnosticOutcome.FAILED
+                    else -> DiagnosticOutcome.EMPTY
+                },
+                attributes = mapOf(
+                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(result.items.size.toLong()),
+                ),
+            )
+            return result.items
+        } catch (error: CancellationException) {
+            trace.event(
+                subsystem = DiagnosticSubsystem.INTEGRATION,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.CANCELLED,
+            )
+            throw error
+        }
     }
 
-    private suspend fun discover(limit: Int, count: Int): DiscoveryResult {
+    private suspend fun discover(limit: Int, count: Int, trace: DiagnosticTrace, attempt: Int): DiscoveryResult {
         val candidates = mutableListOf<CatalogItem>()
         var hadFailure = false
-        for (provider in integrationRegistry.discoveryProviders()) {
+        val providers = integrationRegistry.discoveryProviders()
+        trace.event(
+            subsystem = DiagnosticSubsystem.INTEGRATION,
+            name = DiagnosticEventName.HOME_HERO_PROVIDER_COUNT,
+            stage = DiagnosticStage.LOOKUP,
+            outcome = if (providers.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.CANDIDATES,
+            attempt = attempt,
+            attributes = mapOf(
+                DiagnosticAttribute.SOURCE_COUNT to DiagnosticAttributeValue.Number(providers.size.toLong()),
+            ),
+        )
+        for (provider in providers) {
+            var failure = DiagnosticOutcome.TIMEOUT
             val items = try {
                 withTimeoutOrNull(PROVIDER_TIMEOUT_MILLIS) {
                     provider.trending(offset = 0, limit = limit).getOrThrow().items
@@ -66,14 +124,32 @@ class GetHomeHero(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                failure = DiagnosticOutcome.FAILED
                 null
             }
+            val usable = items.orEmpty().filter { !it.bannerUrl.isNullOrBlank() || !it.coverUrl.isNullOrBlank() }
+            trace.event(
+                subsystem = DiagnosticSubsystem.INTEGRATION,
+                name = DiagnosticEventName.HOME_HERO_PROVIDER_RESULT,
+                stage = DiagnosticStage.SEARCH,
+                outcome = when {
+                    items == null -> failure
+                    usable.isEmpty() -> DiagnosticOutcome.EMPTY
+                    else -> DiagnosticOutcome.SUCCEEDED
+                },
+                attempt = attempt,
+                attributes = mapOf(
+                    DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(provider.integrationId.value),
+                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(items.orEmpty().size.toLong()),
+                    DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(usable.size.toLong()),
+                ),
+            )
             if (items == null) {
                 hadFailure = true
                 continue
             }
 
-            candidates += items.filter { !it.bannerUrl.isNullOrBlank() || !it.coverUrl.isNullOrBlank() }
+            candidates += usable
             if (candidates.distinctBy { it.provider to it.providerId }.size >= count) break
         }
 

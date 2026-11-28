@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -140,6 +141,7 @@ object DefaultSkinShape {
     val Card = RoundedCornerShape(18.dp)
     val Control = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(999.dp)
+    val Action = Pill
 }
 
 @Composable
@@ -182,7 +184,7 @@ fun DefaultSkinPrimaryButton(
         modifier = modifier.heightIn(min = minimumHeight),
         enabled = enabled,
         contentPadding = contentPadding,
-        shape = DefaultSkinShape.Control,
+        shape = DefaultSkinShape.Action,
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.accent,
             contentColor = colors.onAccent,
@@ -217,7 +219,7 @@ fun DefaultSkinSecondaryButton(
         modifier = modifier
             .heightIn(min = 52.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        shape = DefaultSkinShape.Control,
+        shape = DefaultSkinShape.Action,
         color = if (enabled) colors.surface else colors.surfaceMuted,
         contentColor = if (enabled) colors.foreground else colors.secondary,
         border = BorderStroke(1.dp, colors.outline),
@@ -285,14 +287,19 @@ fun DefaultSkinChoiceChip(
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
-            Text(
-                text = text,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

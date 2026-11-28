@@ -80,7 +80,9 @@ import eu.kanade.tachiyomi.ui.tsuzuki.library.CanonicalLibraryScreenState
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -478,7 +480,24 @@ private fun CanonicalLibraryFilterSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Section),
         ) {
-            DefaultSkinPageTitle(stringResource(MR.strings.tsuzuki_library_filters))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DefaultSkinPageTitle(
+                    stringResource(MR.strings.tsuzuki_library_filters),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onClearAdvancedFilters) {
+                    Icon(
+                        MaterialSymbols.Rounded.Refresh,
+                        stringResource(MR.strings.tsuzuki_library_clear_filters),
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_library_done))
+                }
+            }
 
             FilterSection(stringResource(MR.strings.tsuzuki_library_origin)) {
                 DefaultSkinChoiceChip(
@@ -542,20 +561,6 @@ private fun CanonicalLibraryFilterSheet(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DefaultSkinTextAction(
-                    text = stringResource(MR.strings.tsuzuki_library_clear_filters),
-                    onClick = onClearAdvancedFilters,
-                )
-                DefaultSkinTextAction(
-                    text = stringResource(MR.strings.tsuzuki_library_done),
-                    onClick = onDismiss,
-                )
-            }
         }
     }
 }
