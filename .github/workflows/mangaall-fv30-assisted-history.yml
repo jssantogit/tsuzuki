@@ -1,0 +1,33 @@
+name: MangaALL FV30 assisted history audit
+on:
+  push:
+    branches: ['research/mangaall-fv30-parallel-20261128']
+    paths: ['.github/workflows/mangaall-fv30-assisted-history.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46138432408 | jq -e '.head_sha=="e11b3d062bbfb57118ebcb0749375d70fb7ec268" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46139477988 | jq -e '.head_sha=="cd474b09cf114a5adcb3fe276653fa9612124818" and .conclusion=="success"'
+          gh run download 46138432408 --name fv30-abc-historical-summary --dir fv30-assisted-history/historical
+          gh run download 46139477988 --name fv30-editorial-diagnostic-summary --dir fv30-assisted-history/editorial
+          python3 .github/scripts/verify_mangaall_fv30_assisted_history.py
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-abc-assisted-history
+          path: fv30-assisted-history/summary.json
+          if-no-files-found: error
+          retention-days: 90
