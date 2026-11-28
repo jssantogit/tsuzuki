@@ -1,0 +1,142 @@
+name: MangaALL FV30 four-catalog focused diagnosis
+on:
+  push:
+    branches: ['research/mangaall-malkitsu30-20261128']
+    paths: ['.github/workflows/mangaall-fv30-four-catalog-pending.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify 88 historical candidates without repeating approved works
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46141281832 | jq -e '.head_sha=="ba0b6c7308870f80a4d4dca5b852ecc07ce55370" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46141238680 | jq -e '.head_sha=="f631c435ffa4ffd077ad9e5b8863539a0f59e730" and .conclusion=="success"'
+          gh run download 46141281832 --name fv30-abc-assisted-history --dir fv30-four-catalog-history/prior
+          gh run download 46141238680 --name fv30-editorial-retry-summary --dir fv30-four-catalog-history/retry
+          python3 .github/scripts/verify_mangaall_fv30_four_catalog_history.py
+          python3 .github/scripts/run_mangaall_fv30_four_catalog_pending.py --check
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-four-catalog-verified-history
+          path: fv30-four-catalog-history/summary.json
+          if-no-files-found: error
+          retention-days: 90
+  shared-apks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Reuse exact MK30 build as soon as its APK artifact exists
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46142103149 | jq -e '.head_sha=="18ee6a042f038dfcabed7d25f801e3f2d8efe0c2"'
+          for attempt in $(seq 1 85); do
+            jobs="$(gh api repos/$GH_REPO/actions/runs/46142103149/jobs)"
+            status="$(jq -r '.jobs[] | select(.name=="build-once") | .status' <<<"$jobs")"
+            conclusion="$(jq -r '.jobs[] | select(.name=="build-once") | .conclusion' <<<"$jobs")"
+            if [[ "$status" == completed ]]; then
+              test "$conclusion" = success
+              gh run download 46142103149 --name mk30-android-apks --dir app/build/outputs/apk/
+              exit 0
+            fi
+            sleep 20
+          done
+          echo 'SHARED_APK_BUILD_TIMEOUT'
+          exit 1
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-four-catalog-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+          retention-days: 2
+  catalog:
+    needs: [preflight, shared-apks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        catalog: [mal, kitsu, shikimori, mangaupdates]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-four-catalog-verified-history
+          path: fv30-four-catalog-history/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-four-catalog-apks
+          path: app/build/outputs/apk/
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Compare original and editorial probes on only two pending works
+        env:
+          MAL_CLIENT_ID: ${{ matrix.catalog == 'mal' && secrets.MAL_CLIENT_ID || '' }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_mangaall_fv30_four_catalog_pending.py --catalog ${{ matrix.catalog }}
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-four-catalog-diag-${{ matrix.catalog }}
+          path: fv30-four-catalog-results/${{ matrix.catalog }}/
+          if-no-files-found: error
+          retention-days: 90
+  aggregate:
+    if: always()
+    needs: [preflight, shared-apks, catalog]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-four-catalog-verified-history
+          path: fv30-four-catalog-history/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          pattern: fv30-four-catalog-diag-*
+          path: fv30-four-catalog-results/
+      - run: |
+          set -euo pipefail
+          mkdir -p fv30-four-catalog-results
+          cd fv30-four-catalog-results
+          for p in fv30-four-catalog-diag-*; do
+            [[ ! -d "$p" ]] || mv "$p" "${p#fv30-four-catalog-diag-}"
+          done
+          cd ..
+          python3 .github/scripts/run_mangaall_fv30_four_catalog_pending.py --aggregate
+          test '${{ needs.catalog.result }}' = 'success'
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-four-catalog-pending-summary
+          path: fv30-four-catalog-results/summary.json
+          if-no-files-found: error
+          retention-days: 90
