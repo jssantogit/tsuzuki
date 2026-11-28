@@ -50,6 +50,7 @@ import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
+import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -95,7 +96,7 @@ class MangaAllIndependentCatalogLiveInstrumentedTest {
         if (catalogName == "mal" && args.getString("mangaAllMalClientIdFileOptIn") == "true") {
             // Only disposable debug emulators may receive a CI-owned Client ID.
             // Read from app-private storage, never instrumentation arguments or logs.
-            val credential = java.io.File(target.filesDir, "mangaall-mal-client-id.ci")
+            val credential = File(target.filesDir, "mangaall-mal-client-id.ci")
             val clientId = try {
                 require(credential.isFile && credential.length() in 1L..256L) { "MAL_CLIENT_ID_MISSING" }
                 credential.readText().trim()
