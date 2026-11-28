@@ -17,6 +17,9 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/detail/**'
       - 'app/src/test/java/eu/kanade/presentation/tsuzuki/components/CatalogViewFiltersTest.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/home/interactor/GetHomeHero.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/collections/capability/**'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/*CollectionQueryProvider.kt'
+      - 'data/src/main/java/tachiyomi/data/tsuzuki/kitsu/collections/**'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/home/GetHomeHeroTest.kt'
       - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/home/TsuzukiHomeScreenModel.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/home/TsuzukiHomeScreen.kt'
@@ -48,7 +51,7 @@ jobs:
       - name: Compile and run Home regressions
         run: |
           ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
-            :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' \
+            :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' \
             :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' \
             --stacktrace
       - name: Report test scope

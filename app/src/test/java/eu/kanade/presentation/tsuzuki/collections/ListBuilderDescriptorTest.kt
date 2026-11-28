@@ -4,6 +4,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingMode
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -23,6 +24,19 @@ import tachiyomi.domain.tsuzuki.collections.query.QueryOperator
 import tachiyomi.domain.tsuzuki.collections.query.QueryValue
 
 class ListBuilderDescriptorTest {
+
+    @Test
+    fun `numeric slider preserves native query units and exact endpoints`() {
+        val decimal = CollectionNumericScale(0, 10, 10)
+        val percentage = CollectionNumericScale(0, 100)
+        decimal.sliderSteps shouldBe 99
+        decimal.sliderText(7.1999998f) shouldBe "7.2"
+        decimal.sliderText(10f) shouldBe "10"
+        percentage.sliderText(84f) shouldBe "84"
+        percentage.contains(84.63) shouldBe true
+        decimal.contains(84.63) shouldBe false
+        decimal.contains(Double.NaN) shouldBe false
+    }
 
     @Test
     fun `source choices come from registered descriptors and preserve current legacy provider only`() {

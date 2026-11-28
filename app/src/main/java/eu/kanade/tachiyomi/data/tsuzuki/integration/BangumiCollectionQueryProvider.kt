@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.track.bangumi.BangumiIntegrationApi
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingMode
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -134,6 +135,7 @@ object BangumiCollectionCapabilities : ProviderQueryCapabilities {
         execution = setOf(FilterExecutionMode.REMOTE_EXACT),
         valueSource = source,
         multiValueMode = MultiValueMode.SINGLE,
+        numericScale = if (field == QueryField.SCORE) CollectionNumericScale(0, 10, 10) else null,
     )
 
     private fun nativeSort(id: String, label: String) = CollectionSortCapability(

@@ -35,6 +35,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -69,11 +72,13 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
+import kotlin.math.roundToInt
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderSwitchPlan
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderSwitchPlanner
@@ -457,7 +462,9 @@ private fun QuickListBuilder(
                             )
                             if (!editor.filtersEditable) {
                                 Text(
-                                    text = stringResource(MR.strings.tsuzuki_list_builder_advanced_preserved_description),
+                                    text = stringResource(
+                                        MR.strings.tsuzuki_list_builder_advanced_preserved_description,
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = defaultSkinColors().secondary,
                                 )
@@ -1098,7 +1105,9 @@ private fun NumericFilterControl(
             min != null -> QueryOperator.GREATER_OR_EQUAL in capability.operators
             else -> QueryOperator.LESS_OR_EQUAL in capability.operators
         }
-        val valid = validNumbers && (min == null || max == null || min <= max) && validOperator
+        val scale = capability.numericScale
+        val validScale = scale == null || (min == null || scale.contains(min)) && (max == null || scale.contains(max))
+        val valid = validNumbers && validScale && (min == null || max == null || min <= max) && validOperator
         ModalBottomSheet(
             onDismissRequest = { expanded = false },
             containerColor = colors.surface,
@@ -1125,6 +1134,18 @@ private fun NumericFilterControl(
                     text = "${minimum.ifBlank { any }} – ${maximum.ifBlank { any }}",
                     style = MaterialTheme.typography.headlineSmall,
                 )
+                if (scale != null && (canMin || canMax)) {
+                    NumericScaleSlider(
+                        scale = scale,
+                        minimum = min,
+                        maximum = max,
+                        canMin = canMin,
+                        canMax = canMax,
+                        canBoth = canBoth,
+                        onMinimumChange = { minimum = it },
+                        onMaximumChange = { maximum = it },
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (canMin) {
                         BuilderNumericField(
@@ -1162,6 +1183,70 @@ private fun NumericFilterControl(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NumericScaleSlider(
+    scale: CollectionNumericScale,
+    minimum: Double?,
+    maximum: Double?,
+    canMin: Boolean,
+    canMax: Boolean,
+    canBoth: Boolean,
+    onMinimumChange: (String) -> Unit,
+    onMaximumChange: (String) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val range = scale.minimum.toFloat()..scale.maximum.toFloat()
+    val lower = (minimum?.takeIf(Double::isFinite)?.toFloat() ?: range.start).coerceIn(range)
+    val upper = (maximum?.takeIf(Double::isFinite)?.toFloat() ?: range.endInclusive).coerceIn(range)
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = colors.foreground,
+        activeTrackColor = colors.foreground,
+        inactiveTrackColor = colors.outline,
+    )
+    if (canBoth && canMin && canMax) {
+        RangeSlider(
+            value = minOf(lower, upper)..maxOf(lower, upper),
+            onValueChange = { selected ->
+                onMinimumChange(scale.sliderText(selected.start))
+                onMaximumChange(scale.sliderText(selected.endInclusive))
+            },
+            valueRange = range,
+            steps = scale.sliderSteps,
+            colors = sliderColors,
+        )
+    } else if (canMin && !canMax) {
+        Slider(
+            value = lower,
+            onValueChange = { onMinimumChange(scale.sliderText(it)) },
+            valueRange = range,
+            steps = scale.sliderSteps,
+            colors = sliderColors,
+        )
+    } else if (canMax && !canMin) {
+        Slider(
+            value = upper,
+            onValueChange = { onMaximumChange(scale.sliderText(it)) },
+            valueRange = range,
+            steps = scale.sliderSteps,
+            colors = sliderColors,
+        )
+    }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(scale.minimum.toString(), style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+        Text(scale.maximum.toString(), style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+    }
+}
+
+internal fun CollectionNumericScale.sliderText(value: Float): String {
+    val units = (value.coerceIn(minimum.toFloat(), maximum.toFloat()) * subdivisionsPerUnit).roundToInt()
+    return if (units % subdivisionsPerUnit == 0) {
+        (units / subdivisionsPerUnit).toString()
+    } else {
+        (units.toDouble() / subdivisionsPerUnit).toString()
     }
 }
 
