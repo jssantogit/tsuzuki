@@ -498,6 +498,41 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `possible creator match only vetoes elimination and never grants source authority`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val work = original.copy(
+            externalWorkId = "mangadot:42",
+            detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED,
+        )
+        fun possible(names: Set<String>, credit: String): Boolean =
+            ProviderWorkSourcePortfolio.hasPossibleCreatorMatch(
+                provider,
+                work.copy(authors = listOf(credit)),
+                names,
+            )
+
+        possible(setOf("Hiromu Arakawa"), "Arakawa Hiromu (荒川弘)") shouldBe true
+        possible(setOf("Ryouko Kui"), "Kui Ryoko") shouldBe true
+        possible(setOf("강 지훈"), "Ji-Hun Kang") shouldBe true
+        possible(setOf("Hiromu Arakawa"), "Arakawa") shouldBe false
+        possible(setOf("강 지훈"), "Ji-Hun Kim") shouldBe false
+        possible(setOf("구나", "쿠나"), "Kuna") shouldBe false
+        possible(setOf("Moonrise"), "Moon Rise") shouldBe false
+        possible(emptySet(), "Hiromu Arakawa") shouldBe false
+
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            provider,
+            "en",
+            work.title,
+            setOf("Hiromu Arakawa"),
+            listOf(work.copy(authors = listOf("Arakawa Hiromu (荒川弘)"))),
+        ).single()
+        assessment.workVerification shouldBe ProviderWorkVerification.SOURCE_DETAIL_UNVERIFIED
+        assessment.canCollectProvisionalChapters shouldBe false
+        assessment.canOpenReader shouldBe false
+    }
+
+    @Test
     fun `same work with two readable HIDs preserves both identities without choosing an edition`() {
         val portfolio = ProviderWorkSourcePortfolio.assess(
             providerId = ProviderId("app.tsuzuki.mangafire"),
