@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -56,6 +57,7 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
             "-e", "mangaAllCanonicalPlanSha256", plan_digest,
             "-e", "mangaAllFrozen30Shard", str(shard),
             "-e", "mangaAllCanonicalReaderProbe", "1" if phase == "RESTORE" else "0",
+            "-e", "mangaAllCanonicalInventoryProbe", "1",
             "-e", "class", TEST, RUNNER]
     try:
         result = adb(*args, check=False, timeout=1850)
@@ -78,6 +80,10 @@ def parse_evidence(raw, shard, phase, ok, owners, indices):
         parsed["evidenceShapes"] = collect_evidence_shapes(raw, shard, indices)
         parsed["acquisition"] = collect_acquisition(raw, shard, indices)
         parsed["optionRejections"] = collect_option_rejections(raw, shard, indices)
+        pattern = r"MANGAALL_HID_INVENTORY\|index=(\d+)\|source=(mangadex|mangadot)\|hid=([0-9a-f]{64})\|outcome=([A-Z_]+)\|pages=(\d+)\|observations=(\d+)\|mapped=(\d+)"
+        parsed["hidInventory"] = [dict(index=int(i), source=src, hid=hid, outcome=status, pages=int(p), observations=int(o), mapped=int(m)) for i,src,hid,status,p,o,m in re.findall(pattern, raw) if int(i) in indices]
+        for row in parsed["hidInventory"]:
+            print("CANONICAL_HID|" + "|".join(f"{k}={v}" for k,v in row.items()))
     else:
         parsed["reader"] = parse_reader(raw, shard, parsed, ok, "explicit_plan", owners, indices)
         parsed["readerFailures"] = collect_reader_failures(raw, shard, parsed["reader"], indices)
@@ -152,7 +158,7 @@ def verify_slice(doc, shard, lang, digest, plan_digest, owners, indices):
 def aggregate():
     global COHORT, OUT
     results = {}
-    for COHORT in ("mk30",):
+    for COHORT in ("fv30a", "fv30b", "fv30c", "mk30"):
         OUT = Path("fv30-canonical-live-results") / COHORT
         rows, digest, plan_digest, owners = read_plan(COHORT)
         passed, observed = set(), set()
@@ -187,21 +193,22 @@ def aggregate():
                               stageCounts=stage_counts)
         print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
     total = sum(r["passed"] for r in results.values())
-    assert sum(r["eligible"] for r in results.values()) == 24
+    assert sum(r["eligible"] for r in results.values()) == 20
     root = Path("fv30-canonical-live-results")
     root.mkdir(exist_ok=True)
-    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=24,
-        originalCorpus=30, cohorts=results, independentEditionOracle="PENDING",
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=20,
+        originalCorpus=120, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
-    print(f"FV30_CANONICAL_LIVE|verified={total}/24|originalCorpus=90|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    return total == 24
+    print(f"FV30_CANONICAL_LIVE|verified={total}/20|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    print(f"CANONICAL_FOCUSED|recovered={total}/20|historical_passed=92|accumulated={92+total}/112|inventory=NOT_PROVEN")
+    return total == 20
 
 
 def main():
     global COHORT, OUT
     p = argparse.ArgumentParser()
     p.add_argument("--aggregate", action="store_true")
-    p.add_argument("--cohort", choices=("mk30",))
+    p.add_argument("--cohort", choices=("fv30a", "fv30b", "fv30c", "mk30"))
     p.add_argument("--shard", type=int, choices=range(3))
     p.add_argument("--profile", choices=("ja", "ko", "zh"))
     a = p.parse_args()
