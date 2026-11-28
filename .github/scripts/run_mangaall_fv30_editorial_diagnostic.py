@@ -126,6 +126,23 @@ def run(rows, digest, job):
             diagnostics.append(line)
             print(line)
     (folder / "pagination.txt").write_text("\n".join(diagnostics) + "\n")
+    # Whitelist the closed diagnostic grammar; never store raw instrumentation output.
+    detail_pattern = re.compile(
+        r"MANGAALL_CATALOG_DETAIL\|index=(\d+)\|outcome=(?:OK|UNAVAILABLE)"
+        r"\|ownerMatch=(?:true|false)\|format=[A-Z_]+\|candidate=[0-9a-f]{64}"
+        r"\|publication=[A-Z_]+\|chapters=-?\d+\|volumes=-?\d+\|year=-?\d+"
+        r"\|authors=\d+\|artists=\d+\|required=\d+\|distinctCreators=\d+"
+        r"\|matched=\d+\|matchedGroups=[0-9,]*(?=\s|$)"
+    )
+    details = []
+    for match in detail_pattern.finditer(raw):
+        local = int(match.group(1))
+        if 0 <= local < len(group) and len(details) < 128:
+            line = match.group(0).replace(f"index={local}|", f"index={group[local]['index']}|", 1)
+            details.append(line)
+            print(line)
+    (folder / "candidate-details.txt").write_text("\n".join(details) + "\n")
+
     for r in seen.values():
         print(f"FV30_EDITORIAL|cohort={r['cohort']}|index={r['index']}|catalog={r['catalog']}|outcome={r['status']}|alternate={r['alternativeQueryUsed']}")
     return complete
