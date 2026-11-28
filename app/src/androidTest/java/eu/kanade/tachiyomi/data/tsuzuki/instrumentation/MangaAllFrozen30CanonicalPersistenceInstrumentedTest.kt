@@ -53,9 +53,13 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.mangaAllCatalogCreatorGroups
 import tachiyomi.domain.tsuzuki.catalog.interactor.mangaAllCatalogCreatorKey
 import tachiyomi.domain.tsuzuki.catalog.interactor.toCanonicalReadingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticEvent
+import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticStage
+import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnostics
 import tachiyomi.domain.tsuzuki.chapter.evidence.CanonicalChapterConfirmation
 import tachiyomi.domain.tsuzuki.chapter.evidence.ReconcileChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.RefreshChapterEvidence
+import tachiyomi.domain.tsuzuki.chapter.interactor.ChapterMutationGate
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -545,6 +549,43 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
         }
+        val reconciliationFacts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val inventoryDiagnostics = object : ChapterInventoryDiagnostics {
+            private var activeTitle: String? = null
+
+            override fun start(canonicalTitleId: String): String {
+                activeTitle = canonicalTitleId
+                return "research"
+            }
+
+            override fun stop() {
+                activeTitle = null
+            }
+
+            override fun clear() {
+                stop()
+                reconciliationFacts.clear()
+            }
+
+            override fun isRecording(canonicalTitleId: String): Boolean = activeTitle == canonicalTitleId
+
+            override fun record(event: ChapterInventoryDiagnosticEvent) {
+                if (event.stage !in setOf(
+                        ChapterInventoryDiagnosticStage.RECONCILIATION,
+                        ChapterInventoryDiagnosticStage.PERSISTENCE,
+                    ) || reconciliationFacts.size >= 512
+                ) {
+                    return
+                }
+                val facts = event.reasons.entries.sortedBy { it.key.name }
+                    .joinToString(",") { "${it.key.name}:${it.value}" }.ifEmpty { "NONE" }
+                reconciliationFacts += "stage=${event.stage.name}|outcome=${event.outcome.name}" +
+                    "|received=${event.received ?: 0}|accepted=${event.accepted ?: 0}" +
+                    "|provisional=${event.provisional ?: 0}|discarded=${event.discarded ?: 0}|reasons=$facts"
+            }
+
+            override fun report(): String = ""
+        }
         fun refreshForBatch(
             batch: Int,
             references: List<ReviewedCreatorAliasReference> = emptyList(),
@@ -570,7 +611,13 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             )
             return RefreshChapterEvidence(
                 registry = metadataRegistry,
-                reconcileChapterEvidence = ReconcileChapterEvidence(ParseCanonicalChapterLabel(), chapters, evidence),
+                reconcileChapterEvidence = ReconcileChapterEvidence(
+                    ParseCanonicalChapterLabel(),
+                    chapters,
+                    evidence,
+                    ChapterMutationGate(),
+                    inventoryDiagnostics,
+                ),
                 providerReadingEvidence = collector,
             )
         }
@@ -1344,6 +1391,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             lookupFailureFacts.clear()
             chapterFailureFacts.clear()
             requiredCreditFacts.clear()
+            inventoryDiagnostics.clear()
+            if (phase == "COLLECT" && inventoryMode == "1") inventoryDiagnostics.start(titleId)
             val result = try {
                 if (phase == "COLLECT" || creditAudit) {
                     collect(index, titleId)
@@ -1361,6 +1410,18 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 throw error
             } catch (_: Exception) {
                 "UNCLASSIFIED_FAILURE"
+            } finally {
+                inventoryDiagnostics.stop()
+            }
+            if (phase == "COLLECT") {
+                for (fact in synchronized(reconciliationFacts) { reconciliationFacts.toList() }) {
+                    instrument.sendStatus(
+                        1,
+                        Bundle().apply {
+                            putString("stream", "MANGAALL_RECONCILIATION|index=$index|$fact")
+                        },
+                    )
+                }
             }
             if (phase == "COLLECT") {
                 val counts = synchronized(acquisitionFacts) { acquisitionFacts.toList().groupingBy { it }.eachCount() }

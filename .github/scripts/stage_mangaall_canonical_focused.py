@@ -7,8 +7,8 @@ from stage_mangaall_fv30_canonical_live import ASSETS, encode, sha
 EXPECTED = {"fv30a": {8,10,28,30}, "fv30b": {7,17,20,23},
             "fv30c": {1,2,7,14,15,26,29}, "mk30": {25,26,27,28,30}}
 BASE = {"fv30a": (25,29), "fv30b": (26,30), "fv30c": (22,29), "mk30": (19,24)}
-# The validated bilingual-Han change has direct evidence for MK30 index 30 only.
-SELECTED = {"fv30a": set(), "fv30b": set(), "fv30c": set(), "mk30": {30}}
+# Isolate the previously parsed but unmapped chapter-one case.
+SELECTED = {"fv30a": {30}, "fv30b": set(), "fv30c": set(), "mk30": set()}
 
 def stage():
     fv = json.loads(Path("canonical-history/fv/summary.json").read_text())
@@ -52,7 +52,7 @@ def stage():
                     matrix.append(dict(cohort=cohort,shard=shard,profile=lang))
     assert sum(map(len,EXPECTED.values())) == 20
     assert sum(map(len,SELECTED.values())) == 1
-    assert matrix == [dict(cohort="mk30", shard=2, profile="zh")]
+    assert matrix == [dict(cohort="fv30a", shard=2, profile="zh")]
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
     print("CANONICAL_FOCUSED|eligible=1|prior_passed=92|approved_reexecuted=0|inventory=DIAGNOSTIC")
 

@@ -71,6 +71,16 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
 def parse_evidence(raw, shard, phase, ok, owners, indices):
     parsed = parse_phase(raw, shard, phase, ok, "explicit_plan", owners, indices)
     if phase == "COLLECT":
+        parsed["reconciliation"] = []
+        for line in re.findall(r"MANGAALL_RECONCILIATION\|index=(\d+)\|stage=(RECONCILIATION|PERSISTENCE)\|outcome=([A-Z_]+)\|received=(\d+)\|accepted=(\d+)\|provisional=(\d+)\|discarded=(\d+)\|reasons=([A-Z_0-9:,]+)", raw):
+            index, stage, outcome, received, accepted, provisional, discarded, reasons = line
+            if int(index) not in indices:
+                continue
+            fact = dict(index=int(index), stage=stage, outcome=outcome, received=int(received),
+                        accepted=int(accepted), provisional=int(provisional), discarded=int(discarded),
+                        reasons=reasons)
+            parsed["reconciliation"].append(fact)
+            print("MANGAALL_RECONCILIATION|" + "|".join(f"{k}={v}" for k,v in fact.items()))
         parsed["diagnostics"] = collect_diagnostics(raw, shard, indices)
         parsed["ranges"] = collect_ranges(raw, shard, indices)
         parsed["lookupFailures"] = collect_lookup_failures(raw, shard, indices)
