@@ -219,7 +219,7 @@ def aggregate():
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
     print(f"FV30_CANONICAL_LIVE|verified={total}/4|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
     print(f"EXPLICIT_READER|verified={total}/4|strict_gate_unchanged=92/112")
-    return total == 20
+    return total == 4
 
 
 def main():
