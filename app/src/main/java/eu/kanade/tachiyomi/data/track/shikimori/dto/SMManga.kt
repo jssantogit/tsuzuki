@@ -47,6 +47,7 @@ data class SMManga(
     val english: String? = null,
     val japanese: String? = null,
     val synonyms: List<String>? = null,
+    val volumes: Long? = null,
 ) {
     fun toTrack(trackerId: Long): TrackSearch {
         return TrackSearch.create(trackerId).apply {
@@ -58,6 +59,7 @@ data class SMManga(
                 .filterNot { it == name }
                 .distinct()
             total_chapters = chapters
+            total_volumes = volumes?.takeIf { it > 0 } ?: 0L
             cover_url = poster?.mainUrl.orEmpty()
             summary = description.orEmpty()
             score = this@SMManga.score?.takeIf { it > 0.0 } ?: -1.0
