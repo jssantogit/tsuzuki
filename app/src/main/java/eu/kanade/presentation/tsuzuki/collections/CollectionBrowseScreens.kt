@@ -391,4 +391,3 @@ private fun BrowseMessage(message: String, modifier: Modifier = Modifier) {
         Text(message, style = MaterialTheme.typography.bodyLarge, color = colors.secondary)
     }
 }
-

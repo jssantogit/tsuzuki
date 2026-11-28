@@ -97,7 +97,6 @@ fun TsuzukiProfileScreen(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-
             }
 
             IdentityHeader(
