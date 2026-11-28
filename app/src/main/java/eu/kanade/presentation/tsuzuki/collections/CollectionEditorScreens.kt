@@ -276,12 +276,15 @@ internal fun CollectionEditorScreen(
             if (folderCount == 0) {
                 item(key = "empty_folders") {
                     val colors = defaultSkinColors()
-                    Text(
-                        text = stringResource(MR.strings.tsuzuki_collections_no_folders),
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = colors.secondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    CollectionsAdminSurface {
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_collections_no_folders),
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
             }
 
@@ -572,12 +575,15 @@ internal fun FolderEditorScreen(
             if (renderedListCount == 0) {
                 item(key = "empty_lists") {
                     val colors = defaultSkinColors()
-                    Text(
-                        text = stringResource(MR.strings.tsuzuki_collections_admin_no_lists),
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = colors.secondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    CollectionsAdminSurface {
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_collections_admin_no_lists),
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
             }
 
@@ -704,7 +710,7 @@ private fun EditorFolderCard(
         title = title,
         subtitle = pluralStringResource(
             MR.plurals.tsuzuki_collections_admin_list_count,
-            listCount,
+            if (listCount == 0) 2 else listCount,
             listCount,
         ),
         menuLabel = stringResource(MR.strings.tsuzuki_collections_admin_folder_actions),

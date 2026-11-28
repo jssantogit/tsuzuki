@@ -616,7 +616,9 @@ private fun InstalledProviderRow(
                     containerColor = colors.surface,
                 ) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(MR.strings.tsuzuki_providers_uninstall), color = colors.foreground) },
+                        text = {
+                            Text(stringResource(MR.strings.tsuzuki_providers_uninstall), color = colors.foreground)
+                        },
                         enabled = uninstallEnabled,
                         onClick = {
                             menuExpanded = false
@@ -632,7 +634,7 @@ private fun InstalledProviderRow(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 descriptor.capabilities.take(4).forEach { capability ->
-                    DefaultSkinTag(text = capability.id)
+                    DefaultSkinTag(text = providerCapabilityDisplayName(capability.id))
                 }
             }
         }
@@ -998,6 +1000,16 @@ private fun DefaultSkinAddRepositoryDialog(
         titleContentColor = colors.foreground,
         textContentColor = colors.foreground,
     )
+}
+
+@Composable
+internal fun providerCapabilityDisplayName(id: String): String = when (id) {
+    "acquisition.p2p" -> stringResource(MR.strings.tsuzuki_provider_capability_p2p)
+    "reading.lookup" -> stringResource(MR.strings.tsuzuki_provider_capability_lookup)
+    "reading.chapters" -> stringResource(MR.strings.tsuzuki_provider_capability_chapters)
+    "reading.pages" -> stringResource(MR.strings.tsuzuki_provider_capability_pages)
+    "torrent.search" -> stringResource(MR.strings.tsuzuki_provider_capability_torrent)
+    else -> id
 }
 
 @Composable

@@ -650,26 +650,32 @@ private fun ActiveFiltersCard(
 ) {
     val filters = buildList {
         editor.status?.let {
+            val fieldLabel = stringResource(MR.strings.tsuzuki_list_builder_field_status)
+            val valueLabel = localizedTaxonomyLabel(QueryField.STATUS, it.prettyEnumName())
             add(
                 ActiveFilter(
-                    "${stringResource(MR.strings.tsuzuki_list_builder_field_status)}: ${localizedTaxonomyLabel(QueryField.STATUS, it.prettyEnumName())}",
+                    "$fieldLabel: $valueLabel",
                 ) {
                     onEditorChange(editor.copy(status = null))
                 },
             )
         }
         editor.format?.let {
+            val fieldLabel = stringResource(MR.strings.tsuzuki_list_builder_field_work_type)
+            val valueLabel = localizedTaxonomyLabel(QueryField.WORK_TYPE, it.prettyEnumName())
             add(
                 ActiveFilter(
-                    "${stringResource(MR.strings.tsuzuki_list_builder_field_work_type)}: ${localizedTaxonomyLabel(QueryField.WORK_TYPE, it.prettyEnumName())}",
+                    "$fieldLabel: $valueLabel",
                 ) {
                     onEditorChange(editor.copy(format = null))
                 },
             )
         }
         editor.includeGenre.takeIf(String::isNotBlank)?.let {
+            val fieldLabel = stringResource(MR.strings.tsuzuki_list_builder_field_genre)
+            val valueLabel = localizedTaxonomyLabel(QueryField.GENRE, it)
             add(
-                ActiveFilter("${stringResource(MR.strings.tsuzuki_list_builder_field_genre)}: ${localizedTaxonomyLabel(QueryField.GENRE, it)}") {
+                ActiveFilter("$fieldLabel: $valueLabel") {
                     onEditorChange(editor.copy(includeGenre = ""))
                 },
             )
@@ -1506,7 +1512,10 @@ private fun RemoteLookupFilterSheet(
                 if (selectedValues.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(selectedValues) { (value, included) ->
-                            val name = localizedTaxonomyLabel(capability.field, knownLabels[value] ?: value.localizedLabel())
+                            val name = localizedTaxonomyLabel(
+                                capability.field,
+                                knownLabels[value] ?: value.localizedLabel(),
+                            )
                             DefaultSkinChoiceChip(
                                 text = "${if (included) "+" else "−"} $name ×",
                                 selected = included,
@@ -2366,7 +2375,8 @@ private fun CollectionProviderDescriptor?.localizedSortKeyName(key: CollectionSo
         CollectionSortKey.Standard.RATING -> stringResource(MR.strings.tsuzuki_list_builder_sort_rating)
         CollectionSortKey.Standard.UPDATED -> stringResource(MR.strings.tsuzuki_list_builder_sort_updated)
         CollectionSortKey.Standard.RELEVANCE -> stringResource(MR.strings.tsuzuki_list_builder_sort_relevance)
-        is CollectionSortKey.Provider -> capability?.label ?: stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
+        is CollectionSortKey.Provider -> capability?.label
+            ?: stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
     }
 }
 

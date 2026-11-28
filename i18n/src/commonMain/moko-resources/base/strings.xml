@@ -1638,4 +1638,9 @@
     <string name="tsuzuki_mangaall_source_unsupported">This source and language combination is not supported</string>
     <string name="tsuzuki_mangaall_source_unavailable">Could not save the source preference</string>
     <string name="tsuzuki_reader_scanlation_group">Scanlation group: %1$s</string>
+    <string name="tsuzuki_provider_capability_p2p">Direct P2P</string>
+    <string name="tsuzuki_provider_capability_lookup">Find works</string>
+    <string name="tsuzuki_provider_capability_chapters">Chapters</string>
+    <string name="tsuzuki_provider_capability_pages">Reading pages</string>
+    <string name="tsuzuki_provider_capability_torrent">Torrent search</string>
 </resources>

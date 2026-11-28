@@ -459,6 +459,16 @@ private fun CollectionsOverview(
     onCreate: () -> Unit,
 ) {
     val folderCount = collections.sumOf { it.folders.size }
+    val collectionLabel = pluralStringResource(
+        MR.plurals.tsuzuki_collections_admin_collection_count,
+        if (collections.isEmpty()) 2 else collections.size,
+        collections.size,
+    )
+    val folderLabel = pluralStringResource(
+        MR.plurals.tsuzuki_collections_admin_folder_count,
+        if (folderCount == 0) 2 else folderCount,
+        folderCount,
+    )
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -466,15 +476,7 @@ private fun CollectionsOverview(
     ) {
         val colors = defaultSkinColors()
         Text(
-            text = "${pluralStringResource(
-                MR.plurals.tsuzuki_collections_admin_collection_count,
-                if (collections.isEmpty()) 2 else collections.size,
-                collections.size,
-            )} · ${pluralStringResource(
-                MR.plurals.tsuzuki_collections_admin_folder_count,
-                if (folderCount == 0) 2 else folderCount,
-                folderCount,
-            )}",
+            text = "$collectionLabel · $folderLabel",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.secondary,
         )
