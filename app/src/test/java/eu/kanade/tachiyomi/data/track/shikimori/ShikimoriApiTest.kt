@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.data.track.shikimori.dto.SMCreatorResponse
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMManga
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMMangaResults
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMSearchResult
+import eu.kanade.tachiyomi.data.tsuzuki.integration.toIntegrationCatalogItem
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 
 class ShikimoriApiTest {
 
@@ -53,6 +55,34 @@ class ShikimoriApiTest {
         track.remote_id shouldBe 42L
         track.title shouldBe "Primary"
         track.alternate_titles shouldBe listOf("English title", "Alternate")
+    }
+
+    @Test
+    fun `published volumes and native lifecycle reach catalog without treating unknown as zero`() {
+        val manga = Json.decodeFromString<SMManga>(
+            """
+            {
+                "id": 42, "name": "Work", "chapters": 120, "volumes": 12, "score": null,
+                "url": "", "status": "released", "poster": null, "airedOn": null,
+                "description": null, "kind": "manga", "personRoles": null
+            }
+            """.trimIndent(),
+        )
+        val track = manga.toTrack(1)
+        track.total_volumes shouldBe 12L
+        val item = track.toIntegrationCatalogItem("shikimori")
+        item.volumeCount shouldBe 12
+        item.chapterCount shouldBe 120
+        item.status shouldBe CatalogItemStatus.COMPLETED
+        manga.copy(volumes = null).toTrack(1).toIntegrationCatalogItem("shikimori").volumeCount shouldBe null
+        manga.copy(volumes = 0).toTrack(1).toIntegrationCatalogItem("shikimori").volumeCount shouldBe null
+        manga.copy(status = "ongoing").toTrack(1).toIntegrationCatalogItem("shikimori").status shouldBe
+            CatalogItemStatus.ONGOING
+        manga.copy(status = "paused").toTrack(1).toIntegrationCatalogItem("shikimori").status shouldBe
+            CatalogItemStatus.ON_HIATUS
+        manga.copy(status = "anons").toTrack(1).toIntegrationCatalogItem("shikimori").status shouldBe
+            CatalogItemStatus.UNKNOWN
+        track.toIntegrationCatalogItem("mangaupdates").status shouldBe CatalogItemStatus.UNKNOWN
     }
 
     @Test
