@@ -370,6 +370,44 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `explicit Han bilingual credits preserve full pseudonyms and reject unrelated or partial credits`() {
+        val item = original.copy(externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555")
+        fun assess(credit: String, source: String): ProviderWorkSourceAssessment =
+            ProviderWorkSourcePortfolio.assess(
+                ProviderId("app.tsuzuki.mangaall"),
+                "en",
+                item.title,
+                setOf(credit),
+                listOf(item.copy(authors = listOf(source))),
+            ).single()
+
+        for ((credit, source) in listOf(
+            "Brownie" to "Brownie (布朗尼)",
+            "Chen Ming" to "Ming Chen (陳明)",
+            "陳明" to "Ming Chen (陳明)",
+            "Brownie (布朗尼)" to "Brownie",
+        )) {
+            val result = assess(credit, source)
+            result.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+            result.canCollectProvisionalChapters shouldBe true
+            result.canPromoteChapters shouldBe false
+            result.canOpenReader shouldBe false
+        }
+        for ((credit, source) in listOf(
+            "Brownie" to "Bulangni",
+            "Brownie" to "Other Creator (布朗尼)",
+            "Brownie" to "Brownie (other creator)",
+            "Brownie" to "Brownie (布朗尼) Studio",
+            "Brownie" to "Brownie (布)",
+            "Brownie" to "Brownie (布朗니)",
+            "Chen" to "Ming Chen (陳明)",
+            "陳" to "Ming Chen (陳明)",
+        )) {
+            assess(credit, source).workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+        }
+    }
+
+    @Test
     fun `romanization is anchored in independently published complete Hangul credits`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val item = original.copy(externalWorkId = "mangadot:42", title = "Independent Fictional Work")
