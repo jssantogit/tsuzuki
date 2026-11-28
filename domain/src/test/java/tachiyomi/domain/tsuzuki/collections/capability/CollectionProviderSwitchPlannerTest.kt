@@ -147,7 +147,9 @@ class CollectionProviderSwitchPlannerTest {
     @Test
     fun `native score scales cannot silently cross providers even for an overlapping value`() {
         val score = QueryExpression.Predicate(QueryField.SCORE, QueryOperator.GREATER_OR_EQUAL, QueryValue.of(8.0))
-        val source = targetCapabilities(scoreScale = CollectionNumericScale(0, 100)).descriptor.copy(providerId = "kitsu")
+        val source = targetCapabilities(
+            scoreScale = CollectionNumericScale(0, 100),
+        ).descriptor.copy(providerId = "kitsu")
         val result = CollectionProviderSwitchPlanner.plan(
             sourceProviderId = source.providerId,
             sourceDescriptor = source,
