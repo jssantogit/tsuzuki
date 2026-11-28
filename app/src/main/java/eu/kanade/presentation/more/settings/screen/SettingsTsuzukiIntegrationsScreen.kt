@@ -51,8 +51,8 @@ import eu.kanade.presentation.more.settings.components.SettingsNavigationRow
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndicator
 import eu.kanade.presentation.track.components.TrackLogoIcon
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
@@ -308,25 +308,19 @@ private fun MalClientIdConfiguration(
 ) {
     var savedClientId by remember(tracker) { mutableStateOf(tracker?.getClientId().orEmpty()) }
     var clientId by remember(tracker) { mutableStateOf(savedClientId) }
-    val colors = defaultSkinColors()
 
     Column(
         modifier = Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            stringResource(MR.strings.tsuzuki_mal_client_id_summary),
-            color = colors.secondary,
-            style = MaterialTheme.typography.bodyMedium,
-        )
         DefaultSkinTextField(
             value = clientId,
             onValueChange = { clientId = it },
             label = stringResource(MR.strings.tsuzuki_mal_client_id_title),
-            supportingText = stringResource(MR.strings.tsuzuki_mal_client_id_setup),
             modifier = Modifier.fillMaxWidth(),
+            showLabel = false,
         )
-        DefaultSkinTextAction(
+        DefaultSkinPrimaryButton(
             text = stringResource(MR.strings.action_save),
             onClick = {
                 tracker?.setClientId(clientId)
@@ -334,7 +328,8 @@ private fun MalClientIdConfiguration(
                 clientId = savedClientId
                 onConfiguredChanged(savedClientId.isNotBlank())
             },
-            modifier = Modifier.alpha(if (tracker != null && clientId.trim() != savedClientId) 1f else 0.45f),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = tracker != null && clientId.trim() != savedClientId,
         )
     }
 }
@@ -402,7 +397,7 @@ private fun ApplicationCredentialsConfiguration(
             visualTransformation = PasswordVisualTransformation(),
             supportingText = setup,
         )
-        DefaultSkinTextAction(
+        DefaultSkinPrimaryButton(
             text = stringResource(MR.strings.action_save),
             onClick = {
                 onSave(editedClientId, editedClientSecret)
@@ -411,16 +406,8 @@ private fun ApplicationCredentialsConfiguration(
                 editedClientId = savedClientId
                 editedClientSecret = savedClientSecret
             },
-            modifier = Modifier.alpha(
-                if (
-                    editedClientId.trim() != savedClientId ||
-                    editedClientSecret.trim() != savedClientSecret
-                ) {
-                    1f
-                } else {
-                    0.45f
-                },
-            ),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = editedClientId.trim() != savedClientId || editedClientSecret.trim() != savedClientSecret,
         )
     }
 }

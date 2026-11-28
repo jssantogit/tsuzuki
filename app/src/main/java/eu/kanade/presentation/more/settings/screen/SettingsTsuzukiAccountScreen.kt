@@ -355,7 +355,7 @@ private fun ConnectedAccountContent(
 ) {
     val colors = defaultSkinColors()
 
-    SettingsGroup(title = stringResource(MR.strings.tsuzuki_account_title)) {
+    SettingsGroup {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

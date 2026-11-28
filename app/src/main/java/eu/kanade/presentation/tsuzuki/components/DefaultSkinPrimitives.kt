@@ -25,9 +25,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -142,6 +146,7 @@ object DefaultSkinShape {
     val Control = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(999.dp)
     val Action = Pill
+    val Field = RoundedCornerShape(26.dp)
 }
 
 @Composable
@@ -340,20 +345,27 @@ fun DefaultSkinTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     supportingText: String? = null,
+    showLabel: Boolean = true,
 ) {
     val colors = defaultSkinColors()
+    var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            color = colors.secondary,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-        )
+        if (showLabel) {
+            Text(
+                text = label,
+                color = colors.secondary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+            )
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = DefaultSkinShape.Control,
+            shape = DefaultSkinShape.Field,
             color = colors.surfaceMuted,
-            border = BorderStroke(1.dp, colors.outline),
+            border = BorderStroke(
+                if (focused) 2.dp else 1.dp,
+                if (focused) colors.foreground else colors.outline,
+            ),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
@@ -363,7 +375,9 @@ fun DefaultSkinTextField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                    .padding(horizontal = 20.dp, vertical = 15.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .semantics { contentDescription = label },
                 singleLine = singleLine,
                 keyboardOptions = keyboardOptions,
                 visualTransformation = visualTransformation,
@@ -393,6 +407,7 @@ fun DefaultSkinFormField(
 ) {
     val colors = defaultSkinColors()
     val errorColor = MaterialTheme.colorScheme.error
+    var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -407,10 +422,17 @@ fun DefaultSkinFormField(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp),
-            shape = DefaultSkinShape.Control,
+            shape = DefaultSkinShape.Field,
             color = colors.surface,
             contentColor = colors.foreground,
-            border = BorderStroke(1.dp, if (error == null) colors.outline else errorColor),
+            border = BorderStroke(
+                if (focused || error != null) 2.dp else 1.dp,
+                when {
+                    error != null -> errorColor
+                    focused -> colors.foreground
+                    else -> colors.outline
+                },
+            ),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
@@ -423,6 +445,7 @@ fun DefaultSkinFormField(
                     onValueChange = onValueChange,
                     modifier = Modifier
                         .weight(1f)
+                        .onFocusChanged { focused = it.isFocused }
                         .semantics {
                             contentDescription = label
                             if (error != null) this.error(error)

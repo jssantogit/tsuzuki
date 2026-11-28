@@ -35,9 +35,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
@@ -120,22 +120,10 @@ class SettingsTsuzukiTrackingServiceScreen(
                 .background(colors.canvas)
                 .statusBarsPadding(),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DefaultSkinTextAction(
-                    text = stringResource(MR.strings.tsuzuki_navigation_back),
-                    onClick = navigator::pop,
-                )
-                DefaultSkinPageTitle(
-                    text = tracker?.name ?: stringResource(MR.strings.tsuzuki_tracking_account),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            SettingsPageHeader(
+                title = tracker?.name ?: stringResource(MR.strings.tsuzuki_tracking_account),
+                navigateUp = navigator::pop,
+            )
 
             if (tracker == null) {
                 Box(
@@ -226,15 +214,12 @@ private fun TrackingServiceContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = DefaultSkinSpacing.PageHorizontal,
-            end = DefaultSkinSpacing.PageHorizontal,
+            start = 16.dp,
+            end = 16.dp,
             bottom = 32.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Row),
     ) {
-        item(key = "account_label") {
-            DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_tracking_account))
-        }
         item(key = "account") {
             DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -274,11 +259,13 @@ private fun TrackingServiceContent(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = stringResource(loginDescriptionRes(tracker)),
-                        color = colors.secondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    if (!isLoggedIn) {
+                        Text(
+                            text = stringResource(loginDescriptionRes(tracker)),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     DefaultSkinPrimaryButton(
                         text = stringResource(
                             if (isLoggedIn) {

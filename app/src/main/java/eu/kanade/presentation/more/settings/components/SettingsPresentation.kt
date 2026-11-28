@@ -88,7 +88,10 @@ internal fun SettingsPageHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 navigateUp?.let { onBack ->
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.size(48.dp).clip(DefaultSkinShape.Action).background(colors.surface),
+                    ) {
                         Icon(
                             imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
                             contentDescription = stringResource(MR.strings.action_bar_up_description),
