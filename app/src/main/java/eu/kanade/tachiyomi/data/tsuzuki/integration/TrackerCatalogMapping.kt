@@ -31,7 +31,15 @@ internal fun TrackSearch.toIntegrationCatalogItem(providerId: String): CatalogIt
     artists = artists.filter(String::isNotBlank).distinct(),
     genres = genres.filter(String::isNotBlank).distinct(),
     tags = tags.filter(String::isNotBlank).distinct(),
-    status = publishing_status.toCatalogStatus(),
+    status = if (providerId == "shikimori") {
+        when (publishing_status.trim().lowercase()) {
+            "released" -> CatalogItemStatus.COMPLETED
+            "paused" -> CatalogItemStatus.ON_HIATUS
+            else -> publishing_status.toCatalogStatus()
+        }
+    } else {
+        publishing_status.toCatalogStatus()
+    },
     format = publishing_type.toCatalogFormat(),
     startDate = start_date.ifBlank { null },
     endDate = end_date.ifBlank { null },
