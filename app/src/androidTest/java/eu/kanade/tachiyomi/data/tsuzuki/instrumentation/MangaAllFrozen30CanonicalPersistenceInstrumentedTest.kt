@@ -283,7 +283,10 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
 
         fun ownerScope(index: Int): String = if (catalogScope == "explicit_plan") {
             plan[index - 1].getValue("catalog").jsonPrimitive.content.also {
-                require(it in setOf("mangaupdates", "shikimori") || ((japanese || historical) && it in setOf("mal", "kitsu")))
+                require(
+                    it in setOf("mangaupdates", "shikimori") ||
+                        ((japanese || historical) && it in setOf("mal", "kitsu")),
+                )
             }
         } else {
             catalogScope
@@ -758,7 +761,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             val owner = requireNotNull(identity.identity)
             if (!matchesAttestedOwner(index, owner.provider, owner.providerId)) return "CATALOG_ATTESTED_OWNER_CHANGED"
             if (historical) {
-                val expected = plan[index - 1].getValue("creatorDigests").jsonArray.map { it.jsonPrimitive.content }.toSet()
+                val expected = plan[index - 1].getValue("creatorDigests").jsonArray.map {
+                    it.jsonPrimitive.content
+                }.toSet()
                 val observed = (owner.authors + owner.artists).map(::mangaAllCatalogCreatorKey).map(::hash).toSet()
                 if (expected.isEmpty() || observed != expected) return "CATALOG_ATTESTED_CREDITS_CHANGED"
             } else if (mixed) {
