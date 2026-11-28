@@ -5,6 +5,12 @@ on:
     branches: ['probe/mangaall-dual-source-scale30-*']
     paths:
       - '.github/workflows/home-hero-offline.yml'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/components/**'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/search/**'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/collections/CollectionBrowseScreens.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/library/CanonicalLibraryScreen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/detail/**'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/components/CatalogViewFiltersTest.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/home/interactor/GetHomeHero.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/home/GetHomeHeroTest.kt'
       - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/home/TsuzukiHomeScreenModel.kt'
@@ -38,7 +44,7 @@ jobs:
         run: |
           ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' \
-            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' \
             --stacktrace
       - name: Report test scope
         run: echo 'HOME_HERO_OFFLINE|domain=PASS|app=PASS|physical=NOT_TESTED|mangaall_live=NOT_STARTED'

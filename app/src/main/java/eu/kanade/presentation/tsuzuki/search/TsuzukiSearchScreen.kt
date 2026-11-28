@@ -36,8 +36,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -49,6 +52,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -63,6 +68,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverBlock
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverKind
 import eu.kanade.tachiyomi.ui.tsuzuki.search.SearchState
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.FilterList
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
@@ -89,6 +96,13 @@ fun TsuzukiSearchScreen(
     val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
     val resultItems = (state as? SearchState.Results)?.items.orEmpty()
     val currentFormats = resultItems.map { it.format }.distinct()
+    var filters by remember { mutableStateOf(CatalogViewFilters()) }
+    var showFilters by remember { mutableStateOf(false) }
+    val filterItems = when (state) {
+        is SearchState.Results -> state.items
+        is SearchState.Discover -> state.blocks.flatMap { it.items }
+        else -> emptyList()
+    }
 
     LaunchedEffect(observedFormats, currentFormats) {
         val additions = currentFormats.filterNot(observedFormats::contains)
@@ -101,7 +115,7 @@ fun TsuzukiSearchScreen(
     }
 
     val resultGroups = observedFormats.mapNotNull { format ->
-        resultItems.filter { it.format == format }
+        resultItems.filter { it.format == format && filters.matches(it) }
             .takeIf { it.isNotEmpty() }
             ?.let { format to it }
     }
@@ -121,10 +135,22 @@ fun TsuzukiSearchScreen(
         ) {
             item(key = "search_header", contentType = "search_header") {
                 Column(Modifier.testTag("tsuzuki_search_header"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    DefaultSkinPageTitle(
-                        text = stringResource(MR.strings.tsuzuki_navigation_search),
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DefaultSkinPageTitle(
+                            text = stringResource(MR.strings.tsuzuki_navigation_search),
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { showFilters = true }) {
+                            Icon(
+                                MaterialSymbols.Rounded.FilterList,
+                                stringResource(MR.strings.tsuzuki_library_filters),
+                                tint = if (filters.active) colors.foreground else colors.secondary,
+                            )
+                        }
+                    }
                     SearchField(
                         query = query,
                         onQueryChange = onQueryChange,
@@ -148,8 +174,26 @@ fun TsuzukiSearchScreen(
                     onRecentSearch,
                     onOpenIntegrations,
                 )
-                is SearchState.Discover -> discoverContent(state, onRecentSearch, onClearRecent, onResultClick)
-                is SearchState.Results -> catalogItems(resultGroups, onResultClick)
+                is SearchState.Discover -> {
+                    val filtered = state.copy(
+                        blocks = state.blocks.map { block -> block.copy(items = block.items.filter { filters.matches(it) }) },
+                    )
+                    discoverContent(filtered, onRecentSearch, onClearRecent, onResultClick)
+                    if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {
+                        item(key = "filtered_empty") {
+                            MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
+                        }
+                    }
+                }
+                is SearchState.Results -> {
+                    if (filters.active && resultGroups.isEmpty()) {
+                        item(key = "filtered_empty") {
+                            MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
+                        }
+                    } else {
+                        catalogItems(resultGroups, onResultClick)
+                    }
+                }
                 is SearchState.Empty -> item(key = "empty") {
                     MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
                 }
@@ -162,6 +206,9 @@ fun TsuzukiSearchScreen(
                 }
             }
         }
+    }
+    if (showFilters) {
+        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
     }
 }
 

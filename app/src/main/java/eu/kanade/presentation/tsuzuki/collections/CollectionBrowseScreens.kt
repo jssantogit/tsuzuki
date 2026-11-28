@@ -27,15 +27,23 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
@@ -46,6 +54,8 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
@@ -152,6 +162,11 @@ private fun FolderCatalogReady(
 ) {
     val colors = defaultSkinColors()
     val direct = state.preferredListId != null
+    var query by remember(state.folder.folderId) { mutableStateOf("") }
+    var showSearch by remember(state.folder.folderId) { mutableStateOf(false) }
+    var filters by remember(state.folder.folderId) { mutableStateOf(CatalogViewFilters()) }
+    var showFilters by remember(state.folder.folderId) { mutableStateOf(false) }
+    val filterItems = (state.content as? FolderCatalogContent.Content)?.items.orEmpty()
     val enabledLists = state.folder.lists.filter { it.enabled }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
     BoxWithConstraints(modifier) {
         LazyVerticalGrid(
@@ -161,7 +176,36 @@ private fun FolderCatalogReady(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "title", span = { GridItemSpan(maxLineSpan) }) { BrowseTitle(title) }
+            item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { BrowseTitle(title) }
+                    IconButton(onClick = {
+                        showSearch = !showSearch
+                        if (!showSearch) query = ""
+                    }) {
+                        Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
+                    }
+                    IconButton(onClick = { showFilters = true }) {
+                        Icon(
+                            MaterialSymbols.Rounded.FilterList,
+                            stringResource(MR.strings.tsuzuki_library_filters),
+                            tint = if (filters.active) colors.foreground else colors.secondary,
+                        )
+                    }
+                }
+            }
+            if (showSearch) {
+                item(key = "folder_search", span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = DefaultSkinShape.Control,
+                        label = { Text(stringResource(MR.strings.tsuzuki_library_search)) },
+                    )
+                }
+            }
             if (!direct && state.folder.childFolders.isNotEmpty()) {
                 item(key = "child_folders", span = { GridItemSpan(maxLineSpan) }) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -235,7 +279,8 @@ private fun FolderCatalogReady(
                     }
                 }
                 is FolderCatalogContent.Content -> {
-                    if (content.items.isEmpty()) {
+                    val visibleItems = content.items.filter { filters.matches(it, query) }
+                    if (visibleItems.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 stringResource(MR.strings.tsuzuki_catalog_empty),
@@ -243,7 +288,7 @@ private fun FolderCatalogReady(
                             )
                         }
                     } else {
-                        items(content.items, key = { "${it.provider}:${it.providerId}" }) { item ->
+                        items(visibleItems, key = { "${it.provider}:${it.providerId}" }) { item ->
                             CatalogGridItem(item, { onCatalogItem(item) })
                         }
                     }
@@ -260,6 +305,9 @@ private fun FolderCatalogReady(
                 }
             }
         }
+    }
+    if (showFilters) {
+        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
     }
 }
 
