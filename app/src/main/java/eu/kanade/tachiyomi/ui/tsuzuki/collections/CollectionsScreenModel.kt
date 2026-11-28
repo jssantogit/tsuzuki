@@ -11,6 +11,7 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -376,6 +377,7 @@ class CollectionsScreenModel(
                 lookupId = lookupId,
                 query = query.takeIf(String::isNotBlank),
             )
+            ensureActive()
             filterLookupStates.value = filterLookupStates.value + (
                 key to result.fold(
                     onSuccess = { options ->
@@ -429,6 +431,7 @@ class CollectionsScreenModel(
                 ),
             )
 
+            ensureActive()
             draftPreviewState.value = when (result) {
                 is ExecuteCollectionDraftResult.Page -> CollectionDraftPreviewState.Content(
                     items = result.page.items,

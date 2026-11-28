@@ -1,5 +1,6 @@
 package eu.kanade.presentation.tsuzuki.collections
 
+import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -16,6 +17,17 @@ import tachiyomi.domain.tsuzuki.collections.query.QueryOperator
 import tachiyomi.domain.tsuzuki.collections.query.QueryValue
 
 class RemoteLookupDraftTest {
+
+    @Test
+    fun `only results matching the current search can be selected`() {
+        val ready = CollectionFilterLookupState.Ready("action", emptyList())
+        val error = CollectionFilterLookupState.Error("action", "offline")
+        ready.forCurrentQuery("action") shouldBe ready
+        ready.forCurrentQuery("romance") shouldBe null
+        error.forCurrentQuery("romance") shouldBe null
+        CollectionFilterLookupState.Loading("romance").forCurrentQuery("romance") shouldBe
+            CollectionFilterLookupState.Loading("romance")
+    }
 
     @Test
     fun `opening copies applied include and exclude values into the local draft`() {

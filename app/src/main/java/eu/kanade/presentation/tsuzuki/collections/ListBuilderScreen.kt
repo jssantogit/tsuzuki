@@ -1454,6 +1454,7 @@ private fun RemoteLookupFilterSheet(
     val colors = defaultSkinColors()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE
+    val currentLookup = lookupState.forCurrentQuery(state.query)
     var knownLabels by remember(capability.id) { mutableStateOf(emptyMap<QueryValue, String>()) }
     LaunchedEffect(lookupState) {
         if (lookupState is CollectionFilterLookupState.Ready) {
@@ -1533,7 +1534,7 @@ private fun RemoteLookupFilterSheet(
                         .weight(1f)
                         .heightIn(max = 360.dp),
                 ) {
-                    when (lookupState) {
+                    when (currentLookup) {
                         null,
                         CollectionFilterLookupState.Idle,
                         -> Text(
@@ -1547,12 +1548,12 @@ private fun RemoteLookupFilterSheet(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         is CollectionFilterLookupState.Error -> Text(
-                            text = lookupState.message,
+                            text = currentLookup.message,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         is CollectionFilterLookupState.Ready -> {
-                            if (lookupState.options.isEmpty()) {
+                            if (currentLookup.options.isEmpty()) {
                                 Text(
                                     text = stringResource(MR.strings.tsuzuki_list_builder_lookup_no_results),
                                     color = colors.secondary,
@@ -1563,7 +1564,7 @@ private fun RemoteLookupFilterSheet(
                                     modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    items(lookupState.options, key = { option -> option.id }) { option ->
+                                    items(currentLookup.options, key = { option -> option.id }) { option ->
                                         val included = option.value in state.draft.includeValues
                                         val excluded = option.value in state.draft.excludeValues
                                         Row(
@@ -1619,6 +1620,13 @@ private fun RemoteLookupFilterSheet(
             }
         }
     }
+}
+
+internal fun CollectionFilterLookupState?.forCurrentQuery(query: String): CollectionFilterLookupState? = when (this) {
+    is CollectionFilterLookupState.Ready -> takeIf { it.query == query }
+    is CollectionFilterLookupState.Error -> takeIf { it.query == query }
+    is CollectionFilterLookupState.Loading -> takeIf { it.query == query }
+    else -> this
 }
 
 @Composable

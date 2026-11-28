@@ -10,6 +10,7 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzuki*Screen.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/search/**'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/collections/**'
+      - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/collections/**'
       - 'app/src/test/java/eu/kanade/presentation/tsuzuki/collections/**'
       - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_list_builder.xml'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/profile/**'
@@ -52,7 +53,7 @@ jobs:
         run: |
           ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' --tests '*CollectionProviderSwitchPlannerTest' \
-            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' \
             --stacktrace
       - name: Report test scope
         run: echo 'HOME_HERO_OFFLINE|domain=PASS|app=PASS|physical=NOT_TESTED|mangaall_live=NOT_STARTED'
