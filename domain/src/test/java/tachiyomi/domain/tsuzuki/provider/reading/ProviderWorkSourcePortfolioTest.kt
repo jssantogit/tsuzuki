@@ -385,6 +385,7 @@ class ProviderWorkSourcePortfolioTest {
             "Brownie" to "Brownie (布朗尼)",
             "Chen Ming" to "Ming Chen (陳明)",
             "陳明" to "Ming Chen (陳明)",
+            "陳 明" to "Ming Chen (陳明)",
             "Brownie (布朗尼)" to "Brownie",
         )) {
             val result = assess(credit, source)
@@ -402,6 +403,7 @@ class ProviderWorkSourcePortfolioTest {
             "Brownie" to "Brownie (布朗니)",
             "Chen" to "Ming Chen (陳明)",
             "陳" to "Ming Chen (陳明)",
+            "明 陳" to "Ming Chen (陳明)",
         )) {
             assess(credit, source).workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
         }

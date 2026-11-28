@@ -267,6 +267,11 @@ object ProviderWorkSourcePortfolio {
         if (HANGUL_CREDIT.matches(trimmed)) {
             return "hangul:" + trimmed.replace(WHITESPACE, "")
         }
+        // Preserve the complete native Han sequence as well; sorting spaced
+        // characters would conflate distinct names.
+        if (HAN_CREDIT.matches(trimmed)) {
+            return "han:" + trimmed.replace(WHITESPACE, "")
+        }
         val tokens = trimmed.lowercase()
             .split(CREATOR_SEPARATORS)
             .filter(String::isNotBlank)
