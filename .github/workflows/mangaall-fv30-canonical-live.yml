@@ -192,3 +192,5 @@ jobs:
           path: fv30-canonical-live-results/summary.json
           if-no-files-found: error
           retention-days: 90
+
+# Retry after exact canonical Spotless formatting correction.
