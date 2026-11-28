@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api repos/$GH_REPO/actions/runs/46147126617 | jq -e '.head_sha=="c550e061f892ccc7efce843bd98e1bf479c65097" and .status=="completed"'
-          gh run download 46147126617 --name credit-bridge-summary --dir focused-history
+          gh run download 46147126617 --name fv30-canonical-live-summary --dir focused-history
           gh run download 46147126617 --name fv30-canonical-plans --dir app/src/androidTest/assets
           python3 .github/scripts/stage_mangaall_credit_bridge.py
           python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
