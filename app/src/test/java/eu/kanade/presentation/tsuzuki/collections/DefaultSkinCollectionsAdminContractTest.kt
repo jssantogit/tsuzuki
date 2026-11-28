@@ -272,7 +272,7 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation shouldContain "ModalBottomSheet("
         presentation shouldContain ".background(colors.canvas)"
         presentation shouldContain "containerColor = colors.surface"
-        presentation shouldContain "scrimColor = colors.foreground.copy"
+        presentation shouldContain "scrimColor = Color.Black.copy"
         presentation shouldNotContain "AlertDialog("
         presentation shouldNotContain "MaterialTheme.colorScheme"
         val navigation = readAppSource("components/DefaultSkinNavigationHeader.kt")

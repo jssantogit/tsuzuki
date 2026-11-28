@@ -466,7 +466,15 @@ private fun CollectionsOverview(
     ) {
         val colors = defaultSkinColors()
         Text(
-            stringResource(MR.strings.tsuzuki_collections_totals, collections.size, folderCount),
+            text = "${pluralStringResource(
+                MR.plurals.tsuzuki_collections_admin_collection_count,
+                if (collections.isEmpty()) 2 else collections.size,
+                collections.size,
+            )} · ${pluralStringResource(
+                MR.plurals.tsuzuki_collections_admin_folder_count,
+                if (folderCount == 0) 2 else folderCount,
+                folderCount,
+            )}",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.secondary,
         )
@@ -583,7 +591,7 @@ private fun CollectionCard(
                 Text(
                     text = pluralStringResource(
                         MR.plurals.tsuzuki_collections_admin_folder_count,
-                        graph.folders.size,
+                        if (graph.folders.isEmpty()) 2 else graph.folders.size,
                         graph.folders.size,
                     ),
                     style = MaterialTheme.typography.bodySmall,

@@ -131,4 +131,8 @@
         <item quantity="one">%1$d lista</item>
         <item quantity="other">%1$d listas</item>
     </plurals>
+    <plurals name="tsuzuki_collections_admin_collection_count">
+        <item quantity="one">%1$d coleção</item>
+        <item quantity="other">%1$d coleções</item>
+    </plurals>
 </resources>

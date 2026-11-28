@@ -338,6 +338,7 @@ private fun QuickListBuilder(
                         label = stringResource(MR.strings.tsuzuki_list_builder_catalog_source),
                         current = editor.providerId,
                         options = sources,
+                        showLabel = false,
                         display = { providerId ->
                             providerDescriptors
                                 .firstOrNull { it.providerId == providerId }
@@ -410,6 +411,7 @@ private fun QuickListBuilder(
                         label = stringResource(MR.strings.tsuzuki_list_builder_sort),
                         current = selectedSort.key,
                         options = sortKeys.map { it.key },
+                        showLabel = false,
                         display = { key -> descriptor.localizedSortKeyName(key) },
                         onSelect = { key ->
                             val next = sortOptions.first { it.key == key }
@@ -650,7 +652,7 @@ private fun ActiveFiltersCard(
         editor.status?.let {
             add(
                 ActiveFilter(
-                    "${stringResource(MR.strings.tsuzuki_list_builder_field_status)}: ${it.prettyEnumName()}",
+                    "${stringResource(MR.strings.tsuzuki_list_builder_field_status)}: ${localizedTaxonomyLabel(QueryField.STATUS, it.prettyEnumName())}",
                 ) {
                     onEditorChange(editor.copy(status = null))
                 },
@@ -659,7 +661,7 @@ private fun ActiveFiltersCard(
         editor.format?.let {
             add(
                 ActiveFilter(
-                    "${stringResource(MR.strings.tsuzuki_list_builder_field_work_type)}: ${it.prettyEnumName()}",
+                    "${stringResource(MR.strings.tsuzuki_list_builder_field_work_type)}: ${localizedTaxonomyLabel(QueryField.WORK_TYPE, it.prettyEnumName())}",
                 ) {
                     onEditorChange(editor.copy(format = null))
                 },
@@ -667,7 +669,7 @@ private fun ActiveFiltersCard(
         }
         editor.includeGenre.takeIf(String::isNotBlank)?.let {
             add(
-                ActiveFilter("${stringResource(MR.strings.tsuzuki_list_builder_field_genre)}: $it") {
+                ActiveFilter("${stringResource(MR.strings.tsuzuki_list_builder_field_genre)}: ${localizedTaxonomyLabel(QueryField.GENRE, it)}") {
                     onEditorChange(editor.copy(includeGenre = ""))
                 },
             )
@@ -827,7 +829,7 @@ private fun DescriptorFilterControl(
             val options = source.values
                 .mapNotNull { option ->
                     val value = option.value as? QueryValue.StringValue ?: return@mapNotNull null
-                    option.label to value.value
+                    localizedTaxonomyLabel(capability.field, option.label) to value.value
                 }
             if (options.isNotEmpty()) {
                 if (capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE) {
@@ -1504,7 +1506,7 @@ private fun RemoteLookupFilterSheet(
                 if (selectedValues.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(selectedValues) { (value, included) ->
-                            val name = knownLabels[value] ?: value.localizedLabel()
+                            val name = localizedTaxonomyLabel(capability.field, knownLabels[value] ?: value.localizedLabel())
                             DefaultSkinChoiceChip(
                                 text = "${if (included) "+" else "−"} $name ×",
                                 selected = included,
@@ -1558,7 +1560,7 @@ private fun RemoteLookupFilterSheet(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Text(
-                                                text = option.label,
+                                                text = localizedTaxonomyLabel(capability.field, option.label),
                                                 modifier = Modifier.weight(1f),
                                                 style = MaterialTheme.typography.bodyLarge,
                                             )
@@ -2151,6 +2153,7 @@ private fun <T> BuilderDropdown(
     enabled: Boolean = true,
     optionText: ((T) -> String)? = null,
     leadingContent: (@Composable (T) -> Unit)? = null,
+    showLabel: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var query by remember(label) { mutableStateOf("") }
@@ -2158,11 +2161,13 @@ private fun <T> BuilderDropdown(
     val shape = eu.kanade.presentation.tsuzuki.components.DefaultSkinShape.Control
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.secondary,
-        )
+        if (showLabel) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.secondary,
+            )
+        }
         androidx.compose.foundation.layout.Box {
             Row(
                 modifier = Modifier
@@ -2201,6 +2206,7 @@ private fun <T> BuilderDropdown(
                     onDismissRequest = { expanded = false },
                     containerColor = colors.surface,
                     contentColor = colors.foreground,
+                    scrimColor = Color.Black.copy(alpha = 0.48f),
                     tonalElevation = 0.dp,
                 ) {
                     Column(
@@ -2423,7 +2429,7 @@ private fun QueryExpression.localizedSummary(descriptor: CollectionProviderDescr
     is QueryExpression.Predicate -> {
         val fieldLabel = descriptor?.filters?.firstOrNull { it.field == field }?.localizedLabel()
             ?: localizedFieldLabel(field)
-        val valueLabel = value.localizedLabel()
+        val valueLabel = localizedTaxonomyLabel(field, value.localizedLabel())
         when (operator) {
             QueryOperator.EQUALS -> stringResource(
                 MR.strings.tsuzuki_list_builder_summary_equals,
@@ -2488,6 +2494,53 @@ private fun QueryExpression.localizedSummary(descriptor: CollectionProviderDescr
 private fun localizedFieldLabel(field: QueryField): String = when (field) {
     is QueryField.Standard -> field.localizedLabel()
     is QueryField.Custom -> field.identifier
+}
+
+@Composable
+private fun localizedTaxonomyLabel(field: QueryField, label: String): String {
+    val key = label.trim().lowercase().replace('_', ' ').replace('-', ' ')
+    val resource = when (field) {
+        QueryField.GENRE -> when (key) {
+            "action" -> MR.strings.tsuzuki_list_builder_value_action
+            "adventure" -> MR.strings.tsuzuki_list_builder_value_adventure
+            "anime influenced" -> MR.strings.tsuzuki_list_builder_value_anime_influenced
+            "cars" -> MR.strings.tsuzuki_list_builder_value_cars
+            "comedy" -> MR.strings.tsuzuki_list_builder_value_comedy
+            "cooking" -> MR.strings.tsuzuki_list_builder_value_cooking
+            "crime" -> MR.strings.tsuzuki_list_builder_value_crime
+            "drama" -> MR.strings.tsuzuki_list_builder_value_drama
+            "fantasy" -> MR.strings.tsuzuki_list_builder_value_fantasy
+            "gore" -> MR.strings.tsuzuki_list_builder_value_gore
+            "horror" -> MR.strings.tsuzuki_list_builder_value_horror
+            "mystery" -> MR.strings.tsuzuki_list_builder_value_mystery
+            "psychological" -> MR.strings.tsuzuki_list_builder_value_psychological
+            "romance" -> MR.strings.tsuzuki_list_builder_value_romance
+            "science fiction" -> MR.strings.tsuzuki_list_builder_value_science_fiction
+            "slice of life" -> MR.strings.tsuzuki_list_builder_value_slice_of_life
+            "sports" -> MR.strings.tsuzuki_list_builder_value_sports
+            "supernatural" -> MR.strings.tsuzuki_list_builder_value_supernatural
+            "sci fi" -> MR.strings.tsuzuki_list_builder_value_science_fiction
+            else -> null
+        }
+        QueryField.WORK_TYPE -> when (key) {
+            "manga" -> MR.strings.tsuzuki_list_builder_value_manga
+            "novel" -> MR.strings.tsuzuki_list_builder_value_novel
+            "one shot" -> MR.strings.tsuzuki_list_builder_value_one_shot
+            "doujin" -> MR.strings.tsuzuki_list_builder_value_doujin
+            else -> null
+        }
+        QueryField.STATUS -> when (key) {
+            "ongoing" -> MR.strings.tsuzuki_list_builder_value_ongoing
+            "completed" -> MR.strings.tsuzuki_list_builder_value_completed
+            "hiatus" -> MR.strings.tsuzuki_list_builder_value_hiatus
+            "cancelled" -> MR.strings.tsuzuki_list_builder_value_cancelled
+            "finished" -> MR.strings.tsuzuki_list_builder_value_completed
+            "canceled" -> MR.strings.tsuzuki_list_builder_value_cancelled
+            else -> null
+        }
+        else -> null
+    }
+    return resource?.let { stringResource(it) } ?: label
 }
 
 @Composable

@@ -25,7 +25,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,8 +40,8 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
@@ -201,13 +200,13 @@ private fun FolderCatalogReady(
         ) {
             if (showSearch) {
                 item(key = "folder_search", span = { GridItemSpan(maxLineSpan) }) {
-                    OutlinedTextField(
+                    DefaultSkinTextField(
                         value = query,
                         onValueChange = onQueryChange,
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = DefaultSkinShape.Control,
-                        label = { Text(stringResource(MR.strings.tsuzuki_library_search)) },
+                        label = stringResource(MR.strings.tsuzuki_library_search),
+                        placeholder = stringResource(MR.strings.tsuzuki_library_search),
+                        showLabel = false,
                     )
                 }
             }

@@ -351,6 +351,7 @@ fun DefaultSkinTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     supportingText: String? = null,
     showLabel: Boolean = true,
+    placeholder: String? = null,
 ) {
     val colors = defaultSkinColors()
     var focused by remember { mutableStateOf(false) }
@@ -388,6 +389,14 @@ fun DefaultSkinTextField(
                 visualTransformation = visualTransformation,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
                 cursorBrush = SolidColor(colors.foreground),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (value.isEmpty() && placeholder != null) {
+                            Text(placeholder, color = colors.secondary, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        innerTextField()
+                    }
+                },
             )
         }
         supportingText?.takeIf(String::isNotBlank)?.let {
