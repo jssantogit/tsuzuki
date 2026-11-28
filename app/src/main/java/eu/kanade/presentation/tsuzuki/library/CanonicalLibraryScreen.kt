@@ -220,11 +220,22 @@ private fun CanonicalLibraryHeader(
                 )
             }
             DefaultSkinToolbarAction(onClick = onShowFilters) {
-                Icon(
-                    MaterialSymbols.Rounded.FilterList,
-                    stringResource(MR.strings.tsuzuki_library_filters),
-                    tint = colors.foreground,
-                )
+                BadgedBox(
+                    badge = {
+                        if (advancedFilterCount > 0) {
+                            Badge(
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent,
+                            ) { Text(advancedFilterCount.toString()) }
+                        }
+                    },
+                ) {
+                    Icon(
+                        MaterialSymbols.Rounded.FilterList,
+                        stringResource(MR.strings.tsuzuki_library_filters),
+                        tint = colors.foreground,
+                    )
+                }
             }
         }
         return

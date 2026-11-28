@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,27 +79,18 @@ internal fun SettingsPageHeader(
         )
         return
     }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp, bottom = DefaultSkinSpacing.Section),
-    ) {
-        CompositionLocalProvider(LocalContentColor provides colors.foreground) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(modifier = Modifier.weight(1f))
-                actions()
-            }
+    CompositionLocalProvider(LocalContentColor provides colors.foreground) {
+        Row(
+            modifier = modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = DefaultSkinSpacing.Section)
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DefaultSkinPageTitle(text = title, modifier = Modifier.weight(1f))
+            actions()
         }
-        DefaultSkinPageTitle(
-            text = title,
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }
 
