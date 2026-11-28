@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -46,8 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.tsuzuki.collections.FolderTile
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -220,11 +221,22 @@ private fun HomeHero(
             .fillMaxSize()
             .background(colors.canvas),
     ) {
-        AsyncImage(
-            model = item.bannerUrl ?: item.coverUrl,
+        val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
+        val trace = remember(item.provider, item.providerId, recorder.sessionId) {
+            DiagnosticTrace.start(
+                recorder = recorder,
+                workflow = DiagnosticWorkflow.ARTWORK_RESOLUTION,
+                subsystem = DiagnosticSubsystem.IMAGE,
+            )
+        }
+        MangaCoverFrame(
+            data = item.bannerUrl?.takeIf { it.isNotBlank() },
+            fallbackData = listOf(item.coverUrl?.takeIf { it.isNotBlank() }),
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
+            shape = RectangleShape,
             modifier = Modifier.fillMaxSize(),
+            onLoadEvent = { trace.recordArtworkLoad(it) },
         )
         Box(
             modifier = Modifier

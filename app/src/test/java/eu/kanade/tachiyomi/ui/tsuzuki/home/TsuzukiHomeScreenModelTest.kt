@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -85,7 +86,7 @@ class TsuzukiHomeScreenModelTest {
             ),
         )
         val getHomeHero = mockk<GetHomeHero>()
-        coEvery { getHomeHero.await(any(), any()) } returns heroes
+        every { getHomeHero.subscribe(any(), any()) } returns flowOf(heroes)
         val model = createModel(
             continueReading = MutableStateFlow(emptyList()),
             sections = MutableStateFlow(emptyList()),
@@ -308,7 +309,7 @@ class TsuzukiHomeScreenModelTest {
 
     private fun defaultHomeHero(): GetHomeHero {
         return mockk<GetHomeHero>().also { interactor ->
-            coEvery { interactor.await(any(), any()) } returns emptyList()
+            every { interactor.subscribe(any(), any()) } returns flowOf(emptyList())
         }
     }
 
