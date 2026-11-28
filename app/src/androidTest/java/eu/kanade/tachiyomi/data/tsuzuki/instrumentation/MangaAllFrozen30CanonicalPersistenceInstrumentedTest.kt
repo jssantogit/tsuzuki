@@ -1033,7 +1033,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     if (observed.size > 1) break
                     if (inventoryMode == "0" &&
                         observed.singleOrNull()?.let { resolver.options(it.id).isNotEmpty() } == true
-                    ) break
+                    ) {
+                        break
+                    }
                     // Each refresh uses the same source/lane budget; only the
                     // bounded window of independently observed names changes.
                     val result = refreshForBatch(batch, references, creatorGroups)
