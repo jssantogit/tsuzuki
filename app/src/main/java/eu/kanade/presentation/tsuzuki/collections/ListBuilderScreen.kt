@@ -64,6 +64,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
@@ -337,6 +338,9 @@ private fun QuickListBuilder(
                         },
                         onSelect = onProviderSelect,
                         enabled = sources.isNotEmpty(),
+                        leadingContent = { providerId ->
+                            IntegrationBrandIcon(providerId, size = 32.dp)
+                        },
                     )
                 } else {
                     BuilderReadOnlyValue(
@@ -392,13 +396,39 @@ private fun QuickListBuilder(
             item(key = "sort") {
                 BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_sort)) {
                     val selectedSort = editor.sort.takeIf { it in sortOptions } ?: sortOptions.first()
+                    val sortKeys = sortOptions.distinctBy { it.key }
+                    val directions = sortOptions.filter { it.key == selectedSort.key }
                     BuilderDropdown(
                         label = stringResource(MR.strings.tsuzuki_list_builder_sort),
-                        current = selectedSort,
-                        options = sortOptions,
-                        display = { sort -> descriptor.localizedSortDisplayName(sort) },
-                        onSelect = { onEditorChange(editor.copy(sort = it)) },
+                        current = selectedSort.key,
+                        options = sortKeys.map { it.key },
+                        display = { key -> descriptor.localizedSortKeyName(key) },
+                        onSelect = { key ->
+                            val next = sortOptions.first { it.key == key }
+                            if (key != selectedSort.key) onEditorChange(editor.copy(sort = next))
+                        },
                     )
+                    if (directions.size > 1) {
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_list_builder_sort_direction),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            directions.forEach { option ->
+                                DefaultSkinChoiceChip(
+                                    text = stringResource(
+                                        if (option.direction == CollectionSortDirection.ASC) {
+                                            MR.strings.tsuzuki_list_builder_sort_ascending
+                                        } else {
+                                            MR.strings.tsuzuki_list_builder_sort_descending
+                                        },
+                                    ),
+                                    selected = option == selectedSort,
+                                    onClick = { onEditorChange(editor.copy(sort = option)) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -416,25 +446,24 @@ private fun QuickListBuilder(
         if (hasAdvanced) {
             item(key = "advanced") {
                 CollectionsAdminSurface(onClick = onAdvanced) {
-                    Column(
+                    Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_list_builder_advanced_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = stringResource(
-                                if (editor.filtersEditable) {
-                                    MR.strings.tsuzuki_list_builder_advanced_description
-                                } else {
-                                    MR.strings.tsuzuki_list_builder_advanced_preserved_description
-                                },
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = defaultSkinColors().secondary,
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(MR.strings.tsuzuki_list_builder_advanced_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            if (!editor.filtersEditable) {
+                                Text(
+                                    text = stringResource(MR.strings.tsuzuki_list_builder_advanced_preserved_description),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = defaultSkinColors().secondary,
+                                )
+                            }
+                        }
+                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowRight, contentDescription = null)
                     }
                 }
             }
@@ -583,7 +612,7 @@ private fun AdvancedListFilters(
 
             if (advancedCapabilities.isNotEmpty()) {
                 item(key = "provider_options") {
-                    AdvancedSection(stringResource(MR.strings.tsuzuki_list_builder_advanced_filters)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         advancedCapabilities.forEachIndexed { index, capability ->
                             DescriptorFilterControl(
                                 capability = capability,
@@ -2010,6 +2039,7 @@ private fun <T> BuilderDropdown(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     optionText: ((T) -> String)? = null,
+    leadingContent: (@Composable (T) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var query by remember(label) { mutableStateOf("") }
@@ -2040,7 +2070,9 @@ private fun <T> BuilderDropdown(
                     )
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                leadingContent?.invoke(current)
                 Text(
                     text = display(current),
                     modifier = Modifier.weight(1f),
@@ -2107,7 +2139,9 @@ private fun <T> BuilderDropdown(
                                         Row(
                                             modifier = Modifier.padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
+                                            leadingContent?.invoke(option)
                                             Text(display(option), modifier = Modifier.weight(1f))
                                             if (isSelected) {
                                                 Icon(MaterialSymbols.Rounded.Check, contentDescription = null)
@@ -2208,28 +2242,14 @@ private fun providerDisplayName(providerId: String): String = when (providerId.l
 }
 
 @Composable
-private fun CollectionProviderDescriptor?.localizedSortDisplayName(
-    selection: CollectionSortSelection,
-): String {
-    val capability = this?.sorts?.firstOrNull { it.key == selection.key }
-    val label = capability?.label ?: when (selection.key) {
+private fun CollectionProviderDescriptor?.localizedSortKeyName(key: CollectionSortKey): String {
+    val capability = this?.sorts?.firstOrNull { it.key == key }
+    return capability?.label ?: when (key) {
         CollectionSortKey.Standard.POPULARITY -> stringResource(MR.strings.tsuzuki_list_builder_sort_popularity)
         CollectionSortKey.Standard.RATING -> stringResource(MR.strings.tsuzuki_list_builder_sort_rating)
         CollectionSortKey.Standard.UPDATED -> stringResource(MR.strings.tsuzuki_list_builder_sort_updated)
         CollectionSortKey.Standard.RELEVANCE -> stringResource(MR.strings.tsuzuki_list_builder_sort_relevance)
         is CollectionSortKey.Provider -> stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
-    }
-    if (capability != null && capability.directionMode != SortDirectionMode.ASC_DESC) return label
-    return when (selection.direction) {
-        CollectionSortDirection.DESC -> stringResource(
-            MR.strings.tsuzuki_list_builder_sort_high_to_low,
-            label,
-        )
-        CollectionSortDirection.ASC -> stringResource(
-            MR.strings.tsuzuki_list_builder_sort_low_to_high,
-            label,
-        )
-        null -> label
     }
 }
 

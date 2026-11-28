@@ -116,4 +116,7 @@
     <string name="tsuzuki_list_builder_range_hint">Set a minimum, a maximum, or both. Leave either empty if you don't need it.</string>
     <string name="tsuzuki_list_builder_date_hint">Use dates in YYYY-MM-DD format (e.g. 2020-01-01).</string>
     <string name="tsuzuki_list_builder_lookup_hint">Search this catalog for real values, then choose include or exclude.</string>
+    <string name="tsuzuki_list_builder_sort_direction">Direction</string>
+    <string name="tsuzuki_list_builder_sort_ascending">Ascending</string>
+    <string name="tsuzuki_list_builder_sort_descending">Descending</string>
 </resources>

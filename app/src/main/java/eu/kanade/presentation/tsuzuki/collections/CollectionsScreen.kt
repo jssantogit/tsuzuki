@@ -531,7 +531,7 @@ private fun CollectionCard(
     } else {
         emptyList()
     }
-    val menuActions = (newFolderAction + editAction + listOf(
+    val commonActions = listOf(
         CollectionsAdminMenuAction(
             title = stringResource(MR.strings.tsuzuki_collections_duplicate),
             onClick = onDuplicate,
@@ -553,7 +553,8 @@ private fun CollectionCard(
                 )
             },
         ),
-    )).map { action ->
+    )
+    val menuActions = (newFolderAction + editAction + commonActions).map { action ->
         action.copy(
             onClick = {
                 menuExpanded = false
