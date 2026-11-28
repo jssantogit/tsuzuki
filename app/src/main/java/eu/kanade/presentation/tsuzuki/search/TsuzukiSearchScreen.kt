@@ -176,7 +176,9 @@ fun TsuzukiSearchScreen(
                 )
                 is SearchState.Discover -> {
                     val filtered = state.copy(
-                        blocks = state.blocks.map { block -> block.copy(items = block.items.filter { filters.matches(it) }) },
+                        blocks = state.blocks.map { block ->
+                            block.copy(items = block.items.filter { filters.matches(it) })
+                        },
                     )
                     discoverContent(filtered, onRecentSearch, onClearRecent, onResultClick)
                     if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {

@@ -560,7 +560,6 @@ private fun CanonicalLibraryFilterSheet(
                     )
                 }
             }
-
         }
     }
 }

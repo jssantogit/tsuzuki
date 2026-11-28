@@ -36,8 +36,10 @@ internal data class CatalogViewFilters(
 
     fun matches(item: CatalogItem, query: String = ""): Boolean {
         val term = query.trim()
-        return (term.isEmpty() || item.title.contains(term, ignoreCase = true) ||
-            item.titles.values.any { it.contains(term, ignoreCase = true) }) &&
+        return (
+            term.isEmpty() || item.title.contains(term, ignoreCase = true) ||
+                item.titles.values.any { it.contains(term, ignoreCase = true) }
+            ) &&
             (formats.isEmpty() || item.format in formats) &&
             (statuses.isEmpty() || item.status in statuses) &&
             (genres.isEmpty() || item.genres.any { it.trim() in genres })
@@ -104,8 +106,10 @@ internal fun CatalogViewFilterSheet(
                         )
                     }
             }
-            val genres = (items.flatMap { it.genres }.map(String::trim).filter(String::isNotBlank).toSet() +
-                filters.genres).sorted()
+            val genres = (
+                items.flatMap { it.genres }.map(String::trim).filter(String::isNotBlank).toSet() +
+                    filters.genres
+                ).sorted()
             if (genres.isNotEmpty()) {
                 DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_details_genres))
                 FlowRow(
