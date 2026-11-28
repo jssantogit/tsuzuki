@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -155,6 +156,40 @@ class GetHomeHeroTest {
         emissions.last() shouldBe emptyList()
     }
 
+    @Test
+    fun `slow provider times out and next provider can supply artwork`() = runTest {
+        val slow = FakeDiscoveryProvider(page(), beforeTrending = { delay(60_000) })
+        val usable = FakeDiscoveryProvider(page(item("2", coverUrl = "https://example/2.jpg")))
+        GetHomeHero(registry(slow, usable)).await().map(CatalogItem::providerId) shouldBe listOf("2")
+        slow.trendingCalls shouldBe 1
+        usable.trendingCalls shouldBe 1
+    }
+
+    @Test
+    fun `configuration switch cancels an outstanding lookup`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val old = FakeDiscoveryProvider(
+            page(item("1", coverUrl = "https://example/1.jpg")),
+            beforeTrending = { gate.await() },
+        )
+        val current = FakeDiscoveryProvider(page(item("2", coverUrl = "https://example/2.jpg")))
+        val providers = MutableStateFlow<List<DiscoveryProvider>>(listOf(old))
+        val emissions = mutableListOf<List<String>>()
+        backgroundScope.launch {
+            GetHomeHero(registry(providers = providers)).subscribe().collect { items ->
+                emissions += items.map(CatalogItem::providerId)
+            }
+        }
+        runCurrent()
+        old.trendingCalls shouldBe 1
+        providers.value = listOf(current)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        emissions.last() shouldBe listOf("2")
+        emissions.any { "1" in it } shouldBe false
+    }
+
     private fun page(vararg items: CatalogItem): Result<CatalogPage> =
         Result.success(CatalogPage(items.toList(), hasNextPage = false))
 
@@ -187,6 +222,7 @@ class GetHomeHeroTest {
 
     private class FakeDiscoveryProvider(
         var trendingResult: Result<CatalogPage>,
+        private val beforeTrending: suspend () -> Unit = {},
     ) : DiscoveryProvider {
         override val integrationId = IntegrationId("kitsu")
         var trendingCalls = 0
@@ -196,6 +232,7 @@ class GetHomeHeroTest {
         override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> {
             trendingCalls += 1
             lastTrendingLimit = limit
+            beforeTrending()
             return trendingResult
         }
 

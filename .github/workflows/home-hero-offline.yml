@@ -1,0 +1,44 @@
+name: Home Hero regression (offline)
+
+on:
+  push:
+    branches: ['probe/mangaall-dual-source-scale30-*']
+    paths:
+      - '.github/workflows/home-hero-offline.yml'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/home/interactor/GetHomeHero.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/home/GetHomeHeroTest.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/home/TsuzukiHomeScreenModel.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/home/TsuzukiHomeScreen.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/ui/tsuzuki/home/TsuzukiHomeScreenModelTest.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-hero-offline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hero-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile and run Home regressions
+        run: |
+          ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
+            :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' \
+            --stacktrace
+      - name: Report test scope
+        run: echo 'HOME_HERO_OFFLINE|domain=PASS|app=PASS|physical=NOT_TESTED|mangaall_live=NOT_STARTED'
