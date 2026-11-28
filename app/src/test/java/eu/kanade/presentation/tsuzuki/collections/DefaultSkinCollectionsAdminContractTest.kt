@@ -138,7 +138,7 @@ class DefaultSkinCollectionsAdminContractTest {
 
         source shouldContain "CollectionsAdminEditorPage("
         source shouldContain "CollectionsAdminNameField("
-        source shouldContain "MaterialTheme.typography.titleLarge"
+        source shouldContain "MaterialTheme.typography.titleMedium"
         source shouldNotContain "tsuzuki_collections_admin_basic"
         source shouldContain "tsuzuki_collections_admin_folders"
         source shouldContain "tsuzuki_collections_admin_lists"
@@ -157,17 +157,26 @@ class DefaultSkinCollectionsAdminContractTest {
         source shouldContain ".weight(1f)"
         val folderCard = source.substringAfter("private fun EditorFolderCard")
             .substringBefore("@Composable\nprivate fun EditorListCard")
-        folderCard shouldContain "MaterialTheme.typography.titleLarge"
+        folderCard shouldContain "EditorCompactCard("
         folderCard shouldContain "pluralStringResource("
-        folderCard shouldContain "EditorDragHandle("
-        folderCard shouldContain "IconButton(onClick = onEdit)"
-        folderCard shouldContain "CollectionsAdminOverflowMenu("
+        folderCard shouldContain "tsuzuki_collections_admin_edit_folder"
+        folderCard shouldContain "onClick = onDelete"
         val listCard = source.substringAfter("private fun EditorListCard")
-            .substringBefore("@Composable\nprivate fun EditorDragHandle")
-        listCard shouldContain "MaterialTheme.typography.titleLarge"
-        listCard shouldContain "EditorDragHandle("
-        listCard shouldContain "IconButton(onClick = onEdit)"
-        listCard shouldContain "CollectionsAdminOverflowMenu("
+            .substringBefore("@Composable\nprivate fun EditorCompactCard")
+        listCard shouldContain "EditorCompactCard("
+        listCard shouldContain "tsuzuki_collections_admin_edit_list"
+        listCard shouldContain "onClick = onDuplicate"
+        listCard shouldContain "onClick = onDelete"
+        val compact = source.substringAfter("private fun EditorCompactCard")
+            .substringBefore("@Composable\nprivate fun EditorSectionHeader")
+        compact shouldContain "MaterialTheme.typography.titleMedium"
+        compact shouldContain "modifier = reorderHandleModifier"
+        compact shouldContain "onClick = onEdit"
+        compact shouldContain "DefaultSkinToolbarAction("
+        compact shouldContain "CollectionsAdminOverflowMenu("
+        compact shouldContain "action.onClick()"
+        source.countOccurrences("Modifier.longPressDraggableHandle(") shouldBe 4
+        source shouldNotContain "EditorDragHandle("
         source shouldNotContain "Scaffold("
         source shouldNotContain "AppBar("
         source shouldNotContain "OutlinedTextField("
