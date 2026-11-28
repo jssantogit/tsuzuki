@@ -869,7 +869,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 return compact.takeIf { it.isNotEmpty() && it.all { char -> char in '가'..'힣' } }
             }
             val publishedNames = listOf(owner.title) + owner.titles.values
-            val references = plan.getOrNull(index - 1)?.takeUnless {
+            val legacyReferences = plan.getOrNull(index - 1)?.takeUnless {
                 mixed
             }?.get("reviewedCreatorReferences")?.jsonArray.orEmpty()
                 .mapNotNull { raw ->
@@ -885,6 +885,44 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                         aliases = entry.getValue("aliases").jsonObject.mapValues { it.value.jsonPrimitive.content },
                     )
                 }
+            // Historical receipt plans may carry independently reviewed public
+            // spellings. Require the fresh catalog's exact role/person alias
+            // group to publish the same complete native creator name first.
+            val nativeReferences = mutableListOf<ReviewedCreatorAliasReference>()
+            if (historical) {
+                val entries = plan[index - 1]["nativeCreditReferences"]?.jsonArray.orEmpty()
+                require(entries.size <= 8)
+                val ownerId = IntegrationId(owner.provider)
+                fun nativeCreatorKey(value: String): String? {
+                    val compact = Normalizer.normalize(value, Normalizer.Form.NFC).filterNot(Char::isWhitespace)
+                    return compact.takeIf {
+                        it.length in 2..32 && it.matches(Regex("""[\p{IsHan}\p{IsHiragana}\p{IsKatakana}가-힣]+"""))
+                    }
+                }
+                for (raw in entries) {
+                    val entry = raw.jsonObject
+                    val role = CreatorCreditRole.valueOf(entry.getValue("role").jsonPrimitive.content)
+                    val credited = entry.getValue("creditedName").jsonPrimitive.content
+                    val native = nativeCreatorKey(entry.getValue("nativeCreator").jsonPrimitive.content) ?: continue
+                    val anchored = resolveVerifiedCreatorAliases(
+                        provenance,
+                        mapOf(ownerId to owner.providerId),
+                        metadataRegistry.metadataProviders(),
+                        requiredCredit = role to credited,
+                    )
+                    if (anchored.none { nativeCreatorKey(it) == native }) continue
+                    nativeReferences += ReviewedCreatorAliasReference(
+                        catalogOwner = ownerId,
+                        catalogWorkId = owner.providerId,
+                        role = role,
+                        creditedName = credited,
+                        creditUrl = entry.getValue("creditUrl").jsonPrimitive.content,
+                        aliases = entry.getValue("aliases").jsonObject.mapValues { it.value.jsonPrimitive.content },
+                    )
+                }
+                if (nativeReferences.size != entries.size) return "REVIEWED_CREATOR_NATIVE_UNVERIFIED"
+            }
+            val references = legacyReferences + nativeReferences
             if (creditAudit) {
                 // Separate opt-in report: only public credit spellings for the
                 // locked research corpus. No HIDs, URLs, titles, raw responses,

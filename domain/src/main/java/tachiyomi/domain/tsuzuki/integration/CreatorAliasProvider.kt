@@ -38,6 +38,7 @@ suspend fun resolveVerifiedCreatorAliases(
     metadata: ResolvedMetadata,
     verifiedWorkIds: Map<IntegrationId, String>,
     providers: List<MetadataProvider>,
+    requiredCredit: Pair<CreatorCreditRole, String>? = null,
 ): Set<String> {
     val credits = listOfNotNull(
         metadata.authors?.let { CreatorCreditRole.AUTHOR to it },
@@ -71,7 +72,10 @@ suspend fun resolveVerifiedCreatorAliases(
                 field.value.map { role to it }
             }
             val people = verifiedCatalogCreatorAliasGroups(workId, exactCredits, evidence)
-            people.forEach { expanded += it.names }
+            people.filter { person ->
+                requiredCredit == null ||
+                    (requiredCredit.first to creditKey(requiredCredit.second)) in person.credits
+            }.forEach { expanded += it.names }
         }
     }
     return expanded

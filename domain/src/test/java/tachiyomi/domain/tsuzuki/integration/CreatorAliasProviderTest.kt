@@ -102,6 +102,31 @@ class CreatorAliasProviderTest {
     }
 
     @Test
+    fun `credit scoped alias expansion does not borrow another creator's native name`() = runTest {
+        val artist = author.copy(
+            creatorExternalId = "92",
+            role = CreatorCreditRole.ARTIST,
+            creditedName = "Artist Name",
+            primaryName = "Artist Name",
+            aliases = listOf("別人"),
+        )
+        val authorWithNative = author.copy(aliases = author.aliases + "作者")
+        val both = metadata.copy(artists = ProvenancedMetadata(listOf("Artist Name"), owner, "42"))
+        val verified = mapOf(owner to "42")
+        val providers = listOf(source(authorWithNative, artist))
+
+        resolveVerifiedCreatorAliases(
+            both, verified, providers, CreatorCreditRole.AUTHOR to "Son Jeho",
+        ) shouldBe setOf("Son Jae-Ho", "SON Jeho", "SON Je-Ho", "作者")
+        resolveVerifiedCreatorAliases(
+            both, verified, providers, CreatorCreditRole.ARTIST to "Son Jeho",
+        ) shouldBe emptySet()
+        resolveVerifiedCreatorAliases(
+            both, verified, providers, CreatorCreditRole.ARTIST to "Artist Name",
+        ) shouldBe setOf("Artist Name", "別人")
+    }
+
+    @Test
     fun `catalog failure supplies no fabricated aliases`() = runTest {
         val provider = object : CreatorAliasProvider {
             override val integrationId = owner
