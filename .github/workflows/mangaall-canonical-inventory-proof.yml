@@ -70,3 +70,5 @@ jobs:
             print(r.stdout)
             assert r.returncode == 0 and "INSTRUMENTATION_CODE: -1" in r.stdout and "OK (3 tests)" in r.stdout
             PY
+
+# Retry exact formatter correction.
