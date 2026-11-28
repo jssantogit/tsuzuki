@@ -1,0 +1,32 @@
+name: MangaALL focused receipt root-cause review
+on:
+  push:
+    branches: ['research/mangaall-canonical-receipt-audit-20261128']
+    paths: ['.github/workflows/mangaall-canonical-receipt-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Inspect exact previous artifact receipts without network provider queries
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46147126617 | jq -e '.head_sha=="c550e061f892ccc7efce843bd98e1bf479c65097" and .status=="completed"'
+          gh run download 46147126617 --name fv30-canonical-plans --dir app/src/androidTest/assets
+          gh run download 46147126617 --pattern 'fv30-canonical-live-*-*-*' --dir canonical-receipt-review
+          python3 .github/scripts/audit_mangaall_canonical_focused_receipts.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-receipt-root-causes
+          path: canonical-receipt-review/review.json
+          if-no-files-found: error
+          retention-days: 90
