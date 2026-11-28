@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 1,
+  "cohort": "MK30_FIXED_20261128",
+  "baselineSha": "ba0b6c7308870f80a4d4dca5b852ecc07ce55370",
+  "purpose": "MAL_KITSU_INDEPENDENT_PARITY_FIRST_PASS",
+  "oracleStatus": "EDITION_AND_CREDIT_REVIEW_PENDING",
+  "catalogs": [
+    "mal",
+    "kitsu"
+  ],
+  "works": [
+    {
+      "index": 1,
+      "title": "20th Century Boys",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 2,
+      "title": "Monster",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 3,
+      "title": "Pluto",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 4,
+      "title": "Billy Bat",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 5,
+      "title": "Banana Fish",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 6,
+      "title": "Eden: It's an Endless World!",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 7,
+      "title": "Planetes",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 8,
+      "title": "Beck",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 9,
+      "title": "Initial D",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 10,
+      "title": "Great Teacher Onizuka",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 11,
+      "title": "Gokusen",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 12,
+      "title": "Eyeshield 21",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 13,
+      "title": "Hikaru no Go",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 14,
+      "title": "Yakitate!! Japan",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 15,
+      "title": "Kekkon Yubiwa Monogatari",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 16,
+      "title": "Trinity Seven",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 17,
+      "title": "Akame ga Kill!",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 18,
+      "title": "Jormungand",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 19,
+      "title": "Black Lagoon",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 20,
+      "title": "Baccano!",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 21,
+      "title": "Durarara!!",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 22,
+      "title": "Kobayashi-san Chi no Maid Dragon",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 23,
+      "title": "Sayonara Zetsubou Sensei",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 24,
+      "title": "Kakushigoto",
+      "format": "manga",
+      "originalLanguage": "ja"
+    },
+    {
+      "index": 25,
+      "title": "Orange Marmalade",
+      "format": "manhwa",
+      "originalLanguage": "ko"
+    },
+    {
+      "index": 26,
+      "title": "Unholy Blood",
+      "format": "manhwa",
+      "originalLanguage": "ko"
+    },
+    {
+      "index": 27,
+      "title": "My ID Is Gangnam Beauty",
+      "format": "manhwa",
+      "originalLanguage": "ko"
+    },
+    {
+      "index": 28,
+      "title": "Something About Us",
+      "format": "manhwa",
+      "originalLanguage": "ko"
+    },
+    {
+      "index": 29,
+      "title": "19 Days",
+      "format": "manhua",
+      "originalLanguage": "zh"
+    },
+    {
+      "index": 30,
+      "title": "Nan Hao & Shang Feng",
+      "format": "manhua",
+      "originalLanguage": "zh"
+    }
+  ]
+}
