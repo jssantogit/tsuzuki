@@ -97,9 +97,13 @@ import tachiyomi.domain.tsuzuki.provider.reading.MangaAllCatalogReaderResearch
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllSourceSelectionResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterEvidenceAdapter
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderSourceEditionQualification
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourcePortfolio
@@ -154,6 +158,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         }
         require(corpusSha.matches(Regex("[0-9a-f]{64}")))
         require(!(japanese || mixed) || catalogScope == "explicit_plan")
+        val inventoryMode = args.getString("mangaAllCanonicalInventoryProbe") ?: "0"
+        require(inventoryMode in setOf("0", "1"))
+        require(inventoryMode == "0" || historical)
         val readerMode = args.getString("mangaAllCanonicalReaderProbe") ?: "0"
         require(readerMode in setOf("0", "1"))
         val phase = requireNotNull(args.getString("mangaAllCanonicalPhase"))
@@ -374,7 +381,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         )
         val registry = DefaultProviderRegistry(registrations = { listOf(registration) })
         val runtimeRoot = File(context.cacheDir, "mangaall-frozen30-canonical-runtime${if (mixed) "-$profile" else ""}")
-        val gateway = ScriptProviderReadingGateway(
+        val actualGateway = ScriptProviderReadingGateway(
             registry = registry,
             packageSource = ActiveProviderScriptPackageSource { requested ->
                 if (requested != id) {
@@ -388,6 +395,19 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 hostInvocationFactory = ProviderHostInvocationFactory(context = context, storageRoot = runtimeRoot),
             ),
         )
+        val inventoryAudit = CanonicalHidInventoryAudit()
+        val gateway = object : ProviderReadingGateway by actualGateway {
+            override suspend fun chapters(
+                providerId: ProviderId,
+                request: ProviderReadingChaptersRequest,
+            ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+                val result = actualGateway.chapters(providerId, request)
+                if (inventoryMode == "1" && phase == "COLLECT" && result is ProviderCallResult.Success) {
+                    inventoryAudit.observe(request.binding, request.cursor, result.value)
+                }
+                return result
+            }
+        }
         val app = context.applicationContext as App
         if (historical && indices.any { ownerScope(it) == "mal" }) {
             val credential = File(context.filesDir, "mangaall-mal-client-id.ci")
@@ -1011,7 +1031,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     // Multiple canonical chapter identities or release choices
                     // are not transport gaps; do not retry to hide ambiguity.
                     if (observed.size > 1) break
-                    if (observed.singleOrNull()?.let { resolver.options(it.id).isNotEmpty() } == true) break
+                    if (inventoryMode == "0" &&
+                        observed.singleOrNull()?.let { resolver.options(it.id).isNotEmpty() } == true
+                    ) break
                     // Each refresh uses the same source/lane budget; only the
                     // bounded window of independently observed names changes.
                     val result = refreshForBatch(batch, references, creatorGroups)
@@ -1030,6 +1052,57 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             val verifiedSources = sourceRows.filter {
                 it.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&
                     it.editionQualification == ProviderSourceEditionQualification.UNRESOLVED
+            }
+            if (inventoryMode == "1") {
+                val canonicalById = chapterRows.associateBy { it.id }
+                val duplicateRegular = chapterRows.filter { it.type == CanonicalChapterType.REGULAR }
+                    .groupBy { it.identity }.values.any { it.size > 1 }
+                for (source in sourceRows) {
+                    val ref = source.ref
+                    val sourceId = ref.externalWorkId.substringBefore(':')
+                    if (sourceId !in setOf("mangadex", "mangadot")) continue
+                    val authorized = source.editionQualification == ProviderSourceEditionQualification.UNRESOLVED &&
+                        (
+                            source.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED ||
+                                (
+                                    source.workVerification == ProviderWorkVerification.CATALOG_CORROBORATED &&
+                                        catalogReaderResearch?.proof(source) != null
+                                    )
+                            )
+                    if (!authorized) continue
+                    val inventory = inventoryAudit.inventory(ref)
+                    val producer = ref.evidenceProducerId()
+                    val stored = mappedRows.filter { it.evidence.producerId == producer }
+                    val storedByKey = stored.groupBy { it.evidence.externalChapterKey }
+                    val observedKeys = inventory.observations.map { it.providerChapterId }.toSet()
+                    val mapped = inventory.observations.count { observation ->
+                        val row = storedByKey[observation.providerChapterId]?.singleOrNull()
+                        val chapter = row?.mappedCanonicalChapterId?.let(canonicalById::get)
+                        row != null && chapter != null &&
+                            row.evidence.rawLabel == observation.rawLabel &&
+                            row.evidence.rawNumber == observation.rawNumber &&
+                            row.evidence.volume == observation.volume &&
+                            chapter.confirmation != CanonicalChapterConfirmation.CONFLICTED &&
+                            chapter.type != CanonicalChapterType.UNKNOWN
+                    }
+                    val outcome = when {
+                        inventory.outcome != "TERMINAL_OBSERVED" -> inventory.outcome
+                        duplicateRegular -> "DUPLICATE_CANONICAL_IDENTITY"
+                        storedByKey.keys != observedKeys || mapped != observedKeys.size -> "MAPPING_INCOMPLETE"
+                        else -> "TERMINAL_MAPPED"
+                    }
+                    instrument.sendStatus(
+                        1,
+                        Bundle().apply {
+                            putString(
+                                "stream",
+                                "MANGAALL_HID_INVENTORY|index=$index|source=$sourceId" +
+                                    "|hid=${hash(producer)}|outcome=$outcome|pages=${inventory.pages}" +
+                                    "|observations=${inventory.observations.size}|mapped=$mapped",
+                            )
+                        },
+                    )
+                }
             }
             val dexOptions = options.count { it.contentSourceId == "mangadex" }
             val dotOptions = options.count { it.contentSourceId == "mangadot" }
@@ -1264,6 +1337,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         var passed = 0
         for (index in indices) {
             val titleId = "$receiptNamespace-canonical-$index"
+            inventoryAudit.clear()
             acquisitionFacts.clear()
             lookupFailureFacts.clear()
             chapterFailureFacts.clear()
