@@ -1577,6 +1577,38 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
+    fun `reconciliation diagnostics distinguish rejected provider labels without granting mappings`() = runTest {
+        val diagnostics = RecordingDiagnostics().apply { start("title") }
+        val fixture = fixture(diagnostics)
+        fun provider(label: String, key: String, number: Double, volume: Int? = null) =
+            fixture.addonEvidence(id = key, rawLabel = label, externalKey = key, volume = volume).copy(
+                producerKind = ProducerKind.PROVIDER,
+                authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+                rawNumber = number,
+            )
+
+        fixture.reconciler.execute(
+            "title",
+            listOf(
+                provider("Chapter 1", "wrong-number", 2.0),
+                provider("Chapter 0: Placeholder", "placeholder", 0.0),
+                provider("Chapter 3 - Chapter 4", "conflicting-marker", 3.0),
+                provider("Ch. 0 - Volume 112", "volume-container", 0.0),
+                provider("Vol. 2 Ch. 5", "wrong-volume", 5.0, 3),
+            ),
+        )
+
+        fixture.chapterRepository.getByCanonicalTitleId("title") shouldBe emptyList()
+        val reasons = diagnostics.events.single { it.stage == ChapterInventoryDiagnosticStage.RECONCILIATION }.reasons
+        reasons[ChapterInventoryDiagnosticReason.IDENTITY_MISMATCH] shouldBe 5
+        reasons[ChapterInventoryDiagnosticReason.NUMERIC_HINT_CONFLICT] shouldBe 1
+        reasons[ChapterInventoryDiagnosticReason.UNSAFE_PROVISIONAL_LABEL] shouldBe 1
+        reasons[ChapterInventoryDiagnosticReason.CONFLICTING_CHAPTER_MARKERS] shouldBe 1
+        reasons[ChapterInventoryDiagnosticReason.MALFORMED_VOLUME_LABEL] shouldBe 1
+        reasons[ChapterInventoryDiagnosticReason.SOURCE_VOLUME_CONFLICT] shouldBe 1
+    }
+
+    @Test
     fun `conflicting positive numeric hint cannot create a canonical mapping from the label alone`() = runTest {
         val fixture = fixture()
         val conflicting = fixture.addonEvidence(

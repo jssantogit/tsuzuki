@@ -1,0 +1,41 @@
+name: MangaALL — consolidate canonical receipts (offline)
+on:
+  push:
+    branches: ['probe/mangaall-dual-source-scale30-reconciliation-reasons-20261128']
+    paths: ['.github/workflows/mangaall-consolidate-receipts.yml', '.github/scripts/consolidate_mangaall_receipts.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  receipts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate exact run and artifact provenance, then consolidate
+        run: |
+          set -euo pipefail
+          fetch_summary() {
+            local run="$1" artifact="$2" sha="$3" attempt="$4" folder="$5" expected="$6"
+            gh api "repos/$GH_REPO/actions/runs/$run" | jq -e --arg sha "$sha" --argjson attempt "$attempt" --arg result "$expected" '.head_sha==$sha and .run_attempt==$attempt and .status=="completed" and .conclusion==$result'
+            gh api "repos/$GH_REPO/actions/artifacts/$artifact" | jq -e --argjson run "$run" '.expired==false and .workflow_run.id==$run'
+            mkdir -p "receipts/$folder"
+            gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > "/tmp/$folder.zip"
+            unzip -q "/tmp/$folder.zip" -d "receipts/$folder"
+          }
+          fetch_summary 46145136795 15264206390 6f5bd6d82929a679ac88b64feafa711cf9c98d54 2 fv failure
+          fetch_summary 46145185625 15264021133 061709d54fca89942d41eeab8422f55fb65a7bfd 1 mk failure
+          fetch_summary 46197976676 15284478503 96c7aefa98f7ca6925d185bf8eee88ea1cf8d8ef 1 han success
+          fetch_summary 46198106684 15285385422 08089e04187a5917818cdbef79affc1f06bcb950 1 mapping success
+          python3 .github/scripts/consolidate_mangaall_receipts.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mangaall-consolidated-canonical-summary
+          path: consolidated-summary.json
+          if-no-files-found: error
+          retention-days: 90

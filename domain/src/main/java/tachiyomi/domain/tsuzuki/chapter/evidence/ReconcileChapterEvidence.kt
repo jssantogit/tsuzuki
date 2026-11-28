@@ -14,6 +14,7 @@ import tachiyomi.domain.tsuzuki.chapter.interactor.CanonicalChapterCandidateReso
 import tachiyomi.domain.tsuzuki.chapter.interactor.ChapterMutationGate
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterVolume
+import tachiyomi.domain.tsuzuki.chapter.interactor.SourceChapterVolumeRejection
 import tachiyomi.domain.tsuzuki.chapter.interactor.hasConflictingIntegerChapterHint
 import tachiyomi.domain.tsuzuki.chapter.interactor.isUnsafeProvisionalChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
@@ -380,7 +381,8 @@ class ReconcileChapterEvidence internal constructor(
                     observation.rawNumber,
                     observation.volume,
                 )
-            val volumeConflicts = hasContradictoryProviderVolume(observation)
+            val volumeRejection = providerVolumeRejection(observation)
+            val volumeConflicts = volumeRejection != null
             val identityEvidenceUnsafe = numericHintConflicts || unsafeProvisionalEvidence || volumeConflicts
             val parsedIdentityIsReliable = observation.confidence >= RELIABLE_CONFIDENCE &&
                 parsed.confidence >= RELIABLE_CONFIDENCE &&
@@ -388,6 +390,22 @@ class ReconcileChapterEvidence internal constructor(
                 !identityEvidenceUnsafe
             if (identityEvidenceUnsafe) {
                 reasonCounts.increment(ChapterInventoryDiagnosticReason.IDENTITY_MISMATCH)
+                // Preserve the aggregate counter; additional reasons may overlap.
+                if (numericHintConflicts) {
+                    reasonCounts.increment(ChapterInventoryDiagnosticReason.NUMERIC_HINT_CONFLICT)
+                } else if (unsafeProvisionalEvidence) {
+                    reasonCounts.increment(ChapterInventoryDiagnosticReason.UNSAFE_PROVISIONAL_LABEL)
+                }
+                val volumeReason = when (volumeRejection) {
+                    SourceChapterVolumeRejection.CONFLICTING_CHAPTER_MARKERS ->
+                        ChapterInventoryDiagnosticReason.CONFLICTING_CHAPTER_MARKERS
+                    SourceChapterVolumeRejection.MALFORMED_VOLUME_LABEL ->
+                        ChapterInventoryDiagnosticReason.MALFORMED_VOLUME_LABEL
+                    SourceChapterVolumeRejection.SOURCE_VOLUME_CONFLICT ->
+                        ChapterInventoryDiagnosticReason.SOURCE_VOLUME_CONFLICT
+                    null -> null
+                }
+                volumeReason?.let(reasonCounts::increment)
             }
 
             if (
@@ -577,6 +595,7 @@ class ReconcileChapterEvidence internal constructor(
             if (ambiguousIdentity) {
                 provisionalCount++
                 reasonCounts.increment(ChapterInventoryDiagnosticReason.IDENTITY_MISMATCH)
+                reasonCounts.increment(ChapterInventoryDiagnosticReason.AMBIGUOUS_CANONICAL_CHAPTER)
                 stageEvidence(observation, mappedCanonicalChapterId = null)
                 continue
             }
@@ -690,10 +709,17 @@ class ReconcileChapterEvidence internal constructor(
         this[reason] = (this[reason] ?: 0) + 1
     }
 
+    private fun providerVolumeRejection(evidence: ChapterEvidence): SourceChapterVolumeRejection? =
+        if (evidence.producerKind == ProducerKind.PROVIDER &&
+            evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+        ) {
+            volumeParser.assessSourceVolume(evidence.rawLabel, evidence.volume).rejection
+        } else {
+            null
+        }
+
     private fun hasContradictoryProviderVolume(evidence: ChapterEvidence): Boolean =
-        evidence.producerKind == ProducerKind.PROVIDER &&
-            evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
-            volumeParser.assessSourceVolume(evidence.rawLabel, evidence.volume).rejection != null
+        providerVolumeRejection(evidence) != null
 
     private fun isReliableSupportFor(
         evidence: ChapterEvidence,
