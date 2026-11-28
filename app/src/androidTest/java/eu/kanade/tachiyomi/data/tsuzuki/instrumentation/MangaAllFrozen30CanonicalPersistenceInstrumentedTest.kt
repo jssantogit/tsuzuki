@@ -173,9 +173,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val pendingMode = args.getString("mangaAllCanonicalPending14") ?: "0"
         require(pendingMode in setOf("0", "1"))
         require(pendingMode == "0" || catalogScope == "explicit_plan")
-        require(!(japanese || mixed) || (pendingMode == "0" && !creditAudit))
+        require(!(japanese || mixed) || (pendingMode == "0" && (!creditAudit || historical)))
         val pending14 = setOf(5, 6, 8, 11, 15, 16, 19, 20, 21, 23, 25, 27, 28, 29)
-        require(!creditAudit || (pendingMode == "1" && readerMode == "0"))
+        require(!creditAudit || ((pendingMode == "1" || historical) && readerMode == "0"))
         val remainingSix = setOf(8, 15, 21, 27, 28, 29)
         val remainingMode = args.getString("mangaAllCanonicalRemaining6") ?: "0"
         require(remainingMode in setOf("0", "1"))
@@ -185,7 +185,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         require(auditScope == "PENDING13" || creditAudit)
         val shardIndices = (shard * 10 + 1..shard * 10 + 10).filter {
             (pendingMode == "0" || it in pending14) &&
-                (!creditAudit || it != 16) &&
+                (!creditAudit || historical || it != 16) &&
                 (auditScope != "REMAINING6" || it in remainingSix) &&
                 (remainingMode != "1" || it in remainingSix) &&
                 (diagnosticMode != "1" || it !in setOf(3, 5)) &&
@@ -411,7 +411,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val app = context.applicationContext as App
         if (historical && indices.any { ownerScope(it) == "mal" }) {
             val credential = File(context.filesDir, "mangaall-mal-client-id.ci")
-            if (phase == "COLLECT") {
+            if (phase == "COLLECT" || creditAudit) {
                 val clientId = try {
                     require(credential.isFile && credential.length() in 1L..256L) { "MAL_CLIENT_ID_MISSING" }
                     credential.readText().trim()
@@ -871,7 +871,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     .distinctBy { it.lowercase().replace(Regex("""\s+"""), " ") }
                 // The six-work opt-in audit may inspect four disjoint
                 // batches. Normal application lookup limits are unchanged.
-                val queries = availableQueries.take(if (auditScope == "REMAINING6") 24 else 6)
+                val queries = availableQueries.take(if (historical || auditScope == "REMAINING6") 24 else 6)
                 val observations = mutableListOf<JsonObject>()
                 val sourceStates = mutableMapOf<String, String>()
                 val sourceAttempted = mutableMapOf<String, Int>()
