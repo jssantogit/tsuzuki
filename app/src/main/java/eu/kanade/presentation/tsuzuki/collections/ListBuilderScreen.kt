@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -33,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -48,30 +48,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
+import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderSwitchPlan
@@ -297,7 +298,7 @@ private fun QuickListBuilder(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "basic") {
-            BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_basic)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DefaultSkinTextField(
                     value = editor.title,
                     label = stringResource(MR.strings.tsuzuki_list_builder_name),
@@ -307,7 +308,7 @@ private fun QuickListBuilder(
                     text = stringResource(MR.strings.tsuzuki_list_builder_display),
                     style = MaterialTheme.typography.labelMedium,
                 )
-                ListBuilderSegmentControl(
+                ListBuilderDisplayCards(
                     options = listOf(
                         "default" to stringResource(MR.strings.tsuzuki_list_builder_display_default),
                         "grid" to stringResource(MR.strings.tsuzuki_list_builder_display_grid),
@@ -403,12 +404,14 @@ private fun QuickListBuilder(
             }
         }
 
-        item(key = "active_filters") {
-            ActiveFiltersCard(
-                editor = editor,
-                descriptor = descriptor,
-                onEditorChange = onEditorChange,
-            )
+        if (editor.currentQuery() != null) {
+            item(key = "active_filters") {
+                ActiveFiltersCard(
+                    editor = editor,
+                    descriptor = descriptor,
+                    onEditorChange = onEditorChange,
+                )
+            }
         }
 
         if (hasAdvanced) {
@@ -438,10 +441,13 @@ private fun QuickListBuilder(
             }
         }
 
-        item(key = "preview") {
-            BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_preview)) {
+        if (previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()) {
+            item(key = "preview") {
+                CollectionsAdminSectionHeader(stringResource(MR.strings.tsuzuki_list_builder_preview))
                 ListBuilderPreviewContent(editor, previewState)
             }
+        } else if (previewState is CollectionDraftPreviewState.Error) {
+            item(key = "preview_error") { ListBuilderPreviewContent(editor, previewState) }
         }
     }
 }
@@ -592,10 +598,13 @@ private fun AdvancedListFilters(
                     }
                 }
             }
-            item(key = "advanced_live_preview") {
-                AdvancedSection(stringResource(MR.strings.tsuzuki_list_builder_preview)) {
+            if (previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()) {
+                item(key = "advanced_live_preview") {
+                    CollectionsAdminSectionHeader(stringResource(MR.strings.tsuzuki_list_builder_preview))
                     ListBuilderPreviewContent(editor, previewState)
                 }
+            } else if (previewState is CollectionDraftPreviewState.Error) {
+                item(key = "advanced_preview_error") { ListBuilderPreviewContent(editor, previewState) }
             }
         }
     }
@@ -1097,17 +1106,6 @@ private fun DescriptorStaticDropdown(
             modifier = Modifier.fillMaxWidth(),
             enabled = editor.filtersEditable,
         )
-        if (current == null && !negated && options.isNotEmpty()) {
-            Text(
-                text = stringResource(
-                    MR.strings.tsuzuki_list_builder_option_preview,
-                    optionPreviewLabels(options, 3).joinToString(" · "),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = defaultSkinColors().secondary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
     }
 }
 
@@ -1218,17 +1216,10 @@ private fun RemoteLookupFilterControl(
                 color = if (editor.filtersEditable) colors.foreground else colors.secondary,
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Text(
-                text = stringResource(MR.strings.tsuzuki_list_builder_change_action),
-                color = colors.accent,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        if (editor.filtersEditable) {
-            Text(
-                stringResource(MR.strings.tsuzuki_list_builder_lookup_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondary,
+            Icon(
+                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
+                contentDescription = null,
+                tint = colors.secondary,
             )
         }
     }
@@ -1304,11 +1295,12 @@ private fun RemoteLookupFilterSheet(
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    DefaultSkinTextAction(
-                        text = stringResource(MR.strings.tsuzuki_list_builder_clear),
-                        onClick = { onStateChange(state.clearDraft()) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    )
+                    DefaultSkinToolbarAction(onClick = { onStateChange(state.clearDraft()) }) {
+                        Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
+                    }
+                    DefaultSkinToolbarAction(onClick = onApply) {
+                        Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_list_builder_apply))
+                    }
                 }
                 DefaultSkinTextField(
                     value = state.query,
@@ -1357,68 +1349,126 @@ private fun RemoteLookupFilterSheet(
                                     items(lookupState.options, key = { option -> option.id }) { option ->
                                         val included = option.value in state.draft.includeValues
                                         val excluded = option.value in state.draft.excludeValues
-                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
                                             Text(
                                                 text = option.label,
-                                                modifier = Modifier.padding(vertical = 8.dp),
+                                                modifier = Modifier.weight(1f),
                                                 style = MaterialTheme.typography.bodyLarge,
                                             )
-                                            ListBuilderSegmentControl(
-                                                options = listOf(
-                                                    "neutral" to stringResource(
-                                                        MR.strings.tsuzuki_list_builder_neutral,
-                                                    ),
-                                                    "include" to stringResource(
-                                                        MR.strings.tsuzuki_list_builder_include,
-                                                    ),
-                                                ) + if (canExclude) {
-                                                    listOf(
-                                                        "exclude" to stringResource(
-                                                            MR.strings.tsuzuki_list_builder_exclude,
-                                                        ),
-                                                    )
-                                                } else {
-                                                    emptyList()
-                                                },
-                                                selectedValue = when {
-                                                    included -> "include"
-                                                    excluded -> "exclude"
-                                                    else -> "neutral"
-                                                },
-                                                onSelected = { selected ->
-                                                    val selection = when (selected) {
-                                                        "include" -> RemoteLookupValueSelection.INCLUDE
-                                                        "exclude" -> RemoteLookupValueSelection.EXCLUDE
-                                                        else -> RemoteLookupValueSelection.NEUTRAL
+                                            FilterPolarityButton(
+                                                active = included,
+                                                label = stringResource(MR.strings.tsuzuki_list_builder_include),
+                                                symbol = "+",
+                                                onClick = {
+                                                    val selection = if (included) {
+                                                        RemoteLookupValueSelection.NEUTRAL
+                                                    } else {
+                                                        RemoteLookupValueSelection.INCLUDE
                                                     }
-                                                    onStateChange(
-                                                        state.selectValue(option.value, selection, capability),
-                                                    )
+                                                    onStateChange(state.selectValue(option.value, selection, capability))
                                                 },
                                             )
-                                            HorizontalDivider(color = colors.outline)
+                                            if (canExclude) {
+                                                FilterPolarityButton(
+                                                    active = excluded,
+                                                    label = stringResource(MR.strings.tsuzuki_list_builder_exclude),
+                                                    symbol = "−",
+                                                    onClick = {
+                                                        val selection = if (excluded) {
+                                                            RemoteLookupValueSelection.NEUTRAL
+                                                        } else {
+                                                            RemoteLookupValueSelection.EXCLUDE
+                                                        }
+                                                        onStateChange(
+                                                            state.selectValue(option.value, selection, capability),
+                                                        )
+                                                    },
+                                                )
+                                            }
                                         }
+                                        HorizontalDivider(color = colors.outline)
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPolarityButton(
+    active: Boolean,
+    label: String,
+    symbol: String,
+    onClick: () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    Surface(
+        modifier = Modifier.size(48.dp)
+            .selectable(selected = active, role = Role.Checkbox, onClick = onClick)
+            .semantics { contentDescription = label },
+        shape = DefaultSkinShape.Pill,
+        color = if (active) colors.foreground else colors.surfaceMuted,
+        contentColor = if (active) colors.canvas else colors.foreground,
+        border = BorderStroke(1.dp, if (active) colors.foreground else colors.outline),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(symbol, style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+@Composable
+private fun ListBuilderDisplayCards(
+    options: List<Pair<String, String>>,
+    selectedValue: String,
+    onSelected: (String) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    Row(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selectedValue
+            Surface(
+                modifier = Modifier.weight(1f).heightIn(min = 92.dp).selectable(
+                    selected = isSelected,
+                    role = Role.RadioButton,
+                    onClick = { if (!isSelected) onSelected(value) },
+                ),
+                shape = DefaultSkinShape.Card,
+                color = colors.surface,
+                border = BorderStroke(
+                    if (isSelected) 2.dp else 1.dp,
+                    if (isSelected) colors.foreground else colors.outline,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    DefaultSkinTextAction(
-                        text = stringResource(MR.strings.tsuzuki_list_builder_cancel),
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    )
-                    DefaultSkinPrimaryButton(
-                        text = stringResource(MR.strings.tsuzuki_list_builder_apply),
-                        onClick = onApply,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = when (value) {
+                                "grid" -> "▦"
+                                "list" -> "☰"
+                                else -> "▤"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.foreground,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (isSelected) Icon(MaterialSymbols.Rounded.Check, contentDescription = null)
+                    }
+                    Text(label, color = colors.foreground, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -1853,6 +1903,7 @@ private fun filterSearchKey(text: String): String =
         .replace(Regex("\\p{M}+"), "")
         .lowercase()
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T> BuilderDropdown(
     label: String,
@@ -1900,35 +1951,30 @@ private fun <T> BuilderDropdown(
                     color = if (enabled) colors.foreground else colors.secondary,
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_list_builder_change_action),
-                    color = colors.accent,
-                    style = MaterialTheme.typography.labelLarge,
+                Icon(
+                    MaterialSymbols.AutoMirroredRounded.ArrowRight,
+                    contentDescription = null,
+                    tint = colors.secondary,
                 )
             }
             if (expanded) {
-                Popup(
-                    alignment = Alignment.TopEnd,
+                ModalBottomSheet(
                     onDismissRequest = { expanded = false },
-                    properties = PopupProperties(focusable = true),
+                    containerColor = colors.surface,
+                    contentColor = colors.foreground,
+                    tonalElevation = 0.dp,
                 ) {
                     Column(
-                        modifier = Modifier
-                            .widthIn(min = 176.dp, max = 320.dp)
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState())
-                            .shadow(8.dp, shape)
-                            .background(colors.surface, shape)
-                            .border(1.dp, colors.outline, shape)
-                            .padding(vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)
+                            .verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        Text(label, style = MaterialTheme.typography.titleLarge)
                         if (optionText != null && options.size > 6) {
                             DefaultSkinTextField(
                                 value = query,
                                 onValueChange = { query = it },
                                 label = stringResource(MR.strings.tsuzuki_list_builder_search_options),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                singleLine = true,
                             )
                         }
                         val visibleOptions = if (optionText != null && query.isNotBlank()) {
@@ -1939,89 +1985,44 @@ private fun <T> BuilderDropdown(
                         if (visibleOptions.isEmpty()) {
                             Text(
                                 stringResource(MR.strings.tsuzuki_list_builder_lookup_no_results),
-                                modifier = Modifier.padding(16.dp),
                                 color = colors.secondary,
-                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                        visibleOptions.forEach { option ->
-                            Text(
-                                text = display(option),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clickable(
-                                        enabled = enabled,
-                                        role = Role.Button,
-                                        onClick = {
-                                            expanded = false
-                                            onSelect(option)
-                                        },
-                                    )
-                                    .semantics { selected = option == current }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                color = colors.foreground,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                        visibleOptions.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { option ->
+                                    val isSelected = option == current
+                                    Surface(
+                                        modifier = Modifier.weight(1f).heightIn(min = 76.dp).selectable(
+                                            selected = isSelected,
+                                            role = Role.RadioButton,
+                                            onClick = {
+                                                expanded = false
+                                                onSelect(option)
+                                            },
+                                        ),
+                                        shape = DefaultSkinShape.Card,
+                                        color = colors.surfaceMuted,
+                                        border = BorderStroke(
+                                            if (isSelected) 2.dp else 1.dp,
+                                            if (isSelected) colors.foreground else colors.outline,
+                                        ),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(display(option), modifier = Modifier.weight(1f))
+                                            if (isSelected) {
+                                                Icon(MaterialSymbols.Rounded.Check, contentDescription = null)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ListBuilderSegmentControl(
-    options: List<Pair<String, String>>,
-    selectedValue: String,
-    onSelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = defaultSkinColors()
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = DefaultSkinShape.Control,
-        color = colors.surfaceMuted,
-        contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup().padding(1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            options.forEachIndexed { index, (value, label) ->
-                val isSelected = value == selectedValue
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) colors.surface else Color.Transparent)
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.RadioButton,
-                            onClick = { if (!isSelected) onSelected(value) },
-                        )
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        color = colors.foreground,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (index < options.lastIndex) {
-                    Surface(
-                        modifier = Modifier.width(1.dp).heightIn(min = 24.dp),
-                        color = colors.outline,
-                    ) {}
                 }
             }
         }

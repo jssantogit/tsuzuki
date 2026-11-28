@@ -201,6 +201,7 @@ internal fun CollectionsAdminSectionHeader(
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    addAction: Boolean = false,
 ) {
     val colors = defaultSkinColors()
     Row(
@@ -209,7 +210,11 @@ internal fun CollectionsAdminSectionHeader(
     ) {
         DefaultSkinSectionLabel(text = title)
         Spacer(modifier = Modifier.weight(1f))
-        if (actionLabel != null && onAction != null) {
+        if (actionLabel != null && onAction != null && addAction) {
+            DefaultSkinToolbarAction(onClick = onAction) {
+                Icon(MaterialSymbols.Rounded.Add, contentDescription = actionLabel, tint = colors.foreground)
+            }
+        } else if (actionLabel != null && onAction != null) {
             Row(
                 modifier = Modifier
                     .heightIn(min = 48.dp)

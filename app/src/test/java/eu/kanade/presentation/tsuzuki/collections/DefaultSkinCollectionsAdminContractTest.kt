@@ -62,8 +62,8 @@ class DefaultSkinCollectionsAdminContractTest {
         val builder = readAppSource("collections/ListBuilderScreen.kt")
         val basic = builder.substringAfter("item(key = \"basic\") {")
             .substringBefore("item(key = \"source\")")
-        val segment = builder.substringAfter("private fun ListBuilderSegmentControl(")
-            .substringBefore("@Composable\nprivate fun BuilderGroup(")
+        val segment = builder.substringAfter("private fun ListBuilderDisplayCards(")
+            .substringBefore("internal data class RemoteLookupSelection(")
         val lookupSheet = builder.substringAfter("private fun RemoteLookupFilterSheet(")
             .substringBefore("private fun <T> BuilderDropdown(")
         val selectionTransition = builder.substringAfter("fun selectValue(")
@@ -71,20 +71,19 @@ class DefaultSkinCollectionsAdminContractTest {
         val booleanFacet = builder.substringAfter("FilterValueSource.BooleanToggle ->")
             .substringBefore("is FilterValueSource.RemoteLookup ->")
 
-        basic shouldContain "ListBuilderSegmentControl("
+        basic shouldContain "ListBuilderDisplayCards("
         basic shouldNotContain "DefaultSkinChoiceChip("
         segment shouldContain "selectable("
         segment shouldContain "Role.RadioButton"
-        segment shouldContain "heightIn(min = 48.dp)"
-        segment shouldContain "DefaultSkinShape.Control"
+        segment shouldContain "DefaultSkinShape.Card"
         segment shouldContain "if (!isSelected) onSelected(value)"
-        lookupSheet shouldContain "ListBuilderSegmentControl("
+        lookupSheet shouldContain "FilterPolarityButton("
         lookupSheet shouldNotContain "DefaultSkinChoiceChip("
         lookupSheet shouldContain "val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE"
         lookupSheet shouldContain "if (canExclude)"
-        lookupSheet shouldContain "included -> \"include\""
-        lookupSheet shouldContain "excluded -> \"exclude\""
-        lookupSheet shouldContain "else -> \"neutral\""
+        lookupSheet shouldContain "active = included"
+        lookupSheet shouldContain "active = excluded"
+        lookupSheet shouldContain "RemoteLookupValueSelection.NEUTRAL"
         lookupSheet shouldContain "state.selectValue(option.value, selection, capability)"
         lookupSheet shouldNotContain "state.include(option.value, capability)"
         lookupSheet shouldNotContain "state.exclude(option.value, capability)"
@@ -137,7 +136,7 @@ class DefaultSkinCollectionsAdminContractTest {
         source shouldContain "CollectionsAdminEditorPage("
         source shouldContain "CollectionsAdminNameField("
         source shouldContain "MaterialTheme.typography.titleLarge"
-        source shouldContain "tsuzuki_collections_admin_basic"
+        source shouldNotContain "tsuzuki_collections_admin_basic"
         source shouldContain "tsuzuki_collections_admin_folders"
         source shouldContain "tsuzuki_collections_admin_lists"
         source shouldContain "CollectionsAction.CreateCollection("
@@ -255,7 +254,7 @@ class DefaultSkinCollectionsAdminContractTest {
         val ptBrPlurals = readResource("pt-rBR/plurals.xml")
 
         presentation shouldContain "defaultSkinColors()"
-        presentation shouldContain "DefaultSkinPageTitle("
+        presentation shouldContain "DefaultSkinSecondaryHeader("
         presentation shouldContain "DefaultSkinSectionLabel("
         presentation shouldContain "DefaultSkinTextField("
         presentation shouldContain "ModalBottomSheet("
@@ -264,7 +263,8 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation shouldContain "scrimColor = colors.foreground.copy"
         presentation shouldNotContain "AlertDialog("
         presentation shouldNotContain "MaterialTheme.colorScheme"
-        presentation shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowBack"
+        val navigation = readAppSource("components/DefaultSkinNavigationHeader.kt")
+        navigation shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowBack"
         presentation.substringAfter("internal fun CollectionsAdminSectionHeader")
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
         presentation shouldContain "widthIn(min = 176.dp, max = 280.dp)"

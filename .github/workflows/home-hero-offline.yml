@@ -47,7 +47,7 @@ jobs:
         run: |
           ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' \
-            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' \
             --stacktrace
       - name: Report test scope
         run: echo 'HOME_HERO_OFFLINE|domain=PASS|app=PASS|physical=NOT_TESTED|mangaall_live=NOT_STARTED'

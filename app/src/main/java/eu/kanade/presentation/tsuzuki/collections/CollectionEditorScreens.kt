@@ -253,28 +253,18 @@ internal fun CollectionEditorScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "basic") {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CollectionsAdminSectionHeader(
-                        title = stringResource(MR.strings.tsuzuki_collections_admin_basic),
-                    )
-                    CollectionsAdminSurface {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            CollectionsAdminNameField(
-                                value = title,
-                                onValueChange = { title = it },
-                                label = stringResource(MR.strings.tsuzuki_collections_admin_collection_name),
-                            )
-                        }
-                    }
-                }
+                CollectionsAdminNameField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = stringResource(MR.strings.tsuzuki_collections_admin_collection_name),
+                )
             }
 
             item(key = "folders_header") {
                 CollectionsAdminSectionHeader(
                     title = stringResource(MR.strings.tsuzuki_collections_admin_folders),
                     actionLabel = stringResource(MR.strings.tsuzuki_collections_admin_add_folder),
+                    addAction = true,
                     onAction = {
                         folderEditor = if (persistentMode) {
                             CollectionFolderEditorRoute.NewPersisted
@@ -567,28 +557,18 @@ internal fun FolderEditorScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "basic") {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CollectionsAdminSectionHeader(
-                        title = stringResource(MR.strings.tsuzuki_collections_admin_basic),
-                    )
-                    CollectionsAdminSurface {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            CollectionsAdminNameField(
-                                value = title,
-                                onValueChange = { title = it },
-                                label = stringResource(MR.strings.tsuzuki_collections_admin_folder_name),
-                            )
-                        }
-                    }
-                }
+                CollectionsAdminNameField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = stringResource(MR.strings.tsuzuki_collections_admin_folder_name),
+                )
             }
 
             item(key = "lists_header") {
                 CollectionsAdminSectionHeader(
                     title = stringResource(MR.strings.tsuzuki_collections_admin_lists),
                     actionLabel = stringResource(MR.strings.tsuzuki_collections_admin_add_list),
+                    addAction = true,
                     onAction = { listEditor = FolderListEditorTarget.New },
                 )
             }
