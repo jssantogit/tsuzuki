@@ -92,6 +92,20 @@ class MangaAllIndependentCatalogLiveInstrumentedTest {
         // tracker/network adapter, not a fake provider or a test HTTP client.
         val app = target.applicationContext as App
         val catalogName = args.getString("mangaAllLiveCatalogSource") ?: "mangaupdates"
+        if (catalogName == "mal" && args.getString("mangaAllMalClientIdFileOptIn") == "true") {
+            // Only disposable debug emulators may receive a CI-owned Client ID.
+            // Read from app-private storage, never instrumentation arguments or logs.
+            val credential = java.io.File(target.filesDir, "mangaall-mal-client-id.ci")
+            val clientId = try {
+                require(credential.isFile && credential.length() in 1L..256L) { "MAL_CLIENT_ID_MISSING" }
+                credential.readText().trim()
+            } finally {
+                credential.delete()
+            }
+            require(clientId.matches(Regex("[A-Za-z0-9_-]{8,256}"))) { "MAL_CLIENT_ID_INVALID" }
+            app.graph.trackerManager.myAnimeList.setClientId(clientId)
+            require(app.graph.trackerManager.myAnimeList.hasClientId()) { "MAL_CLIENT_ID_NOT_CONFIGURED" }
+        }
         val catalog: SearchProvider = when (catalogName) {
             "mangaupdates" -> MangaUpdatesIntegrationProvider(app.graph.trackerManager)
             "shikimori" -> ShikimoriIntegrationProvider(app.graph.trackerManager, ShikimoriRequestGate())
