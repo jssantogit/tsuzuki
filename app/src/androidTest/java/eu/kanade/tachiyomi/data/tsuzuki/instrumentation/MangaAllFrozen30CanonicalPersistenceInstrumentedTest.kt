@@ -161,6 +161,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val inventoryMode = args.getString("mangaAllCanonicalInventoryProbe") ?: "0"
         require(inventoryMode in setOf("0", "1"))
         require(inventoryMode == "0" || historical)
+        val explicitHidProbe = args.getString("mangaAllExplicitHidProbe") == "1"
+        require(!explicitHidProbe || historical)
         val readerMode = args.getString("mangaAllCanonicalReaderProbe") ?: "0"
         require(readerMode in setOf("0", "1"))
         val phase = requireNotNull(args.getString("mangaAllCanonicalPhase"))
@@ -679,6 +681,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 add(one.id)
                 add(option.readerSourceKey)
                 addAll(selected.options(one.id, "en").map { it.readerSourceKey }.sorted())
+                if (explicitHidProbe) {
+                    addAll(resolver.options(one.id).map { it.readerSourceKey }.sorted())
+                }
                 addAll(
                     chapterRows.map {
                         listOf(it.id, it.sortKey, it.confirmation.name).joinToString("\u0000")
@@ -1228,8 +1233,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             // Multiple releases of one exact HID are separate explicit picker
             // choices. Rival work HIDs within a source are still not equivalent.
             val bySource = options.groupBy { it.contentSourceId }
+            val rivalHids = bySource.values.any { rows -> rows.map { it.bindingRef() }.distinct().size != 1 }
             if (bySource.isEmpty() || bySource.keys.any { it !in setOf("mangadex", "mangadot") } ||
-                bySource.values.any { rows -> rows.map { it.bindingRef() }.distinct().size != 1 }
+                (rivalHids && !explicitHidProbe)
             ) {
                 return "READER_OPTION_MISSING_OR_AMBIGUOUS"
             }
@@ -1257,6 +1263,18 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     return "SOURCE_SELECTION_FAILED"
                 }
             }
+            if (explicitHidProbe) {
+                instrument.sendStatus(
+                    1,
+                    Bundle().apply {
+                        putString(
+                            "stream",
+                            "MANGAALL_EXPLICIT_HID|index=$index|rivals=$rivalHids" +
+                                "|hids=${options.map { it.bindingRef() }.distinct().size}|options=${options.size}",
+                        )
+                    },
+                )
+            }
             val receipt = fingerprint(titleId, catalogName, index) ?: return "SQLITE_INVARIANT_FAILED"
             File(receipts, "$index.sha256").writeText(receipt)
             return "COLLECTED"
@@ -1265,17 +1283,15 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         // Use the exact restored canonical option, not a fresh source lookup.
         // This exercises the same selected-source preparation and HTTP loader
         // used by the Reader, but makes no Activity/Viewer rendering claim.
-        suspend fun readRestoredChapter(titleId: String, index: Int): String {
-            val chapter = chapters.getByCanonicalTitleId(titleId).filter {
-                it.type == CanonicalChapterType.REGULAR && it.displayNumber == "1" &&
-                    it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
-                    it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
-            }.singleOrNull() ?: return "CHAPTER_MISSING"
-            val option = selected.execute(chapter.id, "en") ?: return "SELECTED_OPTION_MISSING"
+        suspend fun decodeOption(
+            option: ProviderChapterReadingOption,
+            index: Int,
+            emitFailure: Boolean,
+        ): String {
             val prepared = when (val result = resolver.preparedContent(option)) {
                 is ProviderCallResult.Failure -> {
                     val error = result.error
-                    instrument.sendStatus(
+                    if (emitFailure) instrument.sendStatus(
                         1,
                         Bundle().apply {
                             putString(
@@ -1329,6 +1345,40 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 cache.deleteRecursively()
             }
         }
+
+        suspend fun readRestoredChapter(titleId: String, index: Int): String {
+            val chapter = chapters.getByCanonicalTitleId(titleId).filter {
+                it.type == CanonicalChapterType.REGULAR && it.displayNumber == "1" &&
+                    it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
+                    it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
+            }.singleOrNull() ?: return "CHAPTER_MISSING"
+            val option = selected.execute(chapter.id, "en") ?: return "SELECTED_OPTION_MISSING"
+            if (explicitHidProbe) {
+                val options = resolver.options(chapter.id)
+                if (options.isEmpty() || options.size > 32 || options.any { !verifiedOption(titleId, it) }) {
+                    return "SELECTED_OPTION_MISSING"
+                }
+                var decoded = 0
+                for ((ordinal, choice) in options.sortedBy { it.readerSourceKey }.withIndex()) {
+                    val outcome = decodeOption(choice, index, emitFailure = false)
+                    if (outcome == "FIRST_PAGE_DECODED") decoded++
+                    instrument.sendStatus(
+                        1,
+                        Bundle().apply {
+                            putString(
+                                "stream",
+                                "MANGAALL_EXPLICIT_READ|index=$index|ordinal=${ordinal + 1}" +
+                                    "|source=${choice.contentSourceId}|hid=${hash(choice.bindingRef().evidenceProducerId())}" +
+                                    "|outcome=$outcome",
+                            )
+                        },
+                    )
+                }
+                return if (decoded > 0) "FIRST_PAGE_DECODED" else "PREPARATION_FAILED"
+            }
+            return decodeOption(option, index, emitFailure = true)
+        }
+
 
         instrument.sendStatus(
             1,
