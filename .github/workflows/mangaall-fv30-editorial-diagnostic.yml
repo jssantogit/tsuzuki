@@ -130,3 +130,5 @@ jobs:
           path: fv30-editorial-results/summary.json
           if-no-files-found: error
           retention-days: 90
+
+# Retry after applying the exact Kotlin formatting diff.
