@@ -242,7 +242,13 @@ class MangaAllIndependentCatalogLiveInstrumentedTest {
                     // three bounded detail waves after a 24-second search.
                     // Do not turn a valid complete search into an artificial
                     // timeout at the old single-candidate deadline.
-                    val timeout = if (work.title in requiredCredits || work.title in editionExtents) 60_000L else 35_000L
+                    val timeout = if (work.title in requiredCredits ||
+                        work.title in editionExtents
+                    ) {
+                        60_000L
+                    } else {
+                        35_000L
+                    }
                     withTimeout(timeout) {
                         bootstrap.execute(
                             work.title,
