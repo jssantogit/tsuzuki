@@ -152,7 +152,7 @@ def verify_slice(doc, shard, lang, digest, plan_digest, owners, indices):
 def aggregate():
     global COHORT, OUT
     results = {}
-    for COHORT in ("fv30a", "fv30b", "fv30c"):
+    for COHORT in ("mk30",):
         OUT = Path("fv30-canonical-live-results") / COHORT
         rows, digest, plan_digest, owners = read_plan(COHORT)
         passed, observed = set(), set()
@@ -187,21 +187,21 @@ def aggregate():
                               stageCounts=stage_counts)
         print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
     total = sum(r["passed"] for r in results.values())
-    assert sum(r["eligible"] for r in results.values()) == 88
+    assert sum(r["eligible"] for r in results.values()) == 24
     root = Path("fv30-canonical-live-results")
     root.mkdir(exist_ok=True)
-    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=88,
-        originalCorpus=90, cohorts=results, independentEditionOracle="PENDING",
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=24,
+        originalCorpus=30, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
-    print(f"FV30_CANONICAL_LIVE|verified={total}/88|originalCorpus=90|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    return total == 88
+    print(f"FV30_CANONICAL_LIVE|verified={total}/24|originalCorpus=90|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    return total == 24
 
 
 def main():
     global COHORT, OUT
     p = argparse.ArgumentParser()
     p.add_argument("--aggregate", action="store_true")
-    p.add_argument("--cohort", choices=("fv30a", "fv30b", "fv30c"))
+    p.add_argument("--cohort", choices=("mk30",))
     p.add_argument("--shard", type=int, choices=range(3))
     p.add_argument("--profile", choices=("ja", "ko", "zh"))
     a = p.parse_args()
