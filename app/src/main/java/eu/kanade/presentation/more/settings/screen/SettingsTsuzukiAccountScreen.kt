@@ -42,6 +42,7 @@ import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.PreferenceControlSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinFormField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.account.TsuzukiAccountScreenError
@@ -221,7 +222,7 @@ private fun AccountAuthGroup(
     val emailError = invalidInput && !email.isValidAccountEmail()
     val passwordError = invalidInput && mode.showsPassword && password.isBlank()
 
-    SettingsGroup(title = stringResource(mode.groupTitleResource())) {
+    SettingsGroup {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -230,11 +231,13 @@ private fun AccountAuthGroup(
         ) {
             confirmationEmail?.let { AccountConfirmationNotice(it) }
 
-            Text(
-                text = stringResource(mode.descriptionResource()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.secondary,
-            )
+            if (mode == SettingsTsuzukiAccountFormMode.RECOVERY) {
+                Text(
+                    text = stringResource(mode.descriptionResource()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.secondary,
+                )
+            }
 
             DefaultSkinFormField(
                 label = stringResource(MR.strings.tsuzuki_entry_email),
@@ -295,20 +298,16 @@ private fun AccountAuthGroup(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_entry_no_account),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.secondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        AccountTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_entry_create_account),
                             onClick = onCreateAccount,
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !state.isWorking,
                         )
-                        AccountTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_entry_forgot_password),
                             onClick = onForgotPassword,
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !state.isWorking,
                         )
                     }
@@ -489,12 +488,6 @@ private fun TsuzukiAccountScreenError.messageText(): String = when (this) {
     TsuzukiAccountScreenError.ACCOUNT_SCOPE_MISMATCH -> stringResource(MR.strings.drive_sync_failed)
     TsuzukiAccountScreenError.SYNC_FAILED -> stringResource(MR.strings.drive_sync_failed)
     TsuzukiAccountScreenError.UNKNOWN -> stringResource(MR.strings.tsuzuki_entry_error_unknown)
-}
-
-private fun SettingsTsuzukiAccountFormMode.groupTitleResource() = when (this) {
-    SettingsTsuzukiAccountFormMode.LOGIN -> MR.strings.tsuzuki_entry_sign_in
-    SettingsTsuzukiAccountFormMode.REGISTER -> MR.strings.tsuzuki_entry_create_account
-    SettingsTsuzukiAccountFormMode.RECOVERY -> MR.strings.tsuzuki_entry_reset_password
 }
 
 private fun SettingsTsuzukiAccountFormMode.descriptionResource() = when (this) {

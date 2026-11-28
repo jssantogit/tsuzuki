@@ -8,6 +8,9 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/components/**'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/components/SettingsPresentation.kt'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzuki*Screen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsSecurityScreen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/entry/**'
+      - 'app/src/test/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiAccountContractTest.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/search/**'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/collections/**'
       - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/collections/**'
@@ -57,7 +60,7 @@ jobs:
           run_gate() {
             ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' --tests '*CollectionProviderSwitchPlannerTest' \
-            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' --tests '*SettingsTsuzukiAccountContractTest' \
               --stacktrace
           }
           # Retry only an explicitly reported transient Maven rate limit, never a test or lint failure.

@@ -26,6 +26,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,12 +59,14 @@ import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndicator
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTag
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.CancellationException
@@ -73,6 +77,7 @@ import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
+import mihon.icons.materialsymbols.rounded.MoreVert
 import tachiyomi.core.provider.supplychain.EnrolledProviderRepository
 import tachiyomi.core.provider.supplychain.ProviderRepositoryCatalogEntry
 import tachiyomi.core.provider.supplychain.ProviderRepositoryEntryStatus
@@ -537,6 +542,7 @@ private fun InstalledProviderRow(
 ) {
     val colors = defaultSkinColors()
     val descriptor = registration.descriptor
+    var menuExpanded by remember(descriptor.providerId) { mutableStateOf(false) }
     val checked = registration.lifecycleStatus == ProviderLifecycleStatus.ENABLED
     val enabled = registration.lifecycleStatus != ProviderLifecycleStatus.BLOCKED &&
         registration.lifecycleStatus != ProviderLifecycleStatus.INVALID
@@ -596,6 +602,29 @@ private fun InstalledProviderRow(
             ) {
                 SettingsPreferenceSwitchIndicator(checked = checked, enabled = enabled)
             }
+            Box {
+                DefaultSkinToolbarAction(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.MoreVert,
+                        contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
+                        tint = colors.foreground,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = colors.surface,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(MR.strings.tsuzuki_providers_uninstall), color = colors.foreground) },
+                        enabled = uninstallEnabled,
+                        onClick = {
+                            menuExpanded = false
+                            onUninstall()
+                        },
+                    )
+                }
+            }
         }
         if (descriptor.capabilities.isNotEmpty()) {
             FlowRow(
@@ -607,9 +636,9 @@ private fun InstalledProviderRow(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (update != null) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_providers_update),
                     enabled = "install:${update.repositoryId}:${update.descriptor.providerId}" !in operationKeys,
                     onClick = { onUpdate(update) },
@@ -617,19 +646,13 @@ private fun InstalledProviderRow(
                 )
             }
             if (rollbackAvailable) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_providers_rollback),
                     enabled = rollbackEnabled,
                     onClick = onRollback,
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
-            DefaultSkinTextAction(
-                text = stringResource(MR.strings.tsuzuki_providers_uninstall),
-                enabled = uninstallEnabled,
-                onClick = onUninstall,
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
         }
     }
 }
@@ -861,7 +884,8 @@ private fun DefaultSkinAddRepositoryDialog(
                     },
                     label = stringResource(MR.strings.tsuzuki_providers_repository_link),
                 )
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
+                    modifier = Modifier.fillMaxWidth(),
                     text = stringResource(
                         if (isResolving) {
                             MR.strings.tsuzuki_providers_repository_resolving

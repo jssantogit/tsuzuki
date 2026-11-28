@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -56,6 +57,7 @@ import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -202,6 +204,7 @@ internal fun CollectionsAdminSectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     addAction: Boolean = false,
+    resetAction: Boolean = false,
 ) {
     val colors = defaultSkinColors()
     Row(
@@ -213,6 +216,10 @@ internal fun CollectionsAdminSectionHeader(
         if (actionLabel != null && onAction != null && addAction) {
             DefaultSkinToolbarAction(onClick = onAction) {
                 Icon(MaterialSymbols.Rounded.Add, contentDescription = actionLabel, tint = colors.foreground)
+            }
+        } else if (actionLabel != null && onAction != null && resetAction) {
+            DefaultSkinToolbarAction(onClick = onAction) {
+                Icon(MaterialSymbols.Rounded.Refresh, contentDescription = actionLabel, tint = colors.foreground)
             }
         } else if (actionLabel != null && onAction != null) {
             Row(
@@ -328,7 +335,7 @@ internal fun CollectionsAdminSheet(
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = colors.surface,
         contentColor = colors.foreground,
-        scrimColor = colors.foreground.copy(alpha = 0.32f),
+        scrimColor = Color.Black.copy(alpha = 0.48f),
         tonalElevation = 0.dp,
         dragHandle = null,
     ) {

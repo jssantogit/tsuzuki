@@ -2,7 +2,6 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -14,6 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.provider.torrent.ProviderTorrentPreferences
@@ -46,24 +48,28 @@ object SettingsSecurityScreen : SearchableSettings {
         var showDirectP2pConfirmation by rememberSaveable { mutableStateOf(false) }
 
         if (showDirectP2pConfirmation) {
+            val colors = defaultSkinColors()
             AlertDialog(
+                containerColor = colors.surface,
+                titleContentColor = colors.foreground,
+                textContentColor = colors.secondary,
                 onDismissRequest = { showDirectP2pConfirmation = false },
                 title = { Text(stringResource(MR.strings.tsuzuki_direct_p2p_confirm_title)) },
                 text = { Text(stringResource(MR.strings.tsuzuki_direct_p2p_confirm_message)) },
                 dismissButton = {
-                    TextButton(onClick = { showDirectP2pConfirmation = false }) {
-                        Text(stringResource(MR.strings.action_cancel))
-                    }
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.action_cancel),
+                        onClick = { showDirectP2pConfirmation = false },
+                    )
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.tsuzuki_action_allow),
                         onClick = {
                             showDirectP2pConfirmation = false
                             scope.launch { directP2pPreference.set(true) }
                         },
-                    ) {
-                        Text(stringResource(MR.strings.tsuzuki_action_allow))
-                    }
+                    )
                 },
             )
         }

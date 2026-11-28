@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +56,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.model.AppTheme
 import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Visibility
+import mihon.icons.materialsymbols.rounded.VisibilityOff
 
 /** Shared visual language for the approved Default Skin. */
 @Immutable
@@ -462,12 +467,21 @@ fun DefaultSkinFormField(
                     },
                 )
                 if (isPassword && passwordToggleLabel != null) {
-                    DefaultSkinTextAction(
-                        text = passwordToggleLabel,
+                    IconButton(
                         onClick = onTogglePassword,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.size(48.dp),
                         enabled = enabled,
-                    )
+                    ) {
+                        Icon(
+                            imageVector = if (passwordVisible) {
+                                MaterialSymbols.Rounded.VisibilityOff
+                            } else {
+                                MaterialSymbols.Rounded.Visibility
+                            },
+                            contentDescription = passwordToggleLabel,
+                            tint = if (enabled) colors.foreground else colors.secondary,
+                        )
+                    }
                 }
             }
         }

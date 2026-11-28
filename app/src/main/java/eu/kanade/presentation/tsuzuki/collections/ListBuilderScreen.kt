@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -481,35 +482,16 @@ private fun QuickListBuilder(
         if (previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()) {
             item(key = "preview") {
                 CollectionsAdminSectionHeader(stringResource(MR.strings.tsuzuki_list_builder_preview))
-                ListBuilderPreviewContent(editor, previewState)
+                ListBuilderPreviewContent(previewState)
             }
         } else if (previewState is CollectionDraftPreviewState.Error) {
-            item(key = "preview_error") { ListBuilderPreviewContent(editor, previewState) }
+            item(key = "preview_error") { ListBuilderPreviewContent(previewState) }
         }
     }
 }
 
 @Composable
-private fun ListBuilderPreviewContent(
-    editor: ListEditorState,
-    previewState: CollectionDraftPreviewState,
-) {
-    val activeCount = editor.currentQuery()?.predicateCount() ?: 0
-    if (activeCount == 0) {
-        Text(
-            text = stringResource(MR.strings.tsuzuki_list_builder_no_filters),
-            style = MaterialTheme.typography.titleSmall,
-        )
-    } else {
-        Text(
-            text = pluralStringResource(
-                MR.plurals.tsuzuki_list_builder_active_filter_count,
-                activeCount,
-                activeCount,
-            ),
-            style = MaterialTheme.typography.titleSmall,
-        )
-    }
+private fun ListBuilderPreviewContent(previewState: CollectionDraftPreviewState) {
     when (previewState) {
         CollectionDraftPreviewState.Idle -> {
             Text(
@@ -638,10 +620,10 @@ private fun AdvancedListFilters(
             if (previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()) {
                 item(key = "advanced_live_preview") {
                     CollectionsAdminSectionHeader(stringResource(MR.strings.tsuzuki_list_builder_preview))
-                    ListBuilderPreviewContent(editor, previewState)
+                    ListBuilderPreviewContent(previewState)
                 }
             } else if (previewState is CollectionDraftPreviewState.Error) {
-                item(key = "advanced_preview_error") { ListBuilderPreviewContent(editor, previewState) }
+                item(key = "advanced_preview_error") { ListBuilderPreviewContent(previewState) }
             }
         }
     }
@@ -757,6 +739,7 @@ private fun ActiveFiltersCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CollectionsAdminSectionHeader(
             title = stringResource(MR.strings.tsuzuki_list_builder_active_filters),
+            resetAction = true,
             actionLabel = if (filters.isNotEmpty() && editor.filtersEditable) {
                 stringResource(MR.strings.tsuzuki_list_builder_clear_all)
             } else {
@@ -798,10 +781,10 @@ private fun ActiveFiltersCard(
                 )
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(filters, key = ActiveFilter::label) { filter ->
+                    items(filters) { filter ->
                         if (editor.filtersEditable) {
                             DefaultSkinChoiceChip(
-                                text = filter.label,
+                                text = "${filter.label} ×",
                                 selected = true,
                                 onClick = filter.onClear,
                                 modifier = Modifier
@@ -1215,6 +1198,8 @@ private fun NumericScaleSlider(
         thumbColor = colors.foreground,
         activeTrackColor = colors.foreground,
         inactiveTrackColor = colors.outline,
+        activeTickColor = Color.Transparent,
+        inactiveTickColor = Color.Transparent,
     )
     if (canBoth && canMin && canMax) {
         RangeSlider(
@@ -1468,7 +1453,7 @@ private fun RemoteLookupFilterSheet(
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = colors.surface,
         contentColor = colors.foreground,
-        scrimColor = colors.foreground.copy(alpha = 0.32f),
+        scrimColor = Color.Black.copy(alpha = 0.48f),
         tonalElevation = 0.dp,
         dragHandle = null,
     ) {
@@ -1580,7 +1565,7 @@ private fun RemoteLookupFilterSheet(
                                             FilterPolarityButton(
                                                 active = included,
                                                 label = stringResource(MR.strings.tsuzuki_list_builder_include),
-                                                symbol = "+",
+                                                symbol = if (included) "✓" else "+",
                                                 onClick = {
                                                     val selection = if (included) {
                                                         RemoteLookupValueSelection.NEUTRAL
@@ -2224,7 +2209,7 @@ private fun <T> BuilderDropdown(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(label, style = MaterialTheme.typography.titleLarge)
-                        if (optionText != null && options.size > 6) {
+                        if (optionText != null && options.size > 12) {
                             DefaultSkinTextField(
                                 value = query,
                                 onValueChange = { query = it },
@@ -2370,12 +2355,12 @@ private fun providerDisplayName(providerId: String): String = when (providerId.l
 @Composable
 private fun CollectionProviderDescriptor?.localizedSortKeyName(key: CollectionSortKey): String {
     val capability = this?.sorts?.firstOrNull { it.key == key }
-    return capability?.label ?: when (key) {
+    return when (key) {
         CollectionSortKey.Standard.POPULARITY -> stringResource(MR.strings.tsuzuki_list_builder_sort_popularity)
         CollectionSortKey.Standard.RATING -> stringResource(MR.strings.tsuzuki_list_builder_sort_rating)
         CollectionSortKey.Standard.UPDATED -> stringResource(MR.strings.tsuzuki_list_builder_sort_updated)
         CollectionSortKey.Standard.RELEVANCE -> stringResource(MR.strings.tsuzuki_list_builder_sort_relevance)
-        is CollectionSortKey.Provider -> stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
+        is CollectionSortKey.Provider -> capability?.label ?: stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
     }
 }
 
@@ -2519,13 +2504,6 @@ private fun QueryValue.localizedLabel(): String = when (this) {
             .joinToString(", ")
     is QueryValue.RangeValue -> "${lower.localizedLabel()} – ${upper.localizedLabel()}"
     is QueryValue.RelativeTemporal -> stringResource(MR.strings.tsuzuki_list_builder_relative_date)
-}
-
-private fun QueryExpression.predicateCount(): Int = when (this) {
-    is QueryExpression.Predicate -> 1
-    is QueryExpression.Not -> expression.predicateCount()
-    is QueryExpression.All -> expressions.sumOf(QueryExpression::predicateCount)
-    is QueryExpression.Any -> expressions.sumOf(QueryExpression::predicateCount)
 }
 
 private fun String.prettyEnumName(): String = lowercase()
