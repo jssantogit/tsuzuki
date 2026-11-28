@@ -1364,10 +1364,11 @@ private fun RemoteLookupFilterControl(
     val label = capability.localizedLabel()
     val colors = defaultSkinColors()
 
-    LaunchedEffect(providerId, source.lookupId, transaction?.query, transaction?.isOpen) {
-        transaction?.takeIf(RemoteLookupSheetState::isOpen)?.let { open ->
-            if (open.query.isNotBlank()) kotlinx.coroutines.delay(250L)
-            onFilterLookup(providerId, source.lookupId, open.query)
+    val nativeQuery = localizedLookupQuery(capability.field, transaction?.query.orEmpty())
+    LaunchedEffect(providerId, source.lookupId, nativeQuery, transaction?.isOpen) {
+        if (transaction?.isOpen == true) {
+            if (nativeQuery.isNotBlank()) kotlinx.coroutines.delay(250L)
+            onFilterLookup(providerId, source.lookupId, nativeQuery)
         }
     }
     BackHandler(enabled = transaction?.isOpen == true) {
@@ -1419,6 +1420,7 @@ private fun RemoteLookupFilterControl(
             title = label,
             capability = capability,
             state = open,
+            nativeQuery = nativeQuery,
             lookupState = lookupState,
             onStateChange = { transaction = it },
             onDismiss = { transaction = null },
@@ -1439,6 +1441,7 @@ private fun RemoteLookupFilterSheet(
     title: String,
     capability: CollectionFilterCapability,
     state: RemoteLookupSheetState,
+    nativeQuery: String,
     lookupState: CollectionFilterLookupState?,
     onStateChange: (RemoteLookupSheetState) -> Unit,
     onDismiss: () -> Unit,
@@ -1447,7 +1450,7 @@ private fun RemoteLookupFilterSheet(
     val colors = defaultSkinColors()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE
-    val currentLookup = lookupState.forCurrentQuery(state.query)
+    val currentLookup = lookupState.forCurrentQuery(nativeQuery)
     var knownLabels by remember(capability.id) { mutableStateOf(emptyMap<QueryValue, String>()) }
     LaunchedEffect(lookupState) {
         if (lookupState is CollectionFilterLookupState.Ready) {
@@ -2375,8 +2378,9 @@ private fun CollectionProviderDescriptor?.localizedSortKeyName(key: CollectionSo
         CollectionSortKey.Standard.RATING -> stringResource(MR.strings.tsuzuki_list_builder_sort_rating)
         CollectionSortKey.Standard.UPDATED -> stringResource(MR.strings.tsuzuki_list_builder_sort_updated)
         CollectionSortKey.Standard.RELEVANCE -> stringResource(MR.strings.tsuzuki_list_builder_sort_relevance)
-        is CollectionSortKey.Provider -> capability?.label
-            ?: stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
+        is CollectionSortKey.Provider ->
+            capability?.label
+                ?: stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
     }
 }
 
@@ -2439,7 +2443,13 @@ private fun QueryExpression.localizedSummary(descriptor: CollectionProviderDescr
     is QueryExpression.Predicate -> {
         val fieldLabel = descriptor?.filters?.firstOrNull { it.field == field }?.localizedLabel()
             ?: localizedFieldLabel(field)
-        val valueLabel = localizedTaxonomyLabel(field, value.localizedLabel())
+        val valueLabel = if (value is QueryValue.ListValue) {
+            value.values.map { entry ->
+                localizedTaxonomyLabel(field, entry.localizedLabel())
+            }.joinToString(", ")
+        } else {
+            localizedTaxonomyLabel(field, value.localizedLabel())
+        }
         when (operator) {
             QueryOperator.EQUALS -> stringResource(
                 MR.strings.tsuzuki_list_builder_summary_equals,
@@ -2506,32 +2516,51 @@ private fun localizedFieldLabel(field: QueryField): String = when (field) {
     is QueryField.Custom -> field.identifier
 }
 
+private val genreTaxonomyResources = mapOf(
+    "action" to MR.strings.tsuzuki_list_builder_value_action,
+    "adventure" to MR.strings.tsuzuki_list_builder_value_adventure,
+    "anime influenced" to MR.strings.tsuzuki_list_builder_value_anime_influenced,
+    "cars" to MR.strings.tsuzuki_list_builder_value_cars,
+    "comedy" to MR.strings.tsuzuki_list_builder_value_comedy,
+    "cooking" to MR.strings.tsuzuki_list_builder_value_cooking,
+    "crime" to MR.strings.tsuzuki_list_builder_value_crime,
+    "drama" to MR.strings.tsuzuki_list_builder_value_drama,
+    "fantasy" to MR.strings.tsuzuki_list_builder_value_fantasy,
+    "gore" to MR.strings.tsuzuki_list_builder_value_gore,
+    "horror" to MR.strings.tsuzuki_list_builder_value_horror,
+    "mystery" to MR.strings.tsuzuki_list_builder_value_mystery,
+    "psychological" to MR.strings.tsuzuki_list_builder_value_psychological,
+    "romance" to MR.strings.tsuzuki_list_builder_value_romance,
+    "science fiction" to MR.strings.tsuzuki_list_builder_value_science_fiction,
+    "slice of life" to MR.strings.tsuzuki_list_builder_value_slice_of_life,
+    "sports" to MR.strings.tsuzuki_list_builder_value_sports,
+    "supernatural" to MR.strings.tsuzuki_list_builder_value_supernatural,
+)
+
+@Composable
+private fun localizedLookupQuery(field: QueryField, query: String): String {
+    if (field != QueryField.GENRE || query.isBlank()) return query
+    val aliases = genreTaxonomyResources.map { (native, resource) ->
+        native to stringResource(resource)
+    }
+    return nativeLookupQuery(query, aliases)
+}
+
+/** Only unambiguous, complete localized aliases are translated. Unknown text passes through. */
+internal fun nativeLookupQuery(query: String, aliases: List<Pair<String, String>>): String {
+    val key = filterSearchKey(query)
+    if (key.isBlank()) return query
+    val exact = aliases.filter { (_, localized) -> filterSearchKey(localized) == key }
+        .map { it.first }
+        .distinct()
+    return exact.singleOrNull() ?: query
+}
+
 @Composable
 private fun localizedTaxonomyLabel(field: QueryField, label: String): String {
     val key = label.trim().lowercase().replace('_', ' ').replace('-', ' ')
     val resource = when (field) {
-        QueryField.GENRE -> when (key) {
-            "action" -> MR.strings.tsuzuki_list_builder_value_action
-            "adventure" -> MR.strings.tsuzuki_list_builder_value_adventure
-            "anime influenced" -> MR.strings.tsuzuki_list_builder_value_anime_influenced
-            "cars" -> MR.strings.tsuzuki_list_builder_value_cars
-            "comedy" -> MR.strings.tsuzuki_list_builder_value_comedy
-            "cooking" -> MR.strings.tsuzuki_list_builder_value_cooking
-            "crime" -> MR.strings.tsuzuki_list_builder_value_crime
-            "drama" -> MR.strings.tsuzuki_list_builder_value_drama
-            "fantasy" -> MR.strings.tsuzuki_list_builder_value_fantasy
-            "gore" -> MR.strings.tsuzuki_list_builder_value_gore
-            "horror" -> MR.strings.tsuzuki_list_builder_value_horror
-            "mystery" -> MR.strings.tsuzuki_list_builder_value_mystery
-            "psychological" -> MR.strings.tsuzuki_list_builder_value_psychological
-            "romance" -> MR.strings.tsuzuki_list_builder_value_romance
-            "science fiction" -> MR.strings.tsuzuki_list_builder_value_science_fiction
-            "slice of life" -> MR.strings.tsuzuki_list_builder_value_slice_of_life
-            "sports" -> MR.strings.tsuzuki_list_builder_value_sports
-            "supernatural" -> MR.strings.tsuzuki_list_builder_value_supernatural
-            "sci fi" -> MR.strings.tsuzuki_list_builder_value_science_fiction
-            else -> null
-        }
+        QueryField.GENRE -> genreTaxonomyResources[if (key == "sci fi") "science fiction" else key]
         QueryField.WORK_TYPE -> when (key) {
             "manga" -> MR.strings.tsuzuki_list_builder_value_manga
             "novel" -> MR.strings.tsuzuki_list_builder_value_novel

@@ -19,6 +19,19 @@ import tachiyomi.domain.tsuzuki.collections.query.QueryValue
 class RemoteLookupDraftTest {
 
     @Test
+    fun `localized lookup maps exact aliases without mutating provider values`() {
+        val aliases = listOf("action" to "Ação", "adventure" to "Aventura", "romance" to "Romance")
+        nativeLookupQuery("Ação", aliases) shouldBe "action"
+        nativeLookupQuery("ACAO", aliases) shouldBe "action"
+        nativeLookupQuery("Aventura", aliases) shouldBe "adventure"
+        nativeLookupQuery("romance", aliases) shouldBe "romance"
+        nativeLookupQuery("action", aliases) shouldBe "action"
+        nativeLookupQuery("custom provider genre", aliases) shouldBe "custom provider genre"
+        nativeLookupQuery("ação", aliases + ("other" to "Ação")) shouldBe "ação"
+        nativeLookupQuery("aç", aliases) shouldBe "aç"
+    }
+
+    @Test
     fun `only results matching the current search can be selected`() {
         val ready = CollectionFilterLookupState.Ready("action", emptyList())
         val error = CollectionFilterLookupState.Error("action", "offline")
