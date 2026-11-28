@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -42,9 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -53,7 +52,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -71,8 +69,7 @@ fun CollectionBrowseScreen(
 ) {
     val title = (state as? CollectionBrowseScreenState.Ready)?.collection?.title
         ?: stringResource(MR.strings.tsuzuki_collection_title)
-    val hasScrollableTitle = state is CollectionBrowseScreenState.Ready && state.collection.folders.isNotEmpty()
-    BrowseScaffold(navigateUp, modifier, statusTitle = title.takeUnless { hasScrollableTitle }) { contentModifier ->
+    BrowseScaffold(navigateUp, modifier, statusTitle = title) { contentModifier ->
         when (state) {
             CollectionBrowseScreenState.Loading -> BrowseLoading(contentModifier)
             CollectionBrowseScreenState.Missing, is CollectionBrowseScreenState.Error -> BrowseMessage(
@@ -90,7 +87,6 @@ fun CollectionBrowseScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        item(key = "title", span = { GridItemSpan(maxLineSpan) }) { BrowseTitle(title) }
                         items(state.collection.folders, key = { it.folderId }) { folder ->
                             FolderTile(folder, { onFolder(folder.folderId) }, width = null)
                         }
@@ -122,10 +118,33 @@ fun FolderCatalogScreen(
     } else {
         ready?.folder?.title ?: stringResource(MR.strings.tsuzuki_folder_title)
     }
+    var query by remember(ready?.folder?.folderId) { mutableStateOf("") }
+    var showSearch by remember(ready?.folder?.folderId) { mutableStateOf(false) }
+    var filters by remember(ready?.folder?.folderId) { mutableStateOf(CatalogViewFilters()) }
+    var showFilters by remember(ready?.folder?.folderId) { mutableStateOf(false) }
+    val colors = defaultSkinColors()
+    val filterItems = (ready?.content as? FolderCatalogContent.Content)?.items.orEmpty()
     BrowseScaffold(
         navigateUp,
         modifier,
-        statusTitle = title.takeUnless { state is FolderCatalogScreenState.Ready },
+        statusTitle = title,
+        actions = {
+            if (ready != null) {
+                DefaultSkinToolbarAction(onClick = {
+                    showSearch = !showSearch
+                    if (!showSearch) query = ""
+                }) {
+                    Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
+                }
+                DefaultSkinToolbarAction(onClick = { showFilters = true }) {
+                    Icon(
+                        MaterialSymbols.Rounded.FilterList,
+                        stringResource(MR.strings.tsuzuki_library_filters),
+                        tint = if (filters.active) colors.foreground else colors.secondary,
+                    )
+                }
+            }
+        },
     ) { contentModifier ->
         when (state) {
             FolderCatalogScreenState.Loading -> BrowseLoading(contentModifier)
@@ -137,7 +156,10 @@ fun FolderCatalogScreen(
             )
             is FolderCatalogScreenState.Ready -> FolderCatalogReady(
                 state,
-                title,
+                query,
+                showSearch,
+                filters,
+                { query = it },
                 onChildFolder,
                 onSelectList,
                 onCatalogItem,
@@ -147,12 +169,18 @@ fun FolderCatalogScreen(
             )
         }
     }
+    if (showFilters) {
+        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+    }
 }
 
 @Composable
 private fun FolderCatalogReady(
     state: FolderCatalogScreenState.Ready,
-    title: String,
+    query: String,
+    showSearch: Boolean,
+    filters: CatalogViewFilters,
+    onQueryChange: (String) -> Unit,
     onChildFolder: (String) -> Unit,
     onSelectList: (String) -> Unit,
     onCatalogItem: (CatalogItem) -> Unit,
@@ -162,11 +190,6 @@ private fun FolderCatalogReady(
 ) {
     val colors = defaultSkinColors()
     val direct = state.preferredListId != null
-    var query by remember(state.folder.folderId) { mutableStateOf("") }
-    var showSearch by remember(state.folder.folderId) { mutableStateOf(false) }
-    var filters by remember(state.folder.folderId) { mutableStateOf(CatalogViewFilters()) }
-    var showFilters by remember(state.folder.folderId) { mutableStateOf(false) }
-    val filterItems = (state.content as? FolderCatalogContent.Content)?.items.orEmpty()
     val enabledLists = state.folder.lists.filter { it.enabled }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
     BoxWithConstraints(modifier) {
         LazyVerticalGrid(
@@ -176,29 +199,11 @@ private fun FolderCatalogReady(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { BrowseTitle(title) }
-                    IconButton(onClick = {
-                        showSearch = !showSearch
-                        if (!showSearch) query = ""
-                    }) {
-                        Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
-                    }
-                    IconButton(onClick = { showFilters = true }) {
-                        Icon(
-                            MaterialSymbols.Rounded.FilterList,
-                            stringResource(MR.strings.tsuzuki_library_filters),
-                            tint = if (filters.active) colors.foreground else colors.secondary,
-                        )
-                    }
-                }
-            }
             if (showSearch) {
                 item(key = "folder_search", span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = onQueryChange,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = DefaultSkinShape.Control,
@@ -306,16 +311,14 @@ private fun FolderCatalogReady(
             }
         }
     }
-    if (showFilters) {
-        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
-    }
 }
 
 @Composable
 private fun BrowseScaffold(
     navigateUp: () -> Unit,
     modifier: Modifier,
-    statusTitle: String? = null,
+    statusTitle: String,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable (Modifier) -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -324,33 +327,12 @@ private fun BrowseScaffold(
         containerColor = colors.canvas,
         contentColor = colors.foreground,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.canvas)
-                    .statusBarsPadding()
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { navigateUp() }) {
-                    Icon(
-                        MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                        contentDescription = stringResource(MR.strings.tsuzuki_collections_admin_back),
-                        tint = colors.foreground,
-                    )
-                }
-                statusTitle?.let {
-                    Text(
-                        text = it,
-                        modifier = Modifier.padding(start = 8.dp),
-                        color = colors.foreground,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            DefaultSkinSecondaryHeader(
+                title = statusTitle,
+                onBack = navigateUp,
+                modifier = Modifier.background(colors.canvas).statusBarsPadding().padding(horizontal = 16.dp),
+                actions = actions,
+            )
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).background(colors.canvas)) {
@@ -410,7 +392,3 @@ private fun BrowseMessage(message: String, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun BrowseTitle(title: String) {
-    DefaultSkinPageTitle(text = title, modifier = Modifier.fillMaxWidth())
-}

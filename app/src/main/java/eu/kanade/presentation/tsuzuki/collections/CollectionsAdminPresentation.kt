@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -46,15 +45,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.MoreVert
 import tachiyomi.i18n.MR
@@ -97,23 +96,14 @@ internal fun CollectionsAdminRootHeader(
     actions: List<CollectionsAdminMenuAction>,
 ) {
     val colors = defaultSkinColors()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    DefaultSkinSecondaryHeader(
+        title = title,
+        onBack = onBack,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(
-                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                contentDescription = stringResource(MR.strings.tsuzuki_collections_admin_back),
-                tint = colors.foreground,
-            )
-        }
-        Spacer(modifier = Modifier.weight(1f))
         var menuExpanded by remember { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
+            DefaultSkinToolbarAction(onClick = { menuExpanded = true }) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.MoreVert,
                     contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
@@ -134,12 +124,6 @@ internal fun CollectionsAdminRootHeader(
             )
         }
     }
-    DefaultSkinPageTitle(
-        text = title,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-    )
 }
 
 @Composable
@@ -160,26 +144,11 @@ internal fun CollectionsAdminEditorPage(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                    contentDescription = stringResource(MR.strings.tsuzuki_collections_admin_back),
-                    tint = colors.foreground,
-                )
-            }
-            DefaultSkinPageTitle(
-                text = title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-            )
-        }
+        DefaultSkinSecondaryHeader(
+            title = title,
+            onBack = onBack,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         content()
         CollectionsAdminEditorFooter(
             label = footerLabel,

@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -71,10 +70,10 @@ internal fun CatalogViewFilterSheet(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 DefaultSkinPageTitle(stringResource(MR.strings.tsuzuki_library_filters), Modifier.weight(1f))
-                IconButton(onClick = { onChange(CatalogViewFilters()) }) {
+                DefaultSkinToolbarAction(onClick = { onChange(CatalogViewFilters()) }) {
                     Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_library_clear_filters))
                 }
-                IconButton(onClick = onDismiss) {
+                DefaultSkinToolbarAction(onClick = onDismiss) {
                     Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_library_done))
                 }
             }

@@ -59,6 +59,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -143,7 +144,7 @@ fun TsuzukiSearchScreen(
                             text = stringResource(MR.strings.tsuzuki_navigation_search),
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(onClick = { showFilters = true }) {
+                        DefaultSkinToolbarAction(onClick = { showFilters = true }) {
                             Icon(
                                 MaterialSymbols.Rounded.FilterList,
                                 stringResource(MR.strings.tsuzuki_library_filters),

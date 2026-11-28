@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -65,10 +64,12 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -205,6 +206,29 @@ private fun CanonicalLibraryHeader(
 ) {
     val colors = defaultSkinColors()
     BackHandler(enabled = query != null) { onQueryChange(null) }
+    if (query == null && navigateUp != null) {
+        DefaultSkinSecondaryHeader(
+            title = title,
+            onBack = navigateUp,
+            modifier = Modifier.statusBarsPadding().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+        ) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }) {
+                Icon(
+                    painterResource(R.drawable.ic_search_24dp),
+                    stringResource(MR.strings.tsuzuki_library_search),
+                    tint = colors.foreground,
+                )
+            }
+            DefaultSkinToolbarAction(onClick = onShowFilters) {
+                Icon(
+                    MaterialSymbols.Rounded.FilterList,
+                    stringResource(MR.strings.tsuzuki_library_filters),
+                    tint = colors.foreground,
+                )
+            }
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .statusBarsPadding()
@@ -219,7 +243,7 @@ private fun CanonicalLibraryHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (query != null || navigateUp != null) {
-            IconButton(onClick = { if (query != null) onQueryChange(null) else navigateUp?.invoke() }) {
+            DefaultSkinToolbarAction(onClick = { if (query != null) onQueryChange(null) else navigateUp?.invoke() }) {
                 Icon(
                     MaterialSymbols.AutoMirroredRounded.ArrowBack,
                     stringResource(MR.strings.action_close),
@@ -229,7 +253,7 @@ private fun CanonicalLibraryHeader(
         }
         if (query == null) {
             DefaultSkinPageTitle(title, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onQueryChange("") }) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }) {
                 Icon(
                     painterResource(R.drawable.ic_search_24dp),
                     stringResource(MR.strings.tsuzuki_library_search),
@@ -301,7 +325,7 @@ private fun CanonicalLibraryHeader(
                 }
             }
         }
-        IconButton(onClick = onShowFilters) {
+        DefaultSkinToolbarAction(onClick = onShowFilters) {
             BadgedBox(
                 badge = {
                     if (advancedFilterCount > 0) {
@@ -488,13 +512,13 @@ private fun CanonicalLibraryFilterSheet(
                     stringResource(MR.strings.tsuzuki_library_filters),
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onClearAdvancedFilters) {
+                DefaultSkinToolbarAction(onClick = onClearAdvancedFilters) {
                     Icon(
                         MaterialSymbols.Rounded.Refresh,
                         stringResource(MR.strings.tsuzuki_library_clear_filters),
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                DefaultSkinToolbarAction(onClick = onDismiss) {
                     Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_library_done))
                 }
             }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,15 +38,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 internal fun SettingsCanvas(
@@ -74,6 +71,15 @@ internal fun SettingsPageHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = defaultSkinColors()
+    if (navigateUp != null) {
+        DefaultSkinSecondaryHeader(
+            title = title,
+            onBack = navigateUp,
+            modifier = modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = DefaultSkinSpacing.Group),
+            actions = actions,
+        )
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -87,17 +93,6 @@ internal fun SettingsPageHeader(
                     .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                navigateUp?.let { onBack ->
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.size(48.dp).clip(DefaultSkinShape.Action).background(colors.surface),
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                            contentDescription = stringResource(MR.strings.action_bar_up_description),
-                        )
-                    }
-                }
                 Spacer(modifier = Modifier.weight(1f))
                 actions()
             }
