@@ -2443,12 +2443,13 @@ private fun QueryExpression.localizedSummary(descriptor: CollectionProviderDescr
     is QueryExpression.Predicate -> {
         val fieldLabel = descriptor?.filters?.firstOrNull { it.field == field }?.localizedLabel()
             ?: localizedFieldLabel(field)
-        val valueLabel = if (value is QueryValue.ListValue) {
-            value.values.map { entry ->
+        val predicateValue = value
+        val valueLabel = if (predicateValue is QueryValue.ListValue) {
+            predicateValue.values.map { entry ->
                 localizedTaxonomyLabel(field, entry.localizedLabel())
             }.joinToString(", ")
         } else {
-            localizedTaxonomyLabel(field, value.localizedLabel())
+            localizedTaxonomyLabel(field, predicateValue.localizedLabel())
         }
         when (operator) {
             QueryOperator.EQUALS -> stringResource(

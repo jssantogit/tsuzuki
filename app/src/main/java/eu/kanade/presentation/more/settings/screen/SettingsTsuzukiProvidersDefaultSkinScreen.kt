@@ -542,7 +542,7 @@ private fun InstalledProviderRow(
 ) {
     val colors = defaultSkinColors()
     val descriptor = registration.descriptor
-    var menuExpanded by remember(descriptor.providerId) { mutableStateOf(false) }
+    var menuExpanded by remember(descriptor.id) { mutableStateOf(false) }
     val checked = registration.lifecycleStatus == ProviderLifecycleStatus.ENABLED
     val enabled = registration.lifecycleStatus != ProviderLifecycleStatus.BLOCKED &&
         registration.lifecycleStatus != ProviderLifecycleStatus.INVALID
