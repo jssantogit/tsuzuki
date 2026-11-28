@@ -22,7 +22,8 @@ DETAILS = {"NONE", "NOT_NEEDED", "SKIPPED_IRRELEVANT", "BUDGET_EXHAUSTED",
            "INVALID_RESPONSE", "CHALLENGE_BLOCKED", "DETAIL_FAILED"}
 COVERAGES = {"NONE", "OBSERVED", "EMPTY", "UNKNOWN", "INVALID_RESPONSE", "CHALLENGE_BLOCKED", "FAILED"}
 VERIFICATIONS = {"AUTHOR_CORROBORATED", "CANONICAL_METADATA_UNVERIFIED",
-                 "SOURCE_DETAIL_UNVERIFIED", "MISSING_AUTHOR_EVIDENCE", "AUTHOR_CONFLICT"}
+                 "SOURCE_DETAIL_UNVERIFIED", "MISSING_AUTHOR_EVIDENCE", "AUTHOR_CONFLICT",
+                 "CATALOG_CORROBORATED", "CATALOG_REFERENCE_CONFLICT"}
 EDITIONS = {"UNRESOLVED", "SOURCE_ATTESTED_VARIANT"}
 STATES = {"LOOKUP_FAILURE", "COMPLETE", "BOUNDED"}
 
@@ -40,13 +41,13 @@ def audit_indices(shard, focused=False):
     return expected & REMAINING6 if focused else expected
 
 
-def parse(log, shard, owners, focused=False):
-    expected = audit_indices(shard, focused)
+def parse(log, shard, owners, focused=False, explicit_indices=None):
+    expected = audit_indices(shard, focused) if explicit_indices is None else set(explicit_indices)
     rows = {}
     invalid = 0
     outcomes = {}
     for match in re.finditer(
-            r"MANGAALL_CANONICAL_PERSISTENCE\|phase=CREDIT_AUDIT\|index=(\d+)\|outcome=([A-Z_0-9]+)\|catalog=(mangaupdates|shikimori)(?=\s|$)", log):
+            r"MANGAALL_CANONICAL_PERSISTENCE\|phase=CREDIT_AUDIT\|index=(\d+)\|outcome=([A-Z_0-9]+)\|catalog=(mangaupdates|shikimori|mal|kitsu)(?=\s|$)", log):
         index, outcome, owner = int(match[1]), match[2], match[3]
         if (index not in expected or index in outcomes or owner != owners.get(index)
                 or outcome not in STATUS | {"IDENTITY_AUDITED"}):
@@ -65,7 +66,7 @@ def parse(log, shard, owners, focused=False):
                     or row["index"] != index or row["catalog"] != owners[index]
                     or not all(valid_names(row[k]) for k in ("authors", "artists", "aliases"))
                     or type(row["queryCount"]) is not int or type(row["availableQueryCount"]) is not int
-                    or not 1 <= row["queryCount"] <= (24 if focused else 6)
+                    or not 1 <= row["queryCount"] <= (24 if focused or explicit_indices is not None else 6)
                     or not row["queryCount"] <= row["availableQueryCount"] <= 4096
                     or (row["queryCount"] < row["availableQueryCount"] and "COMPLETE" in row["sources"].values())
                     or set(row["sources"]) != SOURCES or not set(row["sources"].values()) <= STATES
