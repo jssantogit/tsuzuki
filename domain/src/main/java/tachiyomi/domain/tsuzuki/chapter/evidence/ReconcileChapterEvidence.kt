@@ -405,7 +405,7 @@ class ReconcileChapterEvidence internal constructor(
                         ChapterInventoryDiagnosticReason.SOURCE_VOLUME_CONFLICT
                     null -> null
                 }
-                volumeReason?.let(reasonCounts::increment)
+                volumeReason?.let { reasonCounts.increment(it) }
             }
 
             if (
