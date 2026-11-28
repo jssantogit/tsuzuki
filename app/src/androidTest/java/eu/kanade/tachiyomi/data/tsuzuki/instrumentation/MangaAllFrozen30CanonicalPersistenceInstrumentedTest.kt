@@ -699,7 +699,11 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             } else {
                 plan.getOrNull(index - 1)?.get("identityTitle")?.jsonPrimitive?.content ?: works[index - 1]
             }
-            val creatorAliases = if (mixed) {
+            val creatorAliases = if (historical) {
+                plan[index - 1]["creatorAliases"]?.jsonObject?.mapValues { (_, aliases) ->
+                    aliases.jsonArray.map { it.jsonPrimitive.content }
+                }.orEmpty()
+            } else if (mixed) {
                 emptyMap()
             } else {
                 plan.getOrNull(index - 1)?.get("creatorAliases")?.jsonObject
