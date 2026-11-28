@@ -124,6 +124,10 @@ class CreatorAliasProviderTest {
         resolveVerifiedCreatorAliases(
             both, verified, providers, CreatorCreditRole.ARTIST to "Artist Name",
         ) shouldBe setOf("Artist Name", "別人")
+        val collidingArtist = artist.copy(aliases = listOf("作者"))
+        resolveVerifiedCreatorAliases(
+            both, verified, listOf(source(authorWithNative, collidingArtist)), CreatorCreditRole.AUTHOR to "Son Jeho",
+        ) shouldBe emptySet()
     }
 
     @Test
