@@ -134,6 +134,7 @@ class ShikimoriApi(
                     |japanese
                     |synonyms
                     |chapters
+                    |volumes
                     |kind
                     |poster {
                         |mainUrl
@@ -235,6 +236,7 @@ class ShikimoriApi(
                         |japanese
                         |synonyms
                         |chapters
+                        |volumes
                         |kind
                         |poster {
                             |mainUrl
@@ -293,6 +295,7 @@ class ShikimoriApi(
                     |japanese
                     |synonyms
                     |chapters
+                    |volumes
                     |kind
                     |poster {
                         |mainUrl
