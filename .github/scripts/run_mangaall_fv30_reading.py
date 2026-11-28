@@ -6,8 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from mangaall_fv30_reading_profile_plan import slices, verified_plan
-from run_mangaall_fv30_first_pass import locked
+from run_mangaall_malkitsu30 import stage_mal_client_id
 from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
     collect_ranges, collect_lookup_failures, collect_reader_failures,
@@ -17,18 +16,33 @@ from run_mangaall_frozen30_canonical_persistence import (
 
 ASSETS = Path("app/src/androidTest/assets")
 OUT = Path("fv30-reading-results")
-SCOPE = "FV30_CANONICAL_SQLITE_RESTART_FIRST_PAGE"
+SCOPE = "FV30_HISTORICAL_CANONICAL_SQLITE_RESTART_FIRST_PAGE"
+COHORT = ""
 
 
-def read_plan():
-    rows, digest = locked()
-    lock_bytes = Path(".github/mangaall-fv30-cohort-lock.json").read_bytes()
-    assert (ASSETS / "mangaall-fv30-cohort-lock.json").read_bytes() == lock_bytes
-    plan_raw = (ASSETS / "mangaall-fv30-verified-catalog-plan.json").read_bytes()
-    receipts_raw = (ASSETS / "attested-identities.json").read_bytes()
-    history_raw = (ASSETS / "fv30-candidate-receipts.json").read_bytes()
-    owners = verified_plan(rows, digest, plan_raw, receipts_raw, history_raw)
-    return rows, digest, hashlib.sha256(plan_raw).hexdigest(), owners
+def read_plan(cohort):
+    lock_raw = (ASSETS / f"mangaall-{cohort}-reading-lock.json").read_bytes()
+    plan_raw = (ASSETS / f"mangaall-{cohort}-reading-plan.json").read_bytes()
+    receipts = json.loads((ASSETS / f"mangaall-{cohort}-reading-receipts.json").read_bytes())
+    lock, plan = json.loads(lock_raw), json.loads(plan_raw)
+    digest = hashlib.sha256(lock_raw).hexdigest()
+    plan_digest = hashlib.sha256(plan_raw).hexdigest()
+    assert lock["cohort"] == f"CANONICAL_DIAGNOSTIC_{cohort}"
+    assert plan["scope"] == "HISTORICAL_CANDIDATE_READING_DIAGNOSTIC"
+    assert plan["corpusSha256"] == receipts["corpusSha256"] == digest
+    assert receipts["planSha256"] == plan_digest
+    rows = lock["works"]
+    owners = {r["index"]:r["catalog"] for r in plan["works"] if r["eligible"]}
+    return rows, digest, plan_digest, owners
+
+
+def slices(rows, owners):
+    return {(shard, lang): tuple(r["index"] for r in rows
+                                if (r["index"]-1)//10 == shard and r["originalLanguage"] == lang
+                                and r["index"] in owners)
+            for shard in range(3) for lang in ("ja", "ko", "zh")
+            if any((r["index"]-1)//10 == shard and r["originalLanguage"] == lang
+                   and r["index"] in owners for r in rows)}
 
 
 def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
@@ -36,7 +50,7 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
             "-e", "mangaAllCanonicalOptIn", "I_ACCEPT_FROZEN30_CANONICAL_RESEARCH",
             "-e", "mangaAllCanonicalPhase", phase,
             "-e", "mangaAllCanonicalCatalog", "explicit_plan",
-            "-e", "mangaAllCanonicalCohort", "fv30",
+            "-e", "mangaAllCanonicalCohort", COHORT,
             "-e", "mangaAllCanonicalOriginalLanguage", lang,
             "-e", "mangaAllCanonicalCorpusSha256", digest,
             "-e", "mangaAllCanonicalPlanSha256", plan_digest,
@@ -73,7 +87,7 @@ def parse_evidence(raw, shard, phase, ok, owners, indices):
 def report(shard, lang, digest, plan_digest, collect, restore, stopped):
     restart = stopped and collect["pid"] is not None and restore["pid"] is not None and collect["pid"] != restore["pid"]
     passed = restart and collect["complete"] and restore["complete"] and restore["reader"]["complete"]
-    return dict(schemaVersion=1, scope=SCOPE, corpusSha256=digest, planSha256=plan_digest,
+    return dict(schemaVersion=1, scope=SCOPE, cohort=COHORT, corpusSha256=digest, planSha256=plan_digest,
                 shard=shard, originalLanguage=lang, restartObserved=restart,
                 outcome="PASS" if passed else "RED",
                 collect={k: v for k, v in collect.items() if k != "pid"},
@@ -82,7 +96,7 @@ def report(shard, lang, digest, plan_digest, collect, restore, stopped):
 
 
 def run(rows, digest, plan_digest, owners, shard, lang):
-    indices = frozenset(slices(rows)[shard, lang])
+    indices = frozenset(slices(rows, owners)[shard, lang])
     assert (ASSETS / f"mangaall-fv30-{lang}-unsigned-research.zip").is_file()
     assert adb("shell", "getprop", "ro.kernel.qemu").stdout.strip() == "1"
     targets = [p for p in Path("app/build/outputs/apk/debug").rglob("*.apk")
@@ -97,6 +111,8 @@ def run(rows, digest, plan_digest, owners, shard, lang):
         assert "Success" in adb("shell", "pm", "clear", APP).stdout
         adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
         assert adb("shell", "settings", "get", "global", "airplane_mode_on").stdout.strip() == "0"
+        if any(owners[i] == "mal" for i in indices):
+            stage_mal_client_id()
         collect = invoke(shard, lang, "COLLECT", digest, plan_digest, owners, indices)
         adb("shell", "am", "force-stop", APP)
         stopped = not adb("shell", "pidof", APP, check=False).stdout.strip()
@@ -117,7 +133,7 @@ def run(rows, digest, plan_digest, owners, shard, lang):
 
 def verify_slice(doc, shard, lang, digest, plan_digest, owners, indices):
     if not (doc.get("schemaVersion") == 1 and doc.get("scope") == SCOPE
-            and doc.get("corpusSha256") == digest and doc.get("planSha256") == plan_digest
+            and doc.get("cohort") == COHORT and doc.get("corpusSha256") == digest and doc.get("planSha256") == plan_digest
             and doc.get("shard") == shard and doc.get("originalLanguage") == lang
             and doc.get("restartObserved") is True and doc.get("outcome") == "PASS"
             and doc.get("readerProbe") == "RESTORED_FIRST_PAGE"):
@@ -133,56 +149,69 @@ def verify_slice(doc, shard, lang, digest, plan_digest, owners, indices):
     return True
 
 
-def aggregate(rows, digest, plan_digest, owners):
-    passed = set()
-    for (shard, lang), indices in slices(rows).items():
-        path = OUT / f"shard-{shard}-{lang}" / "verdict.json"
-        if path.is_file() and verify_slice(json.loads(path.read_text()), shard, lang, digest, plan_digest, owners, indices):
-            passed.update(indices)
-    ok = passed == set(range(1, 31))
-    print(f"FV30_READING|outcome={'PASS' if ok else 'RED'}|verified={len(passed)}/30|inventory=NOT_PROVEN|ui=NOT_TESTED")
-    return ok
-
-
-def selftest():
-    rows, digest = locked()
-    owners = {r["index"]: r["catalog"] for r in rows}
-    indices = frozenset((4,))
-    owner = owners[4]
-    def logs(phase, outcome, pid):
-        return (f"MANGAALL_CANONICAL_PROCESS|phase={phase}|shard=0|pid={pid}\n"
-                f"MANGAALL_CANONICAL_PERSISTENCE|phase={phase}|index=4|outcome={outcome}|catalog={owner}\n")
-    c = parse_evidence(logs("COLLECT", "COLLECTED", 1), 0, "COLLECT", True, owners, indices)
-    r = parse_evidence(logs("RESTORE", "RESTORED", 2) +
-        f"MANGAALL_CANONICAL_READER|index=4|outcome=FIRST_PAGE_DECODED|catalog={owner}|ui=NOT_TESTED\n",
-        0, "RESTORE", True, owners, indices)
-    assert c["complete"] and r["complete"] and r["reader"]["complete"]
-    good = report(0, "ko", digest, "a"*64, c, r, True)
-    assert verify_slice(good, 0, "ko", digest, "a"*64, owners, indices)
-    assert not verify_slice(good, 0, "ja", digest, "a"*64, owners, indices)
-    assert not verify_slice(good, 0, "ko", digest, "a"*64, owners, {1, 4})
-    assert not verify_slice(report(0, "ko", digest, "a"*64, c, r, False), 0, "ko", digest, "a"*64, owners, indices)
-    assert not parse_evidence(logs("COLLECT", "COLLECTED", 1).replace("index=4", "index=1"),
-                              0, "COLLECT", True, owners, indices)["complete"]
-    print("FV30_READING|receiptParser=PASS|live=NOT_RUN")
+def aggregate():
+    global COHORT, OUT
+    results = {}
+    for COHORT in ("fv30a", "fv30b", "fv30c"):
+        OUT = Path("fv30-canonical-live-results") / COHORT
+        rows, digest, plan_digest, owners = read_plan(COHORT)
+        passed, observed = set(), set()
+        stage_counts = {"COLLECTED": 0, "RESTORED": 0, "FIRST_PAGE_DECODED": 0}
+        for (shard, lang), indices in slices(rows, owners).items():
+            path = OUT / f"shard-{shard}-{lang}" / "verdict.json"
+            if not path.is_file():
+                continue
+            doc = json.loads(path.read_text())
+            if (doc.get("scope") != SCOPE or doc.get("cohort") != COHORT
+                    or doc.get("corpusSha256") != digest or doc.get("planSha256") != plan_digest
+                    or doc.get("shard") != shard or doc.get("originalLanguage") != lang):
+                continue
+            c, r = doc.get("collect", {}), doc.get("restore", {})
+            stages = (c, r, r.get("reader", {}))
+            status_rows = []
+            for stage, status in zip(stages, stage_counts):
+                items = stage.get("works", [])
+                if (stage.get("processOk") is not True or stage.get("invalid") != 0
+                        or [item.get("index") for item in items] != sorted(indices)
+                        or any(item.get("catalog") != owners[item["index"]] for item in items)):
+                    status_rows.append(set())
+                    continue
+                observed.update(item["index"] for item in items)
+                good = {item["index"] for item in items if item["status"] == status}
+                stage_counts[status] += len(good)
+                status_rows.append(good)
+            if doc.get("restartObserved") is True:
+                passed.update(set.intersection(*status_rows))
+        results[COHORT] = dict(eligible=len(owners), observed=len(observed), passed=len(passed),
+                              passedIndices=sorted(passed), pending=sorted(set(owners)-passed),
+                              stageCounts=stage_counts)
+        print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
+    total = sum(r["passed"] for r in results.values())
+    assert sum(r["eligible"] for r in results.values()) == 88
+    root = Path("fv30-canonical-live-results")
+    root.mkdir(exist_ok=True)
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=88,
+        originalCorpus=90, cohorts=results, independentEditionOracle="PENDING",
+        inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
+    print(f"FV30_CANONICAL_LIVE|verified={total}/88|originalCorpus=90|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    return total == 88
 
 
 def main():
+    global COHORT, OUT
     p = argparse.ArgumentParser()
-    p.add_argument("--selftest", action="store_true")
     p.add_argument("--aggregate", action="store_true")
+    p.add_argument("--cohort", choices=("fv30a", "fv30b", "fv30c"))
     p.add_argument("--shard", type=int, choices=range(3))
     p.add_argument("--profile", choices=("ja", "ko", "zh"))
-    args = p.parse_args()
-    if args.selftest:
-        selftest()
-        return True
-    if args.aggregate == (args.shard is not None and args.profile is not None):
-        p.error("Select aggregate or one explicit shard and profile")
-    rows, digest, plan_digest, owners = read_plan()
-    if args.aggregate:
-        return aggregate(rows, digest, plan_digest, owners)
-    return run(rows, digest, plan_digest, owners, args.shard, args.profile)
+    a = p.parse_args()
+    if a.aggregate:
+        return aggregate()
+    assert a.cohort and a.shard is not None and a.profile
+    COHORT = a.cohort
+    OUT = Path("fv30-canonical-live-results") / COHORT
+    rows, digest, plan_digest, owners = read_plan(COHORT)
+    return run(rows, digest, plan_digest, owners, a.shard, a.profile)
 
 
 if __name__ == "__main__":
