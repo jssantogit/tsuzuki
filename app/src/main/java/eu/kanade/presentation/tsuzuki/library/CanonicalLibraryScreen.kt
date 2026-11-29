@@ -62,13 +62,13 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
@@ -617,19 +617,19 @@ private fun LibraryEmptyState(
         )
         if (state.totalItemCount > 0) {
             if (!state.searchQuery.isNullOrEmpty()) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_library_clear_search),
                     onClick = { onSearchQueryChange("") },
                 )
             }
             if (advancedFilterCount > 0) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_library_clear_filters),
                     onClick = onClearAdvancedFilters,
                 )
             }
             if (state.filters.status != null) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.all),
                     onClick = { onStatusFilterChange(null) },
                 )

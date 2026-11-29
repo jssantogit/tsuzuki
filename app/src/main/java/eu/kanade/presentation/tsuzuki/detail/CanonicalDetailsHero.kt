@@ -61,9 +61,9 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
@@ -353,7 +353,7 @@ internal fun CanonicalDetailsHero(
                             Modifier.weight(1f),
                             color = skinColors.secondary,
                         )
-                        DefaultSkinTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.action_retry),
                             onClick = onRefresh,
                             modifier = Modifier.heightIn(min = 48.dp),

@@ -32,8 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,10 +55,12 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalChapterDetailItem
@@ -138,7 +138,7 @@ fun CanonicalTitleDetailScreen(
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.foreground,
                     )
-                    DefaultSkinTextAction(
+                    DefaultSkinSecondaryButton(
                         text = stringResource(MR.strings.action_retry),
                         onClick = onAtualizar,
                     )
@@ -271,13 +271,13 @@ private fun LoadedDetails(
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleLarge,
                             )
-                            IconButton(onClick = { sheet = DetailsSheet.SORT }) {
+                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.SORT }) {
                                 Icon(
                                     MaterialSymbols.AutoMirroredRounded.Sort,
                                     stringResource(MR.strings.tsuzuki_details_sort),
                                 )
                             }
-                            IconButton(onClick = { sheet = DetailsSheet.JUMP }) {
+                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }) {
                                 Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_details_jump))
                             }
                         }
@@ -405,26 +405,13 @@ private fun LoadedDetails(
                             color = colors.secondary,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        OutlinedTextField(
+                        DefaultSkinTextField(
                             value = editionQuery,
                             onValueChange = { editionQuery = it },
-                            label = { Text(stringResource(MR.strings.tsuzuki_edition_search)) },
-                            singleLine = true,
+                            label = stringResource(MR.strings.tsuzuki_edition_search),
                             modifier = Modifier.fillMaxWidth(),
-                            shape = DefaultSkinShape.Control,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.accent,
-                                unfocusedBorderColor = colors.outline,
-                                focusedTextColor = colors.foreground,
-                                unfocusedTextColor = colors.foreground,
-                                focusedLabelColor = colors.secondary,
-                                unfocusedLabelColor = colors.secondary,
-                                cursorColor = colors.accent,
-                                focusedContainerColor = colors.surfaceMuted,
-                                unfocusedContainerColor = colors.surfaceMuted,
-                            ),
                         )
-                        DefaultSkinTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_edition_find),
                             onClick = {
                                 selectedEdition = null
@@ -532,7 +519,7 @@ private fun LoadedDetails(
                             it.ref.providerId.value == "app.tsuzuki.mangaall" &&
                                 it in editionPicker.candidates
                         }?.let { candidate ->
-                            DefaultSkinTextAction(
+                            DefaultSkinSecondaryButton(
                                 text = stringResource(MR.strings.tsuzuki_mangaall_source_prefer),
                                 onClick = { onEditionSourceSelect(candidate) },
                                 enabled = !editionPicker.searching && !editionPicker.confirming,
@@ -875,7 +862,7 @@ private fun IndependentInventoryInfo(
                 !source.scope.editionKey.isNullOrBlank() &&
                 !source.scope.language.isNullOrBlank()
             ) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = "Revisar capítulos desta edição",
                     onClick = { onReviewCandidates(source) },
                 )
@@ -1073,44 +1060,22 @@ private fun DetailsToolbar(
 
 @Composable
 private fun ChapterJumpSheet(chapters: List<CanonicalChapterDetailItem>, onJump: (CanonicalChapterDetailItem) -> Unit) {
-    val colors = defaultSkinColors()
     var input by rememberSaveable { mutableStateOf("") }
     var notFound by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Column(Modifier.fillMaxWidth().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_details_jump))
-        OutlinedTextField(
+        DefaultSkinTextField(
             value = input,
             onValueChange = {
                 input = it
                 notFound = false
             },
-            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-            label = { Text(stringResource(MR.strings.tsuzuki_details_jump_label)) },
-            singleLine = true,
-            isError = notFound,
-            shape = DefaultSkinShape.Control,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.accent,
-                unfocusedBorderColor = colors.outline,
-                focusedTextColor = colors.foreground,
-                unfocusedTextColor = colors.foreground,
-                focusedLabelColor = colors.secondary,
-                unfocusedLabelColor = colors.secondary,
-                cursorColor = colors.accent,
-                focusedContainerColor = colors.surfaceMuted,
-                unfocusedContainerColor = colors.surfaceMuted,
-            ),
-            supportingText = if (notFound) {
-                (
-                    {
-                        Text(stringResource(MR.strings.tsuzuki_details_jump_not_found))
-                    }
-                    )
-            } else {
-                null
-            },
+            modifier = Modifier.fillMaxWidth(),
+            inputModifier = Modifier.focusRequester(focusRequester),
+            label = stringResource(MR.strings.tsuzuki_details_jump_label),
+            errorMessage = if (notFound) stringResource(MR.strings.tsuzuki_details_jump_not_found) else null,
         )
         eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton(
             text = stringResource(MR.strings.tsuzuki_details_jump_go),

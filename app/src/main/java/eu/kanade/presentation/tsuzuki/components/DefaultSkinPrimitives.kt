@@ -355,14 +355,18 @@ fun DefaultSkinTextField(
     supportingText: String? = null,
     showLabel: Boolean = true,
     placeholder: String? = null,
+    inputModifier: Modifier = Modifier,
+    errorMessage: String? = null,
+    minLines: Int = 1,
 ) {
     val colors = defaultSkinColors()
+    val errorColor = MaterialTheme.colorScheme.error
     var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (showLabel) {
             Text(
                 text = label,
-                color = colors.secondary,
+                color = if (errorMessage == null) colors.secondary else errorColor,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
             )
@@ -373,7 +377,11 @@ fun DefaultSkinTextField(
             color = colors.surfaceMuted,
             border = BorderStroke(
                 if (focused) 2.dp else 1.dp,
-                if (focused) colors.foreground else colors.outline,
+                when {
+                    errorMessage != null -> errorColor
+                    focused -> colors.foreground
+                    else -> colors.outline
+                },
             ),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
@@ -381,13 +389,17 @@ fun DefaultSkinTextField(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier
+                modifier = inputModifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .padding(horizontal = 20.dp, vertical = 15.dp)
                     .onFocusChanged { focused = it.isFocused }
-                    .semantics { contentDescription = label },
+                    .semantics {
+                        contentDescription = label
+                        errorMessage?.let { error(it) }
+                    },
                 singleLine = singleLine,
+                minLines = if (singleLine) 1 else minLines,
                 keyboardOptions = keyboardOptions,
                 visualTransformation = visualTransformation,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
@@ -402,8 +414,12 @@ fun DefaultSkinTextField(
                 },
             )
         }
-        supportingText?.takeIf(String::isNotBlank)?.let {
-            Text(text = it, color = colors.secondary, style = MaterialTheme.typography.bodySmall)
+        (errorMessage ?: supportingText)?.takeIf(String::isNotBlank)?.let {
+            Text(
+                text = it,
+                color = if (errorMessage == null) colors.secondary else errorColor,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

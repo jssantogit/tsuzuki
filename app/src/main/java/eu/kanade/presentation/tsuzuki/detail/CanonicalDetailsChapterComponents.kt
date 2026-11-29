@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalChapterDetailItem
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -59,7 +59,7 @@ internal fun ContextualChapterRail(
                 style = MaterialTheme.typography.titleLarge,
             )
             if (chapters.isNotEmpty()) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_details_view_all),
                     onClick = onAll,
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -72,7 +72,7 @@ internal fun ContextualChapterRail(
                     stringResource(MR.strings.tsuzuki_details_no_chapters),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_details_providers),
                     onClick = onProviders,
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -200,7 +200,7 @@ internal fun DetailsChapterRow(
                 }
                 if (progress == CanonicalChapterProgressState.PARTIAL) PartialChapterMarker()
             }
-            IconButton(
+            DefaultSkinToolbarAction(
                 onClick = { onDownload(item.chapter.id) },
                 enabled = !item.downloaded && !downloading,
                 modifier = Modifier.semantics {

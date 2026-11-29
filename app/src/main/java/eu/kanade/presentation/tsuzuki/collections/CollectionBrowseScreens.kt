@@ -39,8 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
@@ -279,7 +279,7 @@ private fun FolderCatalogReady(
                             stringResource(MR.strings.tsuzuki_catalog_error),
                             color = colors.secondary,
                         )
-                        DefaultSkinTextAction(text = stringResource(MR.strings.action_retry), onClick = onRetry)
+                        DefaultSkinSecondaryButton(text = stringResource(MR.strings.action_retry), onClick = onRetry)
                     }
                 }
                 is FolderCatalogContent.Content -> {
@@ -299,7 +299,7 @@ private fun FolderCatalogReady(
                     if (content.nextCursor != null) {
                         item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                DefaultSkinTextAction(
+                                DefaultSkinSecondaryButton(
                                     text = stringResource(MR.strings.tsuzuki_catalog_load_more),
                                     onClick = onLoadMore,
                                 )
