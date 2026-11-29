@@ -1348,6 +1348,20 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `research subtitle hints retain all edition words and leave strict identity unchanged`() {
+        researchTitleSeparatorHints("Example: Precious Diary") shouldBe
+            listOf("Example Precious Diary", "Example - Precious Diary")
+        researchTitleSeparatorHints("Example： Precious Diary (Colored)") shouldBe
+            listOf("Example Precious Diary (Colored)", "Example - Precious Diary (Colored)")
+        researchTitleSeparatorHints("Example: Part II @comic") shouldBe
+            listOf("Example Part II @comic", "Example - Part II @comic")
+        researchTitleSeparatorHints("Example 12:30") shouldBe emptyList()
+        researchTitleSeparatorHints("Example: A: B") shouldBe emptyList()
+        researchTitleSeparatorHints("Example @comic") shouldBe emptyList()
+        check(normalizeProviderWorkTitle("Example: Precious Diary") != normalizeProviderWorkTitle("Example Precious Diary"))
+    }
+
+    @Test
     fun `HID selection preserves exact Unicode title identity`(): Unit = runBlocking {
         val title = canonicalTitle.copy(displayTitle = "Café がく")
         for ((sourceTitle, expected) in listOf(

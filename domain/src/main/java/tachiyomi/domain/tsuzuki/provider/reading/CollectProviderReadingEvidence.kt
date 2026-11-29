@@ -216,7 +216,7 @@ class CollectProviderReadingEvidence private constructor(
             integrationRegistry,
             maxVariants = if (nativeMangaDotPortfolioResearch) 6 else 3,
         )
-        val researchQueryTitles = if (researchTitleQueryBatch != 0 && targets.any { it.researchSource != null }) {
+        val researchQueryTitles = if (targets.any { it.researchSource != null }) {
             providerTitleLookupQueries(
                 canonicalTitleId,
                 canonicalTitle.displayTitle,
@@ -224,6 +224,7 @@ class CollectProviderReadingEvidence private constructor(
                 integrationRegistry,
                 maxVariants = 6,
                 researchBatch = researchTitleQueryBatch,
+                researchSeparatorHints = true,
             )
         } else {
             queryTitles
