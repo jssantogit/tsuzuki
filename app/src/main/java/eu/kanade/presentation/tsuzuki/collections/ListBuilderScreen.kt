@@ -60,9 +60,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSortDirectionAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
@@ -74,7 +76,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
@@ -423,16 +424,20 @@ private fun QuickListBuilder(
                             text = stringResource(MR.strings.tsuzuki_list_builder_sort_direction),
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.selectableGroup(),
+                        ) {
                             directions.forEach { option ->
-                                DefaultSkinChoiceChip(
-                                    text = stringResource(
+                                DefaultSkinSortDirectionAction(
+                                    label = stringResource(
                                         if (option.direction == CollectionSortDirection.ASC) {
                                             MR.strings.tsuzuki_list_builder_sort_ascending
                                         } else {
                                             MR.strings.tsuzuki_list_builder_sort_descending
                                         },
                                     ),
+                                    ascending = option.direction == CollectionSortDirection.ASC,
                                     selected = option == selectedSort,
                                     onClick = { onEditorChange(editor.copy(sort = option)) },
                                 )
@@ -475,7 +480,7 @@ private fun QuickListBuilder(
                                 )
                             }
                         }
-                        Icon(MaterialSymbols.AutoMirroredRounded.ArrowRight, contentDescription = null)
+                        DefaultSkinChevron()
                     }
                 }
             }
@@ -1087,7 +1092,7 @@ private fun NumericFilterControl(
             Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = colors.secondary)
         }
-        Icon(MaterialSymbols.AutoMirroredRounded.ArrowRight, contentDescription = null, tint = colors.secondary)
+        DefaultSkinChevron()
     }
     if (expanded) {
         val min = minimum.toDoubleOrNull()
@@ -1413,11 +1418,7 @@ private fun RemoteLookupFilterControl(
                 color = if (editor.filtersEditable) colors.foreground else colors.secondary,
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Icon(
-                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
-                contentDescription = null,
-                tint = colors.secondary,
-            )
+            DefaultSkinChevron()
         }
     }
 
@@ -2226,11 +2227,7 @@ private fun <T> BuilderDropdown(
                     color = if (enabled) colors.foreground else colors.secondary,
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Icon(
-                    MaterialSymbols.AutoMirroredRounded.ArrowRight,
-                    contentDescription = null,
-                    tint = colors.secondary,
-                )
+                DefaultSkinChevron()
             }
             if (expanded) {
                 ModalBottomSheet(

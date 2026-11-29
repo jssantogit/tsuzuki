@@ -36,14 +36,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 
 @Composable
 internal fun SettingsCanvas(
@@ -205,12 +204,7 @@ internal fun SettingsNavigationRow(
         if (trailing != null) {
             trailing(this)
         } else if (showChevron) {
-            Icon(
-                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
-                contentDescription = null,
-                tint = colors.secondary,
-                modifier = Modifier.size(20.dp),
-            )
+            DefaultSkinChevron()
         }
     }
 }
