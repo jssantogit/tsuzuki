@@ -6,6 +6,8 @@ on:
     branches: ['probe/mangaall-dual-source-scale30-*']
     paths:
       - '.github/workflows/mangaall-canonical-audit-offline.yml'
+      - '.github/scripts/mangaall_gradle_retry.sh'
+      - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt'
       - '.github/mangaall-frozen30-catalog-plan.json'
       - '.github/scripts/mangaall_code11_dual_source_unsigned.py'
       - '.github/scripts/mangaall_mangadex_reading_contract.py'
@@ -101,11 +103,11 @@ jobs:
           cache-read-only: true
       - name: Verify scoped Host snapshot and storage regressions
         run: |
-          ./gradlew :core:common:spotlessKotlinCheck :core:common:testDebugUnitTest \
+          bash .github/scripts/mangaall_gradle_retry.sh :core:common:spotlessKotlinCheck :core:common:testDebugUnitTest \
             --tests '*MangaAllFutureHostChapterSnapshotTest' --tests '*ProviderStateHostServicesTest' --stacktrace
       - name: Regress all core-common JVM tests (integrated branch)
         run: |
-          ./gradlew :core:common:testDebugUnitTest --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :core:common:testDebugUnitTest --stacktrace
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -129,7 +131,7 @@ jobs:
           PY
       - name: Compile and exercise identity, continuation, SQLite and Reader
         run: |
-          ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :data:spotlessKotlinCheck \
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :data:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*CreatorAliasProviderTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
             --tests '*ProviderWorkSourcePortfolioTest' --tests '*MangaAllMangaDotNativeCoverageTest' --tests '*MangaAllNativeChapterCoverageTest' \
             --tests '*CollectProviderReadingEvidenceTest' --tests '*CollectProviderReadingEvidenceEligibilityTest' \
