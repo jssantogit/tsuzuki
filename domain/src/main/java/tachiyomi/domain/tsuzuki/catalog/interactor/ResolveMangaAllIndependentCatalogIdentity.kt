@@ -230,7 +230,9 @@ class ResolveMangaAllIndependentCatalogIdentity(
             }
             val extent = extentMatch(item, editionExtent)
             when (creatorMatch) {
-                EditionMatch.UNKNOWN -> constraintRejections += MangaAllCatalogConstraintRejection.CREATOR_MISSING_OR_PARTIAL
+                EditionMatch.UNKNOWN ->
+                    constraintRejections +=
+                        MangaAllCatalogConstraintRejection.CREATOR_MISSING_OR_PARTIAL
                 EditionMatch.MISMATCH -> constraintRejections += MangaAllCatalogConstraintRejection.CREATOR_MISMATCH
                 EditionMatch.MATCH -> Unit
             }

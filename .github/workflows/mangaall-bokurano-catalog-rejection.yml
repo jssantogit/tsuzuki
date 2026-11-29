@@ -2,7 +2,9 @@ name: MangaALL — one pending catalog rejection diagnostic
 on:
   push:
     branches: ['research/mangaall-bokurano-catalog-rejection-20261129']
-    paths: ['.github/workflows/mangaall-bokurano-catalog-rejection.yml']
+    paths:
+      - '.github/workflows/mangaall-bokurano-catalog-rejection.yml'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentity.kt'
 permissions:
   contents: read
   actions: read
