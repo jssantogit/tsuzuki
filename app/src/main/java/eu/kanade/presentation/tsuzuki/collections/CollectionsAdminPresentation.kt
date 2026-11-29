@@ -2,7 +2,6 @@ package eu.kanade.presentation.tsuzuki.collections
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +20,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,21 +37,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -278,33 +277,22 @@ internal fun CollectionsAdminOverflowMenu(
     onDismiss: () -> Unit,
     actions: List<CollectionsAdminMenuAction>,
 ) {
-    if (!expanded) return
     val colors = defaultSkinColors()
-    val shape = RoundedCornerShape(14.dp)
-    Popup(
-        alignment = Alignment.TopEnd,
+    DropdownMenu(
+        expanded = expanded,
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
+        offset = DpOffset(0.dp, 6.dp),
+        modifier = Modifier.widthIn(min = 176.dp, max = 280.dp),
+        containerColor = colors.surface,
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(min = 176.dp, max = 280.dp)
-                .shadow(8.dp, shape)
-                .background(colors.surface, shape)
-                .border(1.dp, colors.outline, shape)
-                .padding(vertical = 4.dp),
-        ) {
-            actions.forEach { action ->
-                Text(
-                    text = action.title,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button, onClick = action.onClick)
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
+        actions.forEach { action ->
+            DropdownMenuItem(
+                text = { Text(action.title, color = colors.foreground) },
+                onClick = {
+                    onDismiss()
+                    action.onClick()
+                },
+            )
         }
     }
 }
@@ -385,7 +373,7 @@ internal fun CollectionsAdminSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        DefaultSkinTextAction(
+                        DefaultSkinSecondaryButton(
                             text = dismissLabel,
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),

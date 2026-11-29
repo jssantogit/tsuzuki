@@ -66,9 +66,13 @@ internal fun CatalogViewFilterSheet(
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = DefaultSkinSpacing.PageHorizontal).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Section),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 DefaultSkinPageTitle(stringResource(MR.strings.tsuzuki_library_filters), Modifier.weight(1f))
                 DefaultSkinToolbarAction(onClick = { onChange(CatalogViewFilters()) }) {
                     Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_library_clear_filters))

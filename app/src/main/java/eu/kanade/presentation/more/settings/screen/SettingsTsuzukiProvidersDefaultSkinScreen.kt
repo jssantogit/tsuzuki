@@ -26,8 +26,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +62,6 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTag
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -77,7 +74,11 @@ import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
-import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.ExpandLess
+import mihon.icons.materialsymbols.rounded.ExpandMore
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.provider.supplychain.EnrolledProviderRepository
 import tachiyomi.core.provider.supplychain.ProviderRepositoryCatalogEntry
 import tachiyomi.core.provider.supplychain.ProviderRepositoryEntryStatus
@@ -199,11 +200,13 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     title = stringResource(MR.strings.tsuzuki_providers_title),
                     navigateUp = navigator::pop,
                     actions = {
-                        DefaultSkinTextAction(
-                            text = stringResource(MR.strings.tsuzuki_providers_repositories),
-                            onClick = { showRepositories = true },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
+                        DefaultSkinToolbarAction(onClick = { showRepositories = true }) {
+                            Icon(
+                                MaterialSymbols.Rounded.Folder,
+                                stringResource(MR.strings.tsuzuki_providers_repositories),
+                                tint = colors.foreground,
+                            )
+                        }
                     },
                 )
 
@@ -358,7 +361,7 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     )
                 },
                 confirmButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinPrimaryButton(
                         text = stringResource(MR.strings.tsuzuki_providers_uninstall),
                         enabled = "uninstall:$providerId" !in operations,
                         onClick = {
@@ -370,7 +373,7 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     )
                 },
                 dismissButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinSecondaryButton(
                         text = stringResource(MR.strings.action_cancel),
                         onClick = { providerToUninstall = null },
                     )
@@ -389,7 +392,7 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                 title = { Text(stringResource(MR.strings.tsuzuki_providers_repository_remove)) },
                 text = { Text(stringResource(MR.strings.tsuzuki_providers_repository_remove_confirm)) },
                 confirmButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinPrimaryButton(
                         text = stringResource(MR.strings.action_remove),
                         onClick = {
                             val repositoryId = repository.enrollment.repositoryId
@@ -406,7 +409,7 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     )
                 },
                 dismissButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinSecondaryButton(
                         text = stringResource(MR.strings.action_cancel),
                         onClick = { repositoryToRemove = null },
                     )
@@ -542,7 +545,6 @@ private fun InstalledProviderRow(
 ) {
     val colors = defaultSkinColors()
     val descriptor = registration.descriptor
-    var menuExpanded by remember(descriptor.id) { mutableStateOf(false) }
     val checked = registration.lifecycleStatus == ProviderLifecycleStatus.ENABLED
     val enabled = registration.lifecycleStatus != ProviderLifecycleStatus.BLOCKED &&
         registration.lifecycleStatus != ProviderLifecycleStatus.INVALID
@@ -575,9 +577,11 @@ private fun InstalledProviderRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${descriptor.version.name} · ${providerLifecycleLabelDefaultSkin(
-                            registration.lifecycleStatus,
-                        )}",
+                        text = if (checked) {
+                            descriptor.version.name
+                        } else {
+                            "${descriptor.version.name} · ${providerLifecycleLabelDefaultSkin(registration.lifecycleStatus)}"
+                        },
                         color = colors.secondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -602,30 +606,12 @@ private fun InstalledProviderRow(
             ) {
                 SettingsPreferenceSwitchIndicator(checked = checked, enabled = enabled)
             }
-            Box {
-                DefaultSkinToolbarAction(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.MoreVert,
-                        contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
-                        tint = colors.foreground,
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = colors.surface,
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(MR.strings.tsuzuki_providers_uninstall), color = colors.foreground)
-                        },
-                        enabled = uninstallEnabled,
-                        onClick = {
-                            menuExpanded = false
-                            onUninstall()
-                        },
-                    )
-                }
+            DefaultSkinToolbarAction(onClick = onUninstall, enabled = uninstallEnabled) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Delete,
+                    contentDescription = stringResource(MR.strings.tsuzuki_providers_uninstall),
+                    tint = if (uninstallEnabled) colors.foreground else colors.secondary,
+                )
             }
         }
         if (descriptor.capabilities.isNotEmpty()) {
@@ -780,19 +766,42 @@ private fun DefaultSkinRepositoriesDialog(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Text(repository.displayName, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                repository.enrollment.indexUrl,
-                                color = colors.secondary,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Text(
-                                "${stringResource(
-                                    MR.strings.tsuzuki_providers_repository_fingerprint,
-                                )}: ${repository.keyFingerprintSha256}",
-                                color = colors.secondary,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            var detailsExpanded by remember(id) { mutableStateOf(false) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    repository.displayName,
+                                    modifier = Modifier.weight(1f),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                DefaultSkinToolbarAction(onClick = { detailsExpanded = !detailsExpanded }) {
+                                    Icon(
+                                        if (detailsExpanded) MaterialSymbols.Rounded.ExpandLess else
+                                            MaterialSymbols.Rounded.ExpandMore,
+                                        stringResource(MR.strings.tsuzuki_providers_repository_fingerprint),
+                                        tint = colors.foreground,
+                                    )
+                                }
+                            }
+                            if (detailsExpanded) {
+                                Text(
+                                    repository.enrollment.indexUrl,
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text(
+                                    stringResource(MR.strings.tsuzuki_providers_repository_fingerprint),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text(
+                                    repository.keyFingerprintSha256,
+                                    color = colors.foreground,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                             snapshots[id]?.let { snapshot ->
                                 Text(
                                     "${snapshot.entries.size} Providers",
@@ -801,14 +810,23 @@ private fun DefaultSkinRepositoriesDialog(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                DefaultSkinTextAction(
-                                    text = stringResource(MR.strings.tsuzuki_providers_refresh),
-                                    onClick = { if (!refreshing) onRefresh(id) },
-                                )
-                                DefaultSkinTextAction(
-                                    text = stringResource(MR.strings.action_remove),
-                                    onClick = { onRemove(repository) },
-                                )
+                                DefaultSkinToolbarAction(
+                                    onClick = { onRefresh(id) },
+                                    enabled = !refreshing,
+                                ) {
+                                    Icon(
+                                        MaterialSymbols.Rounded.Refresh,
+                                        stringResource(MR.strings.tsuzuki_providers_refresh),
+                                        tint = if (refreshing) colors.secondary else colors.foreground,
+                                    )
+                                }
+                                DefaultSkinToolbarAction(onClick = { onRemove(repository) }) {
+                                    Icon(
+                                        MaterialSymbols.Rounded.Delete,
+                                        stringResource(MR.strings.action_remove),
+                                        tint = colors.foreground,
+                                    )
+                                }
                             }
                         }
                     }
@@ -816,13 +834,13 @@ private fun DefaultSkinRepositoriesDialog(
             }
         },
         confirmButton = {
-            DefaultSkinTextAction(
+            DefaultSkinPrimaryButton(
                 text = stringResource(MR.strings.tsuzuki_providers_add_repository),
                 onClick = onAdd,
             )
         },
         dismissButton = {
-            DefaultSkinTextAction(
+            DefaultSkinSecondaryButton(
                 text = stringResource(MR.strings.action_close),
                 onClick = onDismiss,
             )
@@ -980,7 +998,7 @@ private fun DefaultSkinAddRepositoryDialog(
             }
         },
         confirmButton = {
-            DefaultSkinTextAction(
+            DefaultSkinPrimaryButton(
                 text = stringResource(MR.strings.action_add),
                 enabled = canConfirm,
                 onClick = {
@@ -989,7 +1007,7 @@ private fun DefaultSkinAddRepositoryDialog(
             )
         },
         dismissButton = {
-            DefaultSkinTextAction(
+            DefaultSkinSecondaryButton(
                 text = stringResource(MR.strings.action_cancel),
                 onClick = onDismiss,
             )

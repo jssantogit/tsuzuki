@@ -291,7 +291,7 @@ fun DefaultSkinChoiceChip(
         Surface(
             modifier = Modifier.heightIn(min = 32.dp),
             shape = DefaultSkinShape.Pill,
-            color = if (selected) colors.accent else colors.surface,
+            color = if (selected) colors.accent else colors.surfaceMuted,
             contentColor = if (selected) colors.onAccent else colors.foreground,
             border = BorderStroke(1.dp, if (selected) colors.accent else colors.outline),
             shadowElevation = 0.dp,

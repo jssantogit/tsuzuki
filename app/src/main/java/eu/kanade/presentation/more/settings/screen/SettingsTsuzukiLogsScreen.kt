@@ -1,6 +1,11 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -11,8 +16,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,49 +92,62 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
         }
 
         return listOf(
-            Preference.PreferenceItem.InfoPreference(
-                title = stringResource(
-                    if (captureActive) {
-                        MR.strings.tsuzuki_logs_status_recording
-                    } else {
-                        MR.strings.tsuzuki_logs_status_stopped
-                    },
-                ),
-            ),
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(MR.strings.tsuzuki_logs_start),
-                subtitle = stringResource(MR.strings.tsuzuki_logs_start_summary),
-                enabled = !captureActive,
-                onClick = {
-                    captureSession.start()
-                    captureActive = true
-                    context.toast(MR.strings.tsuzuki_logs_started)
-                },
-            ),
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(MR.strings.tsuzuki_logs_stop),
-                subtitle = stringResource(MR.strings.tsuzuki_logs_stop_summary),
-                enabled = captureActive,
-                onClick = {
-                    captureSession.stop()
-                    captureActive = false
-                    context.toast(MR.strings.tsuzuki_logs_stopped)
-                },
-            ),
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(MR.strings.tsuzuki_logs_clear),
-                subtitle = stringResource(MR.strings.tsuzuki_logs_clear_summary),
-                onClick = { showClearConfirmation = true },
-            ),
-            Preference.PreferenceItem.InfoPreference(
-                title = stringResource(MR.strings.tsuzuki_logs_share_privacy),
-            ),
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(MR.strings.tsuzuki_logs_share),
-                subtitle = stringResource(MR.strings.tsuzuki_logs_share_summary),
-                onClick = {
-                    scope.launch {
-                        crashLogUtil.dumpLogs()
+            Preference.PreferenceItem.CustomPreference(
+                title = stringResource(MR.strings.tsuzuki_logs_title),
+                content = {
+                    val colors = defaultSkinColors()
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (captureActive) {
+                                    MR.strings.tsuzuki_logs_status_recording
+                                } else {
+                                    MR.strings.tsuzuki_logs_status_stopped
+                                },
+                            ),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        DefaultSkinPrimaryButton(
+                            text = stringResource(
+                                if (captureActive) MR.strings.tsuzuki_logs_stop else MR.strings.tsuzuki_logs_start,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                if (captureActive) {
+                                    captureSession.stop()
+                                    captureActive = false
+                                    context.toast(MR.strings.tsuzuki_logs_stopped)
+                                } else {
+                                    captureSession.start()
+                                    captureActive = true
+                                    context.toast(MR.strings.tsuzuki_logs_started)
+                                }
+                            },
+                        )
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_logs_start_summary),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        DefaultSkinSecondaryButton(
+                            text = stringResource(MR.strings.tsuzuki_logs_clear),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showClearConfirmation = true },
+                        )
+                        DefaultSkinSecondaryButton(
+                            text = stringResource(MR.strings.tsuzuki_logs_share),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { scope.launch { crashLogUtil.dumpLogs() } },
+                        )
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_logs_share_privacy),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 },
             ),

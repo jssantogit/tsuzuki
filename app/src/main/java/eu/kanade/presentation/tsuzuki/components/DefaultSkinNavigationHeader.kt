@@ -30,12 +30,14 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal fun DefaultSkinToolbarAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
     IconButton(
         onClick = onClick,
-        modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action).background(colors.surface),
+        modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action).background(colors.surfaceMuted),
+        enabled = enabled,
         content = content,
     )
 }
