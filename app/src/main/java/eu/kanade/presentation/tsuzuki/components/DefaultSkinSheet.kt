@@ -135,7 +135,11 @@ internal fun <T> DefaultSkinSingleChoiceOptions(
                     )
                     Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                         if (option == selected) {
-                            Icon(MaterialSymbols.Rounded.Check, contentDescription = null, tint = colors.foreground)
+                            Icon(
+                                MaterialSymbols.Rounded.Check,
+                                contentDescription = null,
+                                tint = colors.foreground,
+                            )
                         }
                     }
                 }

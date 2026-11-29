@@ -105,7 +105,7 @@ class DefaultSkinPreferenceControlsContractTest {
         multi shouldContain "PreferenceOptionRow("
         multi shouldContain "toggleable = true"
         multi.substringAfter("ScrollbarLazyColumn(") shouldNotContain "onValuesChange("
-        sheet shouldContain "ModalBottomSheet("
+        sheet shouldContain "DefaultSkinSheet("
         sheet shouldContain "defaultSkinColors()"
         sheet shouldContain "Modifier.selectable("
         sheet shouldContain "Modifier.toggleable("

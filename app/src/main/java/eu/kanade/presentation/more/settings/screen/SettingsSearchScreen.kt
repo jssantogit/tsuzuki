@@ -150,7 +150,7 @@ class SettingsSearchScreen : Screen() {
                             IconButton(onClick = { textFieldState.clearText() }) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Close,
-                                    contentDescription = stringResource(MR.strings.action_clear),
+                                    contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
                                     tint = colors.secondary,
                                 )
                             }
@@ -210,7 +210,7 @@ private fun SearchResult(
     val colors = defaultSkinColors()
 
     val index = getIndex()
-    val result by produceState<List<SearchResultItem>?>(initialValue = null, term, index) {
+    val result by produceState<List<SearchResultItem>?>(initialValue = null, term) {
         value = index.asSequence()
             .flatMap { settingsData ->
                 settingsData.contents.asSequence()

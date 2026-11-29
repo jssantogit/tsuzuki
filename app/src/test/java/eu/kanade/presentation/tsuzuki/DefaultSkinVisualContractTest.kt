@@ -429,7 +429,7 @@ class DefaultSkinVisualContractTest {
         search shouldContain "SettingsCanvas {"
         search shouldContain "SettingsPageHeader("
         search shouldContain "BasicTextField("
-        search shouldContain "DefaultSkinShape.Control"
+        search shouldContain "DefaultSkinShape.Field"
         search shouldContain "rememberTextFieldState()"
         search shouldContain "focusRequester.requestFocus()"
         search shouldContain "runOnEnterKeyPressed(action = focusManager::clearFocus)"
