@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -44,6 +45,7 @@ enum class MangaAllCatalogIdentityStatus {
 enum class MangaAllCatalogDetailRejection {
     OWNER_UNAVAILABLE,
     DETAIL_UNAVAILABLE,
+    DETAIL_TIMEOUT,
     OWNER_MISMATCH,
     FORMAT_MISMATCH,
     CROSSWALK_CONFLICT,
@@ -304,16 +306,27 @@ class ResolveMangaAllIndependentCatalogIdentity(
         fun reject(reason: MangaAllCatalogDetailRejection) = VerifiedDetail(rejection = reason)
         val owner = registry.metadataProviders().singleOrNull { it.integrationId.value == selected.provider }
             ?: return reject(MangaAllCatalogDetailRejection.OWNER_UNAVAILABLE)
-        val detail = try {
-            withTimeoutOrNull(DETAIL_TIMEOUT_MILLIS) { owner.getDetails(selected.providerId) }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            null
+        // Retry unavailable detail from the same owner and exact ID only.
+        // A contradictory successful response is evidence, never a retry hint.
+        var detail: Result<CatalogItem>? = null
+        for (attempt in 0 until DETAIL_ATTEMPTS) {
+            if (attempt > 0) delay(attempt * DETAIL_RETRY_DELAY_MILLIS)
+            detail = try {
+                withTimeoutOrNull(DETAIL_TIMEOUT_MILLIS) { owner.getDetails(selected.providerId) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+            val detailError = detail?.exceptionOrNull()
+            if (detailError is CancellationException) throw detailError
+            if (detail?.isSuccess == true) break
         }
-        val detailError = detail?.exceptionOrNull()
-        if (detailError is CancellationException) throw detailError
-        val item = detail?.getOrNull() ?: return reject(MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE)
+        val item = detail?.getOrNull() ?: return reject(
+            if (detail == null) MangaAllCatalogDetailRejection.DETAIL_TIMEOUT else {
+                MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
+            },
+        )
         val names = listOf(item.title) + item.titles.values
         return when {
             item.provider != selected.provider || item.providerId != selected.providerId ->
@@ -453,6 +466,8 @@ class ResolveMangaAllIndependentCatalogIdentity(
         const val MAX_CREATOR_CANDIDATES = 8
         const val CATALOG_TIMEOUT_MILLIS = 15_000L
         const val DETAIL_TIMEOUT_MILLIS = 10_000L
+        const val DETAIL_ATTEMPTS = 3
+        const val DETAIL_RETRY_DELAY_MILLIS = 1_000L
     }
 }
 

@@ -506,6 +506,78 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
     }
 
     @Test
+    fun `unavailable details retry only the same catalog owner and ID`() = runTest {
+        for (provider in listOf("mangaupdates", "shikimori", "mal", "kitsu")) {
+            val row = item(provider, "42", "Work", authors = listOf("Writer"))
+            var calls = 0
+            val catalog = source(
+                provider,
+                search = { CatalogPage(listOf(row), false) },
+                detailResult = { id ->
+                    id shouldBe "42"
+                    calls++
+                    if (calls < 3) Result.failure(IllegalStateException("Unavailable")) else Result.success(row)
+                },
+            )
+            val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute("Work")
+            result.status shouldBe MangaAllCatalogIdentityStatus.RESOLVED
+            result.identity?.providerId shouldBe "42"
+            result.creatorsAttested shouldBe true
+            calls shouldBe 3
+        }
+    }
+
+    @Test
+    fun `detail retry remains bounded and never retries contradictory evidence`() = runTest {
+        val row = item("mal", "42", "Work")
+        for ((mode, reason) in listOf(
+            "unavailable" to MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE,
+            "timeout" to MangaAllCatalogDetailRejection.DETAIL_TIMEOUT,
+            "contradiction" to MangaAllCatalogDetailRejection.OWNER_MISMATCH,
+        )) {
+            var calls = 0
+            val catalog = source(
+                "mal",
+                search = { CatalogPage(listOf(row), false) },
+                detailResult = {
+                    calls++
+                    when (mode) {
+                        "timeout" -> {
+                            delay(20_000)
+                            Result.success(row)
+                        }
+                        "contradiction" -> Result.success(row.copy(providerId = "43"))
+                        else -> Result.failure(IllegalStateException("Unavailable"))
+                    }
+                },
+            )
+            val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute("Work")
+            result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+            result.identity shouldBe null
+            result.detailRejections shouldBe mapOf(reason to 1)
+            calls shouldBe if (mode == "contradiction") 1 else 3
+        }
+    }
+
+    @Test
+    fun `detail cancellation never enters retry loop`() = runTest {
+        val row = item("mal", "42", "Work")
+        var calls = 0
+        val catalog = source(
+            "mal",
+            search = { CatalogPage(listOf(row), false) },
+            detailResult = {
+                calls++
+                Result.failure(CancellationException("cancelled"))
+            },
+        )
+        shouldThrow<CancellationException> {
+            ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute("Work")
+        }
+        calls shouldBe 1
+    }
+
+    @Test
     fun `catalog published alias must also be corroborated by the owning detail`() = runTest {
         val searchItem = item("shikimori", "42", "Primary")
             .copy(titles = mapOf("alternate" to "Requested Alias"))
@@ -692,12 +764,13 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         search: (CatalogQuery) -> CatalogPage = { CatalogPage(emptyList(), false) },
         detail: (String) -> CatalogItem = { item(id, it, "Work") },
         searchResult: (suspend (CatalogQuery) -> Result<CatalogPage>)? = null,
+        detailResult: (suspend (String) -> Result<CatalogItem>)? = null,
     ) = object : SearchProvider, MetadataProvider {
         override val integrationId = IntegrationId(id)
         override suspend fun search(query: CatalogQuery): Result<CatalogPage> =
             searchResult?.invoke(query) ?: Result.success(search(query))
         override suspend fun getDetails(externalId: String): Result<CatalogItem> =
-            Result.success(detail(externalId))
+            detailResult?.invoke(externalId) ?: Result.success(detail(externalId))
     }
 
     private fun registry(vararg sources: SearchProvider) = object : IntegrationRegistry {
