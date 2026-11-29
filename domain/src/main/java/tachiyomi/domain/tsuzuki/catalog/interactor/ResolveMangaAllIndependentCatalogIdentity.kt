@@ -323,7 +323,9 @@ class ResolveMangaAllIndependentCatalogIdentity(
             if (detail?.isSuccess == true) break
         }
         val item = detail?.getOrNull() ?: return reject(
-            if (detail == null) MangaAllCatalogDetailRejection.DETAIL_TIMEOUT else {
+            if (detail == null) {
+                MangaAllCatalogDetailRejection.DETAIL_TIMEOUT
+            } else {
                 MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
             },
         )
