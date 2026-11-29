@@ -11,7 +11,10 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
+import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -792,6 +795,44 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             .execute(locked, "Work", CatalogItemFormat.MANGA, "mal")
         result.outcomes["kitsu"] shouldBe "CROSSWALK_CONFLICT"
         result.aliasCount shouldBe 0
+    }
+
+    @Test
+    fun `linked catalog contributes only anchored person aliases and preserves role`() = runTest {
+        val owner = item("mal", "42", "Work", listOf("Writer")).copy(format = CatalogItemFormat.MANGA)
+        val peer = item("shikimori", "71", "Work", listOf("Writer"), mapOf("mal" to "42"))
+            .copy(format = CatalogItemFormat.MANGA, artists = listOf("Illustrator"))
+        val delegate = source("shikimori", search = { CatalogPage(listOf(peer), false) }, detail = { peer })
+        val catalog = object : SearchProvider by delegate, CreatorAliasProvider, MetadataProvider by delegate {
+            override val integrationId = IntegrationId("shikimori")
+            override suspend fun creatorAliases(externalId: String) = Result.success(
+                listOf(
+                    CatalogCreatorAliasEvidence(
+                        "71",
+                        "person-1",
+                        CreatorCreditRole.AUTHOR,
+                        "Writer",
+                        "Writer",
+                        listOf("Native Writer"),
+                    ),
+                    CatalogCreatorAliasEvidence(
+                        "71",
+                        "person-2",
+                        CreatorCreditRole.ARTIST,
+                        "Illustrator",
+                        "Illustrator",
+                        listOf("Unrelated Alias"),
+                    ),
+                ),
+            )
+        }
+        val locked = MangaAllCatalogIdentityResult(MangaAllCatalogIdentityStatus.RESOLVED, owner, creatorsAttested = true)
+        val proof = ResolveMangaAllCatalogCorroboration(registry(catalog))
+            .execute(locked, "Work", CatalogItemFormat.MANGA, "mal")
+        val metadata = requireNotNull(locked.toCanonicalReadingMetadata())
+        proof.aliasesFor(metadata, mapOf(IntegrationId("mal") to "42")) shouldBe setOf("Native Writer")
+        proof.aliasesFor(metadata, mapOf(IntegrationId("mal") to "43")) shouldBe emptySet()
+        proof.expandGroups(listOf(setOf("writer"))) shouldBe listOf(setOf("writer", "native writer"))
     }
 
     private fun item(
