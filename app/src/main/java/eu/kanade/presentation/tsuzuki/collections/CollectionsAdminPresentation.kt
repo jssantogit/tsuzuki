@@ -14,16 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
@@ -284,17 +281,14 @@ internal fun CollectionsAdminOverflowMenu(
     onDismiss: () -> Unit,
     actions: List<CollectionsAdminMenuAction>,
 ) {
-    val colors = defaultSkinColors()
     DefaultSkinContextMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
     ) {
         actions.forEach { action ->
-            DropdownMenuItem(
-                text = { Text(action.title, color = colors.foreground) },
-                leadingIcon = action.icon?.let { image ->
-                    { Icon(image, contentDescription = null, tint = colors.foreground) }
-                },
+            DefaultSkinContextMenuItem(
+                title = action.title,
+                icon = action.icon,
                 onClick = {
                     onDismiss()
                     action.onClick()

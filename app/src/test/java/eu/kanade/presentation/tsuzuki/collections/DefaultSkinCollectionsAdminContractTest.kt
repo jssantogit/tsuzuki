@@ -282,7 +282,7 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation shouldContain "DefaultSkinTextField("
         presentation shouldContain "DefaultSkinSheet("
         presentation shouldContain ".background(colors.canvas)"
-        presentation shouldContain "containerColor = colors.surface"
+        readAppSource("components/DefaultSkinSurfaces.kt") shouldContain "containerColor = colors.surface"
         readAppSource("components/DefaultSkinSheet.kt") shouldContain "scrimColor = Color.Black.copy"
         presentation shouldNotContain "AlertDialog("
         presentation shouldNotContain "MaterialTheme.colorScheme"
@@ -290,10 +290,13 @@ class DefaultSkinCollectionsAdminContractTest {
         navigation shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowBack"
         presentation.substringAfter("internal fun CollectionsAdminSectionHeader")
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
-        presentation shouldContain "widthIn(min = 176.dp, max = 280.dp)"
-        presentation shouldContain "offset = DpOffset(0.dp, 16.dp)"
-        presentation shouldContain "shape = DefaultSkinShape.Card"
-        presentation shouldContain "DropdownMenu("
+        val sharedSurfaces = readAppSource("components/DefaultSkinSurfaces.kt")
+        sharedSurfaces shouldContain "widthIn(min = 176.dp, max = 280.dp)"
+        sharedSurfaces shouldContain "offset = DpOffset(0.dp, 16.dp)"
+        sharedSurfaces shouldContain "shape = DefaultSkinShape.Card"
+        sharedSurfaces shouldContain "DropdownMenu("
+        presentation shouldContain "DefaultSkinContextMenu("
+        presentation shouldContain "DefaultSkinContextMenuItem("
         presentation shouldNotContain "Popup("
         val sheet = presentation.substringAfter("internal fun CollectionsAdminSheet")
         val dismissableActions = sheet.substringAfter("if (dismissLabel != null) {")
@@ -313,8 +316,10 @@ class DefaultSkinCollectionsAdminContractTest {
         footer shouldContain "DefaultSkinPrimaryButton("
         val surface = presentation.substringAfter("internal fun CollectionsAdminSurface")
             .substringBefore("internal fun CollectionsAdminOverflowMenu")
-        surface shouldContain "color = colors.surface"
-        surface shouldContain "contentColor = colors.foreground"
+        surface shouldContain "DefaultSkinCardSurface("
+        surface shouldContain "outlineAlpha = 1f"
+        surface shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
+        sharedSurfaces shouldContain "contentColor = colors.foreground"
 
         listOf(
             "tsuzuki_collections_admin_title",

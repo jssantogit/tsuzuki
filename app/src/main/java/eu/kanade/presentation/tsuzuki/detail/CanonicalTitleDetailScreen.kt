@@ -28,7 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,10 +52,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
@@ -73,7 +72,11 @@ import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.automirroredrounded.Sort
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.chapter.inventory.IndependentInventorySnapshot
 import tachiyomi.domain.tsuzuki.chapter.inventory.IndependentInventorySourceSnapshot
@@ -1007,25 +1010,26 @@ private fun DetailsToolbar(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
             ) {
-                DropdownMenuItem(text = {
-                    Text(stringResource(MR.strings.tsuzuki_details_refresh), color = colors.foreground)
-                }, onClick = {
-                    expanded =
-                        false
-                    onRefresh()
-                })
-                DropdownMenuItem(text = {
-                    Text(stringResource(MR.strings.tsuzuki_details_providers), color = colors.foreground)
-                }, onClick = {
-                    expanded =
-                        false
-                    onProviders()
-                })
+                DefaultSkinContextMenuItem(
+                    title = stringResource(MR.strings.tsuzuki_details_refresh),
+                    icon = MaterialSymbols.Rounded.Refresh,
+                    onClick = {
+                        expanded = false
+                        onRefresh()
+                    },
+                )
+                DefaultSkinContextMenuItem(
+                    title = stringResource(MR.strings.tsuzuki_details_providers),
+                    icon = MaterialSymbols.Rounded.Folder,
+                    onClick = {
+                        expanded = false
+                        onProviders()
+                    },
+                )
                 onChooseEdition?.let { action ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(MR.strings.tsuzuki_edition_choose), color = colors.foreground)
-                        },
+                    DefaultSkinContextMenuItem(
+                        title = stringResource(MR.strings.tsuzuki_edition_choose),
+                        icon = MaterialSymbols.Rounded.Search,
                         onClick = {
                             expanded = false
                             action()
@@ -1033,10 +1037,9 @@ private fun DetailsToolbar(
                     )
                 }
                 onImportEpub?.let { action ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(MR.strings.tsuzuki_epub_import_action), color = colors.foreground)
-                        },
+                    DefaultSkinContextMenuItem(
+                        title = stringResource(MR.strings.tsuzuki_epub_import_action),
+                        icon = MaterialSymbols.Rounded.Download,
                         onClick = {
                             expanded = false
                             action()
@@ -1044,19 +1047,19 @@ private fun DetailsToolbar(
                     )
                 }
                 onSources?.let { action ->
-                    DropdownMenuItem(text = {
-                        Text(stringResource(MR.strings.tsuzuki_details_metadata_sources), color = colors.foreground)
-                    }, onClick = {
-                        expanded =
-                            false
-                        action()
-                    })
+                    DefaultSkinContextMenuItem(
+                        title = stringResource(MR.strings.tsuzuki_details_metadata_sources),
+                        icon = MaterialSymbols.Rounded.Info,
+                        onClick = {
+                            expanded = false
+                            action()
+                        },
+                    )
                 }
                 onInventory?.let { action ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(MR.strings.tsuzuki_inventory_title), color = colors.foreground)
-                        },
+                    DefaultSkinContextMenuItem(
+                        title = stringResource(MR.strings.tsuzuki_inventory_title),
+                        icon = MaterialSymbols.Rounded.Folder,
                         onClick = {
                             expanded = false
                             action()
