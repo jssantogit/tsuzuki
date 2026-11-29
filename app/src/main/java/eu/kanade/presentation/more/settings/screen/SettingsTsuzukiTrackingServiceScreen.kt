@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,11 +37,12 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
@@ -175,9 +175,9 @@ private fun TrackingServiceContent(
         )
     }
     if (logoutDialog) {
-        AlertDialog(
+        DefaultSkinDialog(
             onDismissRequest = { logoutDialog = false },
-            title = { Text(stringResource(MR.strings.tsuzuki_tracking_disconnect_confirm, tracker.name)) },
+            title = stringResource(MR.strings.tsuzuki_tracking_disconnect_confirm, tracker.name),
             text = { Text(stringResource(MR.strings.tsuzuki_tracking_disconnect_summary)) },
             confirmButton = {
                 DefaultSkinPrimaryButton(
@@ -198,9 +198,6 @@ private fun TrackingServiceContent(
                     onClick = { logoutDialog = false },
                 )
             },
-            containerColor = colors.surface,
-            titleContentColor = colors.foreground,
-            textContentColor = colors.secondary,
         )
     }
 
@@ -335,7 +332,7 @@ private fun TrackingServiceContent(
                                 color = colors.secondary,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            DefaultSkinTextAction(
+                            DefaultSkinSecondaryButton(
                                 text = stringResource(MR.strings.tsuzuki_providers_title),
                                 onClick = onOpenProviders,
                             )
@@ -378,11 +375,7 @@ private fun TrackingServiceContent(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                Text(
-                                    text = stringResource(MR.strings.tsuzuki_tracking_configure_source),
-                                    color = colors.foreground,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
+                                DefaultSkinChevron()
                             }
                         }
                     }
@@ -408,9 +401,9 @@ private fun TrackerCredentialLoginDialog(
     var processing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    DefaultSkinDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(MR.strings.tsuzuki_tracking_connect) + " " + tracker.name) },
+        title = stringResource(MR.strings.tsuzuki_tracking_connect) + " " + tracker.name,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!tokenOnly) {
@@ -488,9 +481,6 @@ private fun TrackerCredentialLoginDialog(
                 onClick = onDismiss,
             )
         },
-        containerColor = colors.surface,
-        titleContentColor = colors.foreground,
-        textContentColor = colors.foreground,
     )
 }
 

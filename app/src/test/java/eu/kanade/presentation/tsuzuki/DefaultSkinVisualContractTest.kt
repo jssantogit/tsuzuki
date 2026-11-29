@@ -661,7 +661,8 @@ class DefaultSkinVisualContractTest {
         auth shouldContain "DefaultSkinSpacing.PageHorizontal"
         auth shouldContain "DefaultSkinFormField("
         auth shouldContain "Modifier.heightIn(min = 48.dp)"
-        auth shouldContain "DefaultSkinTextAction("
+        auth shouldContain "DefaultSkinSecondaryButton("
+        auth shouldNotContain "DefaultSkinTextAction("
         auth shouldContain "onLogin(email, password)"
         auth shouldContain "onRegister(email, password)"
         auth shouldContain "onSendRecovery(email)"
@@ -672,8 +673,9 @@ class DefaultSkinVisualContractTest {
         auth shouldNotContain "padding(start = -"
         backButton shouldContain "Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick)"
         backButton shouldContain "contentAlignment = Alignment.CenterStart"
-        supportingFooter shouldContain "modifier = Modifier.alignByBaseline()"
-        supportingFooter shouldContain "Modifier.heightIn(min = 48.dp).alignByBaseline()"
+        supportingFooter shouldContain "horizontalAlignment = Alignment.CenterHorizontally"
+        supportingFooter shouldContain "DefaultSkinSecondaryButton("
+        supportingFooter shouldContain "modifier = Modifier.fillMaxWidth()"
         formField shouldContain "BasicTextField("
         formField shouldContain "PasswordVisualTransformation()"
         formField shouldContain "contentDescription = label"
@@ -737,6 +739,21 @@ class DefaultSkinVisualContractTest {
         detail shouldNotContain "androidx.compose.material3.Switch"
         detail shouldNotContain "Switch("
         detail shouldNotContain "MR.strings.tsuzuki_navigation_back"
+    }
+
+    @Test
+    fun `secondary dialogs share the canonical surface and explicit actions`() {
+        val dialog = readSource("components/DefaultSkinDialog.kt")
+        dialog shouldContain "shape = DefaultSkinShape.Card"
+        dialog shouldContain "DefaultSkinSheetHeader(title)"
+        val transfer = readSettingsSource("SettingsTsuzukiHomeScreen.kt")
+        transfer shouldContain "DefaultSkinDialog("
+        transfer shouldContain "DefaultSkinTextField("
+        transfer shouldContain "singleLine = false"
+        transfer shouldContain "SelectionContainer"
+        transfer shouldNotContain "OutlinedTextField("
+        transfer shouldNotContain "TextButton("
+        trackingService() shouldContain "DefaultSkinDialog("
     }
 
     @Test

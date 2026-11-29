@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,7 +46,6 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.tsuzuki.entry.TsuzukiEntryCompletion
@@ -159,7 +157,7 @@ private fun WelcomeContent(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
-        DefaultSkinTextAction(
+        DefaultSkinSecondaryButton(
             text = stringResource(MR.strings.tsuzuki_entry_continue_as_guest),
             onClick = onGuest,
             modifier = Modifier.heightIn(min = 48.dp),
@@ -298,7 +296,7 @@ private fun AuthContent(
                         null
                     },
                 )
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_entry_forgot_password),
                     onClick = onForgotPassword,
                     modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
@@ -430,10 +428,10 @@ private fun AuthContent(
 
         if (page == TsuzukiEntryPage.LOGIN || page == TsuzukiEntryPage.REGISTER) {
             Spacer(Modifier.height(24.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = stringResource(
@@ -445,9 +443,8 @@ private fun AuthContent(
                     ),
                     color = colors.secondary,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.alignByBaseline(),
                 )
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(
                         if (page == TsuzukiEntryPage.LOGIN) {
                             MR.strings.tsuzuki_entry_create_account
@@ -456,7 +453,7 @@ private fun AuthContent(
                         },
                     ),
                     onClick = if (page == TsuzukiEntryPage.LOGIN) onCreateAccount else onSignIn,
-                    modifier = Modifier.heightIn(min = 48.dp).alignByBaseline(),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

@@ -10,13 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.toMutableStateList
@@ -24,6 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CheckBoxOutlineBlank
 import mihon.icons.materialsymbols.roundedfilled.CheckBox
@@ -59,9 +60,10 @@ fun <T> TriStateListDialog(
             }
             .toMutableStateList()
     }
-    AlertDialog(
+    val colors = defaultSkinColors()
+    DefaultSkinDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text(text = title) },
+        title = title,
         text = {
             Column {
                 if (message != null) {
@@ -78,7 +80,7 @@ fun <T> TriStateListDialog(
                             val state = selected[index]
                             Row(
                                 modifier = Modifier
-                                    .clip(MaterialTheme.shapes.small)
+                                    .clip(DefaultSkinShape.Control)
                                     .clickable {
                                         selected[index] = when (state) {
                                             State.UNCHECKED -> State.CHECKED
@@ -98,9 +100,9 @@ fun <T> TriStateListDialog(
                                         State.INVERSED -> MaterialSymbols.RoundedFilled.DisabledByDefault
                                     },
                                     tint = if (state == State.UNCHECKED) {
-                                        LocalContentColor.current
+                                        colors.secondary
                                     } else {
-                                        MaterialTheme.colorScheme.primary
+                                        colors.foreground
                                     },
                                     contentDescription = stringResource(
                                         when (state) {
@@ -121,12 +123,14 @@ fun <T> TriStateListDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(text = stringResource(MR.strings.action_cancel))
-            }
+            DefaultSkinSecondaryButton(
+                text = stringResource(MR.strings.action_cancel),
+                onClick = onDismissRequest,
+            )
         },
         confirmButton = {
-            TextButton(
+            DefaultSkinPrimaryButton(
+                text = stringResource(MR.strings.action_ok),
                 onClick = {
                     val included = items.mapIndexedNotNull { index, category ->
                         if (selected[index] == State.CHECKED) category else null
@@ -136,9 +140,7 @@ fun <T> TriStateListDialog(
                     }
                     onValueChanged(included, excluded)
                 },
-            ) {
-                Text(text = stringResource(MR.strings.action_ok))
-            }
+            )
         },
     )
 }
