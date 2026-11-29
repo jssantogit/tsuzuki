@@ -1,7 +1,7 @@
 name: MangaALL — consolidate canonical receipts (offline)
 on:
   push:
-    branches: ['probe/mangaall-dual-source-scale30-reconciliation-reasons-20261128']
+    branches: ['research/mangaall-canonical-consolidated96-20261129']
     paths: ['.github/workflows/mangaall-consolidate-receipts.yml', '.github/scripts/consolidate_mangaall_receipts.py']
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
           fetch_summary 46145185625 15264021133 061709d54fca89942d41eeab8422f55fb65a7bfd 1 mk failure
           fetch_summary 46197976676 15284478503 96c7aefa98f7ca6925d185bf8eee88ea1cf8d8ef 1 han success
           fetch_summary 46198106684 15285385422 08089e04187a5917818cdbef79affc1f06bcb950 1 mapping success
+          fetch_summary 46205012118 15287975609 1a73049e809e7e727825f68f565b3c2390e0473f 1 credit failure
           python3 .github/scripts/consolidate_mangaall_receipts.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
