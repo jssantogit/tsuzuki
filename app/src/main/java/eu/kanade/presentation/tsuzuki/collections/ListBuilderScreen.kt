@@ -1364,7 +1364,10 @@ private fun RemoteLookupFilterControl(
     val label = capability.localizedLabel()
     val colors = defaultSkinColors()
 
-    val nativeQuery = localizedLookupQuery(capability.field, transaction?.query.orEmpty())
+    val query = transaction?.query.orEmpty()
+    val aliases = localizedLookupAliases(capability.field)
+    val nativeQuery = nativeLookupQuery(query, aliases)
+    val suggestions = lookupAliasCandidates(query, aliases).takeIf { it.size > 1 }.orEmpty()
     LaunchedEffect(providerId, source.lookupId, nativeQuery, transaction?.isOpen) {
         if (transaction?.isOpen == true) {
             if (nativeQuery.isNotBlank()) kotlinx.coroutines.delay(250L)
@@ -1421,6 +1424,7 @@ private fun RemoteLookupFilterControl(
             capability = capability,
             state = open,
             nativeQuery = nativeQuery,
+            suggestions = suggestions,
             lookupState = lookupState,
             onStateChange = { transaction = it },
             onDismiss = { transaction = null },
@@ -1442,6 +1446,7 @@ private fun RemoteLookupFilterSheet(
     capability: CollectionFilterCapability,
     state: RemoteLookupSheetState,
     nativeQuery: String,
+    suggestions: List<String>,
     lookupState: CollectionFilterLookupState?,
     onStateChange: (RemoteLookupSheetState) -> Unit,
     onDismiss: () -> Unit,
@@ -1510,6 +1515,17 @@ private fun RemoteLookupFilterSheet(
                         capability.localizedLabel(),
                     ),
                 )
+                if (suggestions.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(suggestions) { suggestion ->
+                            DefaultSkinChoiceChip(
+                                text = localizedTaxonomyLabel(capability.field, suggestion),
+                                selected = false,
+                                onClick = { onStateChange(state.search(suggestion)) },
+                            )
+                        }
+                    }
+                }
                 val selectedValues = state.draft.includeValues.map { it to true } +
                     state.draft.excludeValues.map { it to false }
                 if (selectedValues.isNotEmpty()) {
@@ -2539,23 +2555,33 @@ private val genreTaxonomyResources = mapOf(
 )
 
 @Composable
-private fun localizedLookupQuery(field: QueryField, query: String): String {
-    if (field != QueryField.GENRE || query.isBlank()) return query
-    val aliases = genreTaxonomyResources.map { (native, resource) ->
+private fun localizedLookupAliases(field: QueryField): List<Pair<String, String>> {
+    if (field != QueryField.GENRE) return emptyList()
+    return genreTaxonomyResources.map { (native, resource) ->
         native to stringResource(resource)
     }
-    return nativeLookupQuery(query, aliases)
 }
 
-/** Only unambiguous, complete localized aliases are translated. Unknown text passes through. */
-internal fun nativeLookupQuery(query: String, aliases: List<Pair<String, String>>): String {
+/** Suggestions only affect lookup text; selectable values must come from the provider. */
+internal fun lookupAliasCandidates(query: String, aliases: List<Pair<String, String>>): List<String> {
     val key = filterSearchKey(query)
-    if (key.isBlank()) return query
+    if (key.isBlank()) return emptyList()
+    val nativeExact = aliases.filter { (native, _) -> filterSearchKey(native) == key }
+        .map { it.first }
+        .distinct()
+    if (nativeExact.isNotEmpty()) return nativeExact
     val exact = aliases.filter { (_, localized) -> filterSearchKey(localized) == key }
         .map { it.first }
         .distinct()
-    return exact.singleOrNull() ?: query
+    if (exact.isNotEmpty()) return exact
+    if (key.length < 3) return emptyList()
+    return aliases.filter { (native, localized) ->
+        filterSearchKey(native).startsWith(key) || filterSearchKey(localized).startsWith(key)
+    }.map { it.first }.distinct()
 }
+
+internal fun nativeLookupQuery(query: String, aliases: List<Pair<String, String>>): String =
+    lookupAliasCandidates(query, aliases).singleOrNull() ?: query
 
 @Composable
 private fun localizedTaxonomyLabel(field: QueryField, label: String): String {

@@ -32,6 +32,33 @@ class RemoteLookupDraftTest {
     }
 
     @Test
+    fun `localized lookup supports unique prefixes and preserves ambiguous searches`() {
+        val aliases = listOf(
+            "action" to "Ação",
+            "adventure" to "Aventura",
+            "supernatural" to "Sobrenatural",
+            "science fiction" to "Ficção científica",
+            "slice of life" to "Fatia da vida",
+            "fantasy" to "Fantasia",
+        )
+        nativeLookupQuery("AVENT", aliases) shouldBe "adventure"
+        nativeLookupQuery("Sobrenat", aliases) shouldBe "supernatural"
+        nativeLookupQuery("ficcao", aliases) shouldBe "science fiction"
+        nativeLookupQuery("act", aliases) shouldBe "action"
+        nativeLookupQuery("fa", aliases) shouldBe "fa"
+        nativeLookupQuery("fat", aliases) shouldBe "slice of life"
+        nativeLookupQuery("fan", aliases) shouldBe "fantasy"
+        val ambiguous = aliases + ("adventure fiction" to "Aventura fantástica")
+        nativeLookupQuery("avent", ambiguous) shouldBe "avent"
+        lookupAliasCandidates("avent", ambiguous) shouldContainExactly listOf("adventure", "adventure fiction")
+        nativeLookupQuery("Aventura", ambiguous) shouldBe "adventure"
+        nativeLookupQuery("adventure", ambiguous) shouldBe "adventure"
+        nativeLookupQuery("unknown", aliases) shouldBe "unknown"
+        nativeLookupQuery("avent", emptyList()) shouldBe "avent"
+        lookupAliasCandidates("  ", aliases) shouldBe emptyList()
+    }
+
+    @Test
     fun `only results matching the current search can be selected`() {
         val ready = CollectionFilterLookupState.Ready("action", emptyList())
         val error = CollectionFilterLookupState.Error("action", "offline")
