@@ -1358,7 +1358,8 @@ class CollectProviderReadingEvidenceTest {
         researchTitleSeparatorHints("Example 12:30") shouldBe emptyList()
         researchTitleSeparatorHints("Example: A: B") shouldBe emptyList()
         researchTitleSeparatorHints("Example @comic") shouldBe emptyList()
-        check(normalizeProviderWorkTitle("Example: Precious Diary") != normalizeProviderWorkTitle("Example Precious Diary"))
+        val strict = normalizeProviderWorkTitle("Example: Precious Diary")
+        check(strict != normalizeProviderWorkTitle("Example Precious Diary"))
     }
 
     @Test
