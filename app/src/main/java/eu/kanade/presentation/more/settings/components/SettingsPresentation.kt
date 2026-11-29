@@ -22,7 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
@@ -101,7 +101,6 @@ internal fun SettingsGroup(
     headingTestTag: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = defaultSkinColors()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -116,15 +115,11 @@ internal fun SettingsGroup(
                     .then(headingTestTag?.let(Modifier::testTag) ?: Modifier),
             )
         }
-        Surface(
+        DefaultSkinCardSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(surfaceTestTag?.let(Modifier::testTag) ?: Modifier),
-            shape = DefaultSkinShape.Card,
-            color = colors.surface,
-            contentColor = colors.foreground,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp,
+            outlineAlpha = null,
         ) {
             Column(content = content)
         }

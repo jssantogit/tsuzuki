@@ -517,7 +517,6 @@ fun DefaultSkinCard(
     selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors = defaultSkinColors()
     val clickableModifier = if (onClick == null) {
         Modifier
     } else {
@@ -528,14 +527,10 @@ fun DefaultSkinCard(
             onClick = onClick,
         )
     }
-    Surface(
+    DefaultSkinCardSurface(
         modifier = modifier.then(clickableModifier),
-        shape = DefaultSkinShape.Card,
-        color = if (selected) colors.surfaceMuted else colors.surface,
-        contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = if (selected) 1f else 0.65f)),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+        selected = selected,
+        outlineAlpha = if (selected) 1f else 0.65f,
         content = content,
     )
 }

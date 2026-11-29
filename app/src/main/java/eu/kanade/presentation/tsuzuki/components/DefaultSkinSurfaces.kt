@@ -1,0 +1,111 @@
+package eu.kanade.presentation.tsuzuki.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.ExpandLess
+import mihon.icons.materialsymbols.rounded.ExpandMore
+
+/** Shared card geometry with explicit outline and elevation variants. */
+@Composable
+internal fun DefaultSkinCardSurface(
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    outlineAlpha: Float? = 0.65f,
+    shadowElevation: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    Surface(
+        modifier = modifier,
+        shape = DefaultSkinShape.Card,
+        color = if (selected) colors.surfaceMuted else colors.surface,
+        contentColor = colors.foreground,
+        border = outlineAlpha?.let { BorderStroke(1.dp, colors.outline.copy(alpha = it)) },
+        shadowElevation = shadowElevation,
+        tonalElevation = 0.dp,
+        content = content,
+    )
+}
+
+/** Anchored menu: Material places it above the anchor when space below is insufficient. */
+@Composable
+internal fun DefaultSkinContextMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = defaultSkinColors()
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        offset = DpOffset(0.dp, 16.dp),
+        modifier = Modifier.widthIn(min = 176.dp, max = 280.dp),
+        shape = DefaultSkinShape.Card,
+        containerColor = colors.surface,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, colors.outline),
+        content = content,
+    )
+}
+
+/** Inline expansion, with state and any sensitive content controlled by the caller. */
+@Composable
+internal fun DefaultSkinExpandableSection(
+    title: String,
+    expanded: Boolean,
+    actionLabel: String,
+    onExpandedChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = defaultSkinColors()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+        ) {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            DefaultSkinToolbarAction(
+                onClick = { onExpandedChange(!expanded) },
+                modifier = Modifier.semantics { selected = expanded },
+            ) {
+                Icon(
+                    if (expanded) MaterialSymbols.Rounded.ExpandLess else MaterialSymbols.Rounded.ExpandMore,
+                    actionLabel,
+                    tint = colors.foreground,
+                )
+            }
+        }
+        if (expanded) {
+            content()
+        }
+    }
+}

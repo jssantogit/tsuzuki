@@ -39,6 +39,7 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -426,7 +427,7 @@ private fun TrackingSummary(
             title = stringResource(MR.strings.tsuzuki_profile_tracking),
             modifier = Modifier.padding(bottom = 12.dp),
         )
-        DefaultSkinCard(onClick = onClick) {
+        DefaultSkinCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -446,11 +447,10 @@ private fun TrackingSummary(
                     color = colors.secondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_profile_open_tracking),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onClick,
                 )
             }
         }

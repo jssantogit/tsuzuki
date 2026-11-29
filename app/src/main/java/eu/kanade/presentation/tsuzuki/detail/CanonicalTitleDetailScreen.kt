@@ -26,16 +26,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -59,8 +56,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.relativeTimeSpanString
@@ -326,24 +326,10 @@ private fun LoadedDetails(
     }
     sheet?.let { current ->
         val colors = defaultSkinColors()
-        ModalBottomSheet(
+        DefaultSkinSheet(
             onDismissRequest = {
                 if (current == DetailsSheet.EDITION) onEditionDismiss()
                 sheet = null
-            },
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = colors.surface,
-            contentColor = colors.foreground,
-            scrimColor = colors.canvas.copy(alpha = 0.55f),
-            tonalElevation = 0.dp,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .heightIn(min = 4.dp)
-                        .fillMaxWidth(0.08f)
-                        .background(colors.outline, DefaultSkinShape.Pill),
-                )
             },
         ) {
             when (current) {
@@ -354,12 +340,7 @@ private fun LoadedDetails(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        stringResource(MR.strings.tsuzuki_details_sort),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.foreground,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+                    DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_details_sort))
                     CanonicalChapterSort.entries.forEach { value ->
                         val isSelected = sort == value
                         Row(
@@ -415,11 +396,7 @@ private fun LoadedDetails(
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            stringResource(MR.strings.tsuzuki_edition_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.foreground,
-                        )
+                        DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_edition_title))
                         Text(
                             stringResource(MR.strings.tsuzuki_edition_description),
                             color = colors.secondary,
@@ -1026,13 +1003,9 @@ private fun DetailsToolbar(
             ) {
                 Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
             }
-            DropdownMenu(
+            DefaultSkinContextMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                offset = androidx.compose.ui.unit.DpOffset(0.dp, 8.dp),
-                shape = DefaultSkinShape.Card,
-                containerColor = colors.surface,
-                tonalElevation = 0.dp,
             ) {
                 DropdownMenuItem(text = {
                     Text(stringResource(MR.strings.tsuzuki_details_refresh), color = colors.foreground)
@@ -1103,11 +1076,7 @@ private fun ChapterJumpSheet(chapters: List<CanonicalChapterDetailItem>, onJump:
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Column(Modifier.fillMaxWidth().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(MR.strings.tsuzuki_details_jump),
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.foreground,
-        )
+        DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_details_jump))
         OutlinedTextField(
             value = input,
             onValueChange = {

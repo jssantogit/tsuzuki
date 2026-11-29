@@ -56,6 +56,7 @@ import eu.kanade.presentation.more.settings.components.SettingsGroupDivider
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndicator
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinExpandableSection
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
@@ -76,8 +77,6 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Delete
-import mihon.icons.materialsymbols.rounded.ExpandLess
-import mihon.icons.materialsymbols.rounded.ExpandMore
 import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.provider.supplychain.EnrolledProviderRepository
@@ -790,28 +789,12 @@ private fun DefaultSkinRepositoriesDialog(
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             var detailsExpanded by remember(id) { mutableStateOf(false) }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
+                            DefaultSkinExpandableSection(
+                                title = repository.displayName,
+                                expanded = detailsExpanded,
+                                actionLabel = stringResource(MR.strings.tsuzuki_providers_repository_fingerprint),
+                                onExpandedChange = { detailsExpanded = it },
                             ) {
-                                Text(
-                                    repository.displayName,
-                                    modifier = Modifier.weight(1f),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                DefaultSkinToolbarAction(onClick = { detailsExpanded = !detailsExpanded }) {
-                                    Icon(
-                                        if (detailsExpanded) {
-                                            MaterialSymbols.Rounded.ExpandLess
-                                        } else {
-                                            MaterialSymbols.Rounded.ExpandMore
-                                        },
-                                        stringResource(MR.strings.tsuzuki_providers_repository_fingerprint),
-                                        tint = colors.foreground,
-                                    )
-                                }
-                            }
-                            if (detailsExpanded) {
                                 Text(
                                     repository.enrollment.indexUrl,
                                     color = colors.secondary,

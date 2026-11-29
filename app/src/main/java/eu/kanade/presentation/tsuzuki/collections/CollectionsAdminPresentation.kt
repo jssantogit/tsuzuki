@@ -1,6 +1,5 @@
 package eu.kanade.presentation.tsuzuki.collections
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -41,13 +39,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
@@ -266,20 +264,15 @@ internal fun CollectionsAdminSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = defaultSkinColors()
     val clickableModifier = if (onClick == null) {
         modifier
     } else {
         modifier.clickable(role = Role.Button, onClick = onClick)
     }
-    Surface(
+    DefaultSkinCardSurface(
         modifier = clickableModifier.fillMaxWidth(),
-        shape = DefaultSkinShape.Card,
-        color = colors.surface,
-        contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline),
+        outlineAlpha = 1f,
         shadowElevation = if (isDragging) 5.dp else 0.dp,
-        tonalElevation = 0.dp,
     ) {
         Column(content = content)
     }
@@ -292,15 +285,9 @@ internal fun CollectionsAdminOverflowMenu(
     actions: List<CollectionsAdminMenuAction>,
 ) {
     val colors = defaultSkinColors()
-    DropdownMenu(
+    DefaultSkinContextMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        offset = DpOffset(0.dp, 16.dp),
-        modifier = Modifier.widthIn(min = 176.dp, max = 280.dp),
-        shape = DefaultSkinShape.Card,
-        containerColor = colors.surface,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.outline),
     ) {
         actions.forEach { action ->
             DropdownMenuItem(
