@@ -46,6 +46,19 @@ def main():
         assert row["stageCounts"] == dict.fromkeys(("COLLECTED","RESTORED","FIRST_PAGE_DECODED"),len(approved))
         assert selected <= PENDING[cohort] and not selected.intersection(recovered[cohort])
         recovered[cohort].update(approved)
+    bokurano = read("receipts/bokurano/summary.json")
+    assert bokurano["scope"] == SCOPE
+    assert bokurano["verified"] == bokurano["eligible"] == 1
+    assert bokurano["inventory"] == "NOT_PROVEN" and bokurano["readerUI"] == "NOT_TESTED"
+    assert set(bokurano["cohorts"]) == set(BASE)
+    for cohort, row in bokurano["cohorts"].items():
+        expected = [23] if cohort == "fv30b" else []
+        assert row["passedIndices"] == expected and not row["pending"]
+        assert row["passed"] == row["observed"] == row["eligible"] == len(expected)
+        assert row["stageCounts"] == dict.fromkeys(("COLLECTED","RESTORED","FIRST_PAGE_DECODED"),len(expected))
+        assert set(expected) <= PENDING[cohort]
+        assert not recovered[cohort].intersection(expected)
+        recovered[cohort].update(expected)
     result = {}
     for cohort, (passed, eligible) in BASE.items():
         prior = original[cohort]
@@ -60,10 +73,10 @@ def main():
                               passedIndices=sorted(new_passes), pending=sorted(remaining))
     total = sum(row["passed"] for row in result.values())
     pending = sum(len(row["pending"]) for row in result.values())
-    assert (total,pending) == (96,16)
+    assert (total,pending) == (97,15)
     summary = dict(scope=SCOPE, verified=total, eligible=112, cohorts=result,
                    inventory="NOT_PROVEN", readerUI="NOT_TESTED",
-                   sourceRuns=[46145136795,46145185625,46197976676,46198106684,46205012118])
+                   sourceRuns=[46145136795,46145185625,46197976676,46198106684,46205012118,46215018225])
     Path("consolidated-summary.json").write_text(json.dumps(summary, indent=2)+"\n")
     print(f"CANONICAL_CONSOLIDATED|verified={total}/112|pending={pending}|live=NOT_RUN")
 
