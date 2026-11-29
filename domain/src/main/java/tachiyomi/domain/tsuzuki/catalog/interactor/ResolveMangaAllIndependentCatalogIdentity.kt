@@ -58,6 +58,14 @@ enum class MangaAllCatalogSearchFailure {
     TIMEOUT,
 }
 
+/** Independent constraint diagnostics; counts may overlap across constraint types. */
+enum class MangaAllCatalogConstraintRejection {
+    CREATOR_MISSING_OR_PARTIAL,
+    CREATOR_MISMATCH,
+    EXTENT_UNKNOWN,
+    EXTENT_MISMATCH,
+}
+
 data class MangaAllCatalogIdentityResult(
     val status: MangaAllCatalogIdentityStatus,
     val identity: CatalogItem? = null,
@@ -68,6 +76,7 @@ data class MangaAllCatalogIdentityResult(
     val creatorsAttested: Boolean = false,
     val detailRejections: Map<MangaAllCatalogDetailRejection, Int> = emptyMap(),
     val searchFailures: Map<MangaAllCatalogSearchFailure, Int> = emptyMap(),
+    val constraintRejections: Map<MangaAllCatalogConstraintRejection, Int> = emptyMap(),
 ) {
     init {
         require((status == MangaAllCatalogIdentityStatus.RESOLVED) == (identity != null))
@@ -210,6 +219,7 @@ class ResolveMangaAllIndependentCatalogIdentity(
             )
         }
         val details = verified.map { requireNotNull(it.item) }
+        val constraintRejections = mutableListOf<MangaAllCatalogConstraintRejection>()
         val candidates = details.map { item ->
             val names = (item.authors + item.artists).map(::creatorKey).filter(String::isNotBlank).toSet()
             val matched = requiredCreators.count { group -> group.any(names::contains) }
@@ -218,7 +228,18 @@ class ResolveMangaAllIndependentCatalogIdentity(
                 names.isEmpty() || matched > 0 -> EditionMatch.UNKNOWN
                 else -> EditionMatch.MISMATCH
             }
-            val evidence = listOf(creatorMatch, extentMatch(item, editionExtent))
+            val extent = extentMatch(item, editionExtent)
+            when (creatorMatch) {
+                EditionMatch.UNKNOWN -> constraintRejections += MangaAllCatalogConstraintRejection.CREATOR_MISSING_OR_PARTIAL
+                EditionMatch.MISMATCH -> constraintRejections += MangaAllCatalogConstraintRejection.CREATOR_MISMATCH
+                EditionMatch.MATCH -> Unit
+            }
+            when (extent) {
+                EditionMatch.UNKNOWN -> constraintRejections += MangaAllCatalogConstraintRejection.EXTENT_UNKNOWN
+                EditionMatch.MISMATCH -> constraintRejections += MangaAllCatalogConstraintRejection.EXTENT_MISMATCH
+                EditionMatch.MATCH -> Unit
+            }
+            val evidence = listOf(creatorMatch, extent)
             val match = when {
                 EditionMatch.MISMATCH in evidence -> EditionMatch.MISMATCH
                 EditionMatch.UNKNOWN in evidence -> EditionMatch.UNKNOWN
@@ -226,6 +247,7 @@ class ResolveMangaAllIndependentCatalogIdentity(
             }
             item to match
         }
+        val constraintCounts = constraintRejections.groupingBy { it }.eachCount()
         val matches = candidates.filter { (_, match) -> match == EditionMatch.MATCH }
         val uncertain = candidates.any { (_, match) -> match == EditionMatch.UNKNOWN }
         if (matches.size != 1 || uncertain) {
@@ -235,6 +257,7 @@ class ResolveMangaAllIndependentCatalogIdentity(
                 } else {
                     MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
                 },
+                constraintRejections = constraintCounts,
             )
         }
         val selected = matches.single().first
@@ -242,6 +265,7 @@ class ResolveMangaAllIndependentCatalogIdentity(
             status = MangaAllCatalogIdentityStatus.RESOLVED,
             identity = selected,
             creatorsAttested = selected.authors.isNotEmpty() || selected.artists.isNotEmpty(),
+            constraintRejections = constraintCounts,
         )
     }
 

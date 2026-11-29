@@ -140,6 +140,9 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
                 .execute("Work", requiredCreatorNames = listOf("Expected Author", "Expected Artist"))
             result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_AMBIGUOUS
             result.identity shouldBe null
+            result.constraintRejections shouldBe mapOf(
+                MangaAllCatalogConstraintRejection.CREATOR_MISSING_OR_PARTIAL to 1,
+            )
         }
     }
 
@@ -166,6 +169,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         )
         result.status shouldBe MangaAllCatalogIdentityStatus.RESOLVED
         result.identity?.providerId shouldBe "42"
+        result.constraintRejections shouldBe mapOf(MangaAllCatalogConstraintRejection.EXTENT_MISMATCH to 1)
     }
 
     @Test

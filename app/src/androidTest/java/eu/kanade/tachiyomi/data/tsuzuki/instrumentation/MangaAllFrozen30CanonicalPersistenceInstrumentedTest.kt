@@ -824,6 +824,21 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 )
                 reportCatalogSearchFailures(attempt + 1)
             }
+            if (historical) {
+                val reasons = (identity.detailRejections.mapKeys { it.key.name } +
+                    identity.constraintRejections.mapKeys { it.key.name })
+                    .toSortedMap().entries.joinToString(",") { "${it.key}:${it.value}" }
+                instrument.sendStatus(
+                    1,
+                    Bundle().apply {
+                        putString(
+                            "stream",
+                            "MANGAALL_CATALOG_VERDICT|index=$index|status=${identity.status.name}" +
+                                "|candidates=${identity.candidateCount}|reasons=$reasons",
+                        )
+                    },
+                )
+            }
             if (identity.status != MangaAllCatalogIdentityStatus.RESOLVED) return identity.status.name
             val owner = requireNotNull(identity.identity)
             if (!matchesAttestedOwner(index, owner.provider, owner.providerId)) return "CATALOG_ATTESTED_OWNER_CHANGED"
