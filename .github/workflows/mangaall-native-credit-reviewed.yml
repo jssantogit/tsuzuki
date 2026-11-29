@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify historical verdicts and stage only three reviewed credit conflicts
+      - name: Verify historical verdicts and stage three pending native credit cases
         id: stage
         run: |
           set -euo pipefail

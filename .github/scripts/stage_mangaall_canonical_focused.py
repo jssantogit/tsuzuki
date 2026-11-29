@@ -12,13 +12,13 @@ SELECTED = {"fv30a": set(), "fv30b": {20,23}, "fv30c": {15}, "mk30": set()}
 REFERENCES = {
     ("fv30b",20): dict(role="AUTHOR", creditedName="Tsugumi Ohba", nativeCreator="大場つぐみ",
                       creditUrl="https://ci.nii.ac.jp/author/DA1593047X",
-                      aliases={"Tsugumi Ooba":"https://anilist.co/staff/97111/Tsugumi-Ooba"}),
+                      aliases={"Tsugumi Ooba":"https://id.ndl.go.jp/auth/ndlna/01054496"}),
     ("fv30b",23): dict(role="AUTHOR", creditedName="Mohiro Kitoh", nativeCreator="鬼頭莫宏",
-                      creditUrl="https://www.j-mediaarts.jp/award/profile/kitoh-mohiro/index-2.html",
-                      aliases={"Mohiro Kitou":"https://onisaga.com/creator/mohiro-kitou"}),
+                      creditUrl="https://www.bunka.go.jp/j-mediaarts-festival/award/profile/kitoh-mohiro/index.html",
+                      aliases={"Mohiro Kitou":"https://anilist.org/manga/192-bokurano"}),
     ("fv30c",15): dict(role="AUTHOR", creditedName="ISIN NISIO", nativeCreator="西尾維新",
                       creditUrl="https://ci.nii.ac.jp/author/DA13716060",
-                      aliases={"NISIOISIN":"https://anilist.co/staff/100254/NISIOISIN"}),
+                      aliases={"NISIOISIN":"https://www.jajanken.net/en/authors/qd93wLD8Kz"}),
 }
 
 def stage():

@@ -116,17 +116,29 @@ class CreatorAliasProviderTest {
         val providers = listOf(source(authorWithNative, artist))
 
         resolveVerifiedCreatorAliases(
-            both, verified, providers, CreatorCreditRole.AUTHOR to "Son Jeho",
+            both,
+            verified,
+            providers,
+            CreatorCreditRole.AUTHOR to "Son Jeho",
         ) shouldBe setOf("Son Jae-Ho", "SON Jeho", "SON Je-Ho", "作者")
         resolveVerifiedCreatorAliases(
-            both, verified, providers, CreatorCreditRole.ARTIST to "Son Jeho",
+            both,
+            verified,
+            providers,
+            CreatorCreditRole.ARTIST to "Son Jeho",
         ) shouldBe emptySet()
         resolveVerifiedCreatorAliases(
-            both, verified, providers, CreatorCreditRole.ARTIST to "Artist Name",
+            both,
+            verified,
+            providers,
+            CreatorCreditRole.ARTIST to "Artist Name",
         ) shouldBe setOf("Artist Name", "別人")
         val collidingArtist = artist.copy(aliases = listOf("作者"))
         resolveVerifiedCreatorAliases(
-            both, verified, listOf(source(authorWithNative, collidingArtist)), CreatorCreditRole.AUTHOR to "Son Jeho",
+            both,
+            verified,
+            listOf(source(authorWithNative, collidingArtist)),
+            CreatorCreditRole.AUTHOR to "Son Jeho",
         ) shouldBe emptySet()
     }
 
