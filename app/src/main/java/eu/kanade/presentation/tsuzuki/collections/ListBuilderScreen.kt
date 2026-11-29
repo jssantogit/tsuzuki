@@ -2149,7 +2149,6 @@ private fun filterSearchKey(text: String): String =
         .replace(Regex("\\p{M}+"), "")
         .lowercase()
 
-@OptIn(ExperimentalMaterial3Api::class)
 /** All list-builder selection fields share the same visual and interaction geometry. */
 @Composable
 private fun BuilderSelectorField(
@@ -2194,6 +2193,7 @@ private fun BuilderSelectorField(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T> BuilderDropdown(
     label: String,
