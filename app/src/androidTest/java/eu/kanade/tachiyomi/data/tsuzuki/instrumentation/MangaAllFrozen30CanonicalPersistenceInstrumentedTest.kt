@@ -825,8 +825,10 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 reportCatalogSearchFailures(attempt + 1)
             }
             if (historical) {
-                val reasons = (identity.detailRejections.mapKeys { it.key.name } +
-                    identity.constraintRejections.mapKeys { it.key.name })
+                val reasons = (
+                    identity.detailRejections.mapKeys { it.key.name } +
+                        identity.constraintRejections.mapKeys { it.key.name }
+                    )
                     .toSortedMap().entries.joinToString(",") { "${it.key}:${it.value}" }
                 instrument.sendStatus(
                     1,
