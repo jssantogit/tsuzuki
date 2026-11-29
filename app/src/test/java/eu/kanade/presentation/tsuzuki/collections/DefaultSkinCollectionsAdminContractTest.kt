@@ -43,7 +43,7 @@ class DefaultSkinCollectionsAdminContractTest {
         builder shouldContain "if (providerId.isNotBlank())"
         builder shouldContain ".verticalScroll(rememberScrollState())"
         builder shouldContain "previewState.items.take(PREVIEW_TITLE_LIMIT)"
-        builder shouldContain "MangaCover.Book("
+        builder shouldContain "TsuzukiDefaultSkinCover("
         builder shouldContain "data = item.coverUrl"
         builder shouldNotContain "mockup"
         builder shouldNotContain "DropdownMenu("
@@ -118,7 +118,8 @@ class DefaultSkinCollectionsAdminContractTest {
         source shouldContain "tsuzuki_collections_admin_title"
         source shouldNotContain
             "DefaultSkinSectionLabel(text = stringResource(MR.strings.tsuzuki_collections_overview))"
-        source shouldContain "DefaultSkinPrimaryButton("
+        source shouldContain "onCreate = if (state is CollectionsScreenState.Ready)"
+        source shouldNotContain "CollectionsOverview("
         source shouldContain "CollectionsAdminSurface("
         source shouldContain "CollectionCardAction.OPEN"
         source shouldContain "CollectionCardAction.EDIT"
@@ -280,10 +281,13 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation.substringAfter("internal fun CollectionsAdminSectionHeader")
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
         presentation shouldContain "widthIn(min = 176.dp, max = 280.dp)"
+        presentation shouldContain "offset = DpOffset(0.dp, 6.dp)"
+        presentation shouldContain "DropdownMenu("
+        presentation shouldNotContain "Popup("
         val sheet = presentation.substringAfter("internal fun CollectionsAdminSheet")
         val dismissableActions = sheet.substringAfter("if (dismissLabel != null) {")
             .substringBefore("} else {")
-        dismissableActions shouldContain "DefaultSkinTextAction("
+        dismissableActions shouldContain "DefaultSkinSecondaryButton("
         dismissableActions shouldContain "onClick = onDismiss"
         dismissableActions shouldContain "heightIn(min = 48.dp)"
         dismissableActions shouldContain "DefaultSkinPrimaryButton("

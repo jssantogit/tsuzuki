@@ -580,7 +580,8 @@ private fun InstalledProviderRow(
                         text = if (checked) {
                             descriptor.version.name
                         } else {
-                            "${descriptor.version.name} · ${providerLifecycleLabelDefaultSkin(registration.lifecycleStatus)}"
+                            val statusLabel = providerLifecycleLabelDefaultSkin(registration.lifecycleStatus)
+                            "${descriptor.version.name} · $statusLabel"
                         },
                         color = colors.secondary,
                         style = MaterialTheme.typography.bodySmall,
@@ -778,8 +779,11 @@ private fun DefaultSkinRepositoriesDialog(
                                 )
                                 DefaultSkinToolbarAction(onClick = { detailsExpanded = !detailsExpanded }) {
                                     Icon(
-                                        if (detailsExpanded) MaterialSymbols.Rounded.ExpandLess else
-                                            MaterialSymbols.Rounded.ExpandMore,
+                                        if (detailsExpanded) {
+                                            MaterialSymbols.Rounded.ExpandLess
+                                        } else {
+                                            MaterialSymbols.Rounded.ExpandMore
+                                        },
                                         stringResource(MR.strings.tsuzuki_providers_repository_fingerprint),
                                         tint = colors.foreground,
                                     )

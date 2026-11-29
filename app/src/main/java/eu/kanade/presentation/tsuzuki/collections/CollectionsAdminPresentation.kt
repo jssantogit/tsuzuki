@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -63,6 +64,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal data class CollectionsAdminMenuAction(
     val title: String,
     val onClick: () -> Unit,
+    val icon: ImageVector? = null,
 )
 
 @Composable
@@ -71,6 +73,7 @@ internal fun CollectionsAdminRootPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: List<CollectionsAdminMenuAction>,
+    onCreate: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -85,6 +88,7 @@ internal fun CollectionsAdminRootPage(
             title = title,
             onBack = onBack,
             actions = actions,
+            onCreate = onCreate,
         )
         content()
     }
@@ -95,6 +99,7 @@ internal fun CollectionsAdminRootHeader(
     title: String,
     onBack: () -> Unit,
     actions: List<CollectionsAdminMenuAction>,
+    onCreate: (() -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
     DefaultSkinSecondaryHeader(
@@ -102,6 +107,15 @@ internal fun CollectionsAdminRootHeader(
         onBack = onBack,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
+        if (onCreate != null) {
+            DefaultSkinToolbarAction(onClick = onCreate) {
+                Icon(
+                    MaterialSymbols.Rounded.Add,
+                    stringResource(MR.strings.tsuzuki_collections_new),
+                    tint = colors.foreground,
+                )
+            }
+        }
         var menuExpanded by remember { mutableStateOf(false) }
         Box {
             DefaultSkinToolbarAction(onClick = { menuExpanded = true }) {
@@ -288,6 +302,9 @@ internal fun CollectionsAdminOverflowMenu(
         actions.forEach { action ->
             DropdownMenuItem(
                 text = { Text(action.title, color = colors.foreground) },
+                leadingIcon = action.icon?.let { image ->
+                    { Icon(image, contentDescription = null, tint = colors.foreground) }
+                },
                 onClick = {
                     onDismiss()
                     action.onClick()

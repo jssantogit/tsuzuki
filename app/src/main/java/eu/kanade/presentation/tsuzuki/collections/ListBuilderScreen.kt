@@ -52,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -61,12 +60,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
+import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
@@ -517,17 +517,20 @@ private fun ListBuilderPreviewContent(previewState: CollectionDraftPreviewState)
                     color = defaultSkinColors().secondary,
                 )
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     items(previewState.items.take(PREVIEW_TITLE_LIMIT)) { item ->
                         Column(
                             modifier = Modifier.width(88.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            MangaCover.Book(
+                            TsuzukiDefaultSkinCover(
                                 data = item.coverUrl,
                                 contentDescription = item.title,
                                 modifier = Modifier.fillMaxWidth(),
-                                contentScale = ContentScale.Fit,
+                                size = TsuzukiDefaultSkinCoverSize.Grid,
                             )
                             Text(
                                 text = item.title,

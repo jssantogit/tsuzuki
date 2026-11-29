@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionCardAction
@@ -37,7 +35,11 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsTransferState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.handleCollectionCardAction
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.ContentCopy
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.VisibilityOff
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
@@ -256,6 +258,11 @@ fun CollectionsScreen(
             title = stringResource(MR.strings.tsuzuki_collections_admin_title),
             onBack = navigateUp,
             modifier = modifier,
+            onCreate = if (state is CollectionsScreenState.Ready) {
+                { editor = EditorDialog.CreateCollection }
+            } else {
+                null
+            },
             actions = listOf(
                 CollectionsAdminMenuAction(
                     title = stringResource(MR.strings.tsuzuki_collections_import),
@@ -392,8 +399,8 @@ private fun CollectionsReadyContent(
     var displayedCollections by remember(collections) { mutableStateOf(collections) }
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        val fromIndex = from.index - COLLECTION_LIST_HEADER_COUNT
-        val toIndex = to.index - COLLECTION_LIST_HEADER_COUNT
+        val fromIndex = from.index
+        val toIndex = to.index
         if (fromIndex in displayedCollections.indices && toIndex in displayedCollections.indices) {
             displayedCollections = displayedCollections.toMutableList().apply {
                 add(toIndex, removeAt(fromIndex))
@@ -406,9 +413,6 @@ private fun CollectionsReadyContent(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item(key = "collections_overview") {
-            CollectionsOverview(collections = collections, onCreate = { onEdit(EditorDialog.CreateCollection) })
-        }
         if (collections.isEmpty()) {
             item(key = "empty") {
                 val colors = defaultSkinColors()
@@ -454,44 +458,6 @@ private fun CollectionsReadyContent(
 }
 
 @Composable
-private fun CollectionsOverview(
-    collections: List<CollectionUiModel>,
-    onCreate: () -> Unit,
-) {
-    val folderCount = collections.sumOf { it.folders.size }
-    val collectionLabel = pluralStringResource(
-        MR.plurals.tsuzuki_collections_admin_collection_count,
-        if (collections.isEmpty()) 2 else collections.size,
-        collections.size,
-    )
-    val folderLabel = pluralStringResource(
-        MR.plurals.tsuzuki_collections_admin_folder_count,
-        if (folderCount == 0) 2 else folderCount,
-        folderCount,
-    )
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val colors = defaultSkinColors()
-        Text(
-            text = "$collectionLabel · $folderLabel",
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.secondary,
-        )
-        DefaultSkinPrimaryButton(
-            text = stringResource(MR.strings.tsuzuki_collections_new),
-            onClick = onCreate,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp),
-            leadingContent = {
-                Icon(imageVector = MaterialSymbols.Rounded.Add, contentDescription = null)
-            },
-        )
-    }
-}
-
-@Composable
 private fun CollectionCard(
     graph: CollectionUiModel,
     isDragging: Boolean,
@@ -508,6 +474,7 @@ private fun CollectionCard(
         listOf(
             CollectionsAdminMenuAction(
                 title = stringResource(MR.strings.tsuzuki_collections_new_folder),
+                icon = MaterialSymbols.Rounded.Add,
                 onClick = {
                     onEdit(
                         EditorDialog.CreateFolder(
@@ -525,6 +492,7 @@ private fun CollectionCard(
         listOf(
             CollectionsAdminMenuAction(
                 title = stringResource(MR.strings.tsuzuki_collections_edit),
+                icon = MaterialSymbols.Rounded.Edit,
                 onClick = {
                     handleCollectionCardAction(
                         collection,
@@ -541,6 +509,7 @@ private fun CollectionCard(
     val commonActions = listOf(
         CollectionsAdminMenuAction(
             title = stringResource(MR.strings.tsuzuki_collections_duplicate),
+            icon = MaterialSymbols.Rounded.ContentCopy,
             onClick = onDuplicate,
         ),
         CollectionsAdminMenuAction(
@@ -551,6 +520,11 @@ private fun CollectionCard(
                     MR.strings.action_delete
                 },
             ),
+            icon = if (collection.origin == CollectionOrigin.SYSTEM) {
+                MaterialSymbols.Rounded.VisibilityOff
+            } else {
+                MaterialSymbols.Rounded.Delete
+            },
             onClick = {
                 onDelete(
                     DeleteTarget(
@@ -964,4 +938,3 @@ internal data class DeleteTarget(
     val systemOwned: Boolean,
 )
 
-private const val COLLECTION_LIST_HEADER_COUNT = 1

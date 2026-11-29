@@ -1008,8 +1008,8 @@
     <string name="tsuzuki_profile_open_tracking">Manage tracking</string>
     <string name="tsuzuki_profile_tracking_summary">%1$d connected · %2$d registered</string>
     <string name="tsuzuki_profile_pager_position">Item %1$d of %2$d</string>
-    <string name="tsuzuki_project_source">Tsuzuki source code</string>
-    <string name="tsuzuki_upstream_mihon">Upstream: Mihon</string>
+    <string name="tsuzuki_project_source">Source code</string>
+    <string name="tsuzuki_upstream_mihon">Based on Mihon</string>
     <string name="tsuzuki_integrations_title">Integrations</string>
     <string name="tsuzuki_navigation_back">Back</string>
     <string name="tsuzuki_navigation_home">Home</string>

@@ -1376,4 +1376,6 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_providers_repository_resolve">Verificar repositório</string>
     <string name="tsuzuki_providers_repository_resolving">Verificando repositório…</string>
     <string name="tsuzuki_providers_repository_preview">Repositório verificado</string>
+    <string name="tsuzuki_project_source">Código-fonte</string>
+    <string name="tsuzuki_upstream_mihon">Baseado no Mihon</string>
 </resources>

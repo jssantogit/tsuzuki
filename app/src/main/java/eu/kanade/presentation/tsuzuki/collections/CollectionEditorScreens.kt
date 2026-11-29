@@ -41,6 +41,8 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionUiModel
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsAction
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.ContentCopy
+import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.MoreVert
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -720,6 +722,7 @@ private fun EditorFolderCard(
         actions = listOf(
             CollectionsAdminMenuAction(
                 title = stringResource(MR.strings.tsuzuki_collections_admin_edit_folder),
+                icon = MaterialSymbols.Rounded.Edit,
                 onClick = onEdit,
             ),
             CollectionsAdminMenuAction(title = deleteLabel, onClick = onDelete),
@@ -746,10 +749,12 @@ private fun EditorListCard(
         actions = listOf(
             CollectionsAdminMenuAction(
                 title = stringResource(MR.strings.tsuzuki_collections_admin_edit_list),
+                icon = MaterialSymbols.Rounded.Edit,
                 onClick = onEdit,
             ),
             CollectionsAdminMenuAction(
                 title = stringResource(MR.strings.tsuzuki_collections_duplicate),
+                icon = MaterialSymbols.Rounded.ContentCopy,
                 onClick = onDuplicate,
             ),
             CollectionsAdminMenuAction(title = deleteLabel, onClick = onDelete),
