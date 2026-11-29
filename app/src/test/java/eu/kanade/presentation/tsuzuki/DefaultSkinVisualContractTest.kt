@@ -275,8 +275,18 @@ class DefaultSkinVisualContractTest {
         val homeHero = home.substringAfter("private fun HomeHero(")
             .substringBefore("\nprivate fun ContinueReadingSection")
 
-        chapters shouldContain "DefaultSkinTextAction("
+        chapters shouldContain "DefaultSkinSecondaryButton("
+        chapters shouldContain "DefaultSkinToolbarAction("
+        chapters shouldNotContain "DefaultSkinTextAction("
         chapters shouldNotContain "TextButton("
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        details shouldContain "DefaultSkinTextField("
+        details shouldContain "inputModifier = Modifier.focusRequester(focusRequester)"
+        details shouldContain "errorMessage = if (notFound)"
+        details shouldNotContain "OutlinedTextField("
+        val library = readSource("library/CanonicalLibraryScreen.kt")
+        library shouldContain "DefaultSkinSecondaryButton("
+        library shouldNotContain "DefaultSkinTextAction("
         homeHero shouldContain "DefaultSkinPrimaryButton("
         homeHero shouldContain "repeat(itemCount)"
         homeHero shouldNotContain "Modifier.weight(1f)"
