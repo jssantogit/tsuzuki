@@ -1,7 +1,7 @@
-name: MangaALL — three pending Korean creator credits
+name: MangaALL — isolate previously unobserved MK27
 on:
   push:
-    branches: ['research/mangaall-final-korean-credit-20261129']
+    branches: ['research/mangaall-mk27-isolated-20261129']
     paths:
       - '.github/workflows/mangaall-final-korean-credit.yml'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentity.kt'
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify 98 approved receipts and stage three creator cases
+      - name: Verify 98 baseline receipts and stage only MK27
         id: stage
         run: |
           set -euo pipefail
