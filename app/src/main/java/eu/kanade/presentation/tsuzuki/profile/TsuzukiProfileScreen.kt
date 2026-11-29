@@ -88,7 +88,6 @@ fun TsuzukiProfileScreen(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Spacer(Modifier.weight(1f))
                 DefaultSkinToolbarAction(onClick = onSettings) {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.Settings,

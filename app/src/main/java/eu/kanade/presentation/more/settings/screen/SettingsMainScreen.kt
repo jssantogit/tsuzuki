@@ -88,30 +88,11 @@ object SettingsMainScreen : Screen() {
 
                 settingsGroups.forEach { group ->
                     item(key = "section_${group.key}") {
-                        SettingsGroup(
-                            title = stringResource(group.titleRes),
-                            surfaceTestTag = "settings_surface_${group.key}",
-                            headingTestTag = "settings_heading_${group.key}",
-                        ) {
-                            group.items.forEachIndexed { index, item ->
-                                val selected = selectedClass != null && item.screen::class == selectedClass
-                                SettingsNavigationRow(
-                                    title = stringResource(item.titleRes),
-                                    subtitle = item.formatSubtitle(),
-                                    icon = item.icon,
-                                    selected = selected,
-                                    modifier = Modifier.testTag("settings_destination_${item.visualKey}"),
-                                    onClick = { navigator.navigate(item.screen, twoPane) },
-                                )
-                                if (index < group.items.lastIndex) {
-                                    SettingsGroupDivider(
-                                        modifier = Modifier.testTag(
-                                            "settings_divider_${group.key}_after_${item.visualKey}",
-                                        ),
-                                    )
-                                }
-                            }
-                        }
+                        SettingsMainGroupCard(
+                            group = group,
+                            selectedScreen = if (twoPane) navigator.items.firstOrNull() else null,
+                            onNavigate = { navigator.navigate(it, twoPane) },
+                        )
                     }
                 }
             }
@@ -122,7 +103,7 @@ object SettingsMainScreen : Screen() {
         if (twoPane) replaceAll(screen) else push(screen)
     }
 
-    private data class Item(
+    internal data class Item(
         val visualKey: String,
         val titleRes: StringResource,
         val subtitleRes: StringResource? = null,
@@ -131,13 +112,13 @@ object SettingsMainScreen : Screen() {
         val screen: VoyagerScreen,
     )
 
-    private data class SettingsMacroGroup(
+    internal data class SettingsMacroGroup(
         val key: String,
         val titleRes: StringResource,
         val items: List<Item>,
     )
 
-    private val settingsGroups = listOf(
+    internal val settingsGroups = listOf(
         SettingsMacroGroup(
             key = "account",
             titleRes = MR.strings.tsuzuki_settings_group_account,
@@ -259,4 +240,33 @@ object SettingsMainScreen : Screen() {
             ),
         ),
     )
+}
+
+@Composable
+internal fun SettingsMainGroupCard(
+    group: SettingsMainScreen.SettingsMacroGroup,
+    selectedScreen: VoyagerScreen? = null,
+    onNavigate: (VoyagerScreen) -> Unit,
+) {
+    SettingsGroup(
+        title = stringResource(group.titleRes),
+        surfaceTestTag = "settings_surface_${group.key}",
+        headingTestTag = "settings_heading_${group.key}",
+    ) {
+        group.items.forEachIndexed { index, item ->
+            SettingsNavigationRow(
+                title = stringResource(item.titleRes),
+                subtitle = item.formatSubtitle(),
+                icon = item.icon,
+                selected = selectedScreen != null && item.screen::class == selectedScreen::class,
+                modifier = Modifier.testTag("settings_destination_${item.visualKey}"),
+                onClick = { onNavigate(item.screen) },
+            )
+            if (index < group.items.lastIndex) {
+                SettingsGroupDivider(
+                    modifier = Modifier.testTag("settings_divider_${group.key}_after_${item.visualKey}"),
+                )
+            }
+        }
+    }
 }
