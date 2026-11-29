@@ -7,18 +7,23 @@ from stage_mangaall_fv30_canonical_live import ASSETS, encode, sha
 EXPECTED = {"fv30a": {8,10,28,30}, "fv30b": {7,17,20,23},
             "fv30c": {1,2,7,14,15,26,29}, "mk30": {25,26,27,28,30}}
 BASE = {"fv30a": (25,29), "fv30b": (26,30), "fv30c": (22,29), "mk30": (19,24)}
-# Two Japanese credit discrepancies; only fresh role/person evidence may attach.
-SELECTED = {"fv30a": set(), "fv30b": {7}, "fv30c": {14}, "mk30": set()}
+# Three independent public credits; require fresh exact native work title and role.
+SELECTED = {"fv30a": set(), "fv30b": set(), "fv30c": {26}, "mk30": {26,27}}
 REFERENCES = {
-    ("fv30b", 7): dict(role="AUTHOR", creditedName="Yuji Iwahara",
-        nativeCreator="岩原裕二",
-        creditUrl="https://magazine.jp.square-enix.com/top/comics/detail/9784757527065/",
-        aliases={"Iwahara Yuuji": "https://www.cdjapan.co.jp/product/NEOBK-923248"}),
-    ("fv30c", 14): dict(role="AUTHOR", creditedName="Oh! Great",
-        nativeCreator="大暮維人",
-        creditUrl="https://www.kodansha.co.jp/comic/products/0000011641",
-        aliases={"Ito Oogure": "https://pt.wikipedia.org/wiki/Oh%21_Great",
-                 "Ito Ogure": "https://www.cdjapan.co.jp/product/NEOBK-36587"}),
+    ("fv30c", 26): dict(role="AUTHOR", creditedName="HAN Kyoung-chal",
+        nativeTitle="스피릿 핑거스",
+        creditUrl="https://www.webtoons.com/en/drama/spirit-fingers/list?title_no=1577",
+        aliases={"한경찰": "https://www.kmas.or.kr/archive/comics/2017003345",
+                 "한 경찰": "https://www.kmas.or.kr/archive/comics/2017003345"}),
+    ("mk30", 26): dict(role="AUTHOR", creditedName="Lina Im",
+        nativeTitle="화이트 블러드",
+        creditUrl="https://k-book.or.kr/home/eng/M015788298/library/authors/view.do?idx=cb00d1a0008a85e71a41b8741facbffee84c7de37f3e392810322d883ed0cec6",
+        aliases={"Lina Lim": "https://yenpress.com/series/unholy-blood"}),
+    ("mk30", 27): dict(role="AUTHOR", creditedName="Maenggi Ki",
+        nativeTitle="내 ID는 강남미인!",
+        creditUrl="https://www.webtoons.com/en/drama/my-id-is-gangnam-beauty/list?page=1&title_no=3064",
+        aliases={"기맹기": "https://www.kmas.or.kr/archive/comics/2017024535",
+                 "기 맹기": "https://www.kmas.or.kr/archive/comics/2017024535"}),
 }
 
 def stage():
@@ -55,7 +60,7 @@ def stage():
             if row["index"] not in selected:
                 row.update(eligible=False)
             else:
-                row["nativeCreditReferences"] = [REFERENCES[cohort,row["index"]]]
+                row["reviewedNativeWorkCreditReferences"] = [REFERENCES[cohort,row["index"]]]
         plan["works"] = [r if r["eligible"] else dict(index=r["index"],eligible=False) for r in plan["works"]]
         receipts["works"] = [r if r["index"] in selected else dict(index=r["index"]) for r in receipts["works"]]
         plan["priorCanonicalSummarySha256"] = sha(Path("canonical-history/mk/summary.json" if cohort=="mk30" else "canonical-history/fv/summary.json").read_bytes())
@@ -68,11 +73,11 @@ def stage():
                 if any(r["index"] in selected and (r["index"]-1)//10==shard and r["originalLanguage"]==lang for r in lock["works"]):
                     matrix.append(dict(cohort=cohort,shard=shard,profile=lang))
     assert sum(map(len,EXPECTED.values())) == 20
-    assert sum(map(len,SELECTED.values())) == 2
-    assert matrix == [dict(cohort="fv30b", shard=0, profile="ja"),
-                      dict(cohort="fv30c", shard=1, profile="ja")]
+    assert sum(map(len,SELECTED.values())) == 3
+    assert matrix == [dict(cohort="fv30c", shard=2, profile="ko"),
+                      dict(cohort="mk30", shard=2, profile="ko")]
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
-    print("CANONICAL_FOCUSED|eligible=2|prior_passed=98|approved_reexecuted=0|inventory=DIAGNOSTIC")
+    print("CANONICAL_FOCUSED|eligible=3|prior_passed=98|approved_reexecuted=0|inventory=DIAGNOSTIC")
 
 if __name__ == "__main__":
     stage()

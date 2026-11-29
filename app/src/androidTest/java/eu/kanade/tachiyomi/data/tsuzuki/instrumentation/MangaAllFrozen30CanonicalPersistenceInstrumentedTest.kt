@@ -940,7 +940,46 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
                 if (nativeReferences.size != entries.size) return "REVIEWED_CREATOR_NATIVE_UNVERIFIED"
             }
-            val references = legacyReferences + nativeReferences
+            // Research-only public work/credit references for catalogs without
+            // native person aliases. The locked owner must publish the same
+            // complete Hangul-containing title; no title similarity or suffix
+            // stripping. The existing resolver must still anchor the exact
+            // role and credit to this independently verified owner/work.
+            val nativeWorkReferences = mutableListOf<ReviewedCreatorAliasReference>()
+            if (historical) {
+                val entries = plan[index - 1]["reviewedNativeWorkCreditReferences"]?.jsonArray.orEmpty()
+                require(entries.size <= 8)
+                val ownerId = IntegrationId(owner.provider)
+                fun nativeWorkKey(value: String): String? {
+                    val normalized = Normalizer.normalize(value, Normalizer.Form.NFC).trim()
+                        .replace(Regex("""\s+"""), " ")
+                    return normalized.takeIf {
+                        it.length in 2..256 && it.any { char -> char in '가'..'힣' }
+                    }
+                }
+                for (raw in entries) {
+                    val entry = raw.jsonObject
+                    val native = nativeWorkKey(entry.getValue("nativeTitle").jsonPrimitive.content) ?: continue
+                    if (publishedNames.none { nativeWorkKey(it) == native }) continue
+                    val reference = ReviewedCreatorAliasReference(
+                        catalogOwner = ownerId,
+                        catalogWorkId = owner.providerId,
+                        role = CreatorCreditRole.valueOf(entry.getValue("role").jsonPrimitive.content),
+                        creditedName = entry.getValue("creditedName").jsonPrimitive.content,
+                        creditUrl = entry.getValue("creditUrl").jsonPrimitive.content,
+                        aliases = entry.getValue("aliases").jsonObject.mapValues { it.value.jsonPrimitive.content },
+                    )
+                    val attested = resolveReviewedCreatorAliases(
+                        provenance,
+                        mapOf(ownerId to owner.providerId),
+                        listOf(reference),
+                    )
+                    if (attested != reference.aliases.keys) continue
+                    nativeWorkReferences += reference
+                }
+                if (nativeWorkReferences.size != entries.size) return "REVIEWED_CREATOR_NATIVE_UNVERIFIED"
+            }
+            val references = legacyReferences + nativeReferences + nativeWorkReferences
             if (creditAudit) {
                 // Separate opt-in report: only public credit spellings for the
                 // locked research corpus. No HIDs, URLs, titles, raw responses,
