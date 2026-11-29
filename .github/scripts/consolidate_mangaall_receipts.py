@@ -72,6 +72,20 @@ def main():
         assert set(expected) <= PENDING[cohort]
         assert not recovered[cohort].intersection(expected)
         recovered[cohort].update(expected)
+    japanese = read("receipts/japanese/summary.json")
+    assert japanese["scope"] == SCOPE
+    assert (japanese["verified"], japanese["eligible"]) == (1,2)
+    assert japanese["inventory"] == "NOT_PROVEN" and japanese["readerUI"] == "NOT_TESTED"
+    assert set(japanese["cohorts"]) == set(BASE)
+    for cohort, row in japanese["cohorts"].items():
+        selected = {7} if cohort == "fv30b" else {14} if cohort == "fv30c" else set()
+        approved = {7} if cohort == "fv30b" else set()
+        assert row["passedIndices"] == sorted(approved)
+        assert row["pending"] == sorted(selected-approved)
+        assert (row["eligible"], row["observed"], row["passed"]) == (len(selected),len(selected),len(approved))
+        assert row["stageCounts"] == dict.fromkeys(("COLLECTED","RESTORED","FIRST_PAGE_DECODED"),len(approved))
+        assert selected <= PENDING[cohort] and not selected.intersection(recovered[cohort])
+        recovered[cohort].update(approved)
     result = {}
     for cohort, (passed, eligible) in BASE.items():
         prior = original[cohort]
@@ -86,10 +100,10 @@ def main():
                               passedIndices=sorted(new_passes), pending=sorted(remaining))
     total = sum(row["passed"] for row in result.values())
     pending = sum(len(row["pending"]) for row in result.values())
-    assert (total,pending) == (98,14)
+    assert (total,pending) == (99,13)
     summary = dict(scope=SCOPE, verified=total, eligible=112, cohorts=result,
                    inventory="NOT_PROVEN", readerUI="NOT_TESTED",
-                   sourceRuns=[46145136795,46145185625,46197976676,46198106684,46205012118,46215018225,46271064424])
+                   sourceRuns=[46145136795,46145185625,46197976676,46198106684,46205012118,46215018225,46271064424,46280720480])
     Path("consolidated-summary.json").write_text(json.dumps(summary, indent=2)+"\n")
     print(f"CANONICAL_CONSOLIDATED|verified={total}/112|pending={pending}|live=NOT_RUN")
 
