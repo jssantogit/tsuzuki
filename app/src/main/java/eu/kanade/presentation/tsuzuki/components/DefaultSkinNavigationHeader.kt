@@ -122,6 +122,18 @@ internal fun DefaultSkinChevron(modifier: Modifier = Modifier) {
     }
 }
 
+/** A selector opens choices rather than navigating to another destination. */
+@Composable
+internal fun DefaultSkinSelectorChevron(modifier: Modifier = Modifier) {
+    val tint = defaultSkinColors().secondary
+    Canvas(modifier = modifier.size(20.dp)) {
+        val stroke = 2.dp.toPx()
+        val tip = Offset(center.x, size.height * 0.65f)
+        drawLine(tint, Offset(size.width * 0.25f, size.height * 0.35f), tip, stroke, StrokeCap.Round)
+        drawLine(tint, tip, Offset(size.width * 0.75f, size.height * 0.35f), stroke, StrokeCap.Round)
+    }
+}
+
 @Composable
 internal fun DefaultSkinSortDirectionAction(
     label: String,

@@ -89,6 +89,24 @@ class DefaultSkinIntegrationProviderSeparationContractTest {
         providerSource shouldContain "providerRegistry"
     }
 
+    @Test
+    fun `installed providers retain direct navigation without redundant chevron`() {
+        val source = readSource(
+            "app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiProvidersDefaultSkinScreen.kt",
+            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiProvidersDefaultSkinScreen.kt",
+        )
+        val installed = source.substringAfter("private fun InstalledProviderRow(")
+            .substringBefore("private fun DiscoverProviderCards(")
+        installed shouldContain ".clickable(role = Role.Button, onClick = onOpen)"
+        installed shouldContain "DefaultSkinToolbarAction(onClick = onUninstall, enabled = uninstallEnabled)"
+        installed shouldNotContain "DefaultSkinChevron()"
+        val repositories = source.substringAfter("private fun DefaultSkinRepositoriesDialog(")
+            .substringBefore("private fun DefaultSkinAddRepositoryDialog(")
+        repositories shouldContain "DefaultSkinToolbarAction(onClick = onAdd)"
+        repositories shouldContain "DefaultSkinToolbarAction(onClick = onDismiss)"
+        repositories shouldContain "confirmButton = {}"
+    }
+
     private fun readSource(vararg candidates: String): String {
         val source = candidates
             .map(Path::of)

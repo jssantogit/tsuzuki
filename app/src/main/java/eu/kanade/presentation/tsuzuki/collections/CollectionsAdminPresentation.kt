@@ -295,9 +295,12 @@ internal fun CollectionsAdminOverflowMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        offset = DpOffset(0.dp, 6.dp),
+        offset = DpOffset(0.dp, 16.dp),
         modifier = Modifier.widthIn(min = 176.dp, max = 280.dp),
+        shape = DefaultSkinShape.Card,
         containerColor = colors.surface,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, colors.outline),
     ) {
         actions.forEach { action ->
             DropdownMenuItem(

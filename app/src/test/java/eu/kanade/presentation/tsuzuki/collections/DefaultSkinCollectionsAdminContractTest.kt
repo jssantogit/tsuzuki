@@ -45,6 +45,12 @@ class DefaultSkinCollectionsAdminContractTest {
         builder shouldContain "previewState.items.take(PREVIEW_TITLE_LIMIT)"
         builder shouldContain "TsuzukiDefaultSkinCover("
         builder shouldContain "DefaultSkinSortDirectionAction("
+        builder shouldContain "private fun BuilderSelectorField("
+        builder shouldContain "DefaultSkinSelectorChevron()"
+        builder.substringAfter("private fun NumericFilterControl(")
+            .substringBefore("if (expanded)") shouldContain "BuilderSelectorField("
+        lookupControl shouldContain "BuilderSelectorField("
+        lookupSheet shouldContain "horizontalArrangement = Arrangement.spacedBy(8.dp)"
         builder shouldContain "ascending = option.direction == CollectionSortDirection.ASC"
         builder shouldContain "if (directions.size > 1)"
         builder shouldNotContain "MaterialSymbols.AutoMirroredRounded.ArrowRight"
@@ -285,7 +291,8 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation.substringAfter("internal fun CollectionsAdminSectionHeader")
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
         presentation shouldContain "widthIn(min = 176.dp, max = 280.dp)"
-        presentation shouldContain "offset = DpOffset(0.dp, 6.dp)"
+        presentation shouldContain "offset = DpOffset(0.dp, 16.dp)"
+        presentation shouldContain "shape = DefaultSkinShape.Card"
         presentation shouldContain "DropdownMenu("
         presentation shouldNotContain "Popup("
         val sheet = presentation.substringAfter("internal fun CollectionsAdminSheet")

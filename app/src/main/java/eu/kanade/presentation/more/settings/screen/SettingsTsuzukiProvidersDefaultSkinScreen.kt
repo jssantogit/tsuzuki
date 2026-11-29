@@ -56,7 +56,6 @@ import eu.kanade.presentation.more.settings.components.SettingsGroupDivider
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndicator
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
@@ -74,6 +73,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
@@ -587,7 +588,6 @@ private fun InstalledProviderRow(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                DefaultSkinChevron()
             }
             Box(
                 modifier = Modifier
@@ -741,7 +741,33 @@ private fun DefaultSkinRepositoriesDialog(
     val colors = defaultSkinColors()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(MR.strings.tsuzuki_providers_repositories)) },
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(MR.strings.tsuzuki_providers_repositories),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                DefaultSkinToolbarAction(onClick = onAdd) {
+                    Icon(
+                        MaterialSymbols.Rounded.Add,
+                        stringResource(MR.strings.tsuzuki_providers_add_repository),
+                        tint = colors.foreground,
+                    )
+                }
+                DefaultSkinToolbarAction(onClick = onDismiss) {
+                    Icon(
+                        MaterialSymbols.Rounded.Close,
+                        stringResource(MR.strings.action_close),
+                        tint = colors.foreground,
+                    )
+                }
+            }
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -833,18 +859,7 @@ private fun DefaultSkinRepositoriesDialog(
                 }
             }
         },
-        confirmButton = {
-            DefaultSkinPrimaryButton(
-                text = stringResource(MR.strings.tsuzuki_providers_add_repository),
-                onClick = onAdd,
-            )
-        },
-        dismissButton = {
-            DefaultSkinSecondaryButton(
-                text = stringResource(MR.strings.action_close),
-                onClick = onDismiss,
-            )
-        },
+        confirmButton = {},
         shape = DefaultSkinShape.Card,
         tonalElevation = 0.dp,
         containerColor = colors.surface,

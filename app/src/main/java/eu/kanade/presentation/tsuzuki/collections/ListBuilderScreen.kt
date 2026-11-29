@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSelectorChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSortDirectionAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
@@ -1077,23 +1078,17 @@ private fun NumericFilterControl(
         bounds.second.isNotBlank() -> "≤ ${bounds.second}"
         else -> any
     }
-    Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clip(DefaultSkinShape.Control)
-            .clickable(enabled = editor.filtersEditable, role = Role.Button) {
-                minimum = bounds.first
-                maximum = bounds.second
-                expanded = true
-            }.padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(summary, style = MaterialTheme.typography.bodyMedium, color = colors.secondary)
-        }
-        DefaultSkinChevron()
-    }
+    BuilderSelectorField(
+        label = label,
+        value = summary,
+        modifier = modifier,
+        enabled = editor.filtersEditable,
+        onClick = {
+            minimum = bounds.first
+            maximum = bounds.second
+            expanded = true
+        },
+    )
     if (expanded) {
         val min = minimum.toDoubleOrNull()
         val max = maximum.toDoubleOrNull()
@@ -1370,7 +1365,6 @@ private fun RemoteLookupFilterControl(
     val includeValues = positivePredicates.map { it.value }
     val excludeValues = negativePredicates.map { it.value }
     val label = capability.localizedLabel()
-    val colors = defaultSkinColors()
 
     val query = transaction?.query.orEmpty()
     val aliases = localizedLookupAliases(capability.field)
@@ -1386,41 +1380,22 @@ private fun RemoteLookupFilterControl(
         transaction = transaction?.cancel()
     }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(DefaultSkinShape.Control)
-                .background(colors.surfaceMuted)
-                .border(1.dp, colors.outline, DefaultSkinShape.Control)
-                .clickable(
-                    enabled = editor.filtersEditable,
-                    role = Role.Button,
-                    onClick = { transaction = RemoteLookupSheetState.open(editor, capability) },
-                )
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val selectedCount = includeValues.size + excludeValues.size
-            Text(
-                text = if (selectedCount == 0) {
-                    stringResource(MR.strings.tsuzuki_list_builder_lookup_empty_selection)
-                } else {
-                    pluralStringResource(
-                        MR.plurals.tsuzuki_list_builder_selected_count,
-                        selectedCount,
-                        selectedCount,
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                color = if (editor.filtersEditable) colors.foreground else colors.secondary,
-                style = MaterialTheme.typography.bodyLarge,
+    val selectedCount = includeValues.size + excludeValues.size
+    BuilderSelectorField(
+        label = label,
+        value = if (selectedCount == 0) {
+            stringResource(MR.strings.tsuzuki_list_builder_lookup_empty_selection)
+        } else {
+            pluralStringResource(
+                MR.plurals.tsuzuki_list_builder_selected_count,
+                selectedCount,
+                selectedCount,
             )
-            DefaultSkinChevron()
-        }
-    }
+        },
+        modifier = modifier,
+        enabled = editor.filtersEditable,
+        onClick = { transaction = RemoteLookupSheetState.open(editor, capability) },
+    )
 
     transaction?.takeIf(RemoteLookupSheetState::isOpen)?.let { open ->
         RemoteLookupFilterSheet(
@@ -1498,6 +1473,7 @@ private fun RemoteLookupFilterSheet(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = title,
@@ -2174,6 +2150,50 @@ private fun filterSearchKey(text: String): String =
         .lowercase()
 
 @OptIn(ExperimentalMaterial3Api::class)
+/** All list-builder selection fields share the same visual and interaction geometry. */
+@Composable
+private fun BuilderSelectorField(
+    label: String?,
+    value: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val shape = DefaultSkinShape.Control
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.secondary,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(shape)
+                .background(colors.surfaceMuted)
+                .border(1.dp, colors.outline, shape)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            leadingContent?.invoke()
+            Text(
+                text = value,
+                modifier = Modifier.weight(1f),
+                color = if (enabled) colors.foreground else colors.secondary,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            DefaultSkinSelectorChevron()
+        }
+    }
+}
+
 @Composable
 private fun <T> BuilderDropdown(
     label: String,
@@ -2190,45 +2210,18 @@ private fun <T> BuilderDropdown(
     var expanded by remember { mutableStateOf(false) }
     var query by remember(label) { mutableStateOf("") }
     val colors = defaultSkinColors()
-    val shape = eu.kanade.presentation.tsuzuki.components.DefaultSkinShape.Control
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (showLabel) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.secondary,
-            )
-        }
+    Column(modifier = modifier) {
         androidx.compose.foundation.layout.Box {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(shape)
-                    .background(colors.surfaceMuted)
-                    .border(1.dp, colors.outline, shape)
-                    .clickable(
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = {
-                            query = ""
-                            expanded = true
-                        },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                leadingContent?.invoke(current)
-                Text(
-                    text = display(current),
-                    modifier = Modifier.weight(1f),
-                    color = if (enabled) colors.foreground else colors.secondary,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                DefaultSkinChevron()
-            }
+            BuilderSelectorField(
+                label = label.takeIf { showLabel },
+                value = display(current),
+                enabled = enabled,
+                leadingContent = leadingContent?.let { content -> { content(current) } },
+                onClick = {
+                    query = ""
+                    expanded = true
+                },
+            )
             if (expanded) {
                 ModalBottomSheet(
                     onDismissRequest = { expanded = false },
