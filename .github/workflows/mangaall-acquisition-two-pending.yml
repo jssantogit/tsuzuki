@@ -1,0 +1,211 @@
+name: MangaALL — two pending acquisition cases
+on:
+  push:
+    branches: ['research/mangaall-acquisition-two-pending-20261129']
+    paths:
+      - '.github/workflows/mangaall-acquisition-two-pending.yml'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentity.kt'
+      - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.stage.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify 96 approved receipts and stage two acquisition cases
+        id: stage
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46145136795 | jq -e '.head_sha=="6f5bd6d82929a679ac88b64feafa711cf9c98d54" and .run_attempt==2 and .status=="completed"'
+          gh api repos/$GH_REPO/actions/runs/46145185625 | jq -e '.head_sha=="061709d54fca89942d41eeab8422f55fb65a7bfd" and .run_attempt==1 and .status=="completed"'
+          gh api repos/$GH_REPO/actions/runs/46206294417 | jq -e '.head_sha=="aca7727143c05f64167bdcad74ca36dae0aabbdc" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15288310117 | jq -e '.expired==false and .workflow_run.id==46206294417'
+          mkdir -p consolidated-history
+          gh api repos/$GH_REPO/actions/artifacts/15288310117/zip > /tmp/consolidated.zip
+          unzip -q /tmp/consolidated.zip -d consolidated-history
+          mkdir -p canonical-history/fv canonical-history/mk app/src/androidTest/assets
+          gh api repos/$GH_REPO/actions/artifacts/15264206390/zip > /tmp/fv-summary.zip
+          gh api repos/$GH_REPO/actions/artifacts/15264021133/zip > /tmp/mk-summary.zip
+          gh api repos/$GH_REPO/actions/artifacts/15262429484/zip > /tmp/fv-plans.zip
+          gh api repos/$GH_REPO/actions/artifacts/15263441001/zip > /tmp/mk-plans.zip
+          unzip -q /tmp/fv-summary.zip -d canonical-history/fv
+          unzip -q /tmp/mk-summary.zip -d canonical-history/mk
+          unzip -q /tmp/fv-plans.zip -d app/src/androidTest/assets
+          unzip -q /tmp/mk-plans.zip -d app/src/androidTest/assets
+          python3 .github/scripts/stage_mangaall_canonical_focused.py
+          python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
+          python3 -m py_compile .github/scripts/run_mangaall_fv30_reading.py
+          echo "matrix=$(jq -c . fv30-canonical-matrix.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-canonical-plans
+          path: app/src/androidTest/assets/mangaall-*-reading-*.json
+          if-no-files-found: error
+          retention-days: 90
+  build-once:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: 89b5979fff297c2a099359258c9f9249e0089db4
+          path: future-code11-source
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-canonical-plans
+          path: app/src/androidTest/assets/
+      - name: Stage pinned nonshipping MangaDex and MangaDot research profiles
+        run: |
+          set -euo pipefail
+          test "$(git -C future-code11-source rev-parse HEAD)" = '89b5979fff297c2a099359258c9f9249e0089db4'
+          for profile in ja ko zh; do
+            python3 .github/scripts/mangaall_code11_dual_source_unsigned.py --source future-code11-source --original-language "$profile" --mangadot-creators --output "app/src/androidTest/assets/mangaall-fv30-$profile-unsigned-research.zip"
+          done
+          sha256sum app/src/androidTest/assets/mangaall-fv30-*-unsigned-research.zip > app/src/androidTest/assets/fv30-package-sha256.txt
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Build Android and canonical instrumentation once
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          if ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --offline >"$log" 2>&1; then
+            cat "$log"
+            exit 0
+          fi
+          if ! grep -Eiq 'no cached version|offline mode|not available for offline' "$log"; then
+            cat "$log"
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            if ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace >"$log" 2>&1; then
+              cat "$log"
+              exit 0
+            fi
+            if ! grep -Eq 'Received status code 429|Too Many Requests' "$log" || [[ "$attempt" -eq 3 ]]; then
+              cat "$log"
+              exit 1
+            fi
+            sleep "$((attempt * 45))"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-canonical-live-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-canonical-profile-packages
+          path: |
+            app/src/androidTest/assets/mangaall-fv30-*-unsigned-research.zip
+            app/src/androidTest/assets/fv30-package-sha256.txt
+          if-no-files-found: error
+          retention-days: 2
+  canonical:
+    needs: [preflight, build-once]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-canonical-plans
+          path: app/src/androidTest/assets/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-canonical-profile-packages
+          path: app/src/androidTest/assets/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-canonical-live-apks
+          path: app/build/outputs/apk/
+      - name: Verify source packages and enable KVM
+        run: |
+          sha256sum -c app/src/androidTest/assets/fv30-package-sha256.txt
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise actual collection reconciliation SQLite restart and restored Reader
+        env:
+          MAL_CLIENT_ID: ${{ matrix.cohort == 'mk30' && secrets.MAL_CLIENT_ID || '' }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_mangaall_fv30_reading.py --cohort ${{ matrix.cohort }} --shard ${{ matrix.shard }} --profile ${{ matrix.profile }}
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-canonical-live-${{ matrix.cohort }}-${{ matrix.shard }}-${{ matrix.profile }}
+          path: fv30-canonical-live-results/${{ matrix.cohort }}/shard-${{ matrix.shard }}-${{ matrix.profile }}/
+          if-no-files-found: error
+          retention-days: 90
+  aggregate:
+    if: always() && needs.preflight.result == 'success'
+    needs: [preflight, build-once, canonical]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: fv30-canonical-plans
+          path: app/src/androidTest/assets/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          pattern: fv30-canonical-live-*-*-*
+          path: fv30-canonical-live-results/
+      - run: |
+          set -euo pipefail
+          mkdir -p fv30-canonical-live-results
+          cd fv30-canonical-live-results
+          for c in fv30a fv30b fv30c mk30; do
+            mkdir -p "$c"
+            for p in "fv30-canonical-live-$c-"*; do
+              [[ ! -d "$p" ]] || mv "$p" "$c/shard-${p#fv30-canonical-live-$c-}"
+            done
+          done
+          cd ..
+          python3 .github/scripts/run_mangaall_fv30_reading.py --aggregate
+          test '${{ needs.canonical.result }}' = 'success'
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fv30-canonical-live-summary
+          path: fv30-canonical-live-results/summary.json
+          if-no-files-found: error
+          retention-days: 90

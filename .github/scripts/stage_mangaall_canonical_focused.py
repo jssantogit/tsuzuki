@@ -7,19 +7,8 @@ from stage_mangaall_fv30_canonical_live import ASSETS, encode, sha
 EXPECTED = {"fv30a": {8,10,28,30}, "fv30b": {7,17,20,23},
             "fv30c": {1,2,7,14,15,26,29}, "mk30": {25,26,27,28,30}}
 BASE = {"fv30a": (25,29), "fv30b": (26,30), "fv30c": (22,29), "mk30": (19,24)}
-# Only reviewed credit conflicts, never the 94 previously recovered works.
-SELECTED = {"fv30a": set(), "fv30b": {23}, "fv30c": set(), "mk30": set()}
-REFERENCES = {
-    ("fv30b",20): dict(role="AUTHOR", creditedName="Tsugumi Ohba", nativeCreator="大場つぐみ",
-                      creditUrl="https://ci.nii.ac.jp/author/DA1593047X",
-                      aliases={"Tsugumi Ooba":"https://id.ndl.go.jp/auth/ndlna/01054496"}),
-    ("fv30b",23): dict(role="AUTHOR", creditedName="Mohiro Kitoh", nativeCreator="鬼頭莫宏",
-                      creditUrl="https://www.bunka.go.jp/j-mediaarts-festival/award/profile/kitoh-mohiro/index.html",
-                      aliases={"Mohiro Kitou":"https://anilist.org/manga/192-bokurano"}),
-    ("fv30c",15): dict(role="AUTHOR", creditedName="ISIN NISIO", nativeCreator="西尾維新",
-                      creditUrl="https://ci.nii.ac.jp/author/DA13716060",
-                      aliases={"NISIOISIN":"https://www.jajanken.net/en/authors/qd93wLD8Kz"}),
-}
+# Acquisition-only pending works; never reexecute the 96 approved works.
+SELECTED = {"fv30a": {8,10}, "fv30b": set(), "fv30c": set(), "mk30": set()}
 
 def stage():
     fv = json.loads(Path("canonical-history/fv/summary.json").read_text())
@@ -54,8 +43,6 @@ def stage():
             assert row["index"] == receipt["index"]
             if row["index"] not in selected:
                 row.update(eligible=False)
-            else:
-                row["nativeCreditReferences"] = [REFERENCES[cohort,row["index"]]]
         plan["works"] = [r if r["eligible"] else dict(index=r["index"],eligible=False) for r in plan["works"]]
         receipts["works"] = [r if r["index"] in selected else dict(index=r["index"]) for r in receipts["works"]]
         plan["priorCanonicalSummarySha256"] = sha(Path("canonical-history/mk/summary.json" if cohort=="mk30" else "canonical-history/fv/summary.json").read_bytes())
@@ -68,10 +55,10 @@ def stage():
                 if any(r["index"] in selected and (r["index"]-1)//10==shard and r["originalLanguage"]==lang for r in lock["works"]):
                     matrix.append(dict(cohort=cohort,shard=shard,profile=lang))
     assert sum(map(len,EXPECTED.values())) == 20
-    assert sum(map(len,SELECTED.values())) == 1
-    assert matrix == [dict(cohort="fv30b", shard=2, profile="ja")]
+    assert sum(map(len,SELECTED.values())) == 2
+    assert matrix == [dict(cohort="fv30a", shard=0, profile="ja")]
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
-    print("CANONICAL_FOCUSED|eligible=1|prior_passed=96|approved_reexecuted=0|inventory=DIAGNOSTIC")
+    print("CANONICAL_FOCUSED|eligible=2|prior_passed=96|approved_reexecuted=0|inventory=DIAGNOSTIC")
 
 if __name__ == "__main__":
     stage()
