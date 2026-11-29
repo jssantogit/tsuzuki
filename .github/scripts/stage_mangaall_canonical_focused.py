@@ -8,7 +8,7 @@ EXPECTED = {"fv30a": {8,10,28,30}, "fv30b": {7,17,20,23},
             "fv30c": {1,2,7,14,15,26,29}, "mk30": {25,26,27,28,30}}
 BASE = {"fv30a": (25,29), "fv30b": (26,30), "fv30c": (22,29), "mk30": (19,24)}
 # Only reviewed credit conflicts, never the 94 previously recovered works.
-SELECTED = {"fv30a": set(), "fv30b": {20,23}, "fv30c": {15}, "mk30": set()}
+SELECTED = {"fv30a": set(), "fv30b": {23}, "fv30c": set(), "mk30": set()}
 REFERENCES = {
     ("fv30b",20): dict(role="AUTHOR", creditedName="Tsugumi Ohba", nativeCreator="大場つぐみ",
                       creditUrl="https://ci.nii.ac.jp/author/DA1593047X",
@@ -29,8 +29,8 @@ def stage():
     assert mk["verified"] == 19 and mk["eligible"] == 24
     previous = dict(fv["cohorts"], **mk["cohorts"])
     consolidated = json.loads(Path("consolidated-history/consolidated-summary.json").read_text())
-    assert consolidated["verified"] == 94 and consolidated["eligible"] == 112
-    assert consolidated["sourceRuns"] == [46145136795,46145185625,46197976676,46198106684]
+    assert consolidated["verified"] == 96 and consolidated["eligible"] == 112
+    assert consolidated["sourceRuns"] == [46145136795,46145185625,46197976676,46198106684,46205012118]
     assert set(previous) == set(EXPECTED)
     matrix = []
     for cohort, pending in EXPECTED.items():
@@ -68,10 +68,10 @@ def stage():
                 if any(r["index"] in selected and (r["index"]-1)//10==shard and r["originalLanguage"]==lang for r in lock["works"]):
                     matrix.append(dict(cohort=cohort,shard=shard,profile=lang))
     assert sum(map(len,EXPECTED.values())) == 20
-    assert sum(map(len,SELECTED.values())) == 3
-    assert len(matrix) == 3
+    assert sum(map(len,SELECTED.values())) == 1
+    assert matrix == [dict(cohort="fv30b", shard=2, profile="ja")]
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
-    print("CANONICAL_FOCUSED|eligible=3|prior_passed=94|approved_reexecuted=0|inventory=DIAGNOSTIC")
+    print("CANONICAL_FOCUSED|eligible=1|prior_passed=96|approved_reexecuted=0|inventory=DIAGNOSTIC")
 
 if __name__ == "__main__":
     stage()
