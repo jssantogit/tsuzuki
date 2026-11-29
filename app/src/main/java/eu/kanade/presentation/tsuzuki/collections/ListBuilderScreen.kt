@@ -27,14 +27,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -65,7 +63,11 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSelectorChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSingleChoiceOptions
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSortDirectionAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
@@ -1063,7 +1065,6 @@ private fun NumericFilterControl(
     onEditorChange: (ListEditorState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = defaultSkinColors()
     var expanded by remember(capability.id) { mutableStateOf(false) }
     var minimum by remember(capability.id, bounds) { mutableStateOf(bounds.first) }
     var maximum by remember(capability.id, bounds) { mutableStateOf(bounds.second) }
@@ -1094,21 +1095,13 @@ private fun NumericFilterControl(
         val max = maximum.toDoubleOrNull()
         val scale = capability.numericScale
         val valid = capability.validNumericDraft(minimum, maximum, decimal)
-        ModalBottomSheet(
-            onDismissRequest = { expanded = false },
-            containerColor = colors.surface,
-            contentColor = colors.foreground,
-            tonalElevation = 0.dp,
-        ) {
+        DefaultSkinSheet(onDismissRequest = { expanded = false }) {
             Column(
-                modifier = Modifier.fillMaxWidth().imePadding().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth().imePadding()
+                    .padding(horizontal = DefaultSkinSpacing.PageHorizontal).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                DefaultSkinSheetHeader(label) {
                     DefaultSkinToolbarAction(onClick = {
                         minimum = ""
                         maximum = ""
@@ -1116,10 +1109,6 @@ private fun NumericFilterControl(
                         Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
                     }
                 }
-                Text(
-                    text = "${minimum.ifBlank { any }} – ${maximum.ifBlank { any }}",
-                    style = MaterialTheme.typography.headlineSmall,
-                )
                 if (scale != null && (canMin || canMax)) {
                     NumericScaleSlider(
                         scale = scale,
@@ -1442,15 +1431,9 @@ private fun RemoteLookupFilterSheet(
         }
     }
 
-    ModalBottomSheet(
+    DefaultSkinSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = colors.surface,
-        contentColor = colors.foreground,
-        scrimColor = Color.Black.copy(alpha = 0.48f),
-        tonalElevation = 0.dp,
-        dragHandle = null,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val contentMaxHeight = minOf(maxHeight * 0.9f, 640.dp)
@@ -1460,26 +1443,10 @@ private fun RemoteLookupFilterSheet(
                     .heightIn(max = contentMaxHeight)
                     .imePadding()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
             ) {
-                Surface(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    color = colors.outline,
-                    shape = RoundedCornerShape(2.dp),
-                ) {
-                    Spacer(Modifier.size(width = 34.dp, height = 4.dp))
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = title,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                DefaultSkinSheetHeader(title) {
                     DefaultSkinToolbarAction(onClick = { onStateChange(state.clearDraft()) }) {
                         Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
                     }
@@ -2223,19 +2190,14 @@ private fun <T> BuilderDropdown(
                 },
             )
             if (expanded) {
-                ModalBottomSheet(
-                    onDismissRequest = { expanded = false },
-                    containerColor = colors.surface,
-                    contentColor = colors.foreground,
-                    scrimColor = Color.Black.copy(alpha = 0.48f),
-                    tonalElevation = 0.dp,
-                ) {
+                DefaultSkinSheet(onDismissRequest = { expanded = false }) {
                     Column(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)
-                            .verticalScroll(rememberScrollState()).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal).padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
                     ) {
-                        Text(label, style = MaterialTheme.typography.titleLarge)
+                        DefaultSkinSheetHeader(label)
                         if (optionText != null && options.size > 12) {
                             DefaultSkinTextField(
                                 value = query,
@@ -2254,42 +2216,17 @@ private fun <T> BuilderDropdown(
                                 color = colors.secondary,
                             )
                         }
-                        visibleOptions.chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { option ->
-                                    val isSelected = option == current
-                                    Surface(
-                                        modifier = Modifier.weight(1f).heightIn(min = 76.dp).selectable(
-                                            selected = isSelected,
-                                            role = Role.RadioButton,
-                                            onClick = {
-                                                expanded = false
-                                                onSelect(option)
-                                            },
-                                        ),
-                                        shape = DefaultSkinShape.Card,
-                                        color = colors.surfaceMuted,
-                                        border = BorderStroke(
-                                            if (isSelected) 2.dp else 1.dp,
-                                            if (isSelected) colors.foreground else colors.outline,
-                                        ),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            leadingContent?.invoke(option)
-                                            Text(display(option), modifier = Modifier.weight(1f))
-                                            if (isSelected) {
-                                                Icon(MaterialSymbols.Rounded.Check, contentDescription = null)
-                                            }
-                                        }
-                                    }
-                                }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
+                        DefaultSkinSingleChoiceOptions(
+                            options = visibleOptions,
+                            selected = current,
+                            label = display,
+                            leadingContent = leadingContent,
+                            compact = leadingContent == null && options.size <= 12,
+                            onSelect = { option ->
+                                expanded = false
+                                onSelect(option)
+                            },
+                        )
                     }
                 }
             }

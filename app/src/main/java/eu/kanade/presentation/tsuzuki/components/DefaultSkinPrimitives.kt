@@ -144,6 +144,8 @@ object DefaultSkinSpacing {
     val Section = 28.dp
     val Group = 14.dp
     val Row = 12.dp
+    val SheetGap = 12.dp
+    val ActionGap = 8.dp
 }
 
 object DefaultSkinShape {
@@ -152,6 +154,7 @@ object DefaultSkinShape {
     val Pill = RoundedCornerShape(999.dp)
     val Action = Pill
     val Field = RoundedCornerShape(26.dp)
+    val Sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 }
 
 @Composable
