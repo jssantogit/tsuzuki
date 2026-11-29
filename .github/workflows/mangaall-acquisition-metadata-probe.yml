@@ -1,0 +1,47 @@
+name: MangaALL — independent pending metadata investigation
+on:
+  push:
+    branches: ['research/mangaall-acquisition-metadata-probe-20261129']
+    paths:
+      - '.github/workflows/mangaall-acquisition-metadata-probe.yml'
+      - '.github/scripts/probe_mangaall_acquisition_metadata.py'
+      - '.github/scripts/run_mangaall_frozen30_canonical_persistence.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  receipt-regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
+  metadata-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact provenance and only pending public works
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46251112922 | jq -e '.head_sha=="ba16e5c349c38711817fa5ded073c6373bbf0001" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15306545083 | jq -e '.expired==false and .workflow_run.id==46251112922'
+          gh api repos/$GH_REPO/actions/artifacts/15306545083/zip > /tmp/consolidated.zip
+          unzip -q /tmp/consolidated.zip
+          gh api repos/$GH_REPO/actions/artifacts/15262429484 | jq -e '.expired==false'
+          gh api repos/$GH_REPO/actions/artifacts/15262429484/zip > /tmp/plans.zip
+          mkdir -p probe-input
+          unzip -q /tmp/plans.zip -d probe-input
+          python3 .github/scripts/probe_mangaall_acquisition_metadata.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: acquisition-metadata-report
+          path: acquisition-metadata-report.json
+          if-no-files-found: error
+          retention-days: 14

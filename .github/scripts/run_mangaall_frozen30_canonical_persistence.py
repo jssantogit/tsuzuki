@@ -390,6 +390,10 @@ def source_diagnostics(collect):
                 "CANONICAL_METADATA_UNVERIFIED", "SOURCE_DETAIL_UNVERIFIED", "TITLE_UNVERIFIED",
                 "EDITION_SOURCE_ATTESTED_VARIANT",
             ) for e in events)
+            title_excluded = any(e["event"] == "PROVIDER_READING_CANDIDATE"
+                                 and e["reason"] == "TITLE_MISMATCH" for e in events)
+            edition_excluded = any(e["event"] == "PROVIDER_READING_CANDIDATE"
+                                   and e["reason"] == "ALTERNATE_EDITION" for e in events)
             catalog_blocked = (work["status"].startswith("CATALOG_") or
                                work["status"] in ("EDITION_CREDITS_UNVERIFIED", "DUPLICATE_CATALOG_OWNER"))
             if chapter_one and options:
@@ -408,12 +412,15 @@ def source_diagnostics(collect):
                 status = "EMPTY_CANDIDATE_OBSERVED"
             elif incomplete:
                 status = "LOOKUP_INCOMPLETE"
+            elif title_excluded or edition_excluded:
+                status = "TITLE_OR_EDITION_EXCLUSION_OBSERVED"
             else:
                 status = "NO_MAPPED_CHAPTERS_CAUSE_UNPROVEN"
             rows.append(dict(index=index, source=source, status=status,
                              mapped=mapped, chapterOne=chapter_one, readerOptions=options,
                              failureCount=failure_count, lookupPartial=incomplete,
                              emptyCandidateObserved=empty, negativeIdentityObserved=negative_identity,
+                             titleExclusionObserved=title_excluded, editionExclusionObserved=edition_excluded,
                              inventoryCompleteness="NOT_PROVEN"))
     return rows
 
@@ -790,6 +797,12 @@ def selftest():
     assert classified[2,"mangadex"]["status"] == "CATALOG_BLOCKED"
     assert classified[4,"mangadot"]["status"] == "ACQUISITION_FAILURE_OBSERVED"
     assert classified[4,"mangadex"]["status"] == "SOURCE_NOT_OBSERVED"
+    sample_sources["acquisition"].append(dict(index=4,source="MANGADEX",event="PROVIDER_READING_CANDIDATE",
+                                              reason="TITLE_MISMATCH",outcome="SKIPPED",count=2))
+    rejected = {(r["index"],r["source"]):r for r in source_diagnostics(sample_sources)}
+    assert rejected[4,"mangadex"]["status"] == "TITLE_OR_EDITION_EXCLUSION_OBSERVED"
+    assert rejected[4,"mangadex"]["titleExclusionObserved"] is True
+    assert rejected[4,"mangadex"]["negativeIdentityObserved"] is False
     assert all(row["inventoryCompleteness"]=="NOT_PROVEN" for row in classified.values())
     print("MANGAALL_CANONICAL_PERSISTENCE|selftest=PASS|cohorts=SEPARATE")
 
