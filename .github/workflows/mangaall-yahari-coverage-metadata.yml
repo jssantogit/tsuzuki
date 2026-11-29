@@ -1,7 +1,7 @@
-name: MangaALL — one pending release metadata investigation
+name: MangaALL — confirm the sole Portuguese release metadata
 on:
   push:
-    branches: ['research/mangaall-yahari-coverage-metadata-20261129']
+    branches: ['research/mangaall-yahari-ptbr-metadata-20261129']
     paths:
       - '.github/workflows/mangaall-yahari-coverage-metadata.yml'
       - '.github/scripts/probe_mangaall_yahari_coverage.py'

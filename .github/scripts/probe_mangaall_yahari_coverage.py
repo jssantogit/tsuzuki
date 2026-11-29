@@ -84,8 +84,13 @@ def count(id_, language):
                     ref.get("id") == id_ for ref in refs) or
                 (language is not None and attrs.get("translatedLanguage") != language)):
             return {"status": "INVALID_RESPONSE"}
+    raw_number = rows[0]["attributes"].get("chapter") if rows else None
+    numeric_label = raw_number if isinstance(raw_number, str) and re.fullmatch(
+        r"[0-9]{1,6}(?:\.[0-9]{1,3})?", raw_number) else None
     return {"status": "OBSERVED", "reportedReleases": total,
-            "sampleExternal": bool(rows and rows[0]["attributes"].get("externalUrl") is not None)}
+            "sampleExternal": bool(rows and rows[0]["attributes"].get("externalUrl") is not None),
+            "sampleNumericLabel": numeric_label,
+            "sampleNumericOne": numeric_label is not None and float(numeric_label) == 1}
 
 def main():
     lock_raw = (ASSETS / "mangaall-fv30a-reading-lock.json").read_bytes()
@@ -128,7 +133,7 @@ def main():
             record = detail.get("data") if detail else None
             if exact_alias(record) and record.get("id") == id_:
                 report["detail"] = "SAME_SOURCE_RECORD"
-                for lang in ("en", "pt-br", "ja", None):
+                for lang in ("pt-br",):
                     report["counts"][lang or "allLanguages"] = count(id_, lang)
             else:
                 report["detail"] = status["status"] if detail is None else "SOURCE_RECORD_MISMATCH"
