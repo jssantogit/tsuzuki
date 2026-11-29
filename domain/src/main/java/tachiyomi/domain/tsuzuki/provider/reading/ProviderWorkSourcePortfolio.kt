@@ -63,7 +63,7 @@ object ProviderWorkSourcePortfolio {
         requiredCreatorGroups: List<Set<String>> = emptyList(),
         onRequiredCredits: (required: Int, matched: Int, observed: Int) -> Unit = { _, _, _ -> },
     ): List<ProviderWorkSourceAssessment> {
-        val normalizedQuery = normalizeTitle(queryTitle)
+        val normalizedQuery = normalizeProviderWorkTitle(queryTitle)
         require(normalizedQuery.isNotEmpty()) { "Portfolio query title cannot be empty" }
         val expectedAuthors = independentlyVerifiedAuthors
             ?.flatMap(::creatorKeys)
@@ -88,7 +88,7 @@ object ProviderWorkSourcePortfolio {
         val observations = candidates.map { candidate ->
             val exactTitle = sequenceOf(candidate.title)
                 .plus(candidate.aliases.asSequence())
-                .any { normalizeTitle(it) == normalizedQuery }
+                .any { normalizeProviderWorkTitle(it) == normalizedQuery }
             val detailVerified = candidate.detailOutcome in VERIFIED_SOURCE_DETAILS
             val sourceAuthors = candidate.authors.flatMap(::creatorKeys).toSet()
             val catalogId = independentlyVerifiedMangaUpdatesId?.takeIf {
@@ -197,7 +197,7 @@ object ProviderWorkSourcePortfolio {
         candidate: ProviderWorkCandidate,
         baseTitle: String,
     ): Boolean {
-        val normalizedBase = normalizeTitle(baseTitle)
+        val normalizedBase = normalizeProviderWorkTitle(baseTitle)
         if (normalizedBase.isEmpty()) return false
         return sequenceOf(candidate.title)
             .plus(candidate.aliases.asSequence())
@@ -310,13 +310,8 @@ object ProviderWorkSourcePortfolio {
         return normalized.sorted().joinToString(" ")
     }
 
-    private fun normalizeTitle(title: String): String =
-        Normalizer.normalize(title, Normalizer.Form.NFC)
-            .replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
-            .trim().lowercase().replace(WHITESPACE, " ")
-
     private fun explicitlyQualifiedEdition(sourceTitle: String, normalizedBase: String): Boolean {
-        val name = normalizeTitle(sourceTitle)
+        val name = normalizeProviderWorkTitle(sourceTitle)
         if (!name.startsWith(normalizedBase) || name == normalizedBase) return false
         val suffix = name.removePrefix(normalizedBase).trim()
         if (suffix.none(Char::isLetterOrDigit)) return false

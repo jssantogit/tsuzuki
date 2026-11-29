@@ -1348,6 +1348,48 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `HID selection shares canonical Unicode title equivalence without removing identity marks`(): Unit = runBlocking {
+        val title = canonicalTitle.copy(displayTitle = "Café がく")
+        for ((sourceTitle, expected) in listOf(
+            "Cafe\u0301 か\u3099く" to true,
+            "Cafe がく" to false,
+            "Café かく" to false,
+            "Café がく 2" to false,
+        )) {
+            val bindings = MemoryBindingRepository()
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(title),
+                providerRegistry = registry(),
+                gateway = gateway(
+                    lookupHandler = {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                items = listOf(ProviderWorkCandidate("work", sourceTitle, language = "en")),
+                                nextCursor = null,
+                            ),
+                        )
+                    },
+                    chaptersHandler = {
+                        check(expected)
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                items = listOf(ProviderChapterObservation("one", "Chapter 1")),
+                                nextCursor = null,
+                            ),
+                        )
+                    },
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+            )
+            val result = collector.execute(title.id)
+            result.bindingCount shouldBe if (expected) 1 else 0
+            result.evidence.size shouldBe if (expected) 1 else 0
+        }
+    }
+
+    @Test
     fun `no source title match remains a fully checked empty lookup`(): Unit = runBlocking {
         val collector = CollectProviderReadingEvidence(
             canonicalTitleRepository = titleRepository(canonicalTitle),

@@ -1081,7 +1081,7 @@ class CollectProviderReadingEvidence private constructor(
                 }
             }
             val candidates = lookup.items
-            val normalizedTitle = normalize(title)
+            val normalizedTitle = normalizeProviderWorkTitle(title)
             val matches = exactFacetMatches(title, target.facetId, candidates)
             // Source association is deliberately a shadow work-level portfolio.
             // Multiple corroborated HIDs never become one preferred edition or
@@ -1137,7 +1137,7 @@ class CollectProviderReadingEvidence private constructor(
                     ),
                 )
             }
-            val sourcePrimaryMatches = matches.filter { normalize(it.title) == normalizedTitle }
+            val sourcePrimaryMatches = matches.filter { normalizeProviderWorkTitle(it.title) == normalizedTitle }
             val priorAmbiguous = ambiguousCandidates
             val primary = sourcePrimaryMatches.singleOrNull()
             val unqualifiedPrimary = sourcePrimaryMatches
@@ -1787,7 +1787,7 @@ class CollectProviderReadingEvidence private constructor(
         candidates: List<ProviderWorkCandidate>,
         retainConflictingObservations: Boolean = false,
     ): List<ProviderWorkCandidate> {
-        val normalizedTitle = normalize(title)
+        val normalizedTitle = normalizeProviderWorkTitle(title)
         val matching = candidates.asSequence()
             .filter { candidate ->
                 facetId == null || candidate.language == null ||
@@ -1796,7 +1796,7 @@ class CollectProviderReadingEvidence private constructor(
             .filter { candidate ->
                 sequenceOf(candidate.title)
                     .plus(candidate.aliases.asSequence())
-                    .any { normalize(it) == normalizedTitle }
+                    .any { normalizeProviderWorkTitle(it) == normalizedTitle }
             }
         return if (retainConflictingObservations) {
             matching.distinct().toList()
@@ -2392,7 +2392,7 @@ class CollectProviderReadingEvidence private constructor(
                         selected?.title ?: primary?.title ?: queryTitle,
                     ) ->
                         DiagnosticProviderCandidateReason.ALTERNATE_EDITION
-                    exactMatch && normalize(work.title) == normalize(queryTitle) ->
+                    exactMatch && normalizeProviderWorkTitle(work.title) == normalizeProviderWorkTitle(queryTitle) ->
                         DiagnosticProviderCandidateReason.PRIMARY_MATCH_BLOCKED
                     exactMatch -> DiagnosticProviderCandidateReason.ALIAS_MATCH_BLOCKED
                     else -> DiagnosticProviderCandidateReason.TITLE_MISMATCH
@@ -2813,12 +2813,6 @@ class CollectProviderReadingEvidence private constructor(
         return tokens.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(" ")
     }
 
-    private fun normalize(value: String): String = value
-        .replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
-        .trim()
-        .lowercase()
-        .replace(WHITESPACE, " ")
-
     private fun bindingId(
         canonicalTitleId: String,
         providerId: ProviderId,
@@ -2879,7 +2873,6 @@ class CollectProviderReadingEvidence private constructor(
             ProviderCapabilities.ReadingLookupV1,
             ProviderCapabilities.ReadingChaptersV1,
         )
-        val WHITESPACE = Regex("\\s+")
         val CREATOR_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
         val NUMERIC_CHAPTER_ID = Regex("^[0-9]{1,32}$")
         const val MAX_COVERAGE_CONTENDERS = 3
