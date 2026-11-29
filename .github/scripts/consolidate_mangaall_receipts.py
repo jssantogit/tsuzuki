@@ -59,6 +59,19 @@ def main():
         assert set(expected) <= PENDING[cohort]
         assert not recovered[cohort].intersection(expected)
         recovered[cohort].update(expected)
+    amagami = read("receipts/amagami/summary.json")
+    assert amagami["scope"] == SCOPE
+    assert amagami["verified"] == amagami["eligible"] == 1
+    assert amagami["inventory"] == "NOT_PROVEN" and amagami["readerUI"] == "NOT_TESTED"
+    assert set(amagami["cohorts"]) == set(BASE)
+    for cohort, row in amagami["cohorts"].items():
+        expected = [8] if cohort == "fv30a" else []
+        assert row["passedIndices"] == expected and not row["pending"]
+        assert row["passed"] == row["observed"] == row["eligible"] == len(expected)
+        assert row["stageCounts"] == dict.fromkeys(("COLLECTED","RESTORED","FIRST_PAGE_DECODED"),len(expected))
+        assert set(expected) <= PENDING[cohort]
+        assert not recovered[cohort].intersection(expected)
+        recovered[cohort].update(expected)
     result = {}
     for cohort, (passed, eligible) in BASE.items():
         prior = original[cohort]
@@ -73,10 +86,10 @@ def main():
                               passedIndices=sorted(new_passes), pending=sorted(remaining))
     total = sum(row["passed"] for row in result.values())
     pending = sum(len(row["pending"]) for row in result.values())
-    assert (total,pending) == (97,15)
+    assert (total,pending) == (98,14)
     summary = dict(scope=SCOPE, verified=total, eligible=112, cohorts=result,
                    inventory="NOT_PROVEN", readerUI="NOT_TESTED",
-                   sourceRuns=[46145136795,46145185625,46197976676,46198106684,46205012118,46215018225])
+                   sourceRuns=[46145136795,46145185625,46197976676,46198106684,46205012118,46215018225,46271064424])
     Path("consolidated-summary.json").write_text(json.dumps(summary, indent=2)+"\n")
     print(f"CANONICAL_CONSOLIDATED|verified={total}/112|pending={pending}|live=NOT_RUN")
 

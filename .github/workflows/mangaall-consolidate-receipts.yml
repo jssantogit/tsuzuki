@@ -1,7 +1,7 @@
 name: MangaALL — consolidate canonical receipts (offline)
 on:
   push:
-    branches: ['research/mangaall-canonical-consolidated97-20261129']
+    branches: ['research/mangaall-canonical-consolidated98-20261129']
     paths: ['.github/workflows/mangaall-consolidate-receipts.yml', '.github/scripts/consolidate_mangaall_receipts.py']
 permissions:
   contents: read
@@ -34,6 +34,7 @@ jobs:
           fetch_summary 46198106684 15285385422 08089e04187a5917818cdbef79affc1f06bcb950 1 mapping success
           fetch_summary 46205012118 15287975609 1a73049e809e7e727825f68f565b3c2390e0473f 1 credit failure
           fetch_summary 46215018225 15291802375 87a7194df0a297470876cb21556a6700cedc94cf 1 bokurano success
+          fetch_summary 46271064424 15314342989 3ef3339e2974af282595384e2e955dff53e15508 1 amagami success
           python3 .github/scripts/consolidate_mangaall_receipts.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
