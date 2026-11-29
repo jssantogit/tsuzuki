@@ -959,8 +959,11 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
                 for (raw in entries) {
                     val entry = raw.jsonObject
-                    val native = nativeWorkKey(entry.getValue("nativeTitle").jsonPrimitive.content) ?: continue
-                    if (publishedNames.none { nativeWorkKey(it) == native }) continue
+                    val native = nativeWorkKey(entry.getValue("nativeTitle").jsonPrimitive.content)
+                        ?: return "REVIEWED_CREATOR_NATIVE_TITLE_UNVERIFIED"
+                    if (publishedNames.none { nativeWorkKey(it) == native }) {
+                        return "REVIEWED_CREATOR_NATIVE_TITLE_UNVERIFIED"
+                    }
                     val reference = ReviewedCreatorAliasReference(
                         catalogOwner = ownerId,
                         catalogWorkId = owner.providerId,
@@ -974,7 +977,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                         mapOf(ownerId to owner.providerId),
                         listOf(reference),
                     )
-                    if (attested != reference.aliases.keys) continue
+                    if (attested != reference.aliases.keys) return "REVIEWED_CREATOR_ROLE_UNVERIFIED"
                     nativeWorkReferences += reference
                 }
                 if (nativeWorkReferences.size != entries.size) return "REVIEWED_CREATOR_NATIVE_UNVERIFIED"

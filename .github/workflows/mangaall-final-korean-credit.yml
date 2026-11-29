@@ -23,16 +23,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify 98 baseline receipts and stage only MK27
+      - name: Verify 99 consolidated receipts and stage only MK27
         id: stage
         run: |
           set -euo pipefail
           gh api repos/$GH_REPO/actions/runs/46145136795 | jq -e '.head_sha=="6f5bd6d82929a679ac88b64feafa711cf9c98d54" and .run_attempt==2 and .status=="completed"'
           gh api repos/$GH_REPO/actions/runs/46145185625 | jq -e '.head_sha=="061709d54fca89942d41eeab8422f55fb65a7bfd" and .run_attempt==1 and .status=="completed"'
-          gh api repos/$GH_REPO/actions/runs/46272068086 | jq -e '.head_sha=="72013a895f3c0af7c779b971e660c921933d5d59" and .conclusion=="success"'
-          gh api repos/$GH_REPO/actions/artifacts/15314382957 | jq -e '.expired==false and .workflow_run.id==46272068086'
+          gh api repos/$GH_REPO/actions/runs/46312303593 | jq -e '.head_sha=="8df60a88fdb5fbbb69447c8fad31b748d18fc829" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15329693786 | jq -e '.expired==false and .workflow_run.id==46312303593'
           mkdir -p consolidated-history
-          gh api repos/$GH_REPO/actions/artifacts/15314382957/zip > /tmp/consolidated.zip
+          gh api repos/$GH_REPO/actions/artifacts/15329693786/zip > /tmp/consolidated.zip
           unzip -q /tmp/consolidated.zip -d consolidated-history
           mkdir -p canonical-history/fv canonical-history/mk app/src/androidTest/assets
           gh api repos/$GH_REPO/actions/artifacts/15264206390/zip > /tmp/fv-summary.zip

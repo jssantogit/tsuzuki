@@ -73,7 +73,8 @@ STATUS = {
     "CATALOG_UNAVAILABLE", "CATALOG_INCOMPLETE", "CATALOG_UNVERIFIED",
     "CATALOG_FORMAT_UNSUPPORTED", "CATALOG_PROVENANCE_MISSING", "CATALOG_ATTESTED_OWNER_CHANGED",
     "CATALOG_FORMAT_OR_CREATOR_UNVERIFIED", "EDITION_CREDITS_UNVERIFIED", "DUPLICATE_CATALOG_OWNER",
-    "CATALOG_ATTESTED_CREDITS_CHANGED",
+    "CATALOG_ATTESTED_CREDITS_CHANGED", "REVIEWED_CREATOR_NATIVE_UNVERIFIED",
+    "REVIEWED_CREATOR_NATIVE_TITLE_UNVERIFIED", "REVIEWED_CREATOR_ROLE_UNVERIFIED",
     "REFRESH_FAILED", "CANONICAL_CHAPTER_ONE_MISSING_OR_AMBIGUOUS",
     "READER_OPTION_MISSING_OR_AMBIGUOUS", "SOURCE_ASSOCIATION_MISSING",
     "SOURCE_AUTHOR_OR_EDITION_UNVERIFIED", "SOURCE_SELECTION_FAILED",
@@ -395,7 +396,10 @@ def source_diagnostics(collect):
             edition_excluded = any(e["event"] == "PROVIDER_READING_CANDIDATE"
                                    and e["reason"] == "ALTERNATE_EDITION" for e in events)
             catalog_blocked = (work["status"].startswith("CATALOG_") or
-                               work["status"] in ("EDITION_CREDITS_UNVERIFIED", "DUPLICATE_CATALOG_OWNER"))
+                               work["status"] in ("EDITION_CREDITS_UNVERIFIED", "DUPLICATE_CATALOG_OWNER",
+                                                  "REVIEWED_CREATOR_NATIVE_UNVERIFIED",
+                                                  "REVIEWED_CREATOR_NATIVE_TITLE_UNVERIFIED",
+                                                  "REVIEWED_CREATOR_ROLE_UNVERIFIED"))
             if chapter_one and options:
                 status = "CHAPTER_ONE_OPTION_OBSERVED"
             elif chapter_one:
@@ -683,6 +687,12 @@ def selftest():
         )
     first = sample("COLLECT", "COLLECTED", 123)
     second = sample("RESTORE", "RESTORED", 456)
+    for status in ("REVIEWED_CREATOR_NATIVE_UNVERIFIED", "REVIEWED_CREATOR_NATIVE_TITLE_UNVERIFIED",
+                   "REVIEWED_CREATOR_ROLE_UNVERIFIED"):
+        rejected = parse_phase(sample("COLLECT", status, 123), 0, "COLLECT", True)
+        assert rejected["invalid"] == 0 and not rejected["complete"]
+        assert all(row["status"] == status for row in rejected["works"])
+        assert all(row["status"] == "CATALOG_BLOCKED" for row in source_diagnostics(rejected))
     c = parse_phase(first, 0, "COLLECT", True)
     r = parse_phase(second, 0, "RESTORE", True)
     assert evaluate(0, c, r, True)["outcome"] == "PASS"

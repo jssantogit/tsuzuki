@@ -220,7 +220,7 @@ def aggregate():
         originalCorpus=120, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
     print(f"FV30_CANONICAL_LIVE|verified={total}/1|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    print(f"CANONICAL_FOCUSED|recovered={total}/1|historical_baseline=98|separate_receipt=TRUE|inventory=NOT_PROVEN")
+    print(f"CANONICAL_FOCUSED|recovered={total}/1|historical_baseline=99|separate_receipt=TRUE|inventory=NOT_PROVEN")
     return total == 1
 
 

@@ -34,8 +34,8 @@ def stage():
     assert mk["verified"] == 19 and mk["eligible"] == 24
     previous = dict(fv["cohorts"], **mk["cohorts"])
     consolidated = json.loads(Path("consolidated-history/consolidated-summary.json").read_text())
-    assert consolidated["verified"] == 98 and consolidated["eligible"] == 112
-    assert consolidated["sourceRuns"] == [46145136795,46145185625,46197976676,46198106684,46205012118,46215018225,46271064424]
+    assert consolidated["verified"] == 99 and consolidated["eligible"] == 112
+    assert consolidated["sourceRuns"] == [46145136795,46145185625,46197976676,46198106684,46205012118,46215018225,46271064424,46280720480]
     assert set(previous) == set(EXPECTED)
     matrix = []
     for cohort, pending in EXPECTED.items():
@@ -76,7 +76,7 @@ def stage():
     assert sum(map(len,SELECTED.values())) == 1
     assert matrix == [dict(cohort="mk30", shard=2, profile="ko")]
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
-    print("CANONICAL_FOCUSED|eligible=1|prior_passed=98|approved_reexecuted=0|inventory=DIAGNOSTIC")
+    print("CANONICAL_FOCUSED|eligible=1|prior_passed=99|approved_reexecuted=0|inventory=DIAGNOSTIC")
 
 if __name__ == "__main__":
     stage()
