@@ -2216,7 +2216,7 @@ private fun <T> BuilderDropdown(
                 label = label.takeIf { showLabel },
                 value = display(current),
                 enabled = enabled,
-                leadingContent = leadingContent?.let { content -> { content(current) } },
+                leadingContent = { leadingContent?.invoke(current) },
                 onClick = {
                     query = ""
                     expanded = true

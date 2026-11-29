@@ -50,7 +50,6 @@ class DefaultSkinCollectionsAdminContractTest {
         builder.substringAfter("private fun NumericFilterControl(")
             .substringBefore("if (expanded)") shouldContain "BuilderSelectorField("
         lookupControl shouldContain "BuilderSelectorField("
-        lookupSheet shouldContain "horizontalArrangement = Arrangement.spacedBy(8.dp)"
         builder shouldContain "ascending = option.direction == CollectionSortDirection.ASC"
         builder shouldContain "if (directions.size > 1)"
         builder shouldNotContain "MaterialSymbols.AutoMirroredRounded.ArrowRight"
@@ -92,6 +91,7 @@ class DefaultSkinCollectionsAdminContractTest {
         lookupSheet shouldContain "state.neutral(value)"
         lookupSheet shouldContain "state.clearDraft()"
         lookupSheet shouldContain "DefaultSkinToolbarAction(onClick = onApply)"
+        lookupSheet shouldContain "horizontalArrangement = Arrangement.spacedBy(8.dp)"
         lookupSheet shouldContain "val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE"
         lookupSheet shouldContain "if (canExclude)"
         lookupSheet shouldContain "active = included"
