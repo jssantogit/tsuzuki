@@ -98,7 +98,7 @@ def main():
     lock, plan = json.loads(lock_raw), json.loads(plan_raw)
     receipts = json.loads((ASSETS / "mangaall-fv30a-reading-receipts.json").read_bytes())
     summary = json.loads(Path("consolidated-summary.json").read_text())
-    assert summary["verified"] == 97 and summary["eligible"] == 112
+    assert summary["verified"] == 98 and summary["eligible"] == 112
     assert INDEX in summary["cohorts"]["fv30a"]["pending"]
     assert INDEX not in summary["cohorts"]["fv30a"]["passedIndices"]
     assert lock["cohort"] == "CANONICAL_DIAGNOSTIC_fv30a"
@@ -133,7 +133,7 @@ def main():
             record = detail.get("data") if detail else None
             if exact_alias(record) and record.get("id") == id_:
                 report["detail"] = "SAME_SOURCE_RECORD"
-                for lang in ("pt-br",):
+                for lang in ("pt", "es"):
                     report["counts"][lang or "allLanguages"] = count(id_, lang)
             else:
                 report["detail"] = status["status"] if detail is None else "SOURCE_RECORD_MISMATCH"

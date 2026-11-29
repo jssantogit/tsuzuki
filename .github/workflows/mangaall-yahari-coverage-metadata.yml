@@ -1,7 +1,7 @@
-name: MangaALL — confirm the sole Portuguese release metadata
+name: MangaALL — pending work new PT and ES release metadata
 on:
   push:
-    branches: ['research/mangaall-yahari-ptbr-metadata-20261129']
+    branches: ['research/mangaall-yahari-new-facet-metadata-20261129']
     paths:
       - '.github/workflows/mangaall-yahari-coverage-metadata.yml'
       - '.github/scripts/probe_mangaall_yahari_coverage.py'
@@ -30,9 +30,9 @@ jobs:
       - name: Verify exact provenance and only pending public works
         run: |
           set -euo pipefail
-          gh api repos/$GH_REPO/actions/runs/46251112922 | jq -e '.head_sha=="ba16e5c349c38711817fa5ded073c6373bbf0001" and .conclusion=="success"'
-          gh api repos/$GH_REPO/actions/artifacts/15306545083 | jq -e '.expired==false and .workflow_run.id==46251112922'
-          gh api repos/$GH_REPO/actions/artifacts/15306545083/zip > /tmp/consolidated.zip
+          gh api repos/$GH_REPO/actions/runs/46272068086 | jq -e '.head_sha=="72013a895f3c0af7c779b971e660c921933d5d59" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15314382957 | jq -e '.expired==false and .workflow_run.id==46272068086'
+          gh api repos/$GH_REPO/actions/artifacts/15314382957/zip > /tmp/consolidated.zip
           unzip -q /tmp/consolidated.zip
           gh api repos/$GH_REPO/actions/artifacts/15262429484 | jq -e '.expired==false'
           gh api repos/$GH_REPO/actions/artifacts/15262429484/zip > /tmp/plans.zip
