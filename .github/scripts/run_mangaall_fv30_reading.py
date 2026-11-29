@@ -51,6 +51,7 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
             "-e", "mangaAllCanonicalOptIn", "I_ACCEPT_FROZEN30_CANONICAL_RESEARCH",
             "-e", "mangaAllCanonicalPhase", phase,
             "-e", "mangaAllCanonicalCatalog", "explicit_plan",
+            "-e", "mangaAllFourCatalogCorroboration", "1",
             "-e", "mangaAllCanonicalCohort", COHORT,
             "-e", "mangaAllCanonicalOriginalLanguage", lang,
             "-e", "mangaAllCanonicalCorpusSha256", digest,
@@ -71,6 +72,22 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
 def parse_evidence(raw, shard, phase, ok, owners, indices):
     parsed = parse_phase(raw, shard, phase, ok, "explicit_plan", owners, indices)
     if phase == "COLLECT":
+        parsed["fourCatalogs"] = [
+            dict(index=int(i), catalog=catalog, outcome=outcome)
+            for i, catalog, outcome in re.findall(
+                r"MANGAALL_FOUR_CATALOG\|index=(\d+)\|catalog=(mal|kitsu|shikimori|mangaupdates)\|outcome=([A-Z_]+)", raw
+            ) if int(i) in indices
+        ]
+        for fact in parsed["fourCatalogs"]:
+            print("FOUR_CATALOG|" + "|".join(f"{k}={v}" for k,v in fact.items()))
+        parsed["catalogAliasCounts"] = [dict(index=int(i), count=int(n)) for i,n in re.findall(
+            r"MANGAALL_FOUR_CATALOG_ALIASES\|index=(\d+)\|count=(\d+)", raw) if int(i) in indices]
+        for fact in parsed["catalogAliasCounts"]:
+            print("FOUR_CATALOG_ALIASES|" + "|".join(f"{k}={v}" for k,v in fact.items()))
+        expected_catalogs = {(i, p) for i in indices for p in ("mal","kitsu","shikimori","mangaupdates")}
+        observed_catalogs = [(row["index"], row["catalog"]) for row in parsed["fourCatalogs"]]
+        parsed["fourCatalogComplete"] = len(observed_catalogs) == len(expected_catalogs) and set(observed_catalogs) == expected_catalogs
+        parsed["complete"] = parsed["complete"] and parsed["fourCatalogComplete"]
         parsed["catalogVerdicts"] = [
             dict(index=int(i), status=status, candidates=int(n), reasons=reasons)
             for i, status, n, reasons in re.findall(
@@ -137,8 +154,7 @@ def run(rows, digest, plan_digest, owners, shard, lang):
         assert "Success" in adb("shell", "pm", "clear", APP).stdout
         adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
         assert adb("shell", "settings", "get", "global", "airplane_mode_on").stdout.strip() == "0"
-        if any(owners[i] == "mal" for i in indices):
-            stage_mal_client_id()
+        stage_mal_client_id()
         collect = invoke(shard, lang, "COLLECT", digest, plan_digest, owners, indices)
         adb("shell", "am", "force-stop", APP)
         stopped = not adb("shell", "pidof", APP, check=False).stdout.strip()
@@ -206,22 +222,22 @@ def aggregate():
                 good = {item["index"] for item in items if item["status"] == status}
                 stage_counts[status] += len(good)
                 status_rows.append(good)
-            if doc.get("restartObserved") is True:
+            if doc.get("restartObserved") is True and c.get("fourCatalogComplete") is True:
                 passed.update(set.intersection(*status_rows))
         results[COHORT] = dict(eligible=len(owners), observed=len(observed), passed=len(passed),
                               passedIndices=sorted(passed), pending=sorted(set(owners)-passed),
                               stageCounts=stage_counts)
         print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
     total = sum(r["passed"] for r in results.values())
-    assert sum(r["eligible"] for r in results.values()) == 1
+    assert sum(r["eligible"] for r in results.values()) == 7
     root = Path("fv30-canonical-live-results")
     root.mkdir(exist_ok=True)
-    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=1,
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=7,
         originalCorpus=120, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
-    print(f"FV30_CANONICAL_LIVE|verified={total}/1|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    print(f"CANONICAL_FOCUSED|recovered={total}/1|historical_baseline=99|separate_receipt=TRUE|inventory=NOT_PROVEN")
-    return total == 1
+    print(f"FV30_CANONICAL_LIVE|verified={total}/7|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    print(f"CANONICAL_FOCUSED|recovered={total}/7|historical_baseline=99|separate_receipt=TRUE|inventory=NOT_PROVEN")
+    return total == 7
 
 
 def main():

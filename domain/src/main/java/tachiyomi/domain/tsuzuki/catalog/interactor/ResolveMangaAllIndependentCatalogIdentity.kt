@@ -117,6 +117,7 @@ class ResolveMangaAllIndependentCatalogIdentity(
         requiredCreatorNames: List<String> = emptyList(),
         requiredCreatorAliases: Map<String, List<String>> = emptyMap(),
         editionExtent: MangaAllEditionExtent? = null,
+        onlyCatalog: String? = null,
     ): MangaAllCatalogIdentityResult = coroutineScope {
         val query = title.trim()
         require(query.isNotBlank() && query.length <= 256)
@@ -128,6 +129,7 @@ class ResolveMangaAllIndependentCatalogIdentity(
         // A reading provider can never self-corroborate its own candidate.
         val sources = registry.searchProviders()
             .filterNot { it.integrationId.value.startsWith("app.tsuzuki.mangaall") }
+            .filter { onlyCatalog == null || it.integrationId.value == onlyCatalog }
             .sortedBy { it.integrationId.value }
         if (sources.size != sources.distinctBy { it.integrationId }.size) {
             return@coroutineScope MangaAllCatalogIdentityResult(

@@ -1,10 +1,12 @@
-name: MangaALL — isolate previously unobserved MK27
+name: MangaALL — four catalog corroboration (seven pending)
 on:
   push:
-    branches: ['research/mangaall-mk27-isolated-20261129']
+    branches: ['research/mangaall-four-catalog-corroboration-20261129']
     paths:
       - '.github/workflows/mangaall-final-korean-credit.yml'
-      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentity.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/**'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/**'
+      - '.github/scripts/run_mangaall_fv30_reading.py'
       - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/**'
 permissions:
@@ -23,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify 99 consolidated receipts and stage only MK27
+      - name: Verify 99 consolidated receipts and stage seven disjoint pending works
         id: stage
         run: |
           set -euo pipefail
@@ -91,7 +93,7 @@ jobs:
           set -euo pipefail
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --offline >"$log" 2>&1; then
+          if ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:test --tests '*ResolveMangaAllIndependentCatalogIdentityTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --offline >"$log" 2>&1; then
             cat "$log"
             exit 0
           fi
@@ -100,7 +102,7 @@ jobs:
             exit 1
           fi
           for attempt in 1 2 3; do
-            if ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace >"$log" 2>&1; then
+            if ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:test --tests '*ResolveMangaAllIndependentCatalogIdentityTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace >"$log" 2>&1; then
               cat "$log"
               exit 0
             fi
@@ -155,7 +157,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Exercise actual collection reconciliation SQLite restart and restored Reader
         env:
-          MAL_CLIENT_ID: ${{ matrix.cohort == 'mk30' && secrets.MAL_CLIENT_ID || '' }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35

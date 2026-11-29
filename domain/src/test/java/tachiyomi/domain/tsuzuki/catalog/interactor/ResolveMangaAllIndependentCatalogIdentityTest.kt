@@ -745,6 +745,55 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         partial.searchFailures shouldBe mapOf(MangaAllCatalogSearchFailure.INVALID_RESPONSE to 1)
     }
 
+    @Test
+    fun `four catalog corroboration keeps the locked owner and rejects title only evidence`() = runTest {
+        val calls = mutableSetOf<String>()
+        val owner = item("mal", "42", "Work", listOf("Writer")).copy(format = CatalogItemFormat.MANGA)
+        val catalogs = listOf("mal", "kitsu", "shikimori", "mangaupdates").map { provider ->
+            val row = if (provider == "mal") {
+                owner
+            } else {
+                item(
+                    provider,
+                    "71",
+                    "Work",
+                    listOf("Writer"),
+                    if (provider == "kitsu") mapOf("mal" to "42") else emptyMap(),
+                ).copy(format = CatalogItemFormat.MANGA)
+            }
+            source(provider, search = {
+                calls += provider
+                CatalogPage(listOf(row), false)
+            }, detail = { row })
+        }
+        val registry = registry(*catalogs.toTypedArray())
+        val locked = ResolveMangaAllIndependentCatalogIdentity(registry)
+            .execute("Work", CatalogItemFormat.MANGA, onlyCatalog = "mal")
+        val result = ResolveMangaAllCatalogCorroboration(registry)
+            .execute(locked, "Work", CatalogItemFormat.MANGA, "mal")
+        calls shouldBe setOf("mal", "kitsu", "shikimori", "mangaupdates")
+        result.outcomes["mal"] shouldBe "LOCKED_OWNER"
+        result.outcomes["kitsu"] shouldBe "LINKED"
+        result.outcomes["shikimori"] shouldBe "UNLINKED"
+        result.outcomes["mangaupdates"] shouldBe "UNLINKED"
+        result.aliasCount shouldBe 0
+        locked.identity shouldBe owner
+    }
+
+    @Test
+    fun `conflicting crosswalk cannot donate supplementary credits`() = runTest {
+        val owner = item("mal", "42", "Work", listOf("Writer"), mapOf("shikimori" to "42"))
+            .copy(format = CatalogItemFormat.MANGA)
+        val peer = item("kitsu", "71", "Work", listOf("Writer"), mapOf("mal" to "42", "shikimori" to "99"))
+            .copy(format = CatalogItemFormat.MANGA)
+        val registry = registry(source("kitsu", search = { CatalogPage(listOf(peer), false) }, detail = { peer }))
+        val locked = MangaAllCatalogIdentityResult(MangaAllCatalogIdentityStatus.RESOLVED, owner, creatorsAttested = true)
+        val result = ResolveMangaAllCatalogCorroboration(registry)
+            .execute(locked, "Work", CatalogItemFormat.MANGA, "mal")
+        result.outcomes["kitsu"] shouldBe "CROSSWALK_CONFLICT"
+        result.aliasCount shouldBe 0
+    }
+
     private fun item(
         provider: String,
         id: String,

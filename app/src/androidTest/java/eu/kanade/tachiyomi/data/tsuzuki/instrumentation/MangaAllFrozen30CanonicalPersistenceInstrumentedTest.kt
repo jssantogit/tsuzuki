@@ -46,8 +46,10 @@ import tachiyomi.data.tsuzuki.provider.MangaAllSourceSelectionRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderProvisionalCursorRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderReadingBindingRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderWorkSourceAssociationRepositoryImpl
+import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllCatalogCorroboration
 import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllCatalogIdentityStatus
 import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllEditionExtent
+import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllCatalogCorroboration
 import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentity
 import tachiyomi.domain.tsuzuki.catalog.interactor.mangaAllCatalogCreatorGroups
 import tachiyomi.domain.tsuzuki.catalog.interactor.mangaAllCatalogCreatorKey
@@ -142,6 +144,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         require(cohort in setOf("manhwa", "manga", "fv30", "fv30a", "fv30b", "fv30c", "mk30"))
         val japanese = cohort == "manga"
         val historical = cohort in setOf("fv30a", "fv30b", "fv30c", "mk30")
+        val allCatalogs = args.getString("mangaAllFourCatalogCorroboration") == "1"
+        require(!allCatalogs || (historical && catalogScope == "explicit_plan"))
         val mixed = cohort == "fv30" || historical
         val profile = if (mixed) requireNotNull(args.getString("mangaAllCanonicalOriginalLanguage")) else null
         require(profile == null || profile in setOf("ja", "ko", "zh"))
@@ -413,7 +417,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             }
         }
         val app = context.applicationContext as App
-        if (historical && indices.any { ownerScope(it) == "mal" }) {
+        if (historical && (allCatalogs || indices.any { ownerScope(it) == "mal" })) {
             val credential = File(context.filesDir, "mangaall-mal-client-id.ci")
             if (phase == "COLLECT" || creditAudit) {
                 val clientId = try {
@@ -591,6 +595,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             batch: Int,
             references: List<ReviewedCreatorAliasReference> = emptyList(),
             creatorGroups: List<Set<String>> = emptyList(),
+            corroboration: MangaAllCatalogCorroboration? = null,
         ): RefreshChapterEvidence {
             val collector = CollectProviderReadingEvidence(
                 canonicalTitleRepository = titles,
@@ -608,7 +613,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 nativeMangaDotPortfolioResearch = catalogScope == "explicit_plan",
                 researchTitleQueryBatch = batch,
                 researchCreatorReferences = references,
-                researchRequiredCreatorGroups = creatorGroups,
+                researchRequiredCreatorGroups = corroboration?.expandGroups(creatorGroups) ?: creatorGroups,
+                researchCatalogCorroboration = corroboration,
             )
             return RefreshChapterEvidence(
                 registry = metadataRegistry,
@@ -841,6 +847,34 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                         )
                     },
                 )
+            }
+            val corroboration = if (allCatalogs) {
+                val result = ResolveMangaAllCatalogCorroboration(metadataRegistry).execute(
+                    identity,
+                    editionTitle,
+                    expectedFormat,
+                    catalogName,
+                )
+                for ((provider, outcome) in result.outcomes.toSortedMap()) {
+                    instrument.sendStatus(
+                        1,
+                        Bundle().apply {
+                            putString(
+                                "stream",
+                                "MANGAALL_FOUR_CATALOG|index=$index|catalog=$provider|outcome=$outcome",
+                            )
+                        },
+                    )
+                }
+                instrument.sendStatus(
+                    1,
+                    Bundle().apply {
+                        putString("stream", "MANGAALL_FOUR_CATALOG_ALIASES|index=$index|count=${result.aliasCount}")
+                    },
+                )
+                result
+            } else {
+                null
             }
             if (identity.status != MangaAllCatalogIdentityStatus.RESOLVED) return identity.status.name
             val owner = requireNotNull(identity.identity)
@@ -1167,7 +1201,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
                     it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
             }
-            if (refreshForBatch(0, references, creatorGroups).execute(titleId, forceRefresh = true).isFailure) {
+            if (refreshForBatch(0, references, creatorGroups, corroboration).execute(titleId, forceRefresh = true).isFailure) {
                 return "REFRESH_FAILED"
             }
             if (catalogScope == "explicit_plan") {
@@ -1183,7 +1217,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     }
                     // Each refresh uses the same source/lane budget; only the
                     // bounded window of independently observed names changes.
-                    val result = refreshForBatch(batch, references, creatorGroups)
+                    val result = refreshForBatch(batch, references, creatorGroups, corroboration)
                         .execute(titleId, forceRefresh = true)
                     if (result.isFailure) {
                         return "REFRESH_FAILED"

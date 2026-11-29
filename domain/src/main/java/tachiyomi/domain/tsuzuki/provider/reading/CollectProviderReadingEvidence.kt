@@ -8,6 +8,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllCatalogCorroboration
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ProducerKind
@@ -118,6 +119,7 @@ class CollectProviderReadingEvidence private constructor(
     private val researchTitleQueryBatch: Int,
     private val researchCreatorReferences: List<ReviewedCreatorAliasReference>,
     private val researchRequiredCreatorGroups: List<Set<String>>,
+    private val researchCatalogCorroboration: MangaAllCatalogCorroboration?,
     @Suppress("UNUSED_PARAMETER") constructorMarker: Unit,
 ) {
 
@@ -126,6 +128,7 @@ class CollectProviderReadingEvidence private constructor(
         require(researchTitleQueryBatch == 0 || nativeMangaDotPortfolioResearch)
         require(researchCreatorReferences.isEmpty() || nativeMangaDotPortfolioResearch)
         require(researchRequiredCreatorGroups.isEmpty() || nativeMangaDotPortfolioResearch)
+        require(researchCatalogCorroboration == null || nativeMangaDotPortfolioResearch)
     }
 
     @Inject
@@ -159,6 +162,7 @@ class CollectProviderReadingEvidence private constructor(
         researchTitleQueryBatch = 0,
         researchCreatorReferences = emptyList(),
         researchRequiredCreatorGroups = emptyList(),
+        researchCatalogCorroboration = null,
         constructorMarker = Unit,
     )
 
@@ -180,6 +184,7 @@ class CollectProviderReadingEvidence private constructor(
         researchTitleQueryBatch: Int = 0,
         researchCreatorReferences: List<ReviewedCreatorAliasReference> = emptyList(),
         researchRequiredCreatorGroups: List<Set<String>> = emptyList(),
+        researchCatalogCorroboration: MangaAllCatalogCorroboration? = null,
     ) : this(
         canonicalTitleRepository = canonicalTitleRepository,
         providerRegistry = providerRegistry,
@@ -198,6 +203,7 @@ class CollectProviderReadingEvidence private constructor(
         researchTitleQueryBatch = researchTitleQueryBatch,
         researchCreatorReferences = researchCreatorReferences,
         researchRequiredCreatorGroups = researchRequiredCreatorGroups,
+        researchCatalogCorroboration = researchCatalogCorroboration,
         constructorMarker = Unit,
     )
 
@@ -297,7 +303,8 @@ class CollectProviderReadingEvidence private constructor(
                             }.toMap()
                         val published = resolveVerifiedCreatorAliases(resolved, verifiedIds, providers)
                         val reviewed = resolveReviewedCreatorAliases(resolved, verifiedIds, researchCreatorReferences)
-                        (published + reviewed).filter { normalizedCreator(it) != null }
+                        val corroborated = researchCatalogCorroboration?.aliasesFor(resolved, verifiedIds).orEmpty()
+                        (published + reviewed + corroborated).filter { normalizedCreator(it) != null }
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
