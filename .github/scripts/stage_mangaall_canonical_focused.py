@@ -8,7 +8,7 @@ EXPECTED = {"fv30a": {8,10,28,30}, "fv30b": {7,17,20,23},
             "fv30c": {1,2,7,14,15,26,29}, "mk30": {25,26,27,28,30}}
 BASE = {"fv30a": (25,29), "fv30b": (26,30), "fv30c": (22,29), "mk30": (19,24)}
 # Acquisition diagnostics only; never repeat the 97 approved works.
-SELECTED = {"fv30a": {8,10}, "fv30b": set(), "fv30c": set(), "mk30": set()}
+SELECTED = {"fv30a": {10}, "fv30b": set(), "fv30c": set(), "mk30": set()}
 
 def stage():
     fv = json.loads(Path("canonical-history/fv/summary.json").read_text())
@@ -18,8 +18,8 @@ def stage():
     assert mk["verified"] == 19 and mk["eligible"] == 24
     previous = dict(fv["cohorts"], **mk["cohorts"])
     consolidated = json.loads(Path("consolidated-history/consolidated-summary.json").read_text())
-    assert consolidated["verified"] == 97 and consolidated["eligible"] == 112
-    assert consolidated["sourceRuns"] == [46145136795,46145185625,46197976676,46198106684,46205012118,46215018225]
+    assert consolidated["verified"] == 98 and consolidated["eligible"] == 112
+    assert consolidated["sourceRuns"] == [46145136795,46145185625,46197976676,46198106684,46205012118,46215018225,46271064424]
     assert set(previous) == set(EXPECTED)
     matrix = []
     for cohort, pending in EXPECTED.items():
@@ -55,10 +55,10 @@ def stage():
                 if any(r["index"] in selected and (r["index"]-1)//10==shard and r["originalLanguage"]==lang for r in lock["works"]):
                     matrix.append(dict(cohort=cohort,shard=shard,profile=lang))
     assert sum(map(len,EXPECTED.values())) == 20
-    assert sum(map(len,SELECTED.values())) == 2
+    assert sum(map(len,SELECTED.values())) == 1
     assert matrix == [dict(cohort="fv30a", shard=0, profile="ja")]
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
-    print("CANONICAL_FOCUSED|eligible=2|prior_passed=97|approved_reexecuted=0|inventory=DIAGNOSTIC")
+    print("CANONICAL_FOCUSED|eligible=1|prior_passed=98|approved_reexecuted=0|inventory=DIAGNOSTIC")
 
 if __name__ == "__main__":
     stage()

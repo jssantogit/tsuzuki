@@ -143,6 +143,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val japanese = cohort == "manga"
         val historical = cohort in setOf("fv30a", "fv30b", "fv30c", "mk30")
         val mixed = cohort == "fv30" || historical
+        val readingLanguage = args.getString("mangaAllCanonicalReadingLanguage") ?: "en"
+        require(readingLanguage in setOf("en", "pt-br", "pt", "es"))
+        require(readingLanguage == "en" || historical)
         val profile = if (mixed) requireNotNull(args.getString("mangaAllCanonicalOriginalLanguage")) else null
         require(profile == null || profile in setOf("ja", "ko", "zh"))
         val diagnosticMode = args.getString("mangaAllJapaneseReadingDiagnostic") ?: "0"
@@ -377,10 +380,10 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     network = ProviderNetworkPermission(origins, localNetwork = false),
                 ),
                 settings = emptyList(),
-                contentLanguages = setOf("en"),
+                contentLanguages = setOf(readingLanguage),
             ),
             lifecycleStatus = ProviderLifecycleStatus.ENABLED,
-            facets = listOf(ProviderFacetRef(id, "en")),
+            facets = listOf(ProviderFacetRef(id, readingLanguage)),
             configurationFingerprint = "frozen30-canonical-research",
         )
         val registry = DefaultProviderRegistry(registrations = { listOf(registration) })
@@ -693,7 +696,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
                     it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
             }.singleOrNull() ?: return null
-            val option = selected.execute(one.id, "en") ?: return null
+            val option = selected.execute(one.id, readingLanguage) ?: return null
             if (!verifiedOption(titleId, option)) return null
             if (option.catalogWorkFingerprint != null &&
                 catalogReaderResearch?.permitsDelivery(titleId, option) != true
@@ -726,7 +729,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 )
                 add(one.id)
                 add(option.readerSourceKey)
-                addAll(selected.options(one.id, "en").map { it.readerSourceKey }.sorted())
+                addAll(selected.options(one.id, readingLanguage).map { it.readerSourceKey }.sorted())
                 addAll(
                     chapterRows.map {
                         listOf(it.id, it.sortKey, it.confirmation.name).joinToString("\u0000")
@@ -1003,7 +1006,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                                                 titles = listOf(query),
                                                 cursor = cursor,
                                                 coverageEvidenceVersion = 1,
-                                                requestedLanguage = "en",
+                                                requestedLanguage = readingLanguage,
                                             ),
                                         )
                                     }
@@ -1016,7 +1019,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                                     for (candidate in page.items) {
                                         val assessment = ProviderWorkSourcePortfolio.assess(
                                             id,
-                                            "en",
+                                            readingLanguage,
                                             query,
                                             verifiedNames,
                                             listOf(candidate),
@@ -1356,7 +1359,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 if (!selected.rememberRelease(option, System.currentTimeMillis())) {
                     return "SOURCE_SELECTION_FAILED"
                 }
-                if (selected.execute(one.id, "en")?.readerSourceKey != option.readerSourceKey) {
+                if (selected.execute(one.id, readingLanguage)?.readerSourceKey != option.readerSourceKey) {
                     return "SOURCE_SELECTION_FAILED"
                 }
             }
@@ -1374,7 +1377,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
                     it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
             }.singleOrNull() ?: return "CHAPTER_MISSING"
-            val option = selected.execute(chapter.id, "en") ?: return "SELECTED_OPTION_MISSING"
+            val option = selected.execute(chapter.id, readingLanguage) ?: return "SELECTED_OPTION_MISSING"
             val prepared = when (val result = resolver.preparedContent(option)) {
                 is ProviderCallResult.Failure -> {
                     val error = result.error
@@ -1437,6 +1440,12 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             1,
             Bundle().apply {
                 putString("stream", "MANGAALL_CANONICAL_PROCESS|phase=$phase|shard=$shard|pid=${Process.myPid()}")
+            },
+        )
+        instrument.sendStatus(
+            1,
+            Bundle().apply {
+                putString("stream", "MANGAALL_READING_FACET|phase=$phase|facet=$readingLanguage")
             },
         )
         var passed = 0
