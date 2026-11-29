@@ -7,8 +7,8 @@ from stage_mangaall_fv30_canonical_live import ASSETS, encode, sha
 EXPECTED = {"fv30a": {8,10,28,30}, "fv30b": {7,17,20,23},
             "fv30c": {1,2,7,14,15,26,29}, "mk30": {25,26,27,28,30}}
 BASE = {"fv30a": (25,29), "fv30b": (26,30), "fv30c": (22,29), "mk30": (19,24)}
-# Seven disjoint cases; the other six are in active focused lanes.
-SELECTED = {"fv30a": {10}, "fv30b": {17}, "fv30c": {1,2,7,14,29}, "mk30": set()}
+# Six previously failed cases; independent of the seven-work four-catalog lane.
+SELECTED = {"fv30a": {28}, "fv30b": set(), "fv30c": {26}, "mk30": {25,26,27,28}}
 
 def stage():
     fv = json.loads(Path("canonical-history/fv/summary.json").read_text())
@@ -59,10 +59,10 @@ def stage():
                 if any(r["index"] in selected and (r["index"]-1)//10==shard and r["originalLanguage"]==lang for r in lock["works"]):
                     matrix.append(dict(cohort=cohort,shard=shard,profile=lang))
     assert sum(map(len,EXPECTED.values())) == 20
-    assert sum(map(len,SELECTED.values())) == 7
-    assert len(matrix) == 5
+    assert sum(map(len,SELECTED.values())) == 6
+    assert len(matrix) == 3
     Path("fv30-canonical-matrix.json").write_text(json.dumps({"include":matrix}))
-    print("CANONICAL_FOCUSED|eligible=7|prior_passed=99|approved_reexecuted=0|inventory=DIAGNOSTIC")
+    print("CANONICAL_FOCUSED|eligible=6|prior_passed=99|approved_reexecuted=0|inventory=DIAGNOSTIC")
 
 if __name__ == "__main__":
     stage()

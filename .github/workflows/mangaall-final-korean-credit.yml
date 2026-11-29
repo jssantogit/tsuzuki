@@ -1,7 +1,7 @@
-name: MangaALL — four catalog corroboration (seven pending)
+name: MangaALL — four catalog corroboration (remaining six)
 on:
   push:
-    branches: ['research/mangaall-four-catalog-corroboration-20261129']
+    branches: ['research/mangaall-four-catalog-remaining-six-20261129']
     paths:
       - '.github/workflows/mangaall-final-korean-credit.yml'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/**'
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify 99 consolidated receipts and stage seven disjoint pending works
+      - name: Verify 99 consolidated receipts and stage six disjoint pending works
         id: stage
         run: |
           set -euo pipefail
