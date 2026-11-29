@@ -9,12 +9,20 @@ import java.text.Normalizer
  */
 internal object HangulCreatorRomanization {
 
-    fun matchesUnique(verifiedNames: Set<String>, source: String): Boolean {
+    fun matchesUnique(verifiedNames: Set<String>, source: String): Boolean =
+        matchingNativeCredits(verifiedNames, source) == 1
+
+    // A possible match is only a veto against ruling out a rival.
+    // Multiple compatible native spellings must never grant identity.
+    fun matchesAny(verifiedNames: Set<String>, source: String): Boolean =
+        matchingNativeCredits(verifiedNames, source) > 0
+
+    private fun matchingNativeCredits(verifiedNames: Set<String>, source: String): Int {
         val latin = source.trim().lowercase()
-        if (latin.length !in 2..64 || !LATIN.matches(latin)) return false
+        if (latin.length !in 2..64 || !LATIN.matches(latin)) return 0
         val words = latin.split(WORD_SEPARATOR).map { it.replace(HYPHENS, "") }
         val compact = words.joinToString("")
-        val matches = verifiedNames.asSequence()
+        return verifiedNames.asSequence()
             .map { Normalizer.normalize(it, Normalizer.Form.NFC).trim() }
             .filter(NATIVE::matches)
             .map { it.split(SPACE) }
@@ -24,7 +32,6 @@ internal object HangulCreatorRomanization {
             .distinct()
             .take(2)
             .count()
-        return matches == 1
     }
 
     private fun matchesCredit(parts: List<String>, words: List<String>, compact: String): Boolean {

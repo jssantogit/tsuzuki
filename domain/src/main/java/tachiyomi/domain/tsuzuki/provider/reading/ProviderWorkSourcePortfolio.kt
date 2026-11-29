@@ -211,6 +211,7 @@ object ProviderWorkSourcePortfolio {
         providerId: ProviderId,
         candidate: ProviderWorkCandidate,
         verifiedNames: Set<String>,
+        requireUnique: Boolean = true,
     ): Boolean {
         if (providerId.value != MANGAALL_PROVIDER_ID ||
             (
@@ -221,7 +222,11 @@ object ProviderWorkSourcePortfolio {
             return false
         }
         return candidate.authors.any { source ->
-            HangulCreatorRomanization.matchesUnique(verifiedNames, source)
+            if (requireUnique) {
+                HangulCreatorRomanization.matchesUnique(verifiedNames, source)
+            } else {
+                HangulCreatorRomanization.matchesAny(verifiedNames, source)
+            }
         }
     }
 
@@ -238,7 +243,7 @@ object ProviderWorkSourcePortfolio {
         val expectedKeys = verifiedNames.flatMap(::creatorKeys).toSet()
         if (expectedKeys.isEmpty()) return false
         return candidate.authors.any { name -> creatorKeys(name).any(expectedKeys::contains) } ||
-            hasCatalogAttestedRomanization(providerId, candidate, verifiedNames)
+            hasCatalogAttestedRomanization(providerId, candidate, verifiedNames, requireUnique = false)
     }
 
     private fun creatorKeys(name: String): Set<String> = buildSet {

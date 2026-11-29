@@ -516,7 +516,8 @@ class ProviderWorkSourcePortfolioTest {
         possible(setOf("강 지훈"), "Ji-Hun Kang") shouldBe true
         possible(setOf("Hiromu Arakawa"), "Arakawa") shouldBe false
         possible(setOf("강 지훈"), "Ji-Hun Kim") shouldBe false
-        possible(setOf("구나", "쿠나"), "Kuna") shouldBe false
+        // Ambiguous romanization cannot establish identity, but cannot eliminate a rival either.
+        possible(setOf("구나", "쿠나"), "Kuna") shouldBe true
         possible(setOf("Moonrise"), "Moon Rise") shouldBe false
         possible(emptySet(), "Hiromu Arakawa") shouldBe false
 
