@@ -84,7 +84,7 @@ class DefaultSkinF6HContractTest {
         val browse = source("presentation/tsuzuki/collections/CollectionBrowseScreens.kt")
         browse shouldContain "val colors = defaultSkinColors()"
         browse shouldContain "DefaultSkinPageTitle("
-        browse shouldContain "DefaultSkinTextAction("
+        browse shouldContain "DefaultSkinSecondaryButton("
         browse shouldContain "colors.canvas"
         browse shouldContain "colors.secondary"
         browse shouldContain "colors.foreground"
@@ -126,7 +126,7 @@ class DefaultSkinF6HContractTest {
         modes shouldNotContain "MaterialTheme.colorScheme"
         val states = detail.substringAfter("fun CanonicalTitleDetailScreen(")
             .substringBefore("private fun LoadedDetails(")
-        states shouldContain "DefaultSkinTextAction("
+        states shouldContain "DefaultSkinSecondaryButton("
         states shouldContain "color = colors.accent"
         states shouldNotContain "TextButton("
     }

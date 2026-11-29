@@ -754,6 +754,13 @@ class DefaultSkinVisualContractTest {
         transfer shouldNotContain "OutlinedTextField("
         transfer shouldNotContain "TextButton("
         trackingService() shouldContain "DefaultSkinDialog("
+        val triState = readSettingsComponentSource("../widget/TriStateListDialog.kt")
+        triState shouldContain "DefaultSkinDialog("
+        triState shouldContain "State.UNCHECKED -> State.CHECKED"
+        triState shouldContain "State.CHECKED -> State.INVERSED"
+        triState shouldContain "State.INVERSED -> State.UNCHECKED"
+        triState shouldContain "onValueChanged(included, excluded)"
+        triState shouldContain "stateDescription = stateLabel"
     }
 
     @Test

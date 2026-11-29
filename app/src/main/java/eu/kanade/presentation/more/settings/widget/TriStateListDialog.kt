@@ -19,6 +19,9 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -78,10 +81,18 @@ fun <T> TriStateListDialog(
                     LazyColumn(state = listState) {
                         itemsIndexed(items = items) { index, item ->
                             val state = selected[index]
+                            val stateLabel = stringResource(
+                                when (state) {
+                                    State.UNCHECKED -> MR.strings.not_selected
+                                    State.CHECKED -> MR.strings.selected
+                                    State.INVERSED -> MR.strings.disabled
+                                },
+                            )
                             Row(
                                 modifier = Modifier
                                     .clip(DefaultSkinShape.Control)
-                                    .clickable {
+                                    .semantics { stateDescription = stateLabel }
+                                    .clickable(role = Role.Button) {
                                         selected[index] = when (state) {
                                             State.UNCHECKED -> State.CHECKED
                                             State.CHECKED -> State.INVERSED
@@ -104,13 +115,7 @@ fun <T> TriStateListDialog(
                                     } else {
                                         colors.foreground
                                     },
-                                    contentDescription = stringResource(
-                                        when (state) {
-                                            State.UNCHECKED -> MR.strings.not_selected
-                                            State.CHECKED -> MR.strings.selected
-                                            State.INVERSED -> MR.strings.disabled
-                                        },
-                                    ),
+                                    contentDescription = null,
                                 )
                                 Text(text = itemLabel(item))
                             }
