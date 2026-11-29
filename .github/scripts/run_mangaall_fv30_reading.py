@@ -96,7 +96,9 @@ def parse_evidence(raw, shard, phase, ok, owners, indices):
         parsed["catalogSearchFailures"] = collect_catalog_search_failures(raw, shard, indices)
         parsed["evidenceRanges"] = collect_evidence_ranges(raw, shard, indices)
         parsed["evidenceShapes"] = collect_evidence_shapes(raw, shard, indices)
-        parsed["acquisition"] = collect_acquisition(raw, shard, indices)
+        parsed["acquisition"] = collect_acquisition(raw, shard, frozenset(indices))
+        for fact in parsed["acquisition"]:
+            print("CANONICAL_ACQUISITION|" + "|".join(f"{k}={v}" for k,v in fact.items()))
         parsed["optionRejections"] = collect_option_rejections(raw, shard, indices)
         pattern = r"MANGAALL_HID_INVENTORY\|index=(\d+)\|source=(mangadex|mangadot)\|hid=([0-9a-f]{64})\|outcome=([A-Z_]+)\|pages=(\d+)\|observations=(\d+)\|mapped=(\d+)"
         parsed["hidInventory"] = [dict(index=int(i), source=src, hid=hid, outcome=status, pages=int(p), observations=int(o), mapped=int(m)) for i,src,hid,status,p,o,m in re.findall(pattern, raw) if int(i) in indices]
@@ -211,15 +213,15 @@ def aggregate():
                               stageCounts=stage_counts)
         print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
     total = sum(r["passed"] for r in results.values())
-    assert sum(r["eligible"] for r in results.values()) == 1
+    assert sum(r["eligible"] for r in results.values()) == 2
     root = Path("fv30-canonical-live-results")
     root.mkdir(exist_ok=True)
-    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=1,
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=2,
         originalCorpus=120, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
-    print(f"FV30_CANONICAL_LIVE|verified={total}/1|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    print(f"CANONICAL_FOCUSED|recovered={total}/1|historical_passed=96|accumulated={96+total}/112|inventory=NOT_PROVEN")
-    return total == 1
+    print(f"FV30_CANONICAL_LIVE|verified={total}/2|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    print(f"CANONICAL_FOCUSED|recovered={total}/2|historical_passed=97|accumulated={97+total}/112|inventory=NOT_PROVEN")
+    return total == 2
 
 
 def main():

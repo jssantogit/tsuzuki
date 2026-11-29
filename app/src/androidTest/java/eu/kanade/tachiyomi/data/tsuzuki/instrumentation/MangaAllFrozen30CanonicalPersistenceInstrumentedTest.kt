@@ -539,6 +539,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 // Additional closed facts distinguish author acceptance from
                 // missing coverage or an explicit edition exclusion.
                 val qualifiers = listOfNotNull(
+                    code("provider_candidate_reason"),
                     code("provider_coverage_outcome")?.let { "COVERAGE_$it" },
                     code("provider_edition_qualification")?.let { "EDITION_$it" },
                 )

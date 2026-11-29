@@ -773,23 +773,25 @@ class CollectProviderReadingEvidence private constructor(
                             }
                             query.done = next == null || query.pages >= MAX_LOOKUP_PAGES
                             if (next != null) query.cursor = next
-                            val exact = exactFacetMatches(
+                            val matching = exactFacetMatches(
                                 title,
                                 target.facetId,
                                 page.items,
                                 retainConflictingObservations = true,
-                            ).filter(query.seenCandidates::add)
+                            )
+                            // Report the actual Host-visible page, including excluded candidates.
+                            traceLookupCandidates(
+                                canonicalTitleId,
+                                target,
+                                queryIndex,
+                                title,
+                                page.items,
+                                matching,
+                                selected = null,
+                                primary = null,
+                            )
+                            val exact = matching.filter(query.seenCandidates::add)
                             if (exact.isNotEmpty()) {
-                                traceLookupCandidates(
-                                    canonicalTitleId,
-                                    target,
-                                    queryIndex,
-                                    title,
-                                    exact,
-                                    exact,
-                                    selected = null,
-                                    primary = null,
-                                )
                                 val assessments = ProviderWorkSourcePortfolio.assess(
                                     descriptor.id,
                                     target.facetId,
