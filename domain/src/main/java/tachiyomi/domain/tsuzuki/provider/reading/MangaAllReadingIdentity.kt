@@ -63,6 +63,8 @@ internal class MangaAllSourceIdentityPolicy(contracts: List<MangaAllSourceIdenti
 
 private const val MANGAALL_PROVIDER_ID = "app.tsuzuki.mangaall"
 
+internal val MANGAALL_MANGADEX_LANGUAGES = setOf("en", "pt-br", "pt", "es")
+
 /**
  * Production defaults remain explicitly trusted. Adding a source requires
  * a reviewed contract, not a special branch in the shared identity algorithm.
@@ -72,7 +74,7 @@ object MangaAllReadingIdentity {
     private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     private val policy = MangaAllSourceIdentityPolicy(
         listOf(
-            MangaAllSourceIdentityContract("mangadex", setOf("en", "pt-br"), true, uuid, uuid),
+            MangaAllSourceIdentityContract("mangadex", MANGAALL_MANGADEX_LANGUAGES, true, uuid, uuid),
             MangaAllSourceIdentityContract(
                 "mangadot",
                 setOf("en", "pt-br"),

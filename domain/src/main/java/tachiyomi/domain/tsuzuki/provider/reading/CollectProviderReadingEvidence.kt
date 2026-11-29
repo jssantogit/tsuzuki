@@ -2254,9 +2254,14 @@ class CollectProviderReadingEvidence private constructor(
                 if (nativeMangaDotPortfolioResearch &&
                     registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
                     registration.descriptor.version.code == 11L &&
-                    facetId in setOf("en", "pt-br")
+                    facetId in MANGAALL_MANGADEX_LANGUAGES
                 ) {
-                    sequenceOf("mangadex", "mangadot").map { ReadingTarget(registration, facetId, it) }
+                    val sources = if (facetId in setOf("en", "pt-br")) {
+                        sequenceOf("mangadex", "mangadot")
+                    } else {
+                        sequenceOf("mangadex")
+                    }
+                    sources.map { ReadingTarget(registration, facetId, it) }
                 } else {
                     sequenceOf(ReadingTarget(registration, facetId))
                 }

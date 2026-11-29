@@ -34,7 +34,8 @@ def change_one(blob: bytes, old: bytes, new: bytes, label: str) -> bytes:
 def candidate_bytes(source_root: Path, manhwa_only: bool = False,
                     mangadot_creators: bool = False,
                     original_language: str | None = None,
-                    mangadex_internal_reading: bool = False) -> bytes:
+                    mangadex_internal_reading: bool = False,
+                    four_languages: bool = False) -> bytes:
     if original_language not in (None, "ko", "ja", "zh"):
         raise ValueError("INVALID_RESEARCH_ORIGINAL_LANGUAGE")
     if manhwa_only and original_language not in (None, "ko"):
@@ -178,6 +179,22 @@ def candidate_bytes(source_root: Path, manhwa_only: bool = False,
             b'  return { items, nextCursor: hasNext ? String(page + 1) : null };',
             "MANGADOT_CREATOR_ENRICHMENT",
         )
+    if four_languages:
+        # Only MangaDex has a reviewed public translation-language contract.
+        # Keep MangaDot native and MangaFire facets unchanged.
+        files["modules/router.js"] = change_one(
+            files["modules/router.js"],
+            b'mangadex: new Set(["en", "pt-br"])',
+            b'mangadex: new Set(["en", "pt-br", "pt", "es"])',
+            "FOUR_LANGUAGE_ROUTER",
+        )
+        dex_path = "modules/sources/mangadex/modules/mangadex.js"
+        files[dex_path] = change_one(
+            files[dex_path],
+            b'const LANGUAGES = new Set(["en", "pt-br"]);',
+            b'const LANGUAGES = new Set(["en", "pt-br", "pt", "es"]);',
+            "FOUR_LANGUAGE_DEX",
+        )
     for name in tuple(files):
         if name.startswith("modules/sources/mangafire/"):
             del files[name]
@@ -204,6 +221,8 @@ def candidate_bytes(source_root: Path, manhwa_only: bool = False,
         "ja": "MangaAll — frozen 30 manga source research",
         "zh": "MangaAll — manhua source research",
     }.get(language, "MangaAll — two-source unsigned research"))
+    if four_languages:
+        manifest["contentLanguages"] = ["pt-br", "pt", "en", "es"]
     files["manifest.json"] = json.dumps(
         manifest, ensure_ascii=False, indent=2
     ).encode("utf-8")
@@ -239,12 +258,15 @@ def main():
                         help="Research-only exact MangaDot JSON-LD creator evidence")
     parser.add_argument("--mangadex-internal-reading", action="store_true",
                         help="Research-only staff expansion and internally deliverable chapters")
+    parser.add_argument("--four-languages", action="store_true",
+                        help="Unsigned four-facet MangaDex research overlay")
     args = parser.parse_args()
     source = args.source.resolve()
     raw = candidate_bytes(source, manhwa_only=args.manhwa_only,
                           mangadot_creators=args.mangadot_creators,
                           original_language=args.original_language,
-                          mangadex_internal_reading=args.mangadex_internal_reading)
+                          mangadex_internal_reading=args.mangadex_internal_reading,
+                          four_languages=args.four_languages)
     if args.output is not None:
         destination = args.output.resolve()
         if "androidTest/assets" not in str(destination):

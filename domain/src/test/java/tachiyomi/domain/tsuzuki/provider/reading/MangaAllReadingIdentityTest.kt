@@ -88,6 +88,29 @@ class MangaAllReadingIdentityTest {
     }
 
     @Test
+    fun `four MangaDex language facets remain independent and source scoped`() {
+        val work = "mangadex:11111111-2222-4333-8444-555555555555"
+        val chapter = "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        val languages = listOf("en", "pt-br", "pt", "es")
+        for (requested in languages) {
+            val ref = ProviderBindingRef(mangaAllId, requested, work)
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref) shouldBe true
+            for (reported in languages + listOf("es-la", "fr", null)) {
+                MangaAllReadingIdentity.accepts(ref, chapter, reported) shouldBe (reported == requested)
+            }
+        }
+        for (language in listOf("pt", "es")) {
+            val dot = ProviderBindingRef(mangaAllId, language, "mangadot:317")
+            val fire = ProviderBindingRef(mangaAllId, language, "mangafire:729pj")
+            MangaAllReadingIdentity.supportsRequestedLanguage(dot) shouldBe false
+            MangaAllReadingIdentity.supportsRequestedLanguage(fire) shouldBe false
+        }
+        MangaAllReadingIdentity.supportsRequestedLanguage(
+            ProviderBindingRef(mangaAllId, "es-la", work),
+        ) shouldBe false
+    }
+
+    @Test
     fun `identity contract scales independently of source count and order`() {
         for (size in listOf(3, 5, 10)) {
             val contracts = (1..size).map { index ->

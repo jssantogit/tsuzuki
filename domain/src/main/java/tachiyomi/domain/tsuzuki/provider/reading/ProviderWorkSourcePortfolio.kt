@@ -37,7 +37,7 @@ object ProviderWorkSourcePortfolio {
             when {
                 facetId == "en" && candidate.externalWorkId.startsWith(MANGAALL_MANGAFIRE_PREFIX) ->
                     MANGAFIRE_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGAFIRE_PREFIX))
-                facetId in setOf("en", "pt-br") &&
+                facetId in MANGAALL_MANGADEX_LANGUAGES &&
                     candidate.externalWorkId.startsWith(MANGAALL_MANGADEX_PREFIX) -> {
                     // Exact detail + expanded authors + observed numeric chapters
                     // from the requested facet; title-only matches never qualify.

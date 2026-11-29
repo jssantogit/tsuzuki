@@ -77,6 +77,7 @@ jobs:
           python3 .github/scripts/run_mangaall_frozen30_catalog_plan.py --check-plan
           python3 .github/scripts/verify_mangaall_frozen30_mangadex_audit.py --selftest
           python3 -m py_compile .github/scripts/mangaall_code11_dual_source_unsigned.py
+          python3 .github/scripts/verify_mangaall_four_languages.py future-code11-source
           python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
