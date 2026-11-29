@@ -1348,7 +1348,7 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
-    fun `HID selection shares canonical Unicode title equivalence without removing identity marks`(): Unit = runBlocking {
+    fun `HID selection preserves exact Unicode title identity`(): Unit = runBlocking {
         val title = canonicalTitle.copy(displayTitle = "Café がく")
         for ((sourceTitle, expected) in listOf(
             "Cafe\u0301 か\u3099く" to true,

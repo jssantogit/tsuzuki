@@ -6,6 +6,7 @@ on:
       - '.github/workflows/mangaall-bokurano-catalog-rejection.yml'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentity.kt'
       - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/**'
 permissions:
   contents: read
   actions: read
