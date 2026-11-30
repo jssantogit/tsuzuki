@@ -1,0 +1,47 @@
+name: Canonical V2 — eight pending historical failure receipts
+on:
+  push:
+    branches: ['research/canonical-v2-pending-receipt-triage-*']
+    paths: ['.github/workflows/canonical-v2-pending-receipt-triage.yml', '.github/scripts/triage_canonical_v2_pending_receipts.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  receipts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read exact historical artifacts without live requests
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46418232436 | jq -e '.head_sha=="6bb2ff8f913321d9533197772f7d2de38b2a042b" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46145136795 | jq -e '.head_sha=="6f5bd6d82929a679ac88b64feafa711cf9c98d54" and .status=="completed"'
+          gh api repos/$GH_REPO/actions/runs/46145185625 | jq -e '.head_sha=="061709d54fca89942d41eeab8422f55fb65a7bfd" and .status=="completed"'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298 | jq -e '.expired==false and .workflow_run.id==46418232436'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298/zip > /tmp/queue.zip
+          unzip -q /tmp/queue.zip -d queue
+          for entry in \
+            '15264111225 46145136795 fv30-canonical-live-fv30a-0-ja' \
+            '15263766763 46145136795 fv30-canonical-live-fv30a-2-ko' \
+            '15264227191 46145136795 fv30-canonical-live-fv30c-1-ja' \
+            '15263474073 46145136795 fv30-canonical-live-fv30c-2-ko' \
+            '15263424286 46145136795 fv30-canonical-live-fv30c-2-zh' \
+            '15263482956 46145185625 fv30-canonical-live-mk30-2-ko'; do
+            read -r artifact run name <<< "$entry"
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --arg run "$run" --arg name "$name" '.expired==false and (.workflow_run.id|tostring)==$run and .name==$name'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            unzip -q "/tmp/$artifact.zip" -d "receipts/$artifact"
+          done
+          python3 .github/scripts/triage_canonical_v2_pending_receipts.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-eight-pending-receipts
+          path: pending-triage/report.json
+          if-no-files-found: error
+          retention-days: 90
