@@ -105,4 +105,14 @@ class CanonicalV2UnboundInventoryTest {
         result.terminalObserved shouldBe false
         calls.size shouldBe 1
     }
+
+    @Test
+    fun `source numeric field is preserved independently of a seasonal title`() = runTest {
+        val calls = mutableListOf<ProviderReadingChaptersRequest>()
+        val row = ProviderChapterObservation("source-510", "S7-44", rawNumber = 510.0, title = "S7-44", language = "en")
+        val source = gateway(listOf(ProviderPage(listOf(row), null)), calls)
+        val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
+        result.releases.single().rawNumber shouldBe 510.0
+        result.releases.single().label shouldBe "S7-44"
+    }
 }

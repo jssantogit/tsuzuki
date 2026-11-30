@@ -26,7 +26,12 @@ data class UnboundSourceRelease(
     val volume: Int?,
     val title: String?,
     val reportedLanguage: String?,
-)
+    val rawNumber: Double? = null,
+) {
+    init {
+        require(rawNumber == null || rawNumber.isFinite())
+    }
+}
 
 @Serializable
 data class SourceInventoryFailure(
@@ -117,7 +122,14 @@ class CaptureUnboundSourceInventory(
             }
             ids.addAll(pageIds)
             rows += page.items.map {
-                UnboundSourceRelease(it.providerChapterId, it.rawLabel, it.volume, it.title, it.language)
+                UnboundSourceRelease(
+                    it.providerChapterId,
+                    it.rawLabel,
+                    it.volume,
+                    it.title,
+                    it.language,
+                    it.rawNumber,
+                )
             }
             pages++
             if (next == null) return finish(SourceInventoryStop.TERMINAL)
