@@ -1539,6 +1539,25 @@ class DefaultSkinVisualContractTest {
         tracking shouldContain "text = statusSummary"
     }
 
+    @Test
+    fun `integration rows are compact and preserve actual configuration and connection state`() {
+        val source = readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt")
+        val row = sourceBlockStartingAt(source, "internal fun IntegrationSettingRow(")
+        val toggle = sourceBlockStartingAt(source, "internal fun IntegrationToggleRow(")
+        val credentials = sourceBlockStartingAt(source, "private fun MalClientIdConfiguration(")
+        row shouldContain ".heightIn(min = 56.dp)"
+        row shouldContain "Modifier.size(36.dp)"
+        row shouldContain "IntegrationBrandIcon(providerId = item.id.value, size = 32.dp)"
+        row shouldContain "TrackLogoIcon(tracker)"
+        row shouldContain "tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)"
+        row shouldNotContain ".defaultSkinValuePill("
+        row shouldNotContain "MR.strings.tsuzuki_mal_client_id_required"
+        credentials shouldContain "if (savedClientId.isBlank())"
+        credentials shouldContain "MR.strings.tsuzuki_mal_client_id_required"
+        toggle shouldContain ".heightIn(min = 56.dp)"
+        toggle shouldContain "onCheckedChange = onCheckedChange"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

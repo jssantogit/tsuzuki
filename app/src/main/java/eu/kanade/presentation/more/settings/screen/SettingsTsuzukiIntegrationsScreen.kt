@@ -1,6 +1,5 @@
 package eu.kanade.presentation.more.settings.screen
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +55,6 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -67,7 +65,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationSettingsItem
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationsSettingsScreenModel
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationsSettingsState
 import mihon.app.di.appGraph
-import mihon.icons.materialsymbols.MaterialSymbols
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
 import tachiyomi.i18n.MR
@@ -321,11 +318,19 @@ private fun MalClientIdConfiguration(
 ) {
     var savedClientId by remember(tracker) { mutableStateOf(tracker?.getClientId().orEmpty()) }
     var clientId by remember(tracker) { mutableStateOf(savedClientId) }
+    val colors = defaultSkinColors()
 
     Column(
         modifier = Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (savedClientId.isBlank()) {
+            Text(
+                text = stringResource(MR.strings.tsuzuki_mal_client_id_required),
+                color = colors.secondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         DefaultSkinTextField(
             value = clientId,
             onValueChange = { clientId = it },
@@ -489,34 +494,26 @@ internal fun IntegrationSettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 72.dp)
+            .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onOpen)
             .testTag("integration_root_row_${item.id.value}")
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            when {
-                item.id.value == "tsuzuki" -> IntegrationBrandIcon(providerId = "tsuzuki", size = 32.dp)
-                tracker != null -> TrackLogoIcon(tracker)
-                else -> Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .background(
-                            colors.surfaceMuted,
-                            androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                        ),
-                )
+        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            if (tracker != null) {
+                TrackLogoIcon(tracker)
+            } else {
+                IntegrationBrandIcon(providerId = item.id.value, size = 32.dp)
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.label, color = colors.foreground, fontWeight = FontWeight.Medium)
             Text(
                 stringResource(statusLabel),
-                modifier = Modifier.testTag("integration_status_${item.id.value}")
-                    .defaultSkinValuePill(colors.surfaceMuted),
-                color = colors.foreground,
+                modifier = Modifier.testTag("integration_status_${item.id.value}"),
+                color = colors.secondary,
                 style = MaterialTheme.typography.labelMedium,
             )
             if (showConnection && tracker != null) {
@@ -531,13 +528,6 @@ internal fun IntegrationSettingRow(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondary,
-                )
-            }
-            if (item.id.value == "mal" && hasRequiredConfiguration != true) {
-                Text(
-                    stringResource(MR.strings.tsuzuki_mal_client_id_required),
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
@@ -557,8 +547,8 @@ internal fun IntegrationToggleRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
