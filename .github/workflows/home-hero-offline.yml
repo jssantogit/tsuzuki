@@ -9,6 +9,7 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/more/settings/components/SettingsPresentation.kt'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzuki*Screen.kt'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsSecurityScreen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/advanced/ClearDatabaseScreen.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/entry/**'
       - 'app/src/test/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiAccountContractTest.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/search/**'

@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -36,11 +38,12 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.SourceIcon
-import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -137,31 +140,31 @@ class ClearDatabaseScreen : Screen() {
                 }
 
                 Scaffold(
-                    topBar = { scrollBehavior ->
-                        AppBar(
+                    topBar = {
+                        SettingsPageHeader(
                             title = stringResource(MR.strings.pref_clear_database),
+                            modifier = Modifier.statusBarsPadding(),
                             navigateUp = navigator::pop,
                             actions = {
                                 if (s.items.isNotEmpty()) {
-                                    AppBarActions(
-                                        actions = listOf(
-                                            AppBar.Action(
-                                                title = stringResource(MR.strings.action_select_all),
-                                                icon = MaterialSymbols.Rounded.SelectAll,
-                                                onClick = viewModel::selectAll,
-                                            ),
-                                            AppBar.Action(
-                                                title = stringResource(MR.strings.action_select_inverse),
-                                                icon = MaterialSymbols.Rounded.FlipToBack,
-                                                onClick = viewModel::invertSelection,
-                                            ),
-                                        ),
-                                    )
+                                    DefaultSkinToolbarAction(onClick = viewModel::selectAll) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.SelectAll,
+                                            contentDescription = stringResource(MR.strings.action_select_all),
+                                        )
+                                    }
+                                    DefaultSkinToolbarAction(onClick = viewModel::invertSelection) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.FlipToBack,
+                                            contentDescription = stringResource(MR.strings.action_select_inverse),
+                                        )
+                                    }
                                 }
                             },
-                            scrollBehavior = scrollBehavior,
                         )
                     },
+                    containerColor = defaultSkinColors().canvas,
+                    contentColor = defaultSkinColors().foreground,
                 ) { contentPadding ->
                     if (s.items.isEmpty()) {
                         EmptyScreen(
