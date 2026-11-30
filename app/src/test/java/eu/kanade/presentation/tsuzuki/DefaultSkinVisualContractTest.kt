@@ -1029,6 +1029,23 @@ class DefaultSkinVisualContractTest {
         header shouldContain "fun DefaultSkinSortDirectionAction("
     }
 
+    @Test
+    fun `sync choices remain explicit and equally weighted in the default skin`() {
+        val sync = readSettingsSource("SettingsTsuzukiSyncScreen.kt")
+        val conflicts = readSource("sync/SyncConflictResolutionScreen.kt")
+        sync shouldContain "SettingsPageHeader("
+        sync shouldContain "DateFormat.getDateTimeInstance().format(Date(it))"
+        sync shouldContain "onClick = screenModel::syncNow"
+        sync shouldContain "onClick = screenModel::refreshDiagnostics"
+        conflicts shouldContain "SyncConflictSide("
+        conflicts shouldContain "onResolve(stored, SyncConflictResolutionChoice.KEEP_LOCAL)"
+        conflicts shouldContain "onResolve(stored, SyncConflictResolutionChoice.KEEP_REMOTE)"
+        conflicts shouldContain "enabled = resolvingConflictKey == null"
+        conflicts shouldContain "is SyncConflictValue.Present -> value.toString()"
+        conflicts shouldNotContain "DefaultSkinPrimaryButton("
+        conflicts shouldNotContain "OutlinedButton("
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

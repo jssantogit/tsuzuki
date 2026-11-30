@@ -20,6 +20,8 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/library/CanonicalLibraryScreen.kt'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/detail/**'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/content/**'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/sync/**'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_sync.xml'
       - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/detail/CanonicalTitleScreen.kt'
       - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_content_panels.xml'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/home/interactor/GetHomeHero.kt'
