@@ -1,6 +1,7 @@
 package tachiyomi.domain.tsuzuki.chapter.model
 
 import tachiyomi.domain.tsuzuki.chapter.evidence.CanonicalChapterConfirmation
+import tachiyomi.domain.tsuzuki.identity.v2.CanonicalSupplementalIdentity
 
 /** A Tsuzuki-owned logical chapter, independent of any source release. */
 data class CanonicalChapter(
@@ -20,7 +21,17 @@ data class CanonicalChapter(
     /** Null identifies legacy rows; exact numbering is activated only with explicit trusted evidence. */
     val numberingKind: CanonicalChapterNumberingKind? = null,
     val decimalFraction: CanonicalChapterDecimalFraction? = null,
+    val supplementalIdentity: CanonicalSupplementalIdentity? = null,
 ) {
+
+    init {
+        require((type == CanonicalChapterType.SUPPLEMENTAL) == (supplementalIdentity != null))
+        supplementalIdentity?.let {
+            require(it.canonicalTitleId == canonicalTitleId && it.section.volume == volume)
+            require(baseNumber == null && part == null && alphaSuffix == null)
+            require(numberingKind == null && decimalFraction == null)
+        }
+    }
 
     val identity: CanonicalChapterIdentity
         get() = CanonicalChapterIdentity(
@@ -30,6 +41,7 @@ data class CanonicalChapter(
             alphaSuffix = alphaSuffix,
             numberingKind = numberingKind,
             decimalFraction = decimalFraction,
+            supplementalIdentity = supplementalIdentity,
         )
 
     /** Ordering is always derived from the structured canonical identity. */

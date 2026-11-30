@@ -19,6 +19,8 @@ internal object CanonicalChapterCandidateResolver {
         hasExplicitVolumePrefix: Boolean = false,
         allowUnqualifiedCandidateCreation: Boolean = false,
     ): CanonicalChapterCandidateResolution {
+        // Ordinary label/volume matching must never adopt an editorial section.
+        if (candidates.any { it.supplementalIdentity != null }) return CanonicalChapterCandidateResolution.Ambiguous
         if (candidates.isEmpty()) return CanonicalChapterCandidateResolution.NoMatch
 
         if (observedVolume == null) {

@@ -1,5 +1,6 @@
 package tachiyomi.domain.tsuzuki.chapter.model
 
+import tachiyomi.domain.tsuzuki.identity.v2.CanonicalSupplementalIdentity
 import java.util.Locale
 
 /**
@@ -16,9 +17,15 @@ data class CanonicalChapterIdentity private constructor(
     private val normalizedAlphaSuffix: String? = null,
     val numberingKind: CanonicalChapterNumberingKind? = null,
     val decimalFraction: CanonicalChapterDecimalFraction? = null,
+    val supplementalIdentity: CanonicalSupplementalIdentity? = null,
 ) : Comparable<CanonicalChapterIdentity> {
 
     init {
+        require((type == CanonicalChapterType.SUPPLEMENTAL) == (supplementalIdentity != null))
+        if (supplementalIdentity != null) {
+            require(baseNumber == null && part == null && alphaSuffix == null)
+            require(numberingKind == null && decimalFraction == null)
+        }
         require(decimalFraction == null || numberingKind == CanonicalChapterNumberingKind.DECIMAL) {
             "Only exact decimal chapters may have a decimal fraction"
         }
@@ -48,6 +55,7 @@ data class CanonicalChapterIdentity private constructor(
         alphaSuffix: String? = null,
         numberingKind: CanonicalChapterNumberingKind? = null,
         decimalFraction: CanonicalChapterDecimalFraction? = null,
+        supplementalIdentity: CanonicalSupplementalIdentity? = null,
         @Suppress("UNUSED_PARAMETER") normalizationMarker: Unit = Unit,
     ) : this(
         type = type,
@@ -56,6 +64,7 @@ data class CanonicalChapterIdentity private constructor(
         normalizedAlphaSuffix = alphaSuffix?.lowercase(Locale.ROOT),
         numberingKind = numberingKind,
         decimalFraction = decimalFraction,
+        supplementalIdentity = supplementalIdentity,
     )
 
     val alphaSuffix: String?
@@ -78,6 +87,16 @@ data class CanonicalChapterIdentity private constructor(
      */
     val sortKey: String
         get() = buildString {
+            supplementalIdentity?.let {
+                append(type.sortRank.toString().padStart(2, '0'))
+                append("|editorial|")
+                append(numberKey(it.section.volume))
+                append('|')
+                append(numberKey(it.section.ordinal))
+                append('|')
+                append(it.localKey)
+                return@buildString
+            }
             append(type.sortRank.toString().padStart(2, '0'))
             append('|')
             append(numberKey(baseNumber))
@@ -108,6 +127,9 @@ data class CanonicalChapterIdentity private constructor(
     override fun compareTo(other: CanonicalChapterIdentity): Int {
         // Do not change the legacy comparator: some historical rows may contain
         // signed numbers, for which the legacy sort key was not a numeric order.
+        if (supplementalIdentity != null || other.supplementalIdentity != null) {
+            return sortKey.compareTo(other.sortKey)
+        }
         if (numberingKind != null || other.numberingKind != null) {
             return sortKey.compareTo(other.sortKey)
         }

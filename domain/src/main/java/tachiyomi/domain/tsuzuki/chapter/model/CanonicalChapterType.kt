@@ -9,6 +9,7 @@ enum class CanonicalChapterType {
     SPECIAL,
     ONESHOT,
     UNKNOWN,
+    SUPPLEMENTAL,
     ;
 
     /** Stable display/order rank; this is deliberately not the enum ordinal. */
@@ -20,6 +21,7 @@ enum class CanonicalChapterType {
             SPECIAL -> 3
             ONESHOT -> 4
             EPILOGUE -> 5
+            SUPPLEMENTAL -> 6
             UNKNOWN -> 9
         }
 }

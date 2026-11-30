@@ -185,6 +185,9 @@ class CanonicalChapterRepositoryImpl(
      * read cannot silently replace an already stored exact identity.
      */
     private fun validateExactChapterWrite(chapter: CanonicalChapter, existing: CanonicalChapter?) {
+        check(chapter.supplementalIdentity == null && existing?.supplementalIdentity == null) {
+            "Supplemental chapter requires the reviewed editorial storage path"
+        }
         if (chapter.numberingKind != null) {
             // Validate newly constructed exact rows before persisting them.
             chapter.identity
