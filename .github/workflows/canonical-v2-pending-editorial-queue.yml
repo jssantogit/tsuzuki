@@ -1,0 +1,37 @@
+name: Canonical V2 — pending editorial review queue
+on:
+  push:
+    branches: ['research/canonical-v2-pending-editorial-queue-*']
+    paths: ['.github/workflows/canonical-v2-pending-editorial-queue.yml', '.github/scripts/stage_canonical_v2_editorial_queue.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  queue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Stage verified historical evidence without a new live
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46312303593 | jq -e '.head_sha=="8df60a88fdb5fbbb69447c8fad31b748d18fc829" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46164646793 | jq -e '.head_sha=="e958554beefbc8ee4e4134f9b619ce306cbf0d4d" and .status=="completed"'
+          for entry in '15329693786 46312303593 baseline' '15271935229 46164646793 b' '15270899455 46164646793 c'; do
+            read -r artifact run folder <<< "$entry"
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --arg run "$run" '.expired==false and (.workflow_run.id|tostring)==$run'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$folder.zip"
+            unzip -q "/tmp/$folder.zip" -d "$folder"
+          done
+          python3 .github/scripts/stage_canonical_v2_editorial_queue.py --baseline "$(find baseline -name consolidated-summary.json)" --b "$(find b -name verdict.json)" --c "$(find c -name verdict.json)"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-pending-editorial-queue
+          path: canonical-v2-editorial-queue/queue.json
+          if-no-files-found: error
+          retention-days: 90
