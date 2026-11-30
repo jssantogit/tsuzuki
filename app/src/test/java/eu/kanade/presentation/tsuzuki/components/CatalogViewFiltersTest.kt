@@ -33,6 +33,7 @@ class CatalogViewFiltersTest {
         filters.matches(manga.copy(status = CatalogItemStatus.UNKNOWN)) shouldBe false
         CatalogViewFilters().matches(manga) shouldBe true
     }
+
     @Test
     fun `visible search matches highlight all literal occurrences without changing title`() {
         val title = "Golden Time: GOLDEN"
@@ -51,5 +52,4 @@ class CatalogViewFiltersTest {
         }
         defaultSkinSearchHighlight("A+B", "+").spanStyles.map { it.start to it.end } shouldBe listOf(1 to 2)
     }
-
 }

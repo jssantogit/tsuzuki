@@ -333,7 +333,6 @@ private fun SearchFilterAction(active: Boolean, onClick: () -> Unit) {
     }
 }
 
-
 private fun LazyListScope.needsIntegrationContent(
     recentSearches: List<String>,
     onRecentSearch: (String) -> Unit,
