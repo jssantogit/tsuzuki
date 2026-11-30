@@ -141,6 +141,56 @@ class CanonicalV2SnapshotTest {
         report.quarantined shouldBe listOf(rival)
     }
 
+    private fun review() = IndependentWorkReview(
+        anchor,
+        rival,
+        ReplayOracleState.CONFIRMED,
+        listOf("https://example.org/work/1", "https://example.net/work/2"),
+        "Synthetic fixture only",
+    )
+
+    @Test
+    fun `external review cannot promote an incomplete original acquisition`() {
+        val first = original()
+        val extra = supplemental(first)
+        val packet = IndependentSnapshotReviews(
+            EvaluateCatalogReplay.sha256(first),
+            EvaluateCatalogReplay.sha256(extra),
+            listOf(review()),
+        )
+        val results = EvaluateIndependentSnapshotReviews().execute(first, extra, packet)
+        results.single().verdict shouldBe ReviewedPairVerdict.NOT_REPLAYABLE
+    }
+
+    @Test
+    fun `review cannot use duplicate reversed pairs or one source host`() {
+        val review = review()
+        shouldThrow<IllegalArgumentException> {
+            review.copy(references = listOf("https://example.org/a", "https://www.example.org/b"))
+        }
+        shouldThrow<IllegalArgumentException> {
+            IndependentSnapshotReviews(
+                "a".repeat(64),
+                "b".repeat(64),
+                listOf(review, review.copy(anchor = rival, candidate = anchor)),
+            )
+        }
+    }
+
+    @Test
+    fun `review packet must identify the exact supplemental artifact`() {
+        val first = original()
+        val extra = supplemental(first)
+        val packet = IndependentSnapshotReviews(
+            EvaluateCatalogReplay.sha256(first),
+            "0".repeat(64),
+            listOf(review()),
+        )
+        shouldThrow<IllegalArgumentException> {
+            EvaluateIndependentSnapshotReviews().execute(first, extra, packet)
+        }
+    }
+
     @Test
     fun `different original artifact cannot authorize the supplemental capture`() {
         val first = original()

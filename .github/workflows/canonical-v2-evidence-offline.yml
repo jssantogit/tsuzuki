@@ -50,7 +50,7 @@ jobs:
           snapshots = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SnapshotTest*.xml'))
           assert len(snapshots) == 1
           sn = ET.parse(snapshots[0]).getroot()
-          assert int(sn.attrib['tests']) >= 6
+          assert int(sn.attrib['tests']) >= 9
           assert all(int(sn.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           supplemental = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SupplementalDiscoveryTest*.xml'))
           assert len(supplemental) == 1
