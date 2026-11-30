@@ -26,18 +26,28 @@ jobs:
       - name: Verify Host contracts without source requests
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply --stacktrace
-          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:testDebugUnitTest --tests '*MangaFireInventoryEvidenceGatewayTest' --tests '*ScriptProviderReadingGatewayTest' --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:testDebugUnitTest --tests '*MangaFireInventoryEvidenceGatewayTest' --stacktrace
+          mkdir -p host-test-reports
+          cp app/build/test-results/testDebugUnitTest/TEST-*MangaFireInventoryEvidenceGatewayTest.xml host-test-reports/
+          bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest --tests '*ScriptProviderReadingGatewayTest' --stacktrace
+          cp app/build/test-results/testDebugUnitTest/TEST-*ScriptProviderReadingGatewayTest.xml host-test-reports/
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
-          root = Path('app/build/test-results/testDebugUnitTest')
+          root = Path('host-test-reports')
           for name, minimum in [('MangaFireInventoryEvidenceGatewayTest', 3), ('ScriptProviderReadingGatewayTest', 1)]:
               reports = list(root.glob('*'+name+'*.xml'))
-              assert len(reports) == 1
+              assert len(reports) == 1, (name, reports)
               report = ET.parse(reports[0]).getroot()
-              assert int(report.attrib['tests']) >= minimum
+              assert int(report.attrib['tests']) >= minimum, (name, report.attrib)
               assert all(int(report.attrib.get(k,0)) == 0 for k in ('failures','errors','skipped'))
           PY
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: host-test-reports
+          path: host-test-reports/
+          if-no-files-found: ignore
       - name: Require committed formatting
         if: always()
         run: git diff --exit-code -- app/
