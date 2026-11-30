@@ -303,7 +303,7 @@ fun ReaderDefaultSkinChrome(
                         )
                     }
                     Box {
-                        DefaultSkinToolbarAction(onClick = { moreExpanded = true }) {
+                        DefaultSkinToolbarAction(onClick = { moreExpanded = true }, compact = false) {
                             val label = stringResource(MR.strings.label_more)
                             Canvas(
                                 Modifier.size(20.dp).semantics { contentDescription = label },

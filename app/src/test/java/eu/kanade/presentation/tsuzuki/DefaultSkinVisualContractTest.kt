@@ -1411,6 +1411,21 @@ class DefaultSkinVisualContractTest {
         hero shouldContain "compact = false"
     }
 
+    @Test
+    fun `circular toolbar surfaces shrink independently from accessible targets`() {
+        val toolbar = readSource("components/DefaultSkinNavigationHeader.kt")
+        val action = sourceBlockStartingAt(toolbar, "internal fun DefaultSkinToolbarAction(")
+        val sort = sourceBlockStartingAt(toolbar, "internal fun DefaultSkinSortDirectionAction(")
+        toolbar shouldContain "compact: Boolean = true"
+        action shouldContain "modifier.size(48.dp)"
+        action shouldContain "if (compact) 20.dp else 24.dp"
+        action shouldContain "onClick = onClick"
+        action shouldContain "enabled = enabled"
+        sort shouldContain ".size(48.dp)"
+        sort shouldContain "radius = 20.dp.toPx()"
+        sort shouldContain "role = Role.RadioButton"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

@@ -2,7 +2,6 @@ package eu.kanade.presentation.tsuzuki.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -20,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -46,6 +46,7 @@ internal fun DefaultSkinToolbarAction(
     enabled: Boolean = true,
     filled: Boolean = true,
     emphasized: Boolean = false,
+    compact: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -60,7 +61,9 @@ internal fun DefaultSkinToolbarAction(
     IconButton(
         onClick = onClick,
         modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action)
-            .background(background),
+            .drawBehind {
+                drawCircle(color = background, radius = (if (compact) 20.dp else 24.dp).toPx())
+            },
         enabled = enabled,
         content = content,
     )
@@ -191,7 +194,7 @@ internal fun DefaultSkinSortDirectionAction(
         modifier = Modifier
             .size(48.dp)
             .clip(DefaultSkinShape.Pill)
-            .background(background)
+            .drawBehind { drawCircle(color = background, radius = 20.dp.toPx()) }
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
