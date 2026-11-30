@@ -139,11 +139,11 @@ fun FolderCatalogScreen(
                 ) {
                     Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
                 }
-                DefaultSkinToolbarAction(onClick = { showFilters = true }) {
+                DefaultSkinToolbarAction(onClick = { showFilters = true }, emphasized = filters.active) {
                     Icon(
                         MaterialSymbols.Rounded.FilterList,
                         stringResource(MR.strings.tsuzuki_library_filters),
-                        tint = if (filters.active) colors.foreground else colors.secondary,
+                        tint = if (filters.active) colors.onAccent else colors.foreground,
                     )
                 }
             }

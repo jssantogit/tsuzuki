@@ -379,11 +379,11 @@ private fun SearchField(
 @Composable
 private fun SearchFilterAction(active: Boolean, onClick: () -> Unit) {
     val colors = defaultSkinColors()
-    DefaultSkinToolbarAction(onClick = onClick) {
+    DefaultSkinToolbarAction(onClick = onClick, emphasized = active) {
         Icon(
             MaterialSymbols.Rounded.FilterList,
             stringResource(MR.strings.tsuzuki_library_filters),
-            tint = if (active) colors.foreground else colors.secondary,
+            tint = if (active) colors.onAccent else colors.foreground,
         )
     }
 }

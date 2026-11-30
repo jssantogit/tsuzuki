@@ -1155,6 +1155,21 @@ class DefaultSkinVisualContractTest {
         schema shouldContain "ProtoBufSchemaGenerator.generateSchemaText(Backup.serializer().descriptor)"
     }
 
+    @Test
+    fun `filter actions distinguish applied filters without changing their callbacks`() {
+        val toolbar = readSource("components/DefaultSkinNavigationHeader.kt")
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        toolbar shouldContain "emphasized: Boolean = false"
+        toolbar shouldContain "emphasized && enabled -> colors.accent"
+        toolbar shouldContain "!filled -> Color.Transparent"
+        toolbar shouldContain "modifier.size(48.dp)"
+        search shouldContain "DefaultSkinToolbarAction(onClick = onClick, emphasized = active)"
+        search shouldContain "tint = if (active) colors.onAccent else colors.foreground"
+        browse shouldContain "onClick = { showFilters = true }, emphasized = filters.active"
+        browse shouldContain "tint = if (filters.active) colors.onAccent else colors.foreground"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

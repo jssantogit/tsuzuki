@@ -44,13 +44,22 @@ internal fun DefaultSkinToolbarAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     filled: Boolean = true,
+    emphasized: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val background by animateColorAsState(
+        targetValue = when {
+            !filled -> Color.Transparent
+            emphasized && enabled -> colors.accent
+            else -> colors.surfaceMuted
+        },
+        label = "toolbarActionBackground",
+    )
     IconButton(
         onClick = onClick,
         modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action)
-            .background(if (filled) colors.surfaceMuted else Color.Transparent),
+            .background(background),
         enabled = enabled,
         content = content,
     )
