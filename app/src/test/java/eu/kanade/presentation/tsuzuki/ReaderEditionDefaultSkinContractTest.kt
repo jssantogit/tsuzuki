@@ -8,6 +8,24 @@ import java.nio.file.Path
 
 class ReaderEditionDefaultSkinContractTest {
     @Test
+    fun `reader header reserves space for chapter identity and uses a neutral scrubber`() {
+        val chrome = source("presentation/reader/ReaderDefaultSkinChrome.kt")
+        chrome shouldContain "Modifier.weight(1f, fill = false)"
+        chrome shouldContain "overflow = TextOverflow.Ellipsis"
+        chrome shouldContain "chapterLabel"
+        chrome shouldContain "Canvas(Modifier.fillMaxWidth().height(6.dp))"
+        chrome shouldContain "thumbColor = colors.accent"
+        chrome shouldContain "onPageIndexChange(it.roundToInt() - 1)"
+        chrome shouldContain "onValueChangeFinished = onPageIndexChangeFinished"
+        chrome shouldNotContain "MaterialTheme.colorScheme"
+        val activity = source("tachiyomi/ui/reader/ReaderActivity.kt")
+        activity shouldContain "readerHeaderChapterNumber("
+        activity shouldContain "?.displayTitle"
+        val viewModel = source("tachiyomi/ui/reader/ReaderViewModel.kt")
+        viewModel shouldContain "canonicalTitleRepository.getByIdAsFlow(titleId)"
+    }
+
+    @Test
     fun `reader source dialog uses the active Default Skin palette`() {
         val context = source("presentation/reader/ReaderSessionCards.kt")
             .substringAfter("fun ReaderContextCard(")
@@ -78,7 +96,7 @@ class ReaderEditionDefaultSkinContractTest {
         val picker = source("presentation/tsuzuki/detail/CanonicalTitleDetailScreen.kt")
             .substringAfter("DetailsSheet.EDITION -> Column(")
             .substringBefore("DetailsSheet.INVENTORY -> Column(")
-        picker shouldContain "OutlinedTextFieldDefaults.colors("
+        picker shouldContain "DefaultSkinTextField("
         picker shouldContain "DefaultSkinShape.Card"
         picker shouldContain "colors.outline"
         picker shouldContain "colors.accent"

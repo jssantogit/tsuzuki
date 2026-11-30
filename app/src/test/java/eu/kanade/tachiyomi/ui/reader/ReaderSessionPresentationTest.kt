@@ -78,6 +78,19 @@ class ReaderSessionPresentationTest {
     }
 
     @Test
+    fun `reader header uses factual chapter numbers rather than source titles or stale legacy values`() {
+        readerHeaderChapterNumber(true, chapters[0], 99f) shouldBe "12"
+        readerHeaderChapterNumber(true, chapters[1], 12f) shouldBe "12.5"
+        readerHeaderChapterNumber(true, chapters[2], 12f) shouldBe "12a"
+        readerHeaderChapterNumber(true, chapters[3], 0f) shouldBe null
+        readerHeaderChapterNumber(true, null, 99f) shouldBe null
+        readerHeaderChapterNumber(false, null, 1f) shouldBe "1"
+        readerHeaderChapterNumber(false, null, 3.1f) shouldBe "3.1"
+        readerHeaderChapterNumber(false, null, -1f) shouldBe null
+        readerHeaderChapterNumber(false, null, Float.NaN) shouldBe null
+    }
+
+    @Test
     fun `repository order and gaps remain intact`() {
         readerCanonicalChapters(chapters).map { it.id } shouldBe chapters.map { it.id }
         readerCanonicalChapters(chapters).map { it.displayNumber } shouldBe listOf("12", "12.5", "12a", "", "18")
