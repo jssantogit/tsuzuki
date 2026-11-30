@@ -22,7 +22,10 @@ import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.data.tsuzuki.kitsu.client.KitsuHttpClient
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.identity.v2.CapturePairedCatalogEvidence
+import tachiyomi.domain.tsuzuki.identity.v2.CaptureSupplementalDiscovery
+import tachiyomi.domain.tsuzuki.identity.v2.EvaluateCatalogReplay
 import tachiyomi.domain.tsuzuki.identity.v2.PairedCatalogCapture
+import tachiyomi.domain.tsuzuki.identity.v2.SupplementalDiscoveryCapture
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -47,6 +50,7 @@ class CanonicalV2CatalogCaptureInstrumentedTest {
         val instrument = InstrumentationRegistry.getInstrumentation()
         val args = InstrumentationRegistry.getArguments()
         assertEquals("I_ACCEPT_CANONICAL_V2_CAPTURE_ONLY", args.getString("canonicalV2CaptureOptIn"))
+        val supplementalDigest = args.getString("canonicalV2SupplementalSha256")
         val target = instrument.targetContext
         assertEquals("app.tsuzuki.dev", target.packageName)
         assertTrue(
@@ -93,10 +97,25 @@ class CanonicalV2CatalogCaptureInstrumentedTest {
         }
         val output = File(target.filesDir, "canonical-v2-capture.json")
         require(!output.exists())
-        val capture = withTimeout(780_000L) {
-            CapturePairedCatalogEvidence(registry, System::currentTimeMillis).execute(request.title, format)
+        val bytes = if (supplementalDigest == null) {
+            val capture = withTimeout(780_000L) {
+                CapturePairedCatalogEvidence(registry, System::currentTimeMillis).execute(request.title, format)
+            }
+            Json.encodeToString(PairedCatalogCapture.serializer(), capture).encodeToByteArray()
+        } else {
+            val file = File(target.filesDir, "canonical-v2-original.json")
+            require(file.isFile && file.length() in 1L..4_000_000L)
+            val original = file.readBytes()
+            require(EvaluateCatalogReplay.sha256(original) == supplementalDigest)
+            val paired = Json.decodeFromString<PairedCatalogCapture>(original.decodeToString())
+            require(paired.title == request.title && paired.format == format.name)
+            val capture = withTimeout(780_000L) {
+                requireNotNull(
+                    CaptureSupplementalDiscovery(registry, System::currentTimeMillis).execute(original, supplementalDigest),
+                )
+            }
+            Json.encodeToString(SupplementalDiscoveryCapture.serializer(), capture).encodeToByteArray()
         }
-        val bytes = Json.encodeToString(PairedCatalogCapture.serializer(), capture).encodeToByteArray()
         require(bytes.size in 1..4_000_000)
         // Private file, extracted by run-as. Never log raw HTTP, headers or response data.
         output.writeBytes(bytes)

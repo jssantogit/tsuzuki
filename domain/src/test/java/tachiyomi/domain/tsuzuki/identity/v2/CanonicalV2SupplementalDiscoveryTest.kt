@@ -21,7 +21,15 @@ class CanonicalV2SupplementalDiscoveryTest {
         val reports = listOf(
             CatalogCaptureReport("kitsu", "Work", CatalogCaptureState.COMPLETE, 1, setOf(ref), setOf(ref), setOf(ref)),
             CatalogCaptureReport("mal", "Work", CatalogCaptureState.COMPLETE, 1, emptySet(), emptySet(), emptySet()),
-            CatalogCaptureReport("mangaupdates", "Work", CatalogCaptureState.PARTIAL, 1, emptySet(), emptySet(), emptySet()),
+            CatalogCaptureReport(
+                "mangaupdates",
+                "Work",
+                CatalogCaptureState.PARTIAL,
+                1,
+                emptySet(),
+                emptySet(),
+                emptySet(),
+            ),
         )
         val counts = AcquisitionCounts(0, 0, 0, 0)
         val paired = PairedCatalogCapture(
