@@ -111,7 +111,7 @@ class ResolveWorkEvidence {
         if (a.startYear != null && b.startYear != null && a.startYear != b.startYear) {
             return decision(WorkRelation.CONFLICT, WorkReason.YEAR_CONFLICT)
         }
-        if (a.creditsComplete && b.creditsComplete && comparablePersonConflict(a, b)) {
+        if (a.creditsComplete && b.creditsComplete && comparablePersonConflict(a, b, people)) {
             return decision(WorkRelation.CONFLICT, WorkReason.PERSON_CONFLICT)
         }
         if (a.ref in b.publishedLinks || b.ref in a.publishedLinks) {
@@ -136,16 +136,48 @@ class ResolveWorkEvidence {
         return decision(WorkRelation.UNRESOLVED, WorkReason.MISSING_INDEPENDENT_FACTS)
     }
 
-    private fun comparablePersonConflict(a: WorkEvidence, b: WorkEvidence): Boolean =
-        CreditRole.entries.any { role ->
-            val left = a.credits.filter { it.role == role }.mapNotNull { it.person }.toSet()
-            val right = b.credits.filter { it.role == role }.mapNotNull { it.person }.toSet()
-            (left.map { it.provider }.toSet() intersect right.map { it.provider }.toSet()).any { provider ->
-                val l = left.filter { it.provider == provider }.toSet()
-                val r = right.filter { it.provider == provider }.toSet()
-                l.isNotEmpty() && r.isNotEmpty() && l.intersect(r).isEmpty()
+    private fun comparablePersonConflict(
+        a: WorkEvidence,
+        b: WorkEvidence,
+        people: Map<EvidenceRef, PersonEvidence>,
+    ): Boolean {
+        // A direct person ID is itself a claim. Only complete person details
+        // may add independently published crosswalks; never infer from names.
+        fun claims(ref: EvidenceRef): Set<EvidenceRef> =
+            people[ref]?.takeIf { it.state == ObservationState.COMPLETE }?.publishedLinks.orEmpty() + ref
+
+        return CreditRole.entries.any { role ->
+            val left = a.credits.filter { it.role == role }.mapNotNull { it.person }.distinct()
+            val right = b.credits.filter { it.role == role }.mapNotNull { it.person }.distinct()
+            val l = left.map(::claims)
+            val r = right.map(::claims)
+            // A contradictory record cannot donate proof even if the work
+            // crosswalk is explicit. Do not compare unions of different people.
+            val invalid = (l + r).any { ids -> ids.groupBy { it.provider }.values.any { it.size > 1 } }
+            val disjoint = l.any { x ->
+                r.isNotEmpty() && r.all { y ->
+                    val sharedNamespaces = x.map { it.provider }.toSet() intersect y.map { it.provider }.toSet()
+                    sharedNamespaces.any { provider ->
+                        x.filter { it.provider == provider }.toSet()
+                            .intersect(y.filter { it.provider == provider }.toSet()).isEmpty()
+                    }
+                }
+            } || r.any { y ->
+                l.isNotEmpty() && l.all { x ->
+                    val sharedNamespaces = x.map { it.provider }.toSet() intersect y.map { it.provider }.toSet()
+                    sharedNamespaces.any { provider ->
+                        x.filter { it.provider == provider }.toSet()
+                            .intersect(y.filter { it.provider == provider }.toSet()).isEmpty()
+                    }
+                }
             }
+            // Unknown person IDs in a role can still represent the missing
+            // match; complete credit lists are not complete person mappings.
+            val allAnchored = a.credits.filter { it.role == role }.all { it.person != null } &&
+                b.credits.filter { it.role == role }.all { it.person != null }
+            invalid || (allAnchored && disjoint)
         }
+    }
 
     private fun matches(
         left: CreditEvidence,
@@ -155,7 +187,13 @@ class ResolveWorkEvidence {
         if (left.role != right.role) return false
         val a = left.person ?: return false
         val b = right.person ?: return false
-        if (a == b) return true
+        if (a == b) {
+            val row = people[a]
+            return row == null || (
+                row.state == ObservationState.COMPLETE &&
+                    (row.publishedLinks + a).groupBy { it.provider }.values.none { it.size > 1 }
+                )
+        }
         val x = people[a]?.takeIf { it.state == ObservationState.COMPLETE } ?: return false
         val y = people[b]?.takeIf { it.state == ObservationState.COMPLETE } ?: return false
         val first = x.publishedLinks + x.ref

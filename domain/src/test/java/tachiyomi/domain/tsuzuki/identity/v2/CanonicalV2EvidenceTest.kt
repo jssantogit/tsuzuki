@@ -74,6 +74,54 @@ class CanonicalV2EvidenceTest {
     }
 
     @Test
+    fun `conflicting published person crosswalks veto work links even across namespaces`() {
+        val x = EvidenceRef("mal", EvidenceEntity.PERSON, "10")
+        val y = EvidenceRef("kitsu", EvidenceEntity.PERSON, "11")
+        val left = work(a).copy(
+            publishedLinks = setOf(b),
+            credits = listOf(CreditEvidence(CreditRole.AUTHOR, "Writer A", x)),
+        )
+        val right = work(b).copy(credits = listOf(CreditEvidence(CreditRole.AUTHOR, "Writer B", y)))
+        val people = listOf(
+            PersonEvidence(x, ObservationState.COMPLETE, 1, setOf("Writer A"), setOf(y.copy(id = "12"))),
+            PersonEvidence(y, ObservationState.COMPLETE, 1, setOf("Writer B")),
+        )
+        engine.execute(EvidenceReplay(works = listOf(left, right), people = people), a)
+            .decisions.single().reason shouldBe WorkReason.PERSON_CONFLICT
+    }
+
+    @Test
+    fun `one matching staff member cannot hide another contradictory person`() {
+        val left = work(a).copy(
+            publishedLinks = setOf(b),
+            credits = listOf(
+                CreditEvidence(CreditRole.AUTHOR, "Writer", p),
+                CreditEvidence(CreditRole.AUTHOR, "Second", p.copy(id = "4")),
+            ),
+        )
+        val right = work(b).copy(
+            credits = listOf(
+                CreditEvidence(CreditRole.AUTHOR, "Writer", p),
+                CreditEvidence(CreditRole.AUTHOR, "Other", p.copy(id = "5")),
+            ),
+        )
+        engine.execute(EvidenceReplay(works = listOf(left, right)), a)
+            .decisions.single().reason shouldBe WorkReason.PERSON_CONFLICT
+        val partialIds = right.copy(credits = listOf(right.credits.first(), CreditEvidence(CreditRole.AUTHOR, "Other")))
+        engine.execute(EvidenceReplay(works = listOf(left, partialIds)), a)
+            .decisions.single().relation shouldBe WorkRelation.PUBLISHED_LINK
+    }
+
+    @Test
+    fun `ambiguous person records cannot donate shared person identity`() {
+        val person = PersonEvidence(p, ObservationState.COMPLETE, 1, setOf("Writer"), setOf(p.copy(id = "4")))
+        val replay = EvidenceReplay(works = listOf(work(a), work(b)), people = listOf(person))
+        engine.execute(replay, a).corroborated shouldBe emptySet()
+        val partial = person.copy(state = ObservationState.PARTIAL, publishedLinks = emptySet())
+        engine.execute(replay.copy(people = listOf(partial)), a).corroborated shouldBe emptySet()
+    }
+
+    @Test
     fun `competing linked records cannot be settled by majority`() {
         val rival = b.copy(id = "72")
         val replay = EvidenceReplay(works = listOf(work(a), work(b), work(rival)))
