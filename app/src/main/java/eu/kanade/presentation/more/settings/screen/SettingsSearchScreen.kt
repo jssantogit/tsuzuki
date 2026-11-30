@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -103,7 +104,7 @@ class SettingsSearchScreen : Screen() {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                     shape = DefaultSkinShape.Field,
                     color = colors.surface,
                     border = BorderStroke(1.dp, colors.outline),
@@ -113,14 +114,15 @@ class SettingsSearchScreen : Screen() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .padding(start = 16.dp, end = 4.dp),
+                            .heightIn(min = 48.dp)
+                            .padding(start = 12.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Search,
                             contentDescription = null,
+                            modifier = Modifier.size(20.dp),
                             tint = colors.secondary,
                         )
                         BasicTextField(
