@@ -155,14 +155,21 @@ class AnalyzeUnboundSequences {
             .sortedWith(compareBy({ it.key.first }, { it.key.second ?: 0 }))
             .map { (key, rows) ->
                 val local = rows.groupBy { it.seasonChapter }
-                val collection = rows.filter { it.collectionNumber != null }.groupBy { requireNotNull(it.collectionNumber) }
+                val collection = rows.filter { it.collectionNumber != null }
+                    .groupBy { requireNotNull(it.collectionNumber) }
+                val localConflicts = local.filterValues { group ->
+                    group.mapNotNull { it.collectionNumber }.distinct().size > 1
+                }
+                val collectionConflicts = collection.filterValues { group ->
+                    group.map { it.seasonChapter }.distinct().size > 1
+                }
                 SeasonalSequenceDiagnostic(
                     key.first,
                     key.second,
                     rows.sortedBy { it.releaseId },
                     local.filterValues { it.size > 1 }.keys.sorted(),
-                    local.filterValues { group -> group.mapNotNull { it.collectionNumber }.distinct().size > 1 }.keys.sorted(),
-                    collection.filterValues { group -> group.map { it.seasonChapter }.distinct().size > 1 }.keys.sorted(),
+                    localConflicts.keys.sorted(),
+                    collectionConflicts.keys.sorted(),
                     rows.mapNotNull { row -> row.collectionNumber?.minus(row.seasonChapter) }.toSortedSet(),
                 )
             }
