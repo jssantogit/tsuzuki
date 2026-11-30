@@ -1131,6 +1131,24 @@ class DefaultSkinVisualContractTest {
         database shouldNotContain "AlertDialog("
     }
 
+    @Test
+    fun `diagnostics preserve raw technical output with canonical copy controls`() {
+        val worker = readSettingsSource("debug/WorkerInfoScreen.kt")
+        val schema = readSettingsSource("debug/BackupSchemaScreen.kt")
+        listOf(worker, schema).forEach { source ->
+            source shouldContain "SettingsPageHeader("
+            source shouldContain "DefaultSkinToolbarAction("
+            source shouldContain "MR.strings.action_copy_to_clipboard"
+            source shouldContain "FontFamily.Monospace"
+            source shouldContain "softWrap = false"
+            source shouldNotContain "AppBar("
+        }
+        worker shouldContain "context.copyToClipboard(TITLE, enqueued + finished + running)"
+        worker shouldContain "WorkQuery.fromStates(WorkInfo.State.RUNNING)"
+        schema shouldContain "context.copyToClipboard(TITLE, schema)"
+        schema shouldContain "ProtoBufSchemaGenerator.generateSchemaText(Backup.serializer().descriptor)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
