@@ -9,6 +9,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderError
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
@@ -25,6 +26,7 @@ class CanonicalV2SourceDiscoveryTest {
     private fun gateway(
         pages: List<ProviderPage<ProviderWorkCandidate>?>,
         calls: MutableList<ProviderReadingLookupRequest>,
+        failure: ProviderError = ProviderError(ProviderErrorCode.HOST_ERROR, true),
     ) = object : ProviderReadingGateway {
         override suspend fun lookup(
             providerId: ProviderId,
@@ -33,7 +35,7 @@ class CanonicalV2SourceDiscoveryTest {
             providerId shouldBe provider
             calls += request
             return pages[calls.lastIndex]?.let { ProviderCallResult.Success(it) }
-                ?: ProviderCallResult.Failure(ProviderError(ProviderErrorCode.HOST_ERROR, true))
+                ?: ProviderCallResult.Failure(failure)
         }
 
         override suspend fun chapters(
@@ -158,6 +160,48 @@ class CanonicalV2SourceDiscoveryTest {
         result.stop shouldBe SourceInventoryStop.INVALID_PAGE
         result.candidates.map { it.hid } shouldBe full.map { it.externalWorkId }
         result.queryReceipts.map { it.acceptedPages } shouldBe listOf(1, 1)
+    }
+
+    @Test
+    fun `explicit HTTP refusal preserves accepted observations and skips every later alias`() = runTest {
+        for (status in listOf(401, 403, 429)) {
+            val calls = mutableListOf<ProviderReadingLookupRequest>()
+            val source = gateway(
+                listOf(ProviderPage(listOf(first), ProviderCursor("next")), null),
+                calls,
+                ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.HTTP_ERROR, status),
+            )
+            val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(
+                provider,
+                "en",
+                listOf("Work", "Alias", "Other"),
+            )
+            calls.size shouldBe 2
+            result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
+            result.candidates.single().hid shouldBe first.externalWorkId
+            result.queryReceipts.map { it.acceptedPages } shouldBe listOf(1, 0, 0)
+            result.queryReceipts.first().httpStatus shouldBe status
+            result.queryReceipts.drop(1).map { it.failureCode } shouldBe
+                listOf("SKIPPED_AFTER_REFUSAL", "SKIPPED_AFTER_REFUSAL")
+        }
+    }
+
+    @Test
+    fun `typed denial without HTTP status also stops discovery`() = runTest {
+        val failures = listOf(
+            ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.CHALLENGE_BLOCKED),
+            ProviderError(ProviderErrorCode.AUTH_REQUIRED, false),
+            ProviderError(ProviderErrorCode.PERMISSION_DENIED, false),
+        )
+        for (failure in failures) {
+            val calls = mutableListOf<ProviderReadingLookupRequest>()
+            val source = gateway(listOf(null), calls, failure)
+            val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+            calls.size shouldBe 1
+            result.queryReceipts.first().sourceFailureCode shouldBe failure.sourceFailureCode?.name
+            result.queryReceipts.last().failureCode shouldBe "SKIPPED_AFTER_REFUSAL"
+            result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
+        }
     }
 }
 
