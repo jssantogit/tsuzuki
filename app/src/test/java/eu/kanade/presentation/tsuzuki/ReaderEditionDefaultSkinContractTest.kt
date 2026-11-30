@@ -35,12 +35,18 @@ class ReaderEditionDefaultSkinContractTest {
         val context = source("presentation/reader/ReaderSessionCards.kt")
             .substringAfter("fun ReaderContextCard(")
             .substringBefore("fun ColumnScope.ReaderChaptersCard(")
-        context shouldContain "val colors = defaultSkinColors()"
-        context shouldContain "shape = DefaultSkinShape.Card"
-        context shouldContain "color = colors.surface"
-        context shouldContain "contentColor = colors.foreground"
-        context shouldContain "border = BorderStroke(1.dp, colors.outline)"
-        context shouldContain "DefaultSkinTextAction("
+        context shouldContain "DefaultSkinCardSurface("
+        context shouldContain "outlineAlpha = 1f"
+        context shouldContain "DefaultSkinSheetHeader(title)"
+        context shouldContain "DefaultSkinToolbarAction(onClick = onDismiss)"
+        context shouldContain "MaterialSymbols.Rounded.Close"
+        val cards = source("presentation/reader/ReaderSessionCards.kt")
+        cards shouldContain "DefaultSkinTextField("
+        cards shouldContain "resolveReaderChapterJump(chapters, jump)"
+        cards shouldContain "SettingsPreferenceSwitchIndicator("
+        cards shouldContain "DefaultSkinSingleChoiceOptions("
+        cards shouldNotContain "MaterialTheme.colorScheme.primary"
+        cards shouldNotContain "OutlinedTextField("
         context shouldNotContain "MaterialTheme.colorScheme.surface"
     }
 
@@ -93,6 +99,9 @@ class ReaderEditionDefaultSkinContractTest {
         val sourceCard = source("presentation/reader/ReaderSourceCard.kt")
         sourceCard shouldNotContain "MR.strings.tsuzuki_reader_available_source"
         sourceCard shouldContain "MR.strings.tsuzuki_reader_current_source"
+        sourceCard shouldContain "it.readerSourceKey == activeProviderSourceKey"
+        sourceCard shouldContain "it.option.key == activeOptionKey"
+        sourceCard shouldContain "readerProviderSourceName(option.contentSourceId)"
         sourceCard shouldContain "option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)"
     }
 
