@@ -70,6 +70,7 @@ fun ReaderSettingsDialog(
                     labels = tabTitles,
                     selectedIndex = pagerState.currentPage,
                     onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+                    compact = false,
                 )
                 HorizontalPager(
                     modifier = Modifier.animateContentSize(),

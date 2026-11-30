@@ -1426,6 +1426,20 @@ class DefaultSkinVisualContractTest {
         sort shouldContain "role = Role.RadioButton"
     }
 
+    @Test
+    fun `compact panel tabs preserve accessible selection and allow legacy geometry`() {
+        val controls = readSource("components/DefaultSkinPanelControls.kt")
+        val tabs = sourceBlockStartingAt(controls, "internal fun DefaultSkinPanelTabs(")
+        controls shouldContain "compact: Boolean = true"
+        tabs shouldContain "vertical = if (compact) 4.dp else 8.dp"
+        tabs shouldContain ".padding(if (compact) 2.dp else 4.dp)"
+        tabs shouldContain ".heightIn(min = 48.dp)"
+        tabs shouldContain ".selectableGroup()"
+        tabs shouldContain "role = selectionRole"
+        tabs shouldContain "enabled = enabled"
+        tabs shouldContain "onClick = { onSelect(index) }"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

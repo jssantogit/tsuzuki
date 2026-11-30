@@ -43,17 +43,18 @@ internal fun DefaultSkinPanelTabs(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     selectionRole: Role = Role.Tab,
+    compact: Boolean = true,
 ) {
     val colors = defaultSkinColors()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 8.dp)
             .clip(DefaultSkinShape.Pill)
             .background(colors.surfaceMuted)
             .selectableGroup()
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(if (compact) 2.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         labels.forEachIndexed { index, label ->
@@ -74,7 +75,7 @@ internal fun DefaultSkinPanelTabs(
                         role = selectionRole,
                         onClick = { onSelect(index) },
                     )
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = if (compact) 6.dp else 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

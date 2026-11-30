@@ -241,6 +241,7 @@ class ReaderEditionDefaultSkinContractTest {
         tabs shouldContain "selected = selected"
         tabs shouldContain "onClick = { onSelect(index) }"
         dialog shouldNotContain "selectionRole ="
+        dialog shouldContain "compact = false"
         controls shouldContain "role = Role.RadioButton"
     }
 
