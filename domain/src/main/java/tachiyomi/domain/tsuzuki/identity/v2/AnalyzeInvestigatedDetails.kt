@@ -53,12 +53,14 @@ class AnalyzeInvestigatedDetails {
         val captured = Json.decodeFromString<DetailInvestigationCapture>(
             details.decodeToString(throwOnInvalidSequence = true),
         )
-        require(captured.plan == PlanDetailInvestigation().execute(
-            original,
-            originalSha256,
-            supplemental,
-            supplementalSha256,
-        ))
+        require(
+            captured.plan == PlanDetailInvestigation().execute(
+                original,
+                originalSha256,
+                supplemental,
+                supplementalSha256,
+            ),
+        )
         val first = Json.decodeFromString<PairedCatalogCapture>(original.decodeToString()).v2
         val extra = Json.decodeFromString<SupplementalDiscoveryCapture>(supplemental.decodeToString()).capture
         val known = combined.capture.replay
