@@ -1680,6 +1680,21 @@ class DefaultSkinVisualContractTest {
         integrations shouldContain "MR.strings.tsuzuki_tracking_source_missing"
     }
 
+    @Test
+    fun `tracking account detail follows compact gutters and preserves actual connection and recovery`() {
+        val tracking = trackingService()
+        val content = sourceBlockStartingAt(tracking, "private fun TrackingServiceContent(")
+        content shouldContain "start = DefaultSkinSpacing.PageHorizontal"
+        content shouldContain "end = DefaultSkinSpacing.PageHorizontal"
+        content shouldContain "TrackLogoIcon(tracker)"
+        content shouldNotContain "defaultSkinValuePill("
+        content shouldContain "tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)"
+        content shouldContain "enabled = isLoggedIn || canStartLogin"
+        content shouldContain "tracker.loginNoop()"
+        content shouldContain "onClick = onOpenProviders"
+        content shouldContain "onConfigureSource(source)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

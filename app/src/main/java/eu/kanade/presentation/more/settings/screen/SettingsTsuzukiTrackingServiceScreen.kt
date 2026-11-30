@@ -44,7 +44,6 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -211,17 +210,17 @@ private fun TrackingServiceContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            bottom = 32.dp,
+            start = DefaultSkinSpacing.PageHorizontal,
+            end = DefaultSkinSpacing.PageHorizontal,
+            bottom = DefaultSkinSpacing.Section,
         ),
         verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Row),
     ) {
         item(key = "account") {
             DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TrackLogoIcon(tracker)
@@ -243,8 +242,7 @@ private fun TrackingServiceContent(
                                     MR.strings.tsuzuki_tracking_not_connected
                                 },
                             ),
-                            modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
-                            color = colors.foreground,
+                            color = colors.secondary,
                             style = MaterialTheme.typography.labelMedium,
                         )
                         if (isLoggedIn) {
@@ -264,8 +262,8 @@ private fun TrackingServiceContent(
         item(key = "connection") {
             DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
                 ) {
                     if (!isLoggedIn) {
                         Text(
@@ -326,8 +324,8 @@ private fun TrackingServiceContent(
                 item(key = "accepted_source_missing") {
                     DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = stringResource(MR.strings.tsuzuki_tracking_source_missing),
@@ -365,7 +363,7 @@ private fun TrackingServiceContent(
                             onClick = { onConfigureSource(source) },
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
