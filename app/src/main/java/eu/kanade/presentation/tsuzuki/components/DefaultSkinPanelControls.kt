@@ -47,8 +47,8 @@ internal fun DefaultSkinPanelTabs(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(DefaultSkinShape.Control)
-            .background(colors.canvas)
+            .clip(DefaultSkinShape.Pill)
+            .background(colors.surfaceMuted)
             .selectableGroup()
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -57,14 +57,14 @@ internal fun DefaultSkinPanelTabs(
         labels.forEachIndexed { index, label ->
             val selected = index == selectedIndex
             val background by animateColorAsState(
-                targetValue = if (selected) colors.surfaceMuted else Color.Transparent,
+                targetValue = if (selected) colors.surface else Color.Transparent,
                 label = "panelTabBackground",
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(DefaultSkinShape.Control)
+                    .clip(DefaultSkinShape.Pill)
                     .background(background)
                     .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(horizontal = 6.dp, vertical = 8.dp),

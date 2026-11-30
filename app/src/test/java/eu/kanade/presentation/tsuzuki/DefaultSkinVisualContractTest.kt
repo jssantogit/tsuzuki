@@ -963,6 +963,11 @@ class DefaultSkinVisualContractTest {
         field shouldContain "SearchFilterAction(active = filtersActive, onClick = onShowFilters)"
         field shouldContain "KeyboardActions(onSearch = { onSearch(query) })"
         field shouldContain "enabled = query.isNotBlank()"
+        field shouldContain "filled = false"
+        field shouldContain "horizontalArrangement = Arrangement.SpaceBetween"
+        val searchAction = field.indexOf("onClick = { onSearch(query) }")
+        val filterAction = field.indexOf("SearchFilterAction(active = filtersActive")
+        check(searchAction >= 0 && filterAction > searchAction)
         field shouldContain "onClick = { onSearch(query) }"
         field shouldContain "onValueChange = onQueryChange"
         field shouldContain "IconButton(onClick = onClear)"

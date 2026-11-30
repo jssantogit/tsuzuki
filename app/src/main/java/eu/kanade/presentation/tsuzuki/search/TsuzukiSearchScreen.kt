@@ -355,13 +355,13 @@ private fun SearchField(
             if (focused) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap, Alignment.End),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SearchFilterAction(active = filtersActive, onClick = onShowFilters)
                     DefaultSkinToolbarAction(
                         onClick = { onSearch(query) },
                         enabled = query.isNotBlank(),
+                        filled = false,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_search_24dp),
@@ -369,6 +369,7 @@ private fun SearchField(
                             tint = if (query.isNotBlank()) colors.foreground else colors.secondary,
                         )
                     }
+                    SearchFilterAction(active = filtersActive, onClick = onShowFilters)
                 }
             }
         }

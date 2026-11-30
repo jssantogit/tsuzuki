@@ -1511,7 +1511,7 @@ private fun RemoteLookupFilterSheet(
                 verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
             ) {
                 DefaultSkinSheetHeader(title) {
-                    DefaultSkinToolbarAction(onClick = { onStateChange(state.clearDraft()) }) {
+                    DefaultSkinToolbarAction(onClick = { onStateChange(state.clearDraft()) }, filled = false) {
                         Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
                     }
                     DefaultSkinToolbarAction(onClick = onApply) {

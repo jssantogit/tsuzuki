@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -40,12 +41,14 @@ internal fun DefaultSkinToolbarAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    filled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
     IconButton(
         onClick = onClick,
-        modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action).background(colors.surfaceMuted),
+        modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action)
+            .background(if (filled) colors.surfaceMuted else Color.Transparent),
         enabled = enabled,
         content = content,
     )

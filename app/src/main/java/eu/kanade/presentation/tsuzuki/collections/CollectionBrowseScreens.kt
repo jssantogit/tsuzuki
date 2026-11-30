@@ -130,10 +130,13 @@ fun FolderCatalogScreen(
         statusTitle = title,
         actions = {
             if (ready != null) {
-                DefaultSkinToolbarAction(onClick = {
-                    showSearch = !showSearch
-                    if (!showSearch) query = ""
-                }) {
+                DefaultSkinToolbarAction(
+                    onClick = {
+                        showSearch = !showSearch
+                        if (!showSearch) query = ""
+                    },
+                    filled = false,
+                ) {
                     Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
                 }
                 DefaultSkinToolbarAction(onClick = { showFilters = true }) {

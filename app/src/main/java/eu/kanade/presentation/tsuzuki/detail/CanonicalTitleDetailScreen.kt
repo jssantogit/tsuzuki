@@ -277,7 +277,7 @@ private fun LoadedDetails(
                                     stringResource(MR.strings.tsuzuki_details_sort),
                                 )
                             }
-                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }) {
+                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }, filled = false) {
                                 Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_details_jump))
                             }
                         }

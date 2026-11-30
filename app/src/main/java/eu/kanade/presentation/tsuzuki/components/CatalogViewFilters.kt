@@ -89,7 +89,7 @@ internal fun CatalogViewFilterSheet(
                 },
             ) {
                 if (!showGenres) {
-                    DefaultSkinToolbarAction(onClick = { onChange(CatalogViewFilters()) }) {
+                    DefaultSkinToolbarAction(onClick = { onChange(CatalogViewFilters()) }, filled = false) {
                         Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_library_clear_filters))
                     }
                 }

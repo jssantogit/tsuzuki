@@ -213,7 +213,7 @@ private fun CanonicalLibraryHeader(
             onBack = navigateUp,
             modifier = Modifier.statusBarsPadding().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
         ) {
-            DefaultSkinToolbarAction(onClick = { onQueryChange("") }) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = false) {
                 Icon(
                     painterResource(R.drawable.ic_search_24dp),
                     stringResource(MR.strings.tsuzuki_library_search),
@@ -262,7 +262,7 @@ private fun CanonicalLibraryHeader(
         }
         if (query == null) {
             DefaultSkinPageTitle(title, modifier = Modifier.weight(1f))
-            DefaultSkinToolbarAction(onClick = { onQueryChange("") }) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = false) {
                 Icon(
                     painterResource(R.drawable.ic_search_24dp),
                     stringResource(MR.strings.tsuzuki_library_search),
@@ -497,7 +497,7 @@ private fun CanonicalLibraryFilterSheet(
             verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
         ) {
             DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_library_filters)) {
-                DefaultSkinToolbarAction(onClick = onClearAdvancedFilters) {
+                DefaultSkinToolbarAction(onClick = onClearAdvancedFilters, filled = false) {
                     Icon(
                         MaterialSymbols.Rounded.Refresh,
                         stringResource(MR.strings.tsuzuki_library_clear_filters),

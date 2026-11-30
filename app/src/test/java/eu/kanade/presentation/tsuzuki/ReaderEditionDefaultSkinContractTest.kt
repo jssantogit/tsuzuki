@@ -221,6 +221,12 @@ class ReaderEditionDefaultSkinContractTest {
         dialog shouldContain "onShowMenus()"
         dialog shouldContain ".verticalScroll(rememberScrollState())"
         controls shouldContain ".selectableGroup()"
+        val tabs = controls.substringAfter("internal fun DefaultSkinPanelTabs(")
+            .substringBefore("internal fun DefaultSkinIllustratedChoice(")
+        tabs shouldContain ".clip(DefaultSkinShape.Pill)"
+        tabs shouldContain ".background(colors.surfaceMuted)"
+        tabs shouldContain "targetValue = if (selected) colors.surface else Color.Transparent"
+        tabs shouldContain ".heightIn(min = 48.dp)"
         controls shouldContain "role = Role.Tab"
         controls shouldContain "role = Role.RadioButton"
     }
