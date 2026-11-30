@@ -13,11 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +33,10 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.more.settings.screen.SettingsTsuzukiProvidersDefaultSkinScreen
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.content.ContentBindingLinkSheet
 import eu.kanade.presentation.tsuzuki.content.ContentOptionSelectorSheet
 import eu.kanade.presentation.tsuzuki.detail.CanonicalTitleDetailScreen
@@ -207,9 +209,9 @@ data class CanonicalTitleScreen(
         )
 
         if (adoptionState.importingEpub || adoptionState.epubImportFailed || adoptionState.epubImported) {
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.clearEpubImportResult() },
-                title = { Text(stringResource(MR.strings.tsuzuki_epub_import_title)) },
+                title = stringResource(MR.strings.tsuzuki_epub_import_title),
                 text = {
                     Column {
                         if (adoptionState.importingEpub) {
@@ -229,21 +231,27 @@ data class CanonicalTitleScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.action_ok),
                         enabled = !adoptionState.importingEpub,
                         onClick = { adoptionModel.clearEpubImportResult() },
-                    ) { Text(stringResource(MR.strings.action_ok)) }
+                    )
                 },
             )
         }
 
         adoptionState.candidateScope?.takeIf { it.canonicalTitleId == canonicalTitleId }?.let { scope ->
             val page = adoptionState.candidatePage
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.dismissCandidates() },
-                title = { Text("Selecionar capítulos da edição") },
+                title = "Selecionar capítulos da edição",
+                bodyForeground = true,
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Text("Edição: ${scope.editionKey} · Idioma: ${scope.language}")
                         Text("Estes dados são candidatos, não capítulos oficiais atestados por uma editora.")
                         if (adoptionState.loadingCandidates) {
@@ -279,40 +287,47 @@ data class CanonicalTitleScreen(
                                 }
                             }
                             Row {
-                                TextButton(
+                                DefaultSkinTextAction(
+                                    text = "Anterior",
                                     onClick = { adoptionModel.previousCandidatePage() },
                                     enabled = !adoptionState.loadingCandidates && adoptionState.candidatePageIndex > 0,
-                                ) { Text("Anterior") }
+                                )
                                 Text("Página ${adoptionState.candidatePageIndex + 1}")
-                                TextButton(
+                                DefaultSkinTextAction(
+                                    text = "Próxima",
                                     onClick = { adoptionModel.nextCandidatePage() },
                                     enabled = !adoptionState.loadingCandidates && page.nextCursor != null,
-                                ) { Text("Próxima") }
+                                )
                             }
                         }
                         Text("${selectedCandidates.size} de ${PreviewUserAdoptedInventory.MAX_SELECTION} selecionados")
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = "Ver prévia",
                         onClick = {
                             adoptionModel.dismissCandidates()
                             adoptionModel.preview(scope, selectedCandidates.sorted())
                         },
                         enabled = !adoptionState.loadingCandidates && selectedCandidates.isNotEmpty(),
-                    ) { Text("Ver prévia") }
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { adoptionModel.dismissCandidates() }) { Text("Cancelar") }
+                    DefaultSkinSecondaryButton(
+                        text = "Cancelar",
+                        onClick = { adoptionModel.dismissCandidates() },
+                    )
                 },
             )
         }
 
         adoptionState.plan?.let { ready ->
             var acknowledged by remember(ready.fingerprint) { mutableStateOf(false) }
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.dismiss() },
-                title = { Text("Confirmar adoção dos capítulos") },
+                title = "Confirmar adoção dos capítulos",
+                bodyForeground = true,
                 text = {
                     Column(
                         modifier = Modifier.heightIn(max = 420.dp)
@@ -341,26 +356,26 @@ data class CanonicalTitleScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = if (adoptionState.adopting) "Registrando..." else "Adotar capítulos",
                         onClick = { adoptionModel.confirm(canonicalTitleId) },
                         enabled = acknowledged && !adoptionState.adopting,
-                    ) { Text(if (adoptionState.adopting) "Registrando..." else "Adotar capítulos") }
+                    )
                 },
                 dismissButton = {
-                    TextButton(
+                    DefaultSkinSecondaryButton(
+                        text = "Cancelar",
                         onClick = { adoptionModel.dismiss() },
                         enabled = !adoptionState.adopting,
-                    ) { Text("Cancelar") }
+                    )
                 },
             )
         }
 
         if (adoptionState.failed || adoptionState.blockedReason != null || adoptionState.completed) {
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.dismiss() },
-                title = {
-                    Text(if (adoptionState.completed) "Adoção registrada" else "Adoção não realizada")
-                },
+                title = if (adoptionState.completed) "Adoção registrada" else "Adoção não realizada",
                 text = {
                     Text(
                         if (adoptionState.completed) {
@@ -373,7 +388,10 @@ data class CanonicalTitleScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = { adoptionModel.dismiss() }) { Text("Entendi") }
+                    DefaultSkinPrimaryButton(
+                        text = "Entendi",
+                        onClick = { adoptionModel.dismiss() },
+                    )
                 },
             )
         }

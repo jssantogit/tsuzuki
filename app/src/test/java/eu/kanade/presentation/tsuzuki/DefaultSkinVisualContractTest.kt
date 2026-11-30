@@ -985,6 +985,24 @@ class DefaultSkinVisualContractTest {
         surfaces shouldContain "snackbarData = data"
     }
 
+    @Test
+    fun `canonical chapter adoption keeps explicit consent and skin dialogs`() {
+        val source = readFirst(
+            Path.of("src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/detail/CanonicalTitleScreen.kt"),
+            Path.of("app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/detail/CanonicalTitleScreen.kt"),
+        )
+        source shouldContain "DefaultSkinDialog("
+        source shouldNotContain "AlertDialog("
+        source shouldContain "enabled = !adoptionState.importingEpub"
+        source shouldContain "adoptionModel.preview(scope, selectedCandidates.sorted())"
+        source shouldContain "PreviewUserAdoptedInventory.MAX_SELECTION"
+        source shouldContain "remember(ready.fingerprint)"
+        source shouldContain "enabled = acknowledged && !adoptionState.adopting"
+        source shouldContain "adoptionModel.confirm(canonicalTitleId)"
+        source shouldContain "unit.provenance.exactRevision"
+        source shouldContain "page.nextCursor != null"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
