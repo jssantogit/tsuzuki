@@ -1,0 +1,74 @@
+name: Canonical V2 — replay supplemental capture binding
+on:
+  push:
+    branches: ['research/supplemental-capture-replay-*']
+    paths: ['.github/workflows/canonical-v2-supplemental-capture-replay.yml', 'domain/src/test/java/tachiyomi/domain/tsuzuki/identity/v2/SupplementalCaptureReplayRunner.kt']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CANONICAL_V2_SEQUENCE_SHA256: 31de70b311f6c97c44f2642ca08591462a81de3722defd432e4b92a00743d5c2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Bind exact Android artifact
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46423188740 | jq -e '.head_sha=="5a128444e6d70aa5e0f7b7f95d4ec4247bed62b2" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15380785749 | jq -e '.expired==false and .workflow_run.id==46423188740 and .name=="canonical-v2-editorial-fv30b-17"'
+          gh api repos/$GH_REPO/actions/artifacts/15380785749/zip > /tmp/capture.zip
+          unzip -q /tmp/capture.zip -d capture
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          def one(name):
+              paths = list(Path("capture").rglob(name))
+              assert len(paths) == 1
+              return paths[0]
+          path = one("capture.json")
+          receipt = json.loads(one("receipt.json").read_text())
+          assert receipt["caseId"] == "fv30b-17"
+          assert hashlib.sha256(path.read_bytes()).hexdigest() == receipt["captureSha256"] == os.environ["CANONICAL_V2_SEQUENCE_SHA256"]
+          assert receipt["oracleStatus"] == "UNREVIEWED" and receipt["chapterCanonical"] == "NOT_EXECUTED"
+          with open(os.environ["GITHUB_ENV"],"a") as f:
+              print(f"CANONICAL_V2_SEQUENCE_FILE={path.resolve()}",file=f)
+              print(f"CANONICAL_V2_SEQUENCE_OUTPUT={Path('nested/report.json').resolve()}",file=f)
+          PY
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Replay capture-bound supplemental controls, no network
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*SupplementalCaptureReplayRunner' --tests '*CanonicalV2SupplementalSectionTest' --stacktrace
+          python3 - <<'PY'
+          import json, os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = list(Path("domain/build/test-results/testDebugUnitTest").glob("*SupplementalCaptureReplayRunner*.xml"))
+          assert len(reports)==1
+          root=ET.parse(reports[0]).getroot()
+          assert int(root.attrib["tests"])==1 and all(int(root.attrib.get(k,0))==0 for k in ("failures","errors","skipped"))
+          report=json.loads(Path("nested/report.json").read_text())
+          assert report["captureSha256"]==os.environ["CANONICAL_V2_SEQUENCE_SHA256"]
+          assert report["inventorySize"]==71 and report["nestedObservations"]==4
+          assert report["unreviewedProposals"]==report["tamperedProposals"]==report["changedScopeProposals"]==0
+          assert report["syntheticControlProposals"]==4
+          assert report["oracleStatus"]=="UNREVIEWED" and report["chapterCanonical"]=="NOT_EXECUTED"
+          print("CANONICAL_V2_SUPPLEMENTAL_CAPTURE|" + json.dumps(report,ensure_ascii=False,separators=(",",":")))
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-supplemental-capture-controls
+          path: nested/report.json
+          if-no-files-found: error
+          retention-days: 90
