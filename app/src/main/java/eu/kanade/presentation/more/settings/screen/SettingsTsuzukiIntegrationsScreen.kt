@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -71,7 +73,7 @@ import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
-class SettingsTsuzukiIntegrationsScreen : Screen() {
+class SettingsTsuzukiIntegrationsScreen(private val trackingOnly: Boolean = false) : Screen() {
 
     @Composable
     override fun Content() {
@@ -93,7 +95,13 @@ class SettingsTsuzukiIntegrationsScreen : Screen() {
         SettingsCanvas {
             Column(modifier = Modifier.fillMaxSize()) {
                 SettingsPageHeader(
-                    title = stringResource(MR.strings.tsuzuki_integrations_title),
+                    title = stringResource(
+                        if (trackingOnly) {
+                            MR.strings.tsuzuki_profile_tracking
+                        } else {
+                            MR.strings.tsuzuki_integrations_title
+                        },
+                    ),
                     navigateUp = navigator::pop,
                 )
 
@@ -109,8 +117,13 @@ class SettingsTsuzukiIntegrationsScreen : Screen() {
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = DefaultSkinSpacing.Section),
                         ) {
+                            val visibleItems = if (trackingOnly) {
+                                current.items.filter { it.supportsTracking && it.legacyTrackerId != null }
+                            } else {
+                                current.items
+                            }
                             IntegrationCategory.entries.forEach { category ->
-                                val categoryItems = current.items.filter { it.category == category }
+                                val categoryItems = visibleItems.filter { it.category == category }
                                 if (categoryItems.isEmpty()) return@forEach
                                 item(key = "category_${category.name}") {
                                     SettingsGroup(title = stringResource(category.labelRes())) {
@@ -118,6 +131,7 @@ class SettingsTsuzukiIntegrationsScreen : Screen() {
                                             IntegrationSettingRow(
                                                 item = item,
                                                 statusRefreshToken = statusRefreshToken,
+                                                showConnection = trackingOnly,
                                                 onOpen = {
                                                     navigator.push(
                                                         SettingsTsuzukiIntegrationDetailScreen(item.id.value),
@@ -450,6 +464,7 @@ internal fun integrationRootStatus(
 internal fun IntegrationSettingRow(
     item: TsuzukiIntegrationSettingsItem,
     statusRefreshToken: Int,
+    showConnection: Boolean = false,
     onOpen: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -499,10 +514,25 @@ internal fun IntegrationSettingRow(
             Text(item.label, color = colors.foreground, fontWeight = FontWeight.Medium)
             Text(
                 stringResource(statusLabel),
-                modifier = Modifier.testTag("integration_status_${item.id.value}"),
-                color = colors.secondary,
-                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("integration_status_${item.id.value}")
+                    .defaultSkinValuePill(colors.surfaceMuted),
+                color = colors.foreground,
+                style = MaterialTheme.typography.labelMedium,
             )
+            if (showConnection && tracker != null) {
+                val connected by tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)
+                Text(
+                    stringResource(
+                        if (connected) {
+                            MR.strings.tsuzuki_tracking_connected
+                        } else {
+                            MR.strings.tsuzuki_tracking_not_connected
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                )
+            }
             if (item.id.value == "mal" && hasRequiredConfiguration != true) {
                 Text(
                     stringResource(MR.strings.tsuzuki_mal_client_id_required),

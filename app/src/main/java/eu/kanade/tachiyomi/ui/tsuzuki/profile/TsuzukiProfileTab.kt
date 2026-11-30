@@ -43,7 +43,7 @@ data object TsuzukiProfileTab : Tab {
             continueReading = state.continueReading,
             onSettings = { navigator.push(SettingsScreen()) },
             onAccount = { navigator.push(SettingsTsuzukiAccountScreen) },
-            onTracking = { navigator.push(SettingsTsuzukiIntegrationsScreen()) },
+            onTracking = { navigator.push(SettingsTsuzukiIntegrationsScreen(trackingOnly = true)) },
             onContinueReading = { item ->
                 context.startActivity(ReaderActivity.newCanonicalIntent(context, item.canonicalChapterId))
             },

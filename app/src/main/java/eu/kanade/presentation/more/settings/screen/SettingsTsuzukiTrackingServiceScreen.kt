@@ -44,6 +44,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -235,16 +236,27 @@ private fun TrackingServiceContent(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (isLoggedIn) {
-                                tracker.getDisplayUsername().ifBlank {
-                                    stringResource(MR.strings.tsuzuki_tracking_connected)
-                                }
-                            } else {
-                                stringResource(MR.strings.tsuzuki_tracking_not_connected)
-                            },
-                            color = colors.secondary,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(
+                                if (isLoggedIn) {
+                                    MR.strings.tsuzuki_tracking_connected
+                                } else {
+                                    MR.strings.tsuzuki_tracking_not_connected
+                                },
+                            ),
+                            modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                            color = colors.foreground,
+                            style = MaterialTheme.typography.labelMedium,
                         )
+                        if (isLoggedIn) {
+                            val name = tracker.getDisplayUsername()
+                            if (name.isNotBlank() && '@' !in name) {
+                                Text(
+                                    text = name,
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
                     }
                 }
             }

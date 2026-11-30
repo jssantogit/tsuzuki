@@ -26,8 +26,23 @@ class DefaultSkinIntegrationProviderSeparationContractTest {
             "src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/profile/TsuzukiProfileTab.kt",
         )
 
-        source shouldContain "navigator.push(SettingsTsuzukiIntegrationsScreen())"
+        source shouldContain "navigator.push(SettingsTsuzukiIntegrationsScreen(trackingOnly = true))"
         source shouldNotContain "SettingsTrackingScreen"
+    }
+
+    @Test
+    fun `profile tracking filters the shared integration destination and preserves connection truth`() {
+        val source = readSource(
+            "app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+        )
+        source shouldContain "private val trackingOnly: Boolean = false"
+        source shouldContain "current.items.filter { it.supportsTracking && it.legacyTrackerId != null }"
+        source shouldContain "showConnection = trackingOnly"
+        source shouldContain "tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)"
+        source shouldContain "integrationRootStatus(item.enabled, hasRequiredConfiguration)"
+        source shouldContain "SettingsTsuzukiIntegrationDetailScreen(item.id.value)"
+        source shouldContain "SettingsTsuzukiTrackingServiceScreen(item.legacyTrackerId)"
     }
 
     @Test
