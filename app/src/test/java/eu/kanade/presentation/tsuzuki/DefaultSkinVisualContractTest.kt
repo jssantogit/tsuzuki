@@ -1178,6 +1178,24 @@ class DefaultSkinVisualContractTest {
         browse shouldContain "tint = if (filters.active) colors.onAccent else colors.foreground"
     }
 
+    @Test
+    fun `profile identity never exposes email and home folders use real available data`() {
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        profile shouldContain "displayName = snapshot?.displayName"
+        profile shouldContain "displayName?.takeIf(String::isNotBlank)"
+        profile shouldContain "MR.strings.tsuzuki_profile_skin_account"
+        profile shouldNotContain "account.account.email"
+        profile shouldNotContain "text = account.email"
+        profile shouldContain "snapshot.reading.currentlyReading"
+        profile shouldContain "snapshot.reading.pagesRead?.let"
+        profile shouldContain "onClick = onAccount"
+        home shouldContain "text = folder.title"
+        home shouldContain "onClick = { onFolder(folder.folderId) }"
+        home shouldContain "MaterialSymbols.Rounded.Folder"
+        home shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

@@ -1,0 +1,7 @@
+<resources>
+    <string name="tsuzuki_profile_skin_title">Perfil</string>
+    <string name="tsuzuki_profile_skin_account">Minha conta</string>
+    <string name="tsuzuki_profile_skin_manage_account">Gerenciar conta</string>
+    <string name="tsuzuki_profile_skin_activity">Minha atividade</string>
+    <string name="tsuzuki_profile_skin_reading">Em leitura</string>
+</resources>

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -49,15 +51,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverFrame
-import eu.kanade.presentation.tsuzuki.collections.FolderTile
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.ui.tsuzuki.home.TsuzukiHomeScreenState
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Folder
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -443,8 +448,9 @@ private fun ContinueReadingCard(
                 if (item.lastPageRead > 0) {
                     Text(
                         text = stringResource(MR.strings.tsuzuki_home_page, item.lastPageRead),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondary,
+                        modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.foreground,
                     )
                 }
             }
@@ -477,10 +483,37 @@ private fun CollectionHomeSection(
                 items = section.folders,
                 key = { folder -> folder.folderId },
             ) { folder ->
-                FolderTile(
-                    folder = folder,
+                DefaultSkinCard(
+                    modifier = Modifier.width(164.dp),
                     onClick = { onFolder(folder.folderId) },
-                )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(72.dp)
+                                .clip(DefaultSkinShape.Control)
+                                .background(colors.surfaceMuted),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(36.dp),
+                                tint = colors.secondary,
+                            )
+                        }
+                        Text(
+                            text = folder.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.foreground,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
