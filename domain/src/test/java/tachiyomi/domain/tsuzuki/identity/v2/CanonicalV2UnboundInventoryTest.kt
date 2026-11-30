@@ -49,7 +49,10 @@ class CanonicalV2UnboundInventoryTest {
     fun `terminal pagination preserves exact binding and raw observations`() = runTest {
         val calls = mutableListOf<ProviderReadingChaptersRequest>()
         val next = ProviderCursor("next")
-        val source = gateway(listOf(ProviderPage(listOf(chapter("1")), next), ProviderPage(listOf(chapter("2")))), calls)
+        val source = gateway(
+            listOf(ProviderPage(listOf(chapter("1")), next), ProviderPage(listOf(chapter("2")), null)),
+            calls,
+        )
         val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
         calls.map { it.cursor } shouldBe listOf(null, next)
         result.stop shouldBe SourceInventoryStop.TERMINAL
@@ -61,7 +64,7 @@ class CanonicalV2UnboundInventoryTest {
     fun `duplicate across pages does not contaminate accepted inventory`() = runTest {
         val calls = mutableListOf<ProviderReadingChaptersRequest>()
         val source = gateway(
-            listOf(ProviderPage(listOf(chapter("1")), ProviderCursor("next")), ProviderPage(listOf(chapter("1")))),
+            listOf(ProviderPage(listOf(chapter("1")), ProviderCursor("next")), ProviderPage(listOf(chapter("1")), null)),
             calls,
         )
         val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
