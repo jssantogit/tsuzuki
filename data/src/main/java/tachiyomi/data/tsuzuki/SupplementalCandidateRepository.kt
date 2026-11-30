@@ -3,9 +3,8 @@ package tachiyomi.data.tsuzuki
 import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.identity.v2.CanonicalSupplementalIdentity
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureBoundSupplementalReview
-import tachiyomi.domain.tsuzuki.identity.v2.EditorialSection
-import tachiyomi.domain.tsuzuki.identity.v2.EvaluateCatalogReplay
 import tachiyomi.domain.tsuzuki.identity.v2.ProposeCaptureBoundSupplementalSections
 
 /**
@@ -44,7 +43,7 @@ internal class SupplementalCandidateRepository(private val database: Database) {
             ) { "Missing current corroborated source association" }
             proposals.map { proposal ->
                 val section = proposal.section
-                val key = sectionKey(canonicalTitleId, section)
+                val key = CanonicalSupplementalIdentity(canonicalTitleId, section).localKey
                 val storedSection = queries.getSupplementalSectionCandidate(key).awaitAsOneOrNull()
                 if (storedSection == null) {
                     queries.insertSupplementalSectionCandidate(
@@ -94,18 +93,4 @@ internal class SupplementalCandidateRepository(private val database: Database) {
         database.tsuzuki_supplemental_candidatesQueries.getSupplementalReleaseCandidatesBySection(sectionKey)
             .awaitAsList().map { it.release_id }
 
-    private fun sectionKey(canonicalTitleId: String, section: EditorialSection): String {
-        val identity = listOf(
-            "supplemental-section-v1",
-            canonicalTitleId,
-            section.work.provider,
-            section.work.id,
-            section.edition.provider,
-            section.edition.id,
-            section.sectionId,
-        )
-        return EvaluateCatalogReplay.sha256(
-            identity.joinToString("") { "${it.length}:$it" }.encodeToByteArray(),
-        )
-    }
 }
