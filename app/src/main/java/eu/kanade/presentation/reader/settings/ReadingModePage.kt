@@ -1,9 +1,6 @@
 package eu.kanade.presentation.reader.settings
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -11,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
@@ -36,10 +35,10 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
     val readingMode = remember(manga) { ReadingMode.fromPreference(manga?.readingMode?.toInt()) }
     SettingsChipRow(MR.strings.pref_category_reading_mode) {
         ReadingMode.entries.map {
-            FilterChip(
+            DefaultSkinChoiceChip(
                 selected = it == readingMode,
                 onClick = { viewModel.onChangeReadingMode(it) },
-                label = { Text(stringResource(it.stringRes)) },
+                text = stringResource(it.stringRes),
             )
         }
     }
@@ -56,10 +55,10 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
             val dualPageView by viewModel.preferences.dualPageView.collectAsState()
             SettingsChipRow(MR.strings.pref_dual_page_view) {
                 ReaderPreferences.DualPageView.entries.map {
-                    FilterChip(
+                    DefaultSkinChoiceChip(
                         selected = it == dualPageView,
                         onClick = { viewModel.preferences.dualPageView.set(it) },
-                        label = { Text(stringResource(it.titleRes)) },
+                        text = stringResource(it.titleRes),
                     )
                 }
             }
@@ -76,7 +75,7 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
                 onChange = {
                     viewModel.preferences.continuousMinWidth.set(it)
                 },
-                pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                pillColor = defaultSkinColors().surfaceMuted,
             )
 
             if (resolved == ReadingMode.CONTINUOUS_VERTICAL) {
@@ -89,7 +88,7 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
                     onChange = {
                         viewModel.preferences.continuousGap.set(it)
                     },
-                    pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    pillColor = defaultSkinColors().surfaceMuted,
                 )
             }
 
@@ -103,10 +102,10 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
     val orientation = remember(manga) { ReaderOrientation.fromPreference(manga?.readerOrientation?.toInt()) }
     SettingsChipRow(MR.strings.rotation_type) {
         ReaderOrientation.entries.map {
-            FilterChip(
+            DefaultSkinChoiceChip(
                 selected = it == orientation,
                 onClick = { viewModel.onChangeOrientation(it) },
-                label = { Text(stringResource(it.stringRes)) },
+                text = stringResource(it.stringRes),
             )
         }
     }
@@ -134,10 +133,10 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
     val imageScaleType by viewModel.preferences.imageScaleType.collectAsState()
     SettingsChipRow(MR.strings.pref_image_scale_type) {
         ReaderPreferences.ImageScaleType.mapIndexed { index, it ->
-            FilterChip(
+            DefaultSkinChoiceChip(
                 selected = imageScaleType == index + 1,
                 onClick = { viewModel.preferences.imageScaleType.set(index + 1) },
-                label = { Text(stringResource(it)) },
+                text = stringResource(it),
             )
         }
     }
@@ -145,10 +144,10 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
     val zoomStart by viewModel.preferences.zoomStart.collectAsState()
     SettingsChipRow(MR.strings.pref_zoom_start) {
         ReaderPreferences.ZoomStart.mapIndexed { index, it ->
-            FilterChip(
+            DefaultSkinChoiceChip(
                 selected = zoomStart == index + 1,
                 onClick = { viewModel.preferences.zoomStart.set(index + 1) },
-                label = { Text(stringResource(it)) },
+                text = stringResource(it),
             )
         }
     }
@@ -219,7 +218,7 @@ private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel
         onChange = {
             viewModel.preferences.webtoonSidePadding.set(it)
         },
-        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        pillColor = defaultSkinColors().surfaceMuted,
     )
 
     CheckboxItem(
@@ -272,10 +271,10 @@ private fun ColumnScope.TapZonesItems(
 ) {
     SettingsChipRow(MR.strings.pref_viewer_nav) {
         ReaderPreferences.TapZones.mapIndexed { index, it ->
-            FilterChip(
+            DefaultSkinChoiceChip(
                 selected = selected == index,
                 onClick = { onSelect(index) },
-                label = { Text(stringResource(it)) },
+                text = stringResource(it),
             )
         }
     }
@@ -283,10 +282,10 @@ private fun ColumnScope.TapZonesItems(
     if (selected != 5) {
         SettingsChipRow(MR.strings.pref_read_with_tapping_inverted) {
             ReaderPreferences.TappingInvertMode.entries.map {
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = it == invertMode,
                     onClick = { onSelectInvertMode(it) },
-                    label = { Text(stringResource(it.titleRes)) },
+                    text = stringResource(it.titleRes),
                 )
             }
         }
@@ -326,20 +325,20 @@ private fun ColumnScope.WebGpuViewerSettings(viewModel: ReaderSettingsViewModel)
                 ReaderPreferences.TransitionAnimation.entries - ReaderPreferences.TransitionAnimation.FLIP_LEFT -
                     ReaderPreferences.TransitionAnimation.FLIP_RIGHT
                 ).forEach {
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = it == transitionAnimation,
                     onClick = { viewModel.preferences.transitionAnimationDual.set(it) },
-                    label = { Text(stringResource(it.titleRes)) },
+                    text = stringResource(it.titleRes),
                 )
             }
         }
         val cutoutMode by viewModel.preferences.cutoutModeDual.collectAsState()
         SettingsChipRow(MR.strings.pref_cutout_mode_dual) {
             ReaderPreferences.CutoutMode.entries.forEach {
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = it == cutoutMode,
                     onClick = { viewModel.preferences.cutoutModeDual.set(it) },
-                    label = { Text(stringResource(it.titleRes)) },
+                    text = stringResource(it.titleRes),
                 )
             }
         }
@@ -350,12 +349,12 @@ private fun ColumnScope.WebGpuViewerSettings(viewModel: ReaderSettingsViewModel)
         val imageScaleType by viewModel.preferences.imageScaleType.collectAsState()
         SettingsChipRow(MR.strings.pref_image_scale_type) {
             ReaderPreferences.ImageScaleTypeWebGpuViewer.forEach {
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = ReaderPreferences.ImageScaleType[imageScaleType - 1] == it,
                     onClick = {
                         viewModel.preferences.imageScaleType.set(ReaderPreferences.ImageScaleType.indexOf(it) + 1)
                     },
-                    label = { Text(stringResource(it)) },
+                    text = stringResource(it),
                 )
             }
         }
@@ -363,10 +362,10 @@ private fun ColumnScope.WebGpuViewerSettings(viewModel: ReaderSettingsViewModel)
         val zoomStart by viewModel.preferences.zoomStart.collectAsState()
         SettingsChipRow(MR.strings.pref_zoom_start) {
             ReaderPreferences.ZoomStart.mapIndexed { index, it ->
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = zoomStart == index + 1,
                     onClick = { viewModel.preferences.zoomStart.set(index + 1) },
-                    label = { Text(stringResource(it)) },
+                    text = stringResource(it),
                 )
             }
         }
@@ -389,10 +388,10 @@ private fun ColumnScope.WebGpuViewerSettings(viewModel: ReaderSettingsViewModel)
         val transitionAnimation by viewModel.preferences.transitionAnimation.collectAsState()
         SettingsChipRow(MR.strings.pref_transition_animation) {
             ReaderPreferences.TransitionAnimation.entries.forEach {
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = it == transitionAnimation,
                     onClick = { viewModel.preferences.transitionAnimation.set(it) },
-                    label = { Text(stringResource(it.titleRes)) },
+                    text = stringResource(it.titleRes),
                 )
             }
         }
@@ -400,10 +399,10 @@ private fun ColumnScope.WebGpuViewerSettings(viewModel: ReaderSettingsViewModel)
         val cutoutMode by viewModel.preferences.cutoutMode.collectAsState()
         SettingsChipRow(MR.strings.pref_cutout_mode) {
             ReaderPreferences.CutoutMode.entries.forEach {
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = it == cutoutMode,
                     onClick = { viewModel.preferences.cutoutMode.set(it) },
-                    label = { Text(stringResource(it.titleRes)) },
+                    text = stringResource(it.titleRes),
                 )
             }
         }

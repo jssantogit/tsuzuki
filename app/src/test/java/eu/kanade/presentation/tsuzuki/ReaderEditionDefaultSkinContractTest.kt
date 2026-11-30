@@ -142,6 +142,25 @@ class ReaderEditionDefaultSkinContractTest {
         modes shouldNotContain "FilledTonalButton("
     }
 
+    @Test
+    fun `reader settings share choice chips without changing preference callbacks`() {
+        listOf("ReadingModePage.kt", "GeneralSettingsPage.kt", "ColorFilterPage.kt").forEach { file ->
+            val settings = source("presentation/reader/settings/$file")
+            settings shouldContain "DefaultSkinChoiceChip("
+            settings shouldNotContain "FilterChip("
+            settings shouldNotContain "MaterialTheme.colorScheme.surfaceContainerHighest"
+        }
+        val modes = source("presentation/reader/settings/ReadingModePage.kt")
+        modes shouldContain "viewModel.onChangeReadingMode(it)"
+        modes shouldContain "viewModel.onChangeOrientation(it)"
+        val general = source("presentation/reader/settings/GeneralSettingsPage.kt")
+        general shouldContain "verticalNavigatorModes - mode"
+        general shouldContain "verticalNavigatorModes + mode"
+        val filters = source("presentation/reader/settings/ColorFilterPage.kt")
+        filters shouldContain "getColorValue(it, newRValue, RED_MASK, 16)"
+        filters shouldContain "viewModel.preferences.colorFilterMode.set(index)"
+    }
+
     private fun source(relative: String): String = Files.readString(
         listOf(
             Path.of("src/main/java/eu/kanade/$relative"),
