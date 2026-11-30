@@ -127,7 +127,18 @@ class DefaultSkinVisualContractTest {
         val screen = readSource("collections/ListBuilderScreen.kt")
         screen shouldContain "item(key = \"advanced_live_preview\")"
         screen shouldContain "ListBuilderPreviewContent(previewState)"
-        screen shouldContain "previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()"
+        screen shouldContain "ListBuilderPreviewSection(previewState)"
+        screen shouldContain "item(key = \"preview\")"
+        screen shouldContain "CollectionDraftPreviewState.Loading ->"
+        screen shouldContain "MR.strings.tsuzuki_list_builder_preview_empty"
+        screen shouldContain "is CollectionDraftPreviewState.Error ->"
+        screen shouldNotContain "item(key = \"advanced_preview_error\")"
+        screen shouldNotContain "item(key = \"preview_error\")"
+        screen shouldContain "val quickScroll = key(initial) { rememberLazyListState() }"
+        screen shouldContain "val advancedScroll = key(initial, editor.providerId) { rememberLazyListState() }"
+        screen shouldContain "listState = quickScroll"
+        screen shouldContain "listState = advancedScroll"
+        screen shouldContain "state = listState"
         screen shouldContain "onPreviewDraft(draft)"
     }
 

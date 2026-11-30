@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -43,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinNavigationRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSelectorChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
@@ -80,6 +84,7 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
@@ -127,6 +132,8 @@ internal fun ListBuilderScreen(
     var pendingSwitch by remember(initial) { mutableStateOf<CollectionProviderSwitchPlan.Ready?>(null) }
     var blockedSwitch by remember(initial) { mutableStateOf(false) }
     val draft = editor.toDraftOrNull()
+    val quickScroll = key(initial) { rememberLazyListState() }
+    val advancedScroll = key(initial, editor.providerId) { rememberLazyListState() }
 
     LaunchedEffect(draft) {
         onPreviewDraft(draft)
@@ -255,6 +262,7 @@ internal fun ListBuilderScreen(
     ) {
         if (advanced) {
             AdvancedListFilters(
+                listState = advancedScroll,
                 editor = editor,
                 onEditorChange = { editor = it },
                 descriptor = providerDescriptors.firstOrNull { it.providerId == editor.providerId },
@@ -266,6 +274,7 @@ internal fun ListBuilderScreen(
             )
         } else {
             QuickListBuilder(
+                listState = quickScroll,
                 editor = editor,
                 onEditorChange = { editor = it },
                 onAdvanced = { advanced = true },
@@ -283,6 +292,7 @@ internal fun ListBuilderScreen(
 
 @Composable
 private fun QuickListBuilder(
+    listState: LazyListState,
     editor: ListEditorState,
     onEditorChange: (ListEditorState) -> Unit,
     onAdvanced: () -> Unit,
@@ -300,6 +310,7 @@ private fun QuickListBuilder(
         descriptor?.filters?.any { it.placement == FilterPlacement.ADVANCED } == true
 
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 20.dp,
@@ -463,40 +474,30 @@ private fun QuickListBuilder(
 
         if (hasAdvanced) {
             item(key = "advanced") {
-                CollectionsAdminSurface(onClick = onAdvanced) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(MR.strings.tsuzuki_list_builder_advanced_title),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            if (!editor.filtersEditable) {
-                                Text(
-                                    text = stringResource(
-                                        MR.strings.tsuzuki_list_builder_advanced_preserved_description,
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = defaultSkinColors().secondary,
-                                )
-                            }
-                        }
-                        DefaultSkinChevron()
-                    }
-                }
+                DefaultSkinNavigationRow(
+                    title = stringResource(MR.strings.tsuzuki_list_builder_advanced_title),
+                    subtitle = if (!editor.filtersEditable) {
+                        stringResource(MR.strings.tsuzuki_list_builder_advanced_preserved_description)
+                    } else {
+                        null
+                    },
+                    icon = MaterialSymbols.Rounded.FilterList,
+                    onClick = onAdvanced,
+                    trailing = { DefaultSkinChevron() },
+                )
             }
         }
 
-        if (previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()) {
-            item(key = "preview") {
-                CollectionsAdminSectionHeader(stringResource(MR.strings.tsuzuki_list_builder_preview))
-                ListBuilderPreviewContent(previewState)
-            }
-        } else if (previewState is CollectionDraftPreviewState.Error) {
-            item(key = "preview_error") { ListBuilderPreviewContent(previewState) }
+        item(key = "preview") {
+            ListBuilderPreviewSection(previewState)
         }
+    }
+}
+
+@Composable
+private fun ListBuilderPreviewSection(previewState: CollectionDraftPreviewState) {
+    BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_preview)) {
+        ListBuilderPreviewContent(previewState)
     }
 }
 
@@ -570,6 +571,7 @@ private fun ListBuilderPreviewContent(previewState: CollectionDraftPreviewState)
 
 @Composable
 private fun AdvancedListFilters(
+    listState: LazyListState,
     editor: ListEditorState,
     onEditorChange: (ListEditorState) -> Unit,
     descriptor: CollectionProviderDescriptor?,
@@ -579,6 +581,7 @@ private fun AdvancedListFilters(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 20.dp,
@@ -630,13 +633,8 @@ private fun AdvancedListFilters(
                     }
                 }
             }
-            if (previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()) {
-                item(key = "advanced_live_preview") {
-                    CollectionsAdminSectionHeader(stringResource(MR.strings.tsuzuki_list_builder_preview))
-                    ListBuilderPreviewContent(previewState)
-                }
-            } else if (previewState is CollectionDraftPreviewState.Error) {
-                item(key = "advanced_preview_error") { ListBuilderPreviewContent(previewState) }
+            item(key = "advanced_live_preview") {
+                ListBuilderPreviewSection(previewState)
             }
         }
     }
