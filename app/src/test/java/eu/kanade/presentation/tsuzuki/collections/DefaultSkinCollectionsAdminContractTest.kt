@@ -51,6 +51,14 @@ class DefaultSkinCollectionsAdminContractTest {
             .substringBefore("if (expanded)") shouldContain "BuilderSelectorField("
         lookupControl shouldContain "BuilderSelectorField("
         builder shouldContain "ascending = option.direction == CollectionSortDirection.ASC"
+        val sort = builder.substringAfter("item(key = \"sort\")")
+            .substringBefore("if (quickFilters.isNotEmpty()")
+        sort shouldContain "if (directions.size > 1)"
+        sort shouldContain ".clip(DefaultSkinShape.Pill)"
+        sort shouldContain ".background(defaultSkinColors().surfaceMuted)"
+        sort shouldContain ".selectableGroup()"
+        sort shouldContain "selected = option == selectedSort"
+        sort shouldContain "onClick = { onEditorChange(editor.copy(sort = option)) }"
         builder shouldContain "if (directions.size > 1)"
         builder shouldNotContain "MaterialSymbols.AutoMirroredRounded.ArrowRight"
         builder shouldContain "data = item.coverUrl"

@@ -421,8 +421,12 @@ private fun QuickListBuilder(
                             style = MaterialTheme.typography.labelMedium,
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.selectableGroup(),
+                            modifier = Modifier
+                                .clip(DefaultSkinShape.Pill)
+                                .background(defaultSkinColors().surfaceMuted)
+                                .selectableGroup()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             directions.forEach { option ->
                                 DefaultSkinSortDirectionAction(

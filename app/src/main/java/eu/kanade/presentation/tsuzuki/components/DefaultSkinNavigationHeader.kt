@@ -1,5 +1,6 @@
 package eu.kanade.presentation.tsuzuki.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -161,12 +163,16 @@ internal fun DefaultSkinSortDirectionAction(
     onClick: () -> Unit,
 ) {
     val colors = defaultSkinColors()
-    val tint = if (selected) colors.onAccent else colors.foreground
+    val tint = if (selected) colors.foreground else colors.secondary
+    val background by animateColorAsState(
+        targetValue = if (selected) colors.surface else Color.Transparent,
+        label = "sortDirectionBackground",
+    )
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(DefaultSkinShape.Action)
-            .background(if (selected) colors.accent else colors.surfaceMuted)
+            .clip(DefaultSkinShape.Pill)
+            .background(background)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
