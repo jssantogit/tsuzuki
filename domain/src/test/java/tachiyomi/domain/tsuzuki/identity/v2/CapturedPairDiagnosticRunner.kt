@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.identity.v2
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 
@@ -9,6 +10,7 @@ import java.io.File
 class CapturedPairDiagnosticRunner {
     @Test
     fun diagnoseRecordedArtifact() = runBlocking {
+        assumeTrue(System.getenv("CANONICAL_V2_CAPTURE_FILE") != null, "Explicit artifact replay only")
         val input = File(requireNotNull(System.getenv("CANONICAL_V2_CAPTURE_FILE")))
         val output = File(requireNotNull(System.getenv("CANONICAL_V2_DIAGNOSTIC_FILE")))
         val digest = requireNotNull(System.getenv("CANONICAL_V2_CAPTURE_SHA256"))
