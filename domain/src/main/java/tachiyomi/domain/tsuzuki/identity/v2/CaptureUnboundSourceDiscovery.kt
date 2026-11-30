@@ -24,6 +24,15 @@ data class UnboundSourceCandidate(
 )
 
 @Serializable
+data class UnboundSourceQueryReceipt(
+    val query: String,
+    val acceptedPages: Int,
+    val stop: SourceInventoryStop,
+    val failureCode: String? = null,
+    val httpStatus: Int? = null,
+)
+
+@Serializable
 data class UnboundSourceDiscovery(
     val provider: String,
     val language: String,
@@ -32,6 +41,7 @@ data class UnboundSourceDiscovery(
     val acceptedPages: Int,
     val stop: SourceInventoryStop,
     val candidates: List<UnboundSourceCandidate>,
+    val queryReceipts: List<UnboundSourceQueryReceipt> = emptyList(),
 )
 
 /**
@@ -56,58 +66,90 @@ class CaptureUnboundSourceDiscovery(
         val observedAt = clock()
         require(observedAt >= 0)
         val rows = mutableListOf<UnboundSourceCandidate>()
-        val cursors = mutableSetOf<String>()
-        var cursor: ProviderCursor? = null
-        var pages = 0
-        fun finish(stop: SourceInventoryStop) = UnboundSourceDiscovery(
+        val receipts = mutableListOf<UnboundSourceQueryReceipt>()
+        // Each alias receives its own cursor and a bounded share of the budget.
+        // Never send a list to a legacy adapter which only searches titles[0].
+        val perQuery = minOf(maxPages, 24 / queries.size)
+        for (query in queries) {
+            val cursors = mutableSetOf<String>()
+            var cursor: ProviderCursor? = null
+            var pages = 0
+            var stop = SourceInventoryStop.PAGE_LIMIT
+            var failureCode: String? = null
+            var httpStatus: Int? = null
+            for (attempt in 0 until perQuery) {
+                val response = try {
+                    withTimeoutOrNull(40_000L) {
+                        gateway.lookup(
+                            provider,
+                            ProviderReadingLookupRequest(listOf(query), cursor, requestedLanguage = language),
+                        )
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    stop = SourceInventoryStop.SOURCE_FAILURE
+                    break
+                }
+                if (response == null) {
+                    stop = SourceInventoryStop.TIMEOUT
+                    break
+                }
+                val page = when (response) {
+                    is ProviderCallResult.Success -> response.value
+                    is ProviderCallResult.Failure -> {
+                        stop = SourceInventoryStop.SOURCE_FAILURE
+                        failureCode = response.error.code.name
+                        httpStatus = response.error.httpStatus
+                        break
+                    }
+                }
+                val next = page.nextCursor
+                if (next?.value in cursors || page.items.size > 256 - rows.size || page.items.any { !valid(it) }) {
+                    stop = SourceInventoryStop.INVALID_PAGE
+                    break
+                }
+                rows += page.items.map {
+                    UnboundSourceCandidate(
+                        it.externalWorkId,
+                        it.title,
+                        it.aliases.toList(),
+                        it.authors.toList(),
+                        it.language,
+                        it.detailOutcome?.name,
+                        it.coverageOutcome?.name,
+                        it.chapterCount,
+                        it.mangaUpdatesReferenceIds.toList(),
+                    )
+                }
+                pages++
+                if (next == null) {
+                    stop = SourceInventoryStop.TERMINAL
+                    break
+                }
+                cursors += next.value
+                cursor = next
+            }
+            receipts += UnboundSourceQueryReceipt(query, pages, stop, failureCode, httpStatus)
+        }
+        // Never turn an incomplete alias into a complete lookup; preserve
+        // contradictory source observations, deduplicating only identical rows.
+        val stop = listOf(
+            SourceInventoryStop.INVALID_PAGE,
+            SourceInventoryStop.SOURCE_FAILURE,
+            SourceInventoryStop.TIMEOUT,
+            SourceInventoryStop.PAGE_LIMIT,
+        ).firstOrNull { candidate -> receipts.any { it.stop == candidate } } ?: SourceInventoryStop.TERMINAL
+        return UnboundSourceDiscovery(
             provider.value,
             language,
             queries.toList(),
             observedAt,
-            pages,
+            receipts.sumOf { it.acceptedPages },
             stop,
-            rows.toList(),
+            rows.distinct(),
+            receipts,
         )
-        repeat(maxPages) {
-            val response = try {
-                withTimeoutOrNull(40_000L) {
-                    gateway.lookup(
-                        provider,
-                        ProviderReadingLookupRequest(queries, cursor, requestedLanguage = language),
-                    )
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                return finish(SourceInventoryStop.SOURCE_FAILURE)
-            } ?: return finish(SourceInventoryStop.TIMEOUT)
-            val page = when (response) {
-                is ProviderCallResult.Success -> response.value
-                is ProviderCallResult.Failure -> return finish(SourceInventoryStop.SOURCE_FAILURE)
-            }
-            val next = page.nextCursor
-            if (next?.value in cursors || page.items.size > 256 - rows.size || page.items.any { !valid(it) }) {
-                return finish(SourceInventoryStop.INVALID_PAGE)
-            }
-            rows += page.items.map {
-                UnboundSourceCandidate(
-                    it.externalWorkId,
-                    it.title,
-                    it.aliases.toList(),
-                    it.authors.toList(),
-                    it.language,
-                    it.detailOutcome?.name,
-                    it.coverageOutcome?.name,
-                    it.chapterCount,
-                    it.mangaUpdatesReferenceIds.toList(),
-                )
-            }
-            pages++
-            if (next == null) return finish(SourceInventoryStop.TERMINAL)
-            cursors += next.value
-            cursor = next
-        }
-        return finish(SourceInventoryStop.PAGE_LIMIT)
     }
 
     private fun valid(candidate: ProviderWorkCandidate): Boolean =

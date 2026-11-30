@@ -1,0 +1,3 @@
+# Multi-title discovery (research)
+
+Existing production CollectProviderReadingEvidence already makes single-title calls but may terminate on failure/early resolution. The V2 capture mistakenly forwarded all aliases in one request to adapters which use only titles[0]. Separate query lanes now preserve per-term cursor, stop and typed failure receipts, with at most 24 requests total and 256 accepted rows; identical observations deduplicate but contradictory metadata remain separate. No partial query can claim complete lookup. Three regression cases. No actual binding or Reader grant. Production integration, bibliographic seed selection and MangaFire evaluation remain separate work.
