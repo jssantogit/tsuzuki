@@ -1,6 +1,8 @@
 package tachiyomi.domain.tsuzuki.identity.v2
 
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 
 class CanonicalV2SupplementalSectionTest {
@@ -62,6 +64,7 @@ class CanonicalV2SupplementalSectionTest {
         val other = review.copy(releaseId = otherRelease.id, section = section.copy(sectionId = "different"))
         ProposeReviewedSupplementalSections().execute(expanded, edition, listOf(review, other)) shouldBe emptyList()
     }
+
     @Test
     fun `review scope rejects modified inventory even with unchanged numbering`() {
         val proposer = ProposeReviewedSupplementalSections()
@@ -78,5 +81,43 @@ class CanonicalV2SupplementalSectionTest {
         proposer.execute(inventory, edition.copy(variant = EditionVariant.UNKNOWN), scope) shouldBe emptyList()
         val expanded = inventory.copy(releases = listOf(release, release.copy(id = "another")))
         proposer.execute(expanded, edition, scope) shouldBe emptyList()
+    }
+
+    @Serializable
+    private data class Capture(val inventories: List<UnboundSourceInventory>)
+
+    private fun capture(vararg rows: UnboundSourceInventory): ByteArray =
+        Json.encodeToString(Capture.serializer(), Capture(rows.toList())).encodeToByteArray()
+
+    private fun boundReview(bytes: ByteArray): CaptureBoundSupplementalReview =
+        CaptureBoundSupplementalReview(
+            EvaluateCatalogReplay.sha256(bytes),
+            SupplementalSectionReviewScope(inventory, edition, listOf(review)),
+        )
+
+    @Test
+    fun `capture bound review decodes exact bytes`() {
+        val bytes = capture(inventory)
+        val result = ProposeCaptureBoundSupplementalSections().execute(bytes, boundReview(bytes))
+        result.single().section shouldBe section
+    }
+
+    @Test
+    fun `byte changes invalidate review even if decoded JSON is identical`() {
+        val bytes = capture(inventory)
+        val changed = bytes + "\n".encodeToByteArray()
+        ProposeCaptureBoundSupplementalSections().execute(changed, boundReview(bytes)) shouldBe emptyList()
+    }
+
+    @Test
+    fun `matching digest cannot substitute a different reviewed inventory`() {
+        val bytes = capture(inventory.copy(releases = listOf(release.copy(volume = null))))
+        ProposeCaptureBoundSupplementalSections().execute(bytes, boundReview(bytes)) shouldBe emptyList()
+    }
+
+    @Test
+    fun `duplicate HID facet inventories are rejected`() {
+        val bytes = capture(inventory, inventory)
+        ProposeCaptureBoundSupplementalSections().execute(bytes, boundReview(bytes)) shouldBe emptyList()
     }
 }

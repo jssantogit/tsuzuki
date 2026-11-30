@@ -1,6 +1,9 @@
 package tachiyomi.domain.tsuzuki.identity.v2
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 
 /** Editorial section identity is scoped to the exact work and edition. */
 @Serializable
@@ -80,14 +83,21 @@ class ProposeReviewedSupplementalSections {
         ) {
             return emptyList()
         }
-        if (reviews.any { it.hid != inventory.hid || it.section.work != edition.work || it.section.edition != edition.ref }) {
+        if (reviews.any {
+                it.hid != inventory.hid || it.section.work != edition.work ||
+                    it.section.edition != edition.ref
+            }
+        ) {
             return emptyList()
         }
         val observed = inventory.releases.groupBy { it.id }
         if (observed.values.any { it.size != 1 }) return emptyList()
         val sections = reviews.groupBy { it.section.volume to it.section.ordinal }
         if (sections.values.any { rows -> rows.map { it.section }.distinct().size != 1 }) return emptyList()
-        if (reviews.groupBy { it.section.sectionId }.values.any { rows -> rows.map { it.section }.distinct().size != 1 }) {
+        if (reviews.groupBy {
+                it.section.sectionId
+            }.values.any { rows -> rows.map { it.section }.distinct().size != 1 }
+        ) {
             return emptyList()
         }
         val observer = ObserveNestedChapterNumbering()
@@ -112,5 +122,38 @@ class ProposeReviewedSupplementalSections {
                 numbering.sequenceNumber,
             )
         }
+    }
+}
+
+/** A review of the capture bytes, not an attestation of reviewer authority. */
+data class CaptureBoundSupplementalReview(
+    val captureSha256: String,
+    val scope: SupplementalSectionReviewScope,
+) {
+    init {
+        require(captureSha256.matches(Regex("[0-9a-f]{64}")))
+    }
+}
+
+/**
+ * Decode inventory exclusively from the verified capture, never from an
+ * independently supplied inventory. Malformed captures fail closed.
+ * Edition evidence and the review itself still require independent validation.
+ */
+class ProposeCaptureBoundSupplementalSections {
+    fun execute(
+        bytes: ByteArray,
+        review: CaptureBoundSupplementalReview,
+    ): List<SupplementalSectionProposal> {
+        if (bytes.size !in 1..4_000_000) return emptyList()
+        val snapshot = bytes.copyOf()
+        if (EvaluateCatalogReplay.sha256(snapshot) != review.captureSha256) return emptyList()
+        val doc = Json.parseToJsonElement(snapshot.decodeToString(throwOnInvalidSequence = true)).jsonObject
+        val inventories = Json.decodeFromJsonElement<List<UnboundSourceInventory>>(doc.getValue("inventories"))
+        if (inventories.size !in 1..8) return emptyList()
+        val scope = review.scope
+        val inventory = inventories.singleOrNull { it.hid == scope.inventory.hid && it.facet == scope.inventory.facet }
+            ?: return emptyList()
+        return ProposeReviewedSupplementalSections().execute(inventory, scope.edition, scope)
     }
 }
