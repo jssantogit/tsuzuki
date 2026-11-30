@@ -90,17 +90,22 @@ class EvaluateCatalogReplay {
             .sortedWith(compareBy({ it.provider }, { it.id }))
         val resolved = if (case.anchor in observations) capture.resolve(case.anchor) else null
         val decisions = resolved?.decisions.orEmpty().associateBy { it.candidate }
+        val completeProviders = capture.reports.groupBy { it.provider }
+            .filterValues { rows -> rows.all { it.state == CatalogCaptureState.COMPLETE } }.keys
+        val verifiedDetails = capture.reports.flatMap { it.verifiedDetails }.toSet()
         val rows = candidates.map { candidate ->
             val decision = decisions[candidate]
             val observed = observations[candidate]
             val verdict = if (
                 decision == null || observed?.state != ObservationState.COMPLETE ||
                 decision.relation == WorkRelation.INCOMPLETE ||
-                observations[case.anchor]?.state != ObservationState.COMPLETE
+                observations[case.anchor]?.state != ObservationState.COMPLETE ||
+                candidate.provider !in completeProviders || case.anchor.provider !in completeProviders ||
+                candidate !in verifiedDetails || case.anchor !in verifiedDetails
             ) {
                 ReplayVerdict.NOT_REPLAYABLE
             } else {
-                val proposed = candidate in resolved.corroborated
+                val proposed = candidate in resolved?.corroborated.orEmpty()
                 when (expected[candidate]?.expected ?: ReplayOracleState.UNREVIEWED) {
                     ReplayOracleState.CONFIRMED ->
                         if (proposed) ReplayVerdict.TRUE_POSITIVE else ReplayVerdict.FALSE_NEGATIVE

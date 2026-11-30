@@ -72,6 +72,9 @@ class CanonicalV2ReplayTest {
         val bytes = capture(complete = false)
         val oracle = ReplayWorkOracle(candidate, ReplayOracleState.CONFIRMED, "synthetic oracle")
         evaluator.execute(case(bytes, listOf(oracle)), bytes).counts[ReplayVerdict.NOT_REPLAYABLE] shouldBe 1
+        val unlinked = capture(linked = false, complete = false)
+        val excluded = oracle.copy(expected = ReplayOracleState.EXCLUDED)
+        evaluator.execute(case(unlinked, listOf(excluded)), unlinked).counts[ReplayVerdict.NOT_REPLAYABLE] shouldBe 1
     }
 
     @Test
