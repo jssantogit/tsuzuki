@@ -909,6 +909,12 @@ class DefaultSkinVisualContractTest {
         binding shouldContain "state.remainingSourceCount > 0"
         binding shouldContain "MR.strings.tsuzuki_content_panel_link_confirm"
         binding shouldNotContain "TextButton("
+        binding shouldNotContain "ListItem("
+        binding shouldContain "DefaultSkinListSurface"
+        binding shouldContain "onClick = { onSelectAddon(addon.id) }"
+        binding shouldContain "item.candidate.sourceId.toString()"
+        binding shouldContain "candidate.sourceUrl"
+        binding shouldContain "candidate.sourceName + \" · \" + candidate.language"
     }
 
     @Test
@@ -964,7 +970,7 @@ class DefaultSkinVisualContractTest {
         recent shouldContain "DefaultSkinToolbarAction(onClick = onClear)"
         recent shouldNotContain "LazyRow("
         surfaces shouldContain ".heightIn(min = 48.dp)"
-        surfaces shouldContain ".clickable(role = Role.Button, onClick = onClick)"
+        surfaces shouldContain ".clickable(enabled = enabled, role = Role.Button, onClick = onClick)"
     }
 
     @Test

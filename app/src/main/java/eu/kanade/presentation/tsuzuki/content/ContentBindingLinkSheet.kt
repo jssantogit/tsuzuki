@@ -1,6 +1,5 @@
 package eu.kanade.presentation.tsuzuki.content
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +8,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,9 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentBindingLinkState
 import tachiyomi.domain.tsuzuki.addon.AddonId
 import tachiyomi.domain.tsuzuki.source.model.ScoredSourceCandidate
@@ -73,13 +74,23 @@ fun ContentBindingLinkSheet(
                             providerLabels?.bindingChoice
                                 ?: stringResource(MR.strings.tsuzuki_content_panel_link_choice),
                         )
-                        LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
-                            items(state.enabled, key = { it.id.value }) { addon ->
-                                ListItem(
-                                    headlineContent = { Text(addon.displayName) },
-                                    supportingContent = { Text(addon.versionName) },
-                                    modifier = Modifier.clickable { onSelectAddon(addon.id) },
-                                )
+                        DefaultSkinListSurface {
+                            LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
+                                itemsIndexed(state.enabled, key = { _, addon -> addon.id.value }) { index, addon ->
+                                    DefaultSkinListActionRow(
+                                        onClick = { onSelectAddon(addon.id) },
+                                        showDivider = index < state.enabled.lastIndex,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(addon.displayName, style = MaterialTheme.typography.bodyLarge)
+                                            Text(
+                                                addon.versionName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = defaultSkinColors().secondary,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -116,36 +127,44 @@ fun ContentBindingLinkSheet(
                             stringResource(MR.strings.tsuzuki_content_panel_link_confirm),
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                            items(
-                                state.confirmationCandidates,
-                                key = { it.candidate.sourceId.toString() + ":" + it.candidate.sourceUrl },
-                            ) { item ->
-                                val candidate = item.candidate
-                                ListItem(
-                                    leadingContent = {
+                        DefaultSkinListSurface {
+                            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                                itemsIndexed(
+                                    state.confirmationCandidates,
+                                    key = { _, item ->
+                                        item.candidate.sourceId.toString() + ":" + item.candidate.sourceUrl
+                                    },
+                                ) { index, item ->
+                                    val candidate = item.candidate
+                                    DefaultSkinListActionRow(
+                                        onClick = { onConfirmCandidate(item) },
+                                        enabled = !state.isConfirming,
+                                        showDivider = index < state.confirmationCandidates.lastIndex,
+                                    ) {
                                         MangaCover.Book(
                                             data = candidate.thumbnailUrl,
                                             contentDescription = candidate.title,
-                                            modifier = Modifier.width(56.dp).padding(end = 4.dp),
+                                            modifier = Modifier.width(56.dp),
                                         )
-                                    },
-                                    headlineContent = { Text(candidate.title) },
-                                    supportingContent = {
-                                        Column {
-                                            Text(candidate.sourceName + " · " + candidate.language)
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            Text(candidate.title, style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                candidate.sourceName + " · " + candidate.language,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = defaultSkinColors().secondary,
+                                            )
                                             candidate.author?.takeIf(String::isNotBlank)?.let { Text(it) }
                                             Text(
                                                 candidate.sourceUrl,
                                                 style = MaterialTheme.typography.bodySmall,
+                                                color = defaultSkinColors().secondary,
                                             )
                                         }
-                                    },
-                                    modifier = Modifier.clickable(
-                                        enabled = !state.isConfirming,
-                                        onClick = { onConfirmCandidate(item) },
-                                    ),
-                                )
+                                    }
+                                }
                             }
                         }
                     }

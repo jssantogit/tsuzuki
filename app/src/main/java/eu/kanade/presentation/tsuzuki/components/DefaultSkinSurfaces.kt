@@ -162,6 +162,7 @@ internal fun DefaultSkinListActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showDivider: Boolean = false,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -170,7 +171,7 @@ internal fun DefaultSkinListActionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
             verticalAlignment = Alignment.CenterVertically,
