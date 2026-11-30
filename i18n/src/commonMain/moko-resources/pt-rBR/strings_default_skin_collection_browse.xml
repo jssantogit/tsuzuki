@@ -2,4 +2,6 @@
     <string name="tsuzuki_browse_filtered_page_empty">Nenhuma obra carregada corresponde aos critérios. Carregue mais ou limpe os filtros.</string>
     <string name="tsuzuki_browse_filtered_empty">Nenhuma obra carregada corresponde à pesquisa ou aos filtros.</string>
     <string name="tsuzuki_browse_clear_view">Limpar pesquisa e filtros</string>
+    <string name="tsuzuki_browse_folders">Pastas</string>
+    <string name="tsuzuki_browse_lists">Listas</string>
 </resources>

@@ -6,15 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -22,17 +23,21 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,8 +45,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
@@ -54,8 +63,10 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -81,15 +92,13 @@ fun CollectionBrowseScreen(
                 if (state.collection.folders.isEmpty()) {
                     BrowseMessage(stringResource(MR.strings.tsuzuki_collection_empty), contentModifier)
                 } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                    LazyColumn(
                         modifier = contentModifier,
                         contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.collection.folders, key = { it.folderId }) { folder ->
-                            FolderTile(folder, { onFolder(folder.folderId) }, width = null)
+                            BrowseFolderRow(folder, { onFolder(folder.folderId) })
                         }
                     }
                 }
@@ -226,45 +235,52 @@ private fun FolderCatalogReady(
             }
             if (!direct && state.folder.childFolders.isNotEmpty()) {
                 item(key = "child_folders", span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(state.folder.childFolders, key = { it.folderId }) { child ->
-                            FolderTile(child, { onChildFolder(child.folderId) })
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_browse_folders))
+                        state.folder.childFolders.forEach { child ->
+                            key(child.folderId) {
+                                BrowseFolderRow(child, { onChildFolder(child.folderId) })
+                            }
                         }
                     }
                 }
             }
             if (state.showListSelector) {
                 item(key = "list_selector", span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        items(enabledLists, key = { it.id }) { list ->
-                            val selected = state.selectedListId == list.id
-                            Column(
-                                modifier = Modifier.width(IntrinsicSize.Min).heightIn(min = 48.dp)
-                                    .selectable(selected, role = Role.Tab, onClick = { onSelectList(list.id) }),
-                                verticalArrangement = Arrangement.Bottom,
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_browse_lists))
+                        val selectedIndex = enabledLists.indexOfFirst { it.id == state.selectedListId }
+                        if (enabledLists.size in 2..3 && enabledLists.all { it.title.length <= 16 }) {
+                            DefaultSkinPanelTabs(
+                                labels = enabledLists.map { it.title },
+                                selectedIndex = selectedIndex,
+                                onSelect = { index -> onSelectList(enabledLists[index].id) },
+                            )
+                        } else {
+                            LazyRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    list.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selected) {
-                                        colors.foreground
-                                    } else {
-                                        colors.secondary
-                                    },
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Box(
-                                    Modifier.fillMaxWidth().height(2.dp).background(
-                                        if (selected) {
-                                            colors.foreground
-                                        } else {
-                                            androidx.compose.ui.graphics.Color.Transparent
-                                        },
-                                    ),
-                                )
+                                items(enabledLists, key = { it.id }) { list ->
+                                    val selected = state.selectedListId == list.id
+                                    Box(
+                                        modifier = Modifier.widthIn(max = 240.dp)
+                                            .heightIn(min = 48.dp)
+                                            .clip(DefaultSkinShape.Pill)
+                                            .background(if (selected) colors.surfaceMuted else Color.Transparent)
+                                            .selectable(selected, role = Role.Tab, onClick = { onSelectList(list.id) })
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = list.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (selected) colors.foreground else colors.secondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -373,6 +389,37 @@ private fun BrowseScaffold(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).background(colors.canvas)) {
             content(Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun BrowseFolderRow(folder: HomeFolderTile, onClick: () -> Unit) {
+    val colors = defaultSkinColors()
+    DefaultSkinCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(48.dp).clip(DefaultSkinShape.Control).background(colors.surfaceMuted),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Folder,
+                    contentDescription = null,
+                    tint = colors.secondary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Text(
+                text = folder.title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = colors.foreground,
+            )
         }
     }
 }

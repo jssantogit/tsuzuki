@@ -1233,6 +1233,21 @@ class DefaultSkinVisualContractTest {
         search shouldContain "filters.matches(it)"
     }
 
+    @Test
+    fun `collection folders and list tabs preserve hierarchy and real list identity`() {
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        browse shouldContain "BrowseFolderRow(folder, { onFolder(folder.folderId) })"
+        browse shouldContain "BrowseFolderRow(child, { onChildFolder(child.folderId) })"
+        browse shouldContain "if (!direct && state.folder.childFolders.isNotEmpty())"
+        browse shouldContain "enabledLists.size in 2..3"
+        browse shouldContain "DefaultSkinPanelTabs("
+        browse shouldContain "onSelectList(enabledLists[index].id)"
+        browse shouldContain "items(enabledLists, key = { it.id })"
+        browse shouldContain "onSelectList(list.id)"
+        browse shouldContain "GridCells.Fixed(defaultSkinWorkGridColumnCount(maxWidth))"
+        browse shouldContain "if (content.nextCursor != null)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

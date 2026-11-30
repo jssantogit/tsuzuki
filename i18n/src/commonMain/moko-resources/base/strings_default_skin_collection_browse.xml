@@ -2,4 +2,6 @@
     <string name="tsuzuki_browse_filtered_page_empty">No matches in the loaded works. You can load more or clear the filters.</string>
     <string name="tsuzuki_browse_filtered_empty">No loaded works match your search or filters.</string>
     <string name="tsuzuki_browse_clear_view">Clear search and filters</string>
+    <string name="tsuzuki_browse_folders">Folders</string>
+    <string name="tsuzuki_browse_lists">Lists</string>
 </resources>
