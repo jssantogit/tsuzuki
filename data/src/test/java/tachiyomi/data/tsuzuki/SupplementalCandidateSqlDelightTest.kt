@@ -59,6 +59,21 @@ class SupplementalCandidateSqlDelightTest {
         System.setProperty("org.sqlite.lib.path", temp.toString())
         open(create = true)
         database.tsuzuki_titlesQueries.insertTsuzukiTitle("title", "Synthetic", "SOURCE_ONLY", 1L, 1L)
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity("title", "synthetic", "work", true, 1L)
+        observeSource("AUTHOR_CORROBORATED", 2L)
+    }
+
+    private suspend fun observeSource(verification: String, observedAt: Long) {
+        database.tsuzuki_provider_work_sourcesQueries.observeTsuzukiProviderWorkSource(
+            canonicalTitleId = "title",
+            providerId = "source",
+            facetId = "en",
+            externalWorkId = "hid",
+            workVerification = verification,
+            editionQualification = "UNRESOLVED",
+            observedAt = observedAt,
+            catalogIdentityFingerprint = null,
+        )
     }
 
     private suspend fun open(create: Boolean) {
@@ -144,16 +159,33 @@ class SupplementalCandidateSqlDelightTest {
         val work = EvidenceRef("synthetic", EvidenceEntity.WORK, "work")
         val edition = EditionEvidence(
             EvidenceRef("synthetic", EvidenceEntity.EDITION, "edition"),
-            work, ObservationState.COMPLETE, EditionVariant.BASE,
+            work,
+            ObservationState.COMPLETE,
+            EditionVariant.BASE,
         )
         val release = UnboundSourceRelease(
-            "release", "Ch. 66 - Supplement Chapter 4", 17, "Supplement Chapter 4", "en",
+            "release",
+            "Ch. 66 - Supplement Chapter 4",
+            17,
+            "Supplement Chapter 4",
+            "en",
         )
         val inventory = UnboundSourceInventory(
-            "source", "en", "hid", 1, 1, SourceInventoryStop.TERMINAL, listOf(release),
+            "source",
+            "en",
+            "hid",
+            1,
+            1,
+            SourceInventoryStop.TERMINAL,
+            listOf(release),
         )
         val row = ReviewedSectionRelease(
-            "hid", "release", 66, "supplement", 4, EditorialSection(work, edition.ref, "final", 17, 4),
+            "hid",
+            "release",
+            66,
+            "supplement",
+            4,
+            EditorialSection(work, edition.ref, "final", 17, 4),
         )
         val bytes = Json.encodeToString(Capture.serializer(), Capture(listOf(inventory))).encodeToByteArray()
         val review = CaptureBoundSupplementalReview(
@@ -189,7 +221,31 @@ class SupplementalCandidateSqlDelightTest {
         runCatching { repository.stage("title", bytes, conflict) }.isFailure shouldBe true
         repository.releaseIds(key) shouldBe listOf("release")
         database.tsuzuki_supplemental_candidatesQueries.getSupplementalReleaseCandidate(
-            "source", "hid", "en", "release",
+            "source",
+            "hid",
+            "en",
+            "release",
         ).awaitAsOne().section_key shouldBe key
+    }
+
+    @Test
+    fun `verified work identity cannot be borrowed by another canonical title`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        database.tsuzuki_titlesQueries.insertTsuzukiTitle("other", "Other", "SOURCE_ONLY", 1L, 1L)
+        val repository = SupplementalCandidateRepository(database)
+        runCatching { repository.stage("other", bytes, review) }.isFailure shouldBe true
+        repository.stage("title", bytes, review).size shouldBe 1
+    }
+
+    @Test
+    fun `new source conflict blocks candidate replay without deleting the ledger`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        val key = repository.stage("title", bytes, review).single()
+        observeSource("AUTHOR_CONFLICT", 3L)
+        runCatching { repository.stage("title", bytes, review) }.isFailure shouldBe true
+        repository.releaseIds(key) shouldBe listOf("release")
+        database.tsuzuki_canonical_chaptersQueries.getTsuzukiCanonicalChaptersByTitle("title")
+            .awaitAsList() shouldBe emptyList()
     }
 }

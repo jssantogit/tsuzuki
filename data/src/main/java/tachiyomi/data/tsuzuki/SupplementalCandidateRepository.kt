@@ -26,6 +26,22 @@ internal class SupplementalCandidateRepository(private val database: Database) {
         if (proposals.isEmpty()) return emptyList()
         val queries = database.tsuzuki_supplemental_candidatesQueries
         return database.transactionWithResult {
+            // Work and source association are separate prerequisites, not edition authority.
+            val work = scope.edition.work
+            val identities = database.tsuzuki_external_identitiesQueries
+                .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId).awaitAsList()
+            check(identities.any { it.provider == work.provider && it.external_id == work.id && it.verified }) {
+                "Missing verified canonical work identity"
+            }
+            val association = database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSource(
+                scope.inventory.provider,
+                language,
+                scope.inventory.hid,
+            ).awaitAsOneOrNull()
+            check(
+                association != null && association.canonical_title_id == canonicalTitleId &&
+                    association.work_verification in setOf("AUTHOR_CORROBORATED", "CATALOG_CORROBORATED"),
+            ) { "Missing current corroborated source association" }
             proposals.map { proposal ->
                 val section = proposal.section
                 val key = sectionKey(canonicalTitleId, section)
@@ -50,7 +66,10 @@ internal class SupplementalCandidateRepository(private val database: Database) {
                 }
                 val provider = scope.inventory.provider
                 val existing = queries.getSupplementalReleaseCandidate(
-                    provider, proposal.hid, language, proposal.releaseId,
+                    provider,
+                    proposal.hid,
+                    language,
+                    proposal.releaseId,
                 ).awaitAsOneOrNull()
                 if (existing == null) {
                     queries.insertSupplementalReleaseCandidate(
@@ -77,8 +96,13 @@ internal class SupplementalCandidateRepository(private val database: Database) {
 
     private fun sectionKey(canonicalTitleId: String, section: EditorialSection): String {
         val identity = listOf(
-            "supplemental-section-v1", canonicalTitleId, section.work.provider, section.work.id,
-            section.edition.provider, section.edition.id, section.sectionId,
+            "supplemental-section-v1",
+            canonicalTitleId,
+            section.work.provider,
+            section.work.id,
+            section.edition.provider,
+            section.edition.id,
+            section.sectionId,
         )
         return EvaluateCatalogReplay.sha256(
             identity.joinToString("") { "${it.length}:$it" }.encodeToByteArray(),
