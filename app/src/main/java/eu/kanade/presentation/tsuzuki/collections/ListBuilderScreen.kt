@@ -76,6 +76,8 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.genreTaxonomyResources
+import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
@@ -2531,27 +2533,6 @@ private fun localizedFieldLabel(field: QueryField): String = when (field) {
     is QueryField.Custom -> field.identifier
 }
 
-private val genreTaxonomyResources = mapOf(
-    "action" to MR.strings.tsuzuki_list_builder_value_action,
-    "adventure" to MR.strings.tsuzuki_list_builder_value_adventure,
-    "anime influenced" to MR.strings.tsuzuki_list_builder_value_anime_influenced,
-    "cars" to MR.strings.tsuzuki_list_builder_value_cars,
-    "comedy" to MR.strings.tsuzuki_list_builder_value_comedy,
-    "cooking" to MR.strings.tsuzuki_list_builder_value_cooking,
-    "crime" to MR.strings.tsuzuki_list_builder_value_crime,
-    "drama" to MR.strings.tsuzuki_list_builder_value_drama,
-    "fantasy" to MR.strings.tsuzuki_list_builder_value_fantasy,
-    "gore" to MR.strings.tsuzuki_list_builder_value_gore,
-    "horror" to MR.strings.tsuzuki_list_builder_value_horror,
-    "mystery" to MR.strings.tsuzuki_list_builder_value_mystery,
-    "psychological" to MR.strings.tsuzuki_list_builder_value_psychological,
-    "romance" to MR.strings.tsuzuki_list_builder_value_romance,
-    "science fiction" to MR.strings.tsuzuki_list_builder_value_science_fiction,
-    "slice of life" to MR.strings.tsuzuki_list_builder_value_slice_of_life,
-    "sports" to MR.strings.tsuzuki_list_builder_value_sports,
-    "supernatural" to MR.strings.tsuzuki_list_builder_value_supernatural,
-)
-
 @Composable
 private fun localizedLookupAliases(field: QueryField): List<Pair<String, String>> {
     if (field != QueryField.GENRE) return emptyList()
@@ -2583,9 +2564,9 @@ internal fun nativeLookupQuery(query: String, aliases: List<Pair<String, String>
 
 @Composable
 private fun localizedTaxonomyLabel(field: QueryField, label: String): String {
+    if (field == QueryField.GENRE) return localizedGenreLabel(label)
     val key = label.trim().lowercase().replace('_', ' ').replace('-', ' ')
     val resource = when (field) {
-        QueryField.GENRE -> genreTaxonomyResources[if (key == "sci fi") "science fiction" else key]
         QueryField.WORK_TYPE -> when (key) {
             "manga" -> MR.strings.tsuzuki_list_builder_value_manga
             "novel" -> MR.strings.tsuzuki_list_builder_value_novel

@@ -68,6 +68,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
+import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
@@ -442,7 +443,7 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
             EditorialSection(stringResource(MR.strings.tsuzuki_details_artists), artists.joinToString(" · "))
         }
         if (genres.isNotEmpty()) {
-            EditorialTags(stringResource(MR.strings.tsuzuki_details_genres), genres)
+            EditorialTags(stringResource(MR.strings.tsuzuki_details_genres), genres.map { localizedGenreLabel(it) })
         }
         if (publication.isNotEmpty()) {
             DefaultSkinCard {

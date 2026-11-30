@@ -1331,6 +1331,24 @@ class DefaultSkinVisualContractTest {
         card shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
     }
 
+    @Test
+    fun `genre presentation shares the existing taxonomy without mutating native facets`() {
+        val labels = readSource("components/DefaultSkinGenreLabels.kt")
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val editorial = readSource("detail/CanonicalDetailsHero.kt")
+        labels shouldContain "genreTaxonomyResources"
+        labels shouldContain "MR.strings.tsuzuki_list_builder_value_action"
+        labels shouldContain "return resource?.let { stringResource(it) } ?: label"
+        builder shouldContain "if (field == QueryField.GENRE) return localizedGenreLabel(label)"
+        builder shouldContain "native to stringResource(resource)"
+        filters shouldContain "text = localizedGenreLabel(genre)"
+        filters shouldContain "selected = genre in filters.genres"
+        filters shouldContain "filters.genres.toggled(genre)"
+        filters shouldContain "item.genres.any { it.trim() in genres }"
+        editorial shouldContain "genres.map { localizedGenreLabel(it) }"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

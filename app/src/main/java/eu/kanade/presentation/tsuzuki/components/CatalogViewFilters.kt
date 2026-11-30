@@ -110,7 +110,7 @@ internal fun CatalogViewFilterSheet(
                     ) {
                         genres.forEach { genre ->
                             DefaultSkinChoiceChip(
-                                text = genre,
+                                text = localizedGenreLabel(genre),
                                 selected = genre in filters.genres,
                                 onClick = { onChange(filters.copy(genres = filters.genres.toggled(genre))) },
                             )
@@ -155,7 +155,8 @@ internal fun CatalogViewFilterSheet(
                     if (genres.isNotEmpty()) {
                         DefaultSkinNavigationRow(
                             title = stringResource(MR.strings.tsuzuki_details_genres),
-                            subtitle = filters.genres.sorted().joinToString(", ").takeIf(String::isNotBlank),
+                            subtitle = filters.genres.sorted().map { localizedGenreLabel(it) }
+                                .joinToString(", ").takeIf(String::isNotBlank),
                             icon = MaterialSymbols.Rounded.FilterList,
                             selected = filters.genres.isNotEmpty(),
                             onClick = { showGenres = true },
