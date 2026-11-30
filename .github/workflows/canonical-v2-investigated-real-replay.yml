@@ -1,7 +1,7 @@
 name: Canonical V2 — investigated details replay MK27
 on:
   push:
-    branches: ['research/canonical-v2-investigated-replay-*']
+    branches: ['research/canonical-v2-investigated-replay-*', 'research/canonical-v2-pairwise-diagnostic-*']
     paths:
       - '.github/workflows/canonical-v2-investigated-real-replay.yml'
   workflow_dispatch:

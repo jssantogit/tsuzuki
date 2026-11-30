@@ -334,6 +334,11 @@ class CanonicalV2SnapshotTest {
         relation.originalSearchComplete shouldBe false
         relation.supplementalSearchComplete shouldBe true
         diagnostic.oracleStatus shouldBe "UNREVIEWED"
+        val pair = diagnostic.pairs.single()
+        pair.forward shouldBe WorkRelation.PUBLISHED_LINK.name
+        pair.reverse shouldBe WorkRelation.PUBLISHED_LINK.name
+        pair.sharedTitleHints shouldBe setOf("work")
+        pair.missingCompleteCredits shouldBe true
     }
 
     @Test

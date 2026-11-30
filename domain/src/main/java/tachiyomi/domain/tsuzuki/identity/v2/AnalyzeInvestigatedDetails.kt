@@ -2,6 +2,8 @@ package tachiyomi.domain.tsuzuki.identity.v2
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.text.Normalizer
+import java.util.Locale
 
 @Serializable
 data class InvestigatedRelation(
@@ -16,6 +18,18 @@ data class InvestigatedRelation(
     val supplementalSearchObservedId: Boolean,
 )
 
+@Serializable
+data class InvestigatedPairDiagnostic(
+    val left: EvidenceRef,
+    val right: EvidenceRef,
+    val forward: String,
+    val reverse: String,
+    val sharedTitleHints: Set<String>,
+    val sharedCreditRoles: Set<CreditRole>,
+    val missingCompleteCredits: Boolean,
+    val missingPersonCrosswalk: Boolean,
+)
+
 /** Record-level corroboration is explicitly distinct from search completeness and approval. */
 @Serializable
 data class InvestigatedDetailsDiagnostic(
@@ -24,6 +38,7 @@ data class InvestigatedDetailsDiagnostic(
     val detailsSha256: String,
     val relations: List<InvestigatedRelation>,
     val disputedPeople: List<EvidenceRef>,
+    val pairs: List<InvestigatedPairDiagnostic> = emptyList(),
     val oracleStatus: String = "UNREVIEWED",
     val chapterCanonical: String = "NOT_EXECUTED",
 )
@@ -110,12 +125,59 @@ class AnalyzeInvestigatedDetails {
                 )
             }
         }
+        val completeWorks = replay.works.filter { it.state == ObservationState.COMPLETE }
+            .sortedWith(compareBy({ it.ref.provider }, { it.ref.id }))
+        val resolutions = completeWorks.associate { it.ref to ResolveWorkEvidence().execute(replay, it.ref) }
+        val peopleByRef = replay.people.associateBy { it.ref }
+        val pairs = completeWorks.flatMapIndexed { index, left ->
+            completeWorks.drop(index + 1).map { right ->
+                val forward = resolutions.getValue(left.ref).decisions.single { it.candidate == right.ref }
+                val reverse = resolutions.getValue(right.ref).decisions.single { it.candidate == left.ref }
+                val sharedTitles = (left.titles + left.nativeTitles).map(::hintKey).toSet()
+                    .intersect((right.titles + right.nativeTitles).map(::hintKey).toSet())
+                    .filter { it.length >= 4 }.toSet()
+                val sharedRoles = CreditRole.entries.filter { role ->
+                    val l = left.credits.filter { it.role == role }.map { hintKey(it.name) }.toSet()
+                    val r = right.credits.filter { it.role == role }.map { hintKey(it.name) }.toSet()
+                    l.intersect(r).any { it.length >= 2 }
+                }.toSet()
+                val unlinked = sharedRoles.any { role ->
+                    val l = left.credits.filter { it.role == role }.mapNotNull { it.person }
+                    val r = right.credits.filter { it.role == role }.mapNotNull { it.person }
+                    l.isEmpty() || r.isEmpty() || l.none { x ->
+                        r.any { y ->
+                            val a = peopleByRef[x]?.takeIf { it.state == ObservationState.COMPLETE }
+                            val b = peopleByRef[y]?.takeIf { it.state == ObservationState.COMPLETE }
+                            a != null && b != null &&
+                                (a.publishedLinks + x).intersect(b.publishedLinks + y).isNotEmpty() &&
+                                (a.publishedLinks + x + b.publishedLinks + y).groupBy { it.provider }
+                                    .values.none { it.size > 1 }
+                        }
+                    }
+                }
+                InvestigatedPairDiagnostic(
+                    left.ref,
+                    right.ref,
+                    forward.relation.name,
+                    reverse.relation.name,
+                    sharedTitles,
+                    sharedRoles,
+                    !left.creditsComplete || !right.creditsComplete,
+                    unlinked,
+                )
+            }
+        }
         return InvestigatedDetailsDiagnostic(
             originalSha256,
             supplementalSha256,
             detailsSha256,
             relations,
             disputed.sortedWith(compareBy({ it.provider }, { it.id })),
+            pairs,
         )
     }
+
+    private fun hintKey(value: String): String =
+        Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+            .filter { it.isLetterOrDigit() }
 }
