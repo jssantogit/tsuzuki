@@ -1,0 +1,53 @@
+-- Candidate ledger only; no chapter, variant, progress or Reader grant.
+CREATE TABLE tsuzuki_supplemental_section_candidates (
+    section_key TEXT NOT NULL PRIMARY KEY,
+    canonical_title_id TEXT NOT NULL REFERENCES tsuzuki_titles(id) ON DELETE RESTRICT,
+    work_provider TEXT NOT NULL,
+    work_id TEXT NOT NULL,
+    edition_provider TEXT NOT NULL,
+    edition_id TEXT NOT NULL,
+    section_id TEXT NOT NULL,
+    volume INTEGER NOT NULL CHECK(volume BETWEEN 1 AND 1000000),
+    ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 1 AND 1000000),
+    UNIQUE(canonical_title_id, work_provider, work_id, edition_provider, edition_id, section_id),
+    UNIQUE(canonical_title_id, work_provider, work_id, edition_provider, edition_id, volume, ordinal)
+);
+
+CREATE TABLE tsuzuki_supplemental_release_candidates (
+    source_provider TEXT NOT NULL,
+    hid TEXT NOT NULL,
+    language TEXT NOT NULL CHECK(length(language) > 0),
+    release_id TEXT NOT NULL,
+    section_key TEXT NOT NULL REFERENCES tsuzuki_supplemental_section_candidates(section_key) ON DELETE RESTRICT,
+    capture_sha256 TEXT NOT NULL CHECK(length(capture_sha256) = 64 AND capture_sha256 NOT GLOB '*[^0-9a-f]*'),
+    collection_number INTEGER NOT NULL CHECK(collection_number BETWEEN 1 AND 1000000),
+    sequence_name TEXT NOT NULL CHECK(length(sequence_name) > 0),
+    sequence_number INTEGER NOT NULL CHECK(sequence_number BETWEEN 1 AND 1000000),
+    PRIMARY KEY(source_provider, hid, language, release_id)
+);
+
+getSupplementalSectionCandidate:
+SELECT * FROM tsuzuki_supplemental_section_candidates WHERE section_key = :sectionKey;
+
+getSupplementalReleaseCandidate:
+SELECT * FROM tsuzuki_supplemental_release_candidates
+WHERE source_provider = :sourceProvider AND hid = :hid AND language = :language AND release_id = :releaseId;
+
+getSupplementalReleaseCandidatesBySection:
+SELECT * FROM tsuzuki_supplemental_release_candidates
+WHERE section_key = :sectionKey
+ORDER BY source_provider, hid, language, release_id;
+
+insertSupplementalSectionCandidate:
+INSERT INTO tsuzuki_supplemental_section_candidates(
+    section_key, canonical_title_id, work_provider, work_id, edition_provider, edition_id, section_id, volume, ordinal
+) VALUES (
+    :sectionKey, :canonicalTitleId, :workProvider, :workId, :editionProvider, :editionId, :sectionId, :volume, :ordinal
+);
+
+insertSupplementalReleaseCandidate:
+INSERT INTO tsuzuki_supplemental_release_candidates(
+    source_provider, hid, language, release_id, section_key, capture_sha256, collection_number, sequence_name, sequence_number
+) VALUES (
+    :sourceProvider, :hid, :language, :releaseId, :sectionKey, :captureSha256, :collectionNumber, :sequenceName, :sequenceNumber
+);
