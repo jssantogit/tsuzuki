@@ -76,7 +76,8 @@ class CanonicalV2CaptureTest {
     @Test
     fun `different detail id is retained as incomplete not a replacement candidate`() = runTest {
         val item = row("mal", "1")
-        val sources = listOf(provider("mal", { Result.success(CatalogPage(listOf(item), false)) }, item.copy(providerId = "2")))
+        val sources =
+            listOf(provider("mal", { Result.success(CatalogPage(listOf(item), false)) }, item.copy(providerId = "2")))
         val capture = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }.execute(listOf("Work"), setOf("mal"))
         capture.replay.works.single().state shouldBe ObservationState.PARTIAL
         capture.replay.works.single().ref.id shouldBe "1"

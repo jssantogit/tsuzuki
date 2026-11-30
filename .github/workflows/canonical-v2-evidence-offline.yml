@@ -28,6 +28,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
         with:
           cache-read-only: true
+      - name: Preview deterministic Kotlin formatting (report only until committed)
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinApply --stacktrace
+          git diff -- domain/ > "$RUNNER_TEMP/canonical-v2-format.patch"
       - name: New evidence contract and existing identity regressions
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
@@ -44,7 +48,7 @@ jobs:
           alignment = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2AlignmentTest*.xml'))
           assert len(alignment) == 1
           al = ET.parse(alignment[0]).getroot()
-          assert int(al.attrib['tests']) >= 6
+          assert int(al.attrib['tests']) >= 7
           assert all(int(al.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           capture = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2CaptureTest*.xml'))
           assert len(capture) == 1
@@ -56,10 +60,15 @@ jobs:
           assert all(int(root.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           print('CANONICAL_V2|evidence_tests=PASS|live=NOT_STARTED|production=UNCHANGED')
           PY
+      - name: Require committed formatting
+        if: always()
+        run: git diff --exit-code -- domain/
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: canonical-v2-domain-reports
-          path: domain/build/test-results/testDebugUnitTest/
+          path: |
+            domain/build/test-results/testDebugUnitTest/
+            ${{ runner.temp }}/canonical-v2-format.patch
           if-no-files-found: ignore
           retention-days: 30

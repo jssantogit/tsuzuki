@@ -84,7 +84,11 @@ class CanonicalV2AlignmentTest {
 
     @Test
     fun `same numeric coverage without verified edition is insufficient`() {
-        val input = replay(listOf("Chapter 1", "Chapter 2"), listOf("Chapter 1", "Chapter 2"), listOf(0 to 0, 1 to 1))
+        val input = replay(
+            listOf("Chapter 1", "Chapter 2"),
+            listOf("Chapter 1", "Chapter 2"),
+            listOf(0 to 0, 1 to 1),
+        )
         val changed = input.right.copy(hid = input.right.hid.copy(edition = null))
         engine.execute(input.copy(right = changed)).state shouldBe AlignmentState.EDITION_UNVERIFIED
         val foreign = input.right.copy(hid = input.right.hid.copy(language = "es"))
@@ -118,6 +122,22 @@ class CanonicalV2AlignmentTest {
             listOf(0 to 2, 2 to 0),
         )
         engine.execute(crossing).state shouldBe AlignmentState.INVALID_ANCHOR
+    }
+
+    @Test
+    fun `volume contradiction cannot become an aligned release`() {
+        val input = replay(
+            (1..3).map { "Chapter $it" },
+            (1..3).map { "Chapter $it" },
+            listOf(0 to 0, 2 to 2),
+        )
+        val left = input.left.copy(releases = input.left.releases.map { it.copy(volume = 1) })
+        val right = input.right.copy(
+            releases = input.right.releases.mapIndexed { index, row ->
+                row.copy(volume = if (index == 1) 2 else 1)
+            },
+        )
+        engine.execute(input.copy(left = left, right = right)).pairs shouldBe emptyList()
     }
 
     @Test
