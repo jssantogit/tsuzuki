@@ -3,7 +3,11 @@ package tachiyomi.data.tsuzuki
 import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.chapter.evidence.CanonicalChapterConfirmation
 import tachiyomi.domain.tsuzuki.chapter.interactor.ChapterMutationGate
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
+import tachiyomi.domain.tsuzuki.chapter.model.orderCanonicalChapters
 import tachiyomi.domain.tsuzuki.identity.v2.CanonicalSupplementalIdentity
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureBoundSupplementalReview
 import tachiyomi.domain.tsuzuki.identity.v2.PreviewSupplementalMaterialization
@@ -185,6 +189,46 @@ internal class SupplementalCandidateRepository(private val database: Database) {
         } catch (_: ReceiptRevoked) {
             emptyList()
         }
+    }
+
+    /**
+     * Reconstruct the explicit chapter model from committed receipts, not from
+     * the source label. This is a shadow projection, not a Reader target.
+     */
+    suspend fun readEditorialChapterProjection(
+        canonicalTitleId: String,
+        bytes: ByteArray,
+        review: CaptureBoundSupplementalReview,
+        authority: SupplementalMaterializationAuthority,
+    ): List<CanonicalChapter> = database.transactionWithResult {
+        val units = previewPersisted(canonicalTitleId, bytes, review, authority)
+        if (units.isEmpty()) return@transactionWithResult emptyList()
+        val queries = database.tsuzuki_supplemental_materialized_releasesQueries
+        for (unit in units) {
+            val stored = queries.getMaterializedSupplementalRelease(
+                unit.sourceProvider,
+                unit.hid,
+                unit.language,
+                unit.releaseId,
+            ).awaitAsOneOrNull()
+            if (stored?.section_key != unit.identity.localKey || stored.capture_sha256 != unit.captureSha256) {
+                return@transactionWithResult emptyList()
+            }
+        }
+        val chapters = units.map { unit ->
+            val identity = unit.identity
+            CanonicalChapter(
+                id = "tsuzuki:supplemental:" + identity.localKey,
+                canonicalTitleId = canonicalTitleId,
+                displayNumber = identity.section.ordinal.toString(),
+                volume = identity.section.volume,
+                type = CanonicalChapterType.SUPPLEMENTAL,
+                confirmation = CanonicalChapterConfirmation.PROVISIONAL,
+                supplementalIdentity = identity,
+            )
+        }.distinctBy(CanonicalChapter::id)
+        if (authority.approvedScope(canonicalTitleId) != review) return@transactionWithResult emptyList()
+        orderCanonicalChapters(chapters)
     }
 
     private class ReceiptRevoked : IllegalStateException("Editorial receipt authorization withdrawn")

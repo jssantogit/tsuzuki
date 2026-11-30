@@ -21,6 +21,7 @@ import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
 import tachiyomi.domain.tsuzuki.chapter.interactor.ChapterMutationGate
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureBoundSupplementalReview
 import tachiyomi.domain.tsuzuki.identity.v2.EditionEvidence
 import tachiyomi.domain.tsuzuki.identity.v2.EditionVariant
@@ -341,4 +342,27 @@ class SupplementalCandidateSqlDelightTest {
         database.tsuzuki_supplemental_materialized_releasesQueries
             .getMaterializedSupplementalRelease("source", "hid", "en", "release").awaitAsList() shouldBe emptyList()
     }
+
+    @Test
+    fun `editorial chapter projection is lossless after reopen and rejects unstored receipts`(): Unit =
+        runBlocking<Unit> {
+            val (bytes, review) = fixture()
+            val repository = SupplementalCandidateRepository(database)
+            val authority = SupplementalMaterializationAuthority { review }
+            repository.stage("title", bytes, review)
+            repository.readEditorialChapterProjection("title", bytes, review, authority) shouldBe emptyList()
+            repository.commitEditorialReceipts("title", bytes, review, authority, ChapterMutationGate())
+            val before = repository.readEditorialChapterProjection("title", bytes, review, authority).single()
+            before.type shouldBe CanonicalChapterType.SUPPLEMENTAL
+            before.supplementalIdentity?.section shouldBe review.scope.reviews.single().section
+            before.baseNumber shouldBe null
+            driver.close()
+            open(create = false)
+            val restored = SupplementalCandidateRepository(database)
+            restored.readEditorialChapterProjection("title", bytes, review, authority) shouldBe listOf(before)
+            restored.readEditorialChapterProjection("title", bytes, review) { null } shouldBe emptyList()
+            runCatching { CanonicalChapterRepositoryImpl(database).upsert(before) }.isFailure shouldBe true
+            database.tsuzuki_canonical_chaptersQueries.getTsuzukiCanonicalChaptersByTitle("title")
+                .awaitAsList() shouldBe emptyList()
+        }
 }

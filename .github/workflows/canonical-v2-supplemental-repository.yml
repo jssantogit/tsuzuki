@@ -56,7 +56,7 @@ jobs:
           reports = list(Path("data/build/test-results/testDebugUnitTest").glob("*SupplementalCandidateSqlDelightTest*.xml"))
           assert len(reports) == 1
           root = ET.parse(reports[0]).getroot()
-          assert int(root.attrib["tests"]) == 12
+          assert int(root.attrib["tests"]) == 13
           assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
           PY
       - name: Require committed formatting
