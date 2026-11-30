@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -590,13 +591,23 @@ private fun LoadedDetails(
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        stringResource(MR.strings.tsuzuki_details_metadata_sources),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.foreground,
-                    )
-                    state.metadataSources.forEach {
-                        Text(it, color = colors.secondary, style = MaterialTheme.typography.bodyMedium)
+                    DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_details_metadata_sources))
+                    DefaultSkinListSurface {
+                        state.metadataSources.forEachIndexed { index, source ->
+                            if (index > 0) HorizontalDivider(color = colors.outline)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(MaterialSymbols.Rounded.Info, null, tint = colors.secondary)
+                                Text(
+                                    source,
+                                    color = colors.foreground,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -999,6 +1010,15 @@ private fun DetailsToolbar(
                             expanded = false
                             action()
                         },
+                    )
+                }
+                if (onSources != null || onInventory != null) {
+                    HorizontalDivider(color = colors.outline)
+                    Text(
+                        stringResource(MR.strings.tsuzuki_editorial_skin_advanced),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.secondary,
                     )
                 }
                 onSources?.let { action ->

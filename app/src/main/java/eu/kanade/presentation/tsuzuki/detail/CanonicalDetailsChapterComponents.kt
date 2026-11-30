@@ -1,22 +1,16 @@
 package eu.kanade.presentation.tsuzuki.detail
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -32,8 +27,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalChapterDetailItem
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -50,6 +49,7 @@ internal fun ContextualChapterRail(
     onProviders: () -> Unit,
     onAll: () -> Unit,
 ) {
+    val colors = defaultSkinColors()
     val chapters = contextualChapters(state.chapters, state.activeChapterId)
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -70,7 +70,7 @@ internal fun ContextualChapterRail(
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     stringResource(MR.strings.tsuzuki_details_no_chapters),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = defaultSkinColors().secondary,
                 )
                 DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_details_providers),
@@ -79,62 +79,50 @@ internal fun ContextualChapterRail(
                 )
             }
         } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(chapters, key = { it.chapter.id }) { item ->
+            DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+                chapters.forEachIndexed { index, item ->
                     val progress = chapterProgressState(item)
                     val current =
                         state.activeChapterId == item.chapter.id && progress != CanonicalChapterProgressState.READ
                     val description = chapterStateDescription(item, current)
-                    Column(
-                        Modifier.width(128.dp).heightIn(min = 104.dp)
-                            .background(
-                                if (current) {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                                RoundedCornerShape(12.dp),
-                            )
-                            .border(
-                                1.dp,
-                                if (current) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                                RoundedCornerShape(12.dp),
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                            .background(if (current) colors.surfaceMuted else colors.surface)
                             .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
-                            .semantics { stateDescription = description }.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .semantics { stateDescription = description }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             detailsChapterLabel(item),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (progress ==
-                                CanonicalChapterProgressState.READ
-                            ) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (progress == CanonicalChapterProgressState.READ) {
+                                colors.secondary
                             } else {
-                                MaterialTheme.colorScheme.onSurface
+                                colors.foreground
                             },
-                            fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
                         )
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (current) {
-                                Text(
-                                    stringResource(MR.strings.tsuzuki_details_current),
-                                    Modifier.weight(1f),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
+                        if (current || progress != CanonicalChapterProgressState.UNREAD) {
+                            val label = when {
+                                current -> MR.strings.tsuzuki_details_current
+                                progress == CanonicalChapterProgressState.READ -> MR.strings.tsuzuki_details_read
+                                else -> MR.strings.tsuzuki_details_partial
                             }
-                            if (item.downloaded) Icon(MaterialSymbols.Rounded.Check, null, Modifier.size(16.dp))
+                            Text(
+                                stringResource(label),
+                                modifier = Modifier.defaultSkinValuePill(
+                                    if (current) colors.surface else colors.surfaceMuted,
+                                ),
+                                color = colors.foreground,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         }
-                        if (progress == CanonicalChapterProgressState.PARTIAL) PartialChapterMarker()
+                        if (item.downloaded) Icon(MaterialSymbols.Rounded.Check, null, Modifier.size(16.dp))
                     }
+                    if (index < chapters.lastIndex) HorizontalDivider(color = colors.outline)
                 }
             }
         }
@@ -154,13 +142,14 @@ internal fun DetailsChapterRow(
     val current = activeChapter && progress != CanonicalChapterProgressState.READ
     val description = chapterStateDescription(item, current)
     val downloadingLabel = stringResource(MR.strings.tsuzuki_details_downloading)
+    val colors = defaultSkinColors()
     Column(modifier) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 76.dp)
-                .background(if (current) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .clip(DefaultSkinShape.Control)
+                .background(if (current) colors.surfaceMuted else Color.Transparent),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (current) Box(Modifier.width(2.dp).height(48.dp).background(MaterialTheme.colorScheme.onSurfaceVariant))
             Column(
                 Modifier.weight(1f).heightIn(min = 64.dp)
                     .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
@@ -173,9 +162,9 @@ internal fun DetailsChapterRow(
                     color = if (progress ==
                         CanonicalChapterProgressState.READ
                     ) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        defaultSkinColors().secondary
                     } else {
-                        MaterialTheme.colorScheme.onSurface
+                        defaultSkinColors().foreground
                     },
                     fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                 )
@@ -183,7 +172,7 @@ internal fun DetailsChapterRow(
                     Text(
                         it,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = defaultSkinColors().secondary,
                     )
                 }
                 if (current) {
@@ -203,6 +192,7 @@ internal fun DetailsChapterRow(
             DefaultSkinToolbarAction(
                 onClick = { onDownload(item.chapter.id) },
                 enabled = !item.downloaded && !downloading,
+                filled = false,
                 modifier = Modifier.semantics {
                     if (downloading) {
                         contentDescription = downloadingLabel
@@ -226,7 +216,7 @@ internal fun DetailsChapterRow(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(color = colors.outline)
     }
 }
 
@@ -243,7 +233,7 @@ internal fun detailsChapterLabel(item: CanonicalChapterDetailItem): String = whe
 @Composable
 private fun PartialChapterMarker() {
     // Canonical progress provides no total page count: this marks a partial state, not a percentage.
-    Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.onSurfaceVariant))
+    Box(Modifier.fillMaxWidth().height(2.dp).background(defaultSkinColors().secondary))
 }
 
 @Composable

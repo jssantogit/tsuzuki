@@ -5,4 +5,5 @@
     <string name="tsuzuki_editorial_skin_volumes">Volumes</string>
     <string name="tsuzuki_editorial_skin_less">Mostrar menos</string>
     <string name="tsuzuki_editorial_skin_all">Mostrar todas as tags (%1$d)</string>
+    <string name="tsuzuki_editorial_skin_advanced">Informações avançadas</string>
 </resources>

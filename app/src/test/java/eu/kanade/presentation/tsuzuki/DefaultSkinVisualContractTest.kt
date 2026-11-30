@@ -1248,6 +1248,28 @@ class DefaultSkinVisualContractTest {
         browse shouldContain "if (content.nextCursor != null)"
     }
 
+    @Test
+    fun `contextual chapters use compact rows and preserve canonical progress and actions`() {
+        val source = readSource("detail/CanonicalDetailsChapterComponents.kt")
+        val preview = source.substringAfter("internal fun ContextualChapterRail(")
+            .substringBefore("internal fun DetailsChapterRow(")
+        preview shouldContain "contextualChapters(state.chapters, state.activeChapterId)"
+        preview shouldContain "DefaultSkinListSurface("
+        preview shouldContain "onClick = { onOpen(item.chapter.id) }"
+        preview shouldContain "stateDescription = description"
+        preview shouldContain "CanonicalChapterProgressState.READ"
+        preview shouldContain "MR.strings.tsuzuki_details_partial"
+        preview shouldContain "onClick = onAll"
+        preview shouldContain "onClick = onProviders"
+        preview shouldNotContain "LazyRow("
+        source shouldContain "enabled = !item.downloaded && !downloading"
+        source shouldContain "onClick = { onDownload(item.chapter.id) }"
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        details shouldContain "if (onSources != null || onInventory != null)"
+        details shouldContain "MR.strings.tsuzuki_editorial_skin_advanced"
+        details shouldContain "state.metadataSources.forEachIndexed"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
