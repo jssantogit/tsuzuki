@@ -192,7 +192,7 @@ class CaptureCanonicalCatalogEvidence(
             )
         }
         val searches = queries.map { query -> search(search, query, format) }
-        val hints = queries.map(::titleKey).toSet()
+        val hints = queries.map(::titleKey).filter { it.isNotBlank() }.toSet()
         fun relevant(item: CatalogItem): Boolean =
             (listOf(item.title) + item.titles.values).any { titleKey(it) in hints }
         val allCandidates = searches.flatMap { it.rows }.filter(::relevant)
@@ -269,7 +269,7 @@ class CaptureCanonicalCatalogEvidence(
         return SearchCapture(query, CatalogCaptureState.PARTIAL, pages, rows)
     }
 
-    private suspend fun normalizeDetail(
+    internal suspend fun normalizeDetail(
         item: CatalogItem,
         provider: MetadataProvider,
         observedAt: Long,
@@ -331,7 +331,7 @@ class CaptureCanonicalCatalogEvidence(
         return work to personRows
     }
 
-    private suspend fun <T> request(block: suspend () -> Result<T>): T? = try {
+    internal suspend fun <T> request(block: suspend () -> Result<T>): T? = try {
         withTimeoutOrNull(10_000L) {
             val result = block()
             val error = result.exceptionOrNull()
@@ -345,8 +345,8 @@ class CaptureCanonicalCatalogEvidence(
     }
 
     private fun titleKey(value: String): String =
-        Normalizer.normalize(value, Normalizer.Form.NFC).trim().lowercase(Locale.ROOT)
-            .replace(Regex("""\s+"""), " ")
+        Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
+            .filter { it.isLetterOrDigit() }
 
     private fun creditKey(value: String): String = value.trim().lowercase().replace(Regex("""\s+"""), " ")
 

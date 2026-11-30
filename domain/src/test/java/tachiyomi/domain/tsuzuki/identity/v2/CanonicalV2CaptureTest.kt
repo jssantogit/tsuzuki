@@ -85,6 +85,18 @@ class CanonicalV2CaptureTest {
     }
 
     @Test
+    fun `punctuation differences discover details but do not include a longer spin off title`() = runTest {
+        val item = row("mal", "1").copy(title = "Work!")
+        val spinOff = row("mal", "2").copy(title = "Work! - Sequel")
+        val sources = listOf(provider("mal", { Result.success(CatalogPage(listOf(item, spinOff), false)) }, item))
+        val capture = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }.execute(listOf("Work"), setOf("mal"))
+        val report = capture.reports.single()
+        report.observed.size shouldBe 2
+        report.verifiedDetails shouldBe setOf(EvidenceRef("mal", EvidenceEntity.WORK, "1"))
+        capture.replay.works.single().creditsComplete shouldBe false
+    }
+
+    @Test
     fun `missing registry is not an empty catalog`() = runTest {
         val capture = CaptureCanonicalCatalogEvidence(registry(emptyList())) { 7 }.execute(
             listOf("Work"),

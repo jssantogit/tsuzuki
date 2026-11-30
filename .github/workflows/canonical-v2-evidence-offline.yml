@@ -90,7 +90,7 @@ jobs:
           capture = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2CaptureTest*.xml'))
           assert len(capture) == 1
           cap = ET.parse(capture[0]).getroot()
-          assert int(cap.attrib['tests']) >= 4
+          assert int(cap.attrib['tests']) >= 5
           assert all(int(cap.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           root = ET.parse(reports[0]).getroot()
           assert int(root.attrib['tests']) >= 11
