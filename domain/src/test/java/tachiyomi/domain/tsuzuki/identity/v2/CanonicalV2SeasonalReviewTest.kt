@@ -106,6 +106,18 @@ class CanonicalV2SeasonalReviewTest {
         val expanded = inventory.copy(releases = listOf(release, conflict))
         val bytes = capture(expanded)
         proposer.execute(bytes, review(bytes, expanded)) shouldBe emptyList()
+        val otherSeason = release.copy(id = "b", label = "Ch. 89 - S3-1", title = "S3-1")
+        val crossSeason = inventory.copy(releases = listOf(release, otherSeason))
+        val crossBytes = capture(crossSeason)
+        proposer.execute(crossBytes, review(crossBytes, crossSeason)) shouldBe emptyList()
+
+        val distinctVolume = crossSeason.copy(releases = listOf(release.copy(volume = 1), otherSeason.copy(volume = 2)))
+        val volumeBytes = capture(distinctVolume)
+        val volumeReview = review(volumeBytes, distinctVolume).copy(
+            reviews = listOf(reviewed.copy(observed = observation.copy(volume = 1))),
+        )
+        proposer.execute(volumeBytes, volumeReview).single().chapter shouldBe chapter
+
         val exact = capture(inventory)
         val altered = reviewed.copy(observed = observation.copy(collectionNumber = 90))
         proposer.execute(exact, review(exact).copy(reviews = listOf(altered))) shouldBe emptyList()
