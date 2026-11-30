@@ -65,7 +65,7 @@ class CaptureUnboundSourceDiscovery(
         require(maxPages in 1..8)
         val observedAt = clock()
         require(observedAt >= 0)
-        val rows = mutableListOf<UnboundSourceCandidate>()
+        val rows = linkedSetOf<UnboundSourceCandidate>()
         val receipts = mutableListOf<UnboundSourceQueryReceipt>()
         // Each alias receives its own cursor and a bounded share of the budget.
         // Never send a list to a legacy adapter which only searches titles[0].
@@ -105,11 +105,11 @@ class CaptureUnboundSourceDiscovery(
                     }
                 }
                 val next = page.nextCursor
-                if (next?.value in cursors || page.items.size > 256 - rows.size || page.items.any { !valid(it) }) {
+                if (next?.value in cursors || page.items.size > 256 || page.items.any { !valid(it) }) {
                     stop = SourceInventoryStop.INVALID_PAGE
                     break
                 }
-                rows += page.items.map {
+                val observed = page.items.map {
                     UnboundSourceCandidate(
                         it.externalWorkId,
                         it.title,
@@ -122,6 +122,12 @@ class CaptureUnboundSourceDiscovery(
                         it.mangaUpdatesReferenceIds.toList(),
                     )
                 }
+                val newRows = observed.toSet() - rows
+                if (newRows.size > 256 - rows.size) {
+                    stop = SourceInventoryStop.INVALID_PAGE
+                    break
+                }
+                rows += newRows
                 pages++
                 if (next == null) {
                     stop = SourceInventoryStop.TERMINAL
@@ -147,7 +153,7 @@ class CaptureUnboundSourceDiscovery(
             observedAt,
             receipts.sumOf { it.acceptedPages },
             stop,
-            rows.distinct(),
+            rows.toList(),
             receipts,
         )
     }
