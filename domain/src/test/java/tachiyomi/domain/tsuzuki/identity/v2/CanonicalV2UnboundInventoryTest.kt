@@ -11,6 +11,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderError
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
@@ -154,5 +155,60 @@ class CanonicalV2UnboundInventoryTest {
             result.acceptedPages shouldBe 1
             result.releases.map { it.id } shouldBe listOf("1")
         }
+    }
+
+    @Test
+    fun `inventory refusal retains partial evidence and stops remaining bindings`() = runTest {
+        val second = binding.copy(externalWorkId = "mangadot:456")
+        val third = binding.copy(externalWorkId = "mangadot:789")
+        val calls = mutableListOf<ProviderReadingChaptersRequest>()
+        val base = gateway(emptyList(), mutableListOf())
+        val source = object : ProviderReadingGateway by base {
+            override suspend fun chapters(
+                providerId: ProviderId,
+                request: ProviderReadingChaptersRequest,
+            ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+                calls += request
+                return when (calls.size) {
+                    1 -> ProviderCallResult.Success(ProviderPage(listOf(chapter("1")), null))
+                    2 -> ProviderCallResult.Success(ProviderPage(listOf(chapter("2")), ProviderCursor("next")))
+                    3 -> ProviderCallResult.Failure(
+                        ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.CHALLENGE_BLOCKED),
+                    )
+                    else -> error("Unexpected request after refusal")
+                }
+            }
+        }
+        val result = CaptureUnboundSourceInventory(source) { 9 }.executeBatch(listOf(binding, second, third))
+        calls.map { it.binding } shouldBe listOf(binding, second, second)
+        result.map { it.hid } shouldBe listOf(binding.externalWorkId, second.externalWorkId)
+        result.first().terminalObserved shouldBe true
+        result.last().terminalObserved shouldBe false
+        result.last().releases.map { it.id } shouldBe listOf("2")
+        result.last().failure?.accessRefused shouldBe true
+    }
+
+    @Test
+    fun `ordinary inventory failure allows the next independent binding`() = runTest {
+        val second = binding.copy(externalWorkId = "mangadot:456")
+        val calls = mutableListOf<ProviderReadingChaptersRequest>()
+        val base = gateway(emptyList(), mutableListOf())
+        val source = object : ProviderReadingGateway by base {
+            override suspend fun chapters(
+                providerId: ProviderId,
+                request: ProviderReadingChaptersRequest,
+            ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+                calls += request
+                return if (request.binding == binding) {
+                    ProviderCallResult.Failure(ProviderError(ProviderErrorCode.HOST_ERROR, true))
+                } else {
+                    ProviderCallResult.Success(ProviderPage(listOf(chapter("1")), null))
+                }
+            }
+        }
+        val result = CaptureUnboundSourceInventory(source) { 9 }.executeBatch(listOf(binding, second))
+        calls.map { it.binding } shouldBe listOf(binding, second)
+        result.first().failure?.accessRefused shouldBe false
+        result.last().terminalObserved shouldBe true
     }
 }

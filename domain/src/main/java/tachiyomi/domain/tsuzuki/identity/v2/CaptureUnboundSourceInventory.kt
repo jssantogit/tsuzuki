@@ -7,6 +7,8 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderError
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 
@@ -44,7 +46,12 @@ data class SourceInventoryFailure(
     val sourceFailure: String?,
     val httpStatus: Int?,
     val malformedStage: String?,
-)
+) {
+    val accessRefused: Boolean
+        get() = httpStatus in setOf(401, 403, 429) ||
+            sourceFailure == ProviderLookupFailureCode.CHALLENGE_BLOCKED.name ||
+            code in setOf(ProviderErrorCode.AUTH_REQUIRED.name, ProviderErrorCode.PERMISSION_DENIED.name)
+}
 
 @Serializable
 data class UnboundSourceInventory(
@@ -70,6 +77,23 @@ class CaptureUnboundSourceInventory(
     private val gateway: ProviderReadingGateway,
     private val clock: () -> Long,
 ) {
+    /** Sequential bounded capture. An explicit refusal stops the aggregate batch. */
+    suspend fun executeBatch(
+        bindings: List<ProviderBindingRef>,
+        maxPages: Int = 32,
+    ): List<UnboundSourceInventory> {
+        require(maxPages in 1..32)
+        require(bindings.size <= 6 && bindings.distinct().size == bindings.size)
+        require(bindings.map { it.providerId to it.facetId }.distinct().size <= 1)
+        val inventories = mutableListOf<UnboundSourceInventory>()
+        for (binding in bindings) {
+            val inventory = execute(binding, maxPages)
+            inventories += inventory
+            if (inventory.failure?.accessRefused == true) break
+        }
+        return inventories
+    }
+
     suspend fun execute(binding: ProviderBindingRef, maxPages: Int = 32): UnboundSourceInventory {
         require(maxPages in 1..32)
         val time = clock()

@@ -107,6 +107,7 @@ class CanonicalV2SourceDiscoveryTest {
         result.candidates.single().hid shouldBe rival.externalWorkId
         result.queryReceipts.first().failureCode shouldBe "HOST_ERROR"
         result.queryReceipts.last().stop shouldBe SourceInventoryStop.TERMINAL
+        result.accessRefused shouldBe false
     }
 
     @Test
@@ -203,5 +204,21 @@ class CanonicalV2SourceDiscoveryTest {
             result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
         }
     }
-}
 
+    @Test
+    fun `last alias refusal blocks downstream inventory even without skipped receipts`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val source = gateway(
+            listOf(ProviderPage(listOf(first), null), null),
+            calls,
+            ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.CHALLENGE_BLOCKED),
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        result.accessRefused shouldBe true
+        result.candidates.single().hid shouldBe first.externalWorkId
+        result.queryReceipts.first().accessRefused shouldBe false
+        result.queryReceipts.last().accessRefused shouldBe true
+        result.queryReceipts.last().failureCode shouldBe "SOURCE_READ_ERROR"
+        result.queryReceipts.last().httpStatus shouldBe null
+    }
+}

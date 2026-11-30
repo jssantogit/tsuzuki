@@ -33,7 +33,16 @@ data class UnboundSourceQueryReceipt(
     val failureCode: String? = null,
     val httpStatus: Int? = null,
     val sourceFailureCode: String? = null,
-)
+) {
+    val accessRefused: Boolean
+        get() = httpStatus in setOf(401, 403, 429) ||
+            sourceFailureCode == ProviderLookupFailureCode.CHALLENGE_BLOCKED.name ||
+            failureCode in setOf(
+                ProviderErrorCode.AUTH_REQUIRED.name,
+                ProviderErrorCode.PERMISSION_DENIED.name,
+                "SKIPPED_AFTER_REFUSAL",
+            )
+}
 
 @Serializable
 data class UnboundSourceDiscovery(
@@ -45,7 +54,10 @@ data class UnboundSourceDiscovery(
     val stop: SourceInventoryStop,
     val candidates: List<UnboundSourceCandidate>,
     val queryReceipts: List<UnboundSourceQueryReceipt> = emptyList(),
-)
+) {
+    val accessRefused: Boolean
+        get() = queryReceipts.any { it.accessRefused }
+}
 
 /**
  * Read-only lookup through the existing gateway. Keep all candidate HIDs,
@@ -76,7 +88,12 @@ class CaptureUnboundSourceDiscovery(
         var refused = false
         for (query in queries) {
             if (refused) {
-                receipts += UnboundSourceQueryReceipt(query, 0, SourceInventoryStop.SOURCE_FAILURE, "SKIPPED_AFTER_REFUSAL")
+                receipts += UnboundSourceQueryReceipt(
+                    query,
+                    0,
+                    SourceInventoryStop.SOURCE_FAILURE,
+                    "SKIPPED_AFTER_REFUSAL",
+                )
                 continue
             }
             val cursors = mutableSetOf<String>()
