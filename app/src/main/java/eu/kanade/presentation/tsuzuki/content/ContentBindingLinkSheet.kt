@@ -10,20 +10,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentBindingLinkState
 import tachiyomi.domain.tsuzuki.addon.AddonId
 import tachiyomi.domain.tsuzuki.source.model.ScoredSourceCandidate
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * Add-on search results are discovery evidence, not chapter options. Only confirmed candidates
@@ -41,10 +47,12 @@ fun ContentBindingLinkSheet(
 ) {
     AdaptiveSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(providerLabels?.bindingTitle ?: "Link a reading Add-on", style = MaterialTheme.typography.titleLarge)
+            DefaultSkinSheetHeader(
+                title = providerLabels?.bindingTitle ?: stringResource(MR.strings.tsuzuki_content_panel_link_title),
+            )
             when (state) {
                 ContentBindingLinkState.Idle, ContentBindingLinkState.Loading -> {
                     Row(
@@ -58,12 +66,12 @@ fun ContentBindingLinkSheet(
                     if (state.enabled.isEmpty()) {
                         Text(
                             providerLabels?.bindingEmpty
-                                ?: "No enabled reading Add-ons with internal sources were found.",
+                                ?: stringResource(MR.strings.tsuzuki_content_panel_link_empty),
                         )
                     } else {
                         Text(
                             providerLabels?.bindingChoice
-                                ?: "Choose an installed, enabled Add-on to search for this title.",
+                                ?: stringResource(MR.strings.tsuzuki_content_panel_link_choice),
                         )
                         LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
                             items(state.enabled, key = { it.id.value }) { addon ->
@@ -77,26 +85,27 @@ fun ContentBindingLinkSheet(
                     }
                 }
                 is ContentBindingLinkState.SearchResults -> {
-                    Text("Searching ${state.addon.displayName}…")
+                    Text(stringResource(MR.strings.tsuzuki_content_panel_link_search, state.addon.displayName))
                     if (state.isSearching) CircularProgressIndicator()
 
-                    Text("Bindings resolved in this search: ${state.boundCount}")
+                    Text(stringResource(MR.strings.tsuzuki_content_panel_link_resolved, state.boundCount))
                     if (state.existingBindingCount > 0) {
                         Text(
-                            "Previously stored bindings: ${state.existingBindingCount}. " +
-                                "This count is informational and does not confirm readable chapters.",
+                            stringResource(MR.strings.tsuzuki_content_panel_link_existing, state.existingBindingCount),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
                     if (state.emptySourceCount > 0) {
-                        Text("Sources with an empty search: ${state.emptySourceCount}")
+                        Text(
+                            stringResource(MR.strings.tsuzuki_content_panel_link_empty_sources, state.emptySourceCount),
+                        )
                     }
                     if (state.noMatchSourceCount > 0) {
-                        Text("Sources without a safe title match: ${state.noMatchSourceCount}")
+                        Text(stringResource(MR.strings.tsuzuki_content_panel_link_no_match, state.noMatchSourceCount))
                     }
                     if (state.failureCount > 0) {
                         Text(
-                            "Sources that could not be searched: ${state.failureCount}",
+                            stringResource(MR.strings.tsuzuki_content_panel_link_failed, state.failureCount),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -104,8 +113,7 @@ fun ContentBindingLinkSheet(
 
                     if (state.confirmationCandidates.isNotEmpty()) {
                         Text(
-                            "Confirm the exact edition before linking. Internal source and language " +
-                                "are shown only as candidate provenance.",
+                            stringResource(MR.strings.tsuzuki_content_panel_link_confirm),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
@@ -143,24 +151,39 @@ fun ContentBindingLinkSheet(
                     }
 
                     if (state.isConfirming) {
-                        Text("Saving the selected edition…")
+                        Text(stringResource(MR.strings.tsuzuki_content_panel_link_saving))
                         CircularProgressIndicator()
                     }
                     if (!state.isSearching && !state.isConfirming && state.remainingSourceCount > 0) {
-                        TextButton(onClick = onSearchMore) {
-                            Text("Search more sources (${state.remainingSourceCount} remaining)")
-                        }
+                        DefaultSkinPrimaryButton(
+                            text = stringResource(
+                                MR.strings.tsuzuki_content_panel_link_more,
+                                state.remainingSourceCount,
+                            ),
+                            onClick = onSearchMore,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                    TextButton(onClick = onBack) { Text(providerLabels?.choose ?: "Choose another Add-on") }
+                    DefaultSkinSecondaryButton(
+                        text = providerLabels?.choose ?: stringResource(MR.strings.tsuzuki_content_panel_link_another),
+                        onClick = onBack,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 is ContentBindingLinkState.Error -> {
                     Text(providerLabels?.error ?: state.message, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = onBack) { Text(providerLabels?.choose ?: "Choose another Add-on") }
+                    DefaultSkinSecondaryButton(
+                        text = providerLabels?.choose ?: stringResource(MR.strings.tsuzuki_content_panel_link_another),
+                        onClick = onBack,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text("Done")
-            }
+            DefaultSkinSecondaryButton(
+                text = stringResource(MR.strings.tsuzuki_library_done),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

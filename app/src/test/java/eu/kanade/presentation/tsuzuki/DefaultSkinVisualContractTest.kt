@@ -891,6 +891,27 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
+    fun `content panels use skin actions without changing exact edition selection`() {
+        val selector = readSource("content/ContentOptionSelectorSheet.kt")
+        val binding = readSource("content/ContentBindingLinkSheet.kt")
+        selector shouldContain "DefaultSkinSheetHeader("
+        selector shouldContain "DefaultSkinListSurface"
+        selector shouldContain "DefaultSkinListActionRow(onClick = onClick, showDivider = showDivider)"
+        selector shouldContain "key = { _, item -> item.option.key }"
+        selector shouldContain "onClick = { onSelect(item) }"
+        selector shouldContain "onClick = onCancel"
+        selector shouldContain "additionalSourcesAction(state, onFindOrAddSource)"
+        selector shouldNotContain "OutlinedButton("
+        binding shouldContain "DefaultSkinSheetHeader("
+        binding shouldContain "onClick = onSearchMore"
+        binding shouldContain "enabled = !state.isConfirming"
+        binding shouldContain "onClick = { onConfirmCandidate(item) }"
+        binding shouldContain "state.remainingSourceCount > 0"
+        binding shouldContain "MR.strings.tsuzuki_content_panel_link_confirm"
+        binding shouldNotContain "TextButton("
+    }
+
+    @Test
     fun `catalog genre subpanel preserves independent scroll and immediate facet updates`() {
         val filters = readSource("components/CatalogViewFilters.kt")
         val controls = readSource("components/DefaultSkinPanelControls.kt")
