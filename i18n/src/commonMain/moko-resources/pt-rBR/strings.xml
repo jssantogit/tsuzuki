@@ -1382,4 +1382,6 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_collections_export_title">Exportar coleções</string>
     <string name="tsuzuki_collections_json">JSON das coleções</string>
     <string name="tsuzuki_collections_export_description">Copie ou salve este JSON. Ele contém apenas as definições das coleções.</string>
+    <string name="tsuzuki_home_action_discover">Descobrir obras</string>
+    <string name="tsuzuki_home_action_create_collection">Criar coleção</string>
 </resources>

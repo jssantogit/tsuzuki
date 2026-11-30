@@ -53,6 +53,7 @@ import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -81,6 +82,8 @@ fun TsuzukiHomeScreen(
     onContinueReading: (HomeContinueReadingItem) -> Unit,
     onFolder: (collectionId: String, folderId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onDiscover: (() -> Unit)? = null,
+    onCreateCollection: (() -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
     Scaffold(
@@ -178,6 +181,20 @@ fun TsuzukiHomeScreen(
                             color = colors.secondary,
                             textAlign = TextAlign.Center,
                         )
+                        onDiscover?.let { discover ->
+                            DefaultSkinPrimaryButton(
+                                text = stringResource(MR.strings.tsuzuki_home_action_discover),
+                                onClick = discover,
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            )
+                        }
+                        onCreateCollection?.let { create ->
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.tsuzuki_home_action_create_collection),
+                                onClick = create,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

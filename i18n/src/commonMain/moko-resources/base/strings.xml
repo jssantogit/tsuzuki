@@ -1647,4 +1647,6 @@
     <string name="tsuzuki_collections_export_title">Export collections</string>
     <string name="tsuzuki_collections_json">Collections JSON</string>
     <string name="tsuzuki_collections_export_description">Copy or save this JSON. It contains collection definitions only.</string>
+    <string name="tsuzuki_home_action_discover">Discover titles</string>
+    <string name="tsuzuki_home_action_create_collection">Create collection</string>
 </resources>

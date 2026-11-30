@@ -23,6 +23,7 @@ import eu.kanade.presentation.tsuzuki.collections.CollectionsScreen as Collectio
 class CollectionsScreen(
     private val initialCollectionId: String? = null,
     private val initialFolderId: String? = null,
+    private val initialCreateCollection: Boolean = false,
 ) : Screen() {
 
     @Composable
@@ -121,6 +122,7 @@ class CollectionsScreen(
             onExportRequest = screenModel::prepareExport,
             onDismissTransferState = screenModel::clearTransferState,
             onOpenCollection = { navigator.push(CollectionBrowseScreen(it)) },
+            initialCreateCollection = initialCreateCollection,
         )
     }
 

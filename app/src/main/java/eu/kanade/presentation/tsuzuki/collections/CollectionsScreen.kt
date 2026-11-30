@@ -15,9 +15,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,10 +67,18 @@ fun CollectionsScreen(
     onDismissTransferState: () -> Unit,
     onOpenCollection: (String) -> Unit,
     modifier: Modifier = Modifier,
+    initialCreateCollection: Boolean = false,
 ) {
     var editor by remember { mutableStateOf<EditorDialog?>(null) }
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
     val readyState = state as? CollectionsScreenState.Ready
+    var initialCreatePending by rememberSaveable { mutableStateOf(initialCreateCollection) }
+    LaunchedEffect(readyState != null, initialCreatePending) {
+        if (readyState != null && initialCreatePending) {
+            editor = EditorDialog.CreateCollection
+            initialCreatePending = false
+        }
+    }
 
     val currentEditor = editor
     val editedCollectionGraph = (currentEditor as? EditorDialog.RenameCollection)

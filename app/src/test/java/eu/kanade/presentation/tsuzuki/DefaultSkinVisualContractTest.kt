@@ -1096,6 +1096,15 @@ class DefaultSkinVisualContractTest {
         home shouldContain "item(key = \"home_empty\")"
         home shouldContain "MR.strings.tsuzuki_home_empty_title"
         home shouldContain "MR.strings.tsuzuki_home_empty_description"
+        home shouldContain "MR.strings.tsuzuki_home_action_discover"
+        home shouldContain "MR.strings.tsuzuki_home_action_create_collection"
+        home shouldContain "onClick = discover"
+        home shouldContain "onClick = create"
+        val collections = readSource("collections/CollectionsScreen.kt")
+        collections shouldContain "rememberSaveable { mutableStateOf(initialCreateCollection) }"
+        collections shouldContain "if (readyState != null && initialCreatePending)"
+        collections shouldContain "editor = EditorDialog.CreateCollection"
+        collections shouldContain "initialCreatePending = false"
     }
 
     @Test
