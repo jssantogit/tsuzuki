@@ -30,7 +30,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -187,12 +189,20 @@ fun ReaderDefaultSkinChrome(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (pageProgress.total > 1) {
+                            val state = key(pageProgress.total) {
+                                rememberSliderState(
+                                    value = pageProgress.current.toFloat(),
+                                    steps = pageProgress.total - 2,
+                                    trackRange = 1f..pageProgress.total.toFloat(),
+                                )
+                            }.also {
+                                it.value = pageProgress.current.toFloat()
+                            }
                             Slider(
+                                state = state,
                                 modifier = Modifier.weight(1f),
-                                value = pageProgress.current.toFloat(),
                                 onValueChange = { onPageIndexChange(it.roundToInt() - 1) },
                                 onValueChangeFinished = onPageIndexChangeFinished,
-                                valueRange = 1f..pageProgress.total.toFloat(),
                                 colors = SliderDefaults.colors(
                                     thumbColor = colors.accent,
                                     activeTrackColor = colors.accent,
