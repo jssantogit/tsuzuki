@@ -31,7 +31,7 @@ jobs:
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply :domain:spotlessKotlinApply --stacktrace
           git diff -- app/ domain/ > "$RUNNER_TEMP/refusal-format.patch"
-          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' :app:assembleDebugAndroidTest --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2UnboundInventoryTest' :app:assembleDebugAndroidTest --stacktrace
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -40,7 +40,12 @@ jobs:
           root = ET.parse(reports[0]).getroot()
           assert int(root.attrib["tests"]) == 10
           assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
-          print("REFUSAL_CONSUMER|contracts=10|android=COMPILED|live=NOT_RUN")
+          inventory = list(Path("domain/build/test-results/testDebugUnitTest").glob("*CanonicalV2UnboundInventoryTest*.xml"))
+          assert len(inventory) == 1
+          root = ET.parse(inventory[0]).getroot()
+          assert int(root.attrib["tests"]) == 6
+          assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          print("REFUSAL_CONSUMER|contracts=16|android=COMPILED|live=NOT_RUN")
           PY
       - name: Require committed formatting
         if: always()
