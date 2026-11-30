@@ -368,6 +368,7 @@ fun DefaultSkinTextField(
     inputModifier: Modifier = Modifier,
     errorMessage: String? = null,
     minLines: Int = 1,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
     val errorColor = MaterialTheme.colorScheme.error
@@ -415,11 +416,17 @@ fun DefaultSkinTextField(
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
                 cursorBrush = SolidColor(colors.foreground),
                 decorationBox = { innerTextField ->
-                    Box {
-                        if (value.isEmpty() && placeholder != null) {
-                            Text(placeholder, color = colors.secondary, style = MaterialTheme.typography.bodyLarge)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        leadingContent?.invoke()
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (value.isEmpty() && placeholder != null) {
+                                Text(placeholder, color = colors.secondary, style = MaterialTheme.typography.bodyLarge)
+                            }
+                            innerTextField()
                         }
-                        innerTextField()
                     }
                 },
             )

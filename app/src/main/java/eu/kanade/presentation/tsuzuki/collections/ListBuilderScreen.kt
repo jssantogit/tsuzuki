@@ -3,7 +3,6 @@ package eu.kanade.presentation.tsuzuki.collections
 // Structural List Builder V2: Quick Builder + Advanced.
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,6 +87,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -320,7 +320,7 @@ private fun QuickListBuilder(
             top = 12.dp,
             bottom = 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
     ) {
         item(key = "basic") {
             BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_group_identity)) {
@@ -365,7 +365,7 @@ private fun QuickListBuilder(
                         onSelect = onProviderSelect,
                         enabled = sources.isNotEmpty(),
                         leadingContent = { providerId ->
-                            IntegrationBrandIcon(providerId, size = 32.dp)
+                            IntegrationBrandIcon(providerId, size = 24.dp)
                         },
                     )
                 } else {
@@ -428,8 +428,8 @@ private fun QuickListBuilder(
                                 .clip(DefaultSkinShape.Pill)
                                 .background(defaultSkinColors().surfaceMuted)
                                 .selectableGroup()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             directions.forEach { option ->
                                 DefaultSkinSortDirectionAction(
@@ -596,7 +596,7 @@ private fun AdvancedListFilters(
             top = 12.dp,
             bottom = 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
     ) {
         if (!editor.filtersEditable) {
             item(key = "locked") {
@@ -1532,6 +1532,19 @@ private fun RemoteLookupFilterSheet(
                         MR.strings.tsuzuki_list_builder_lookup_search,
                         capability.localizedLabel(),
                     ),
+                    showLabel = false,
+                    placeholder = stringResource(
+                        MR.strings.tsuzuki_list_builder_lookup_search,
+                        capability.localizedLabel(),
+                    ),
+                    leadingContent = {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = colors.secondary,
+                        )
+                    },
                 )
                 if (suggestions.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1601,7 +1614,7 @@ private fun RemoteLookupFilterSheet(
                                         val included = option.value in state.draft.includeValues
                                         val excluded = option.value in state.draft.excludeValues
                                         Row(
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
@@ -1643,7 +1656,7 @@ private fun RemoteLookupFilterSheet(
                                                 )
                                             }
                                         }
-                                        HorizontalDivider(color = colors.outline)
+                                        HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                                     }
                                 }
                             }
@@ -1670,17 +1683,26 @@ private fun FilterPolarityButton(
     onClick: () -> Unit,
 ) {
     val colors = defaultSkinColors()
-    Surface(
+    Box(
         modifier = Modifier.size(48.dp)
+            .clip(DefaultSkinShape.Pill)
             .selectable(selected = active, role = Role.Checkbox, onClick = onClick)
             .semantics { contentDescription = label },
-        shape = DefaultSkinShape.Pill,
-        color = if (active) colors.foreground else colors.surfaceMuted,
-        contentColor = if (active) colors.canvas else colors.foreground,
-        border = BorderStroke(1.dp, if (active) colors.foreground else colors.outline),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(symbol, style = MaterialTheme.typography.titleLarge)
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = DefaultSkinShape.Pill,
+            color = if (active) colors.foreground else colors.surfaceMuted,
+            contentColor = if (active) colors.canvas else colors.foreground,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = symbol,
+                    modifier = Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
         }
     }
 }
@@ -2219,7 +2241,7 @@ private fun BuilderSelectorField(
                 .background(colors.surfaceMuted)
                 .border(1.dp, colors.outline, shape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -2324,8 +2346,8 @@ private fun BuilderGroup(
 private fun BuilderSurface(content: @Composable ColumnScope.() -> Unit) {
     CollectionsAdminSurface {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
             content = content,
         )
     }

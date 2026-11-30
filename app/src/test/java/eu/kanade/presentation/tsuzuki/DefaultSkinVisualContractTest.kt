@@ -1609,6 +1609,26 @@ class DefaultSkinVisualContractTest {
         builder shouldContain "editor.copy(layoutType = option.takeUnless"
     }
 
+    @Test
+    fun `builder lookup and selectors compact geometry preserves capability driven selection`() {
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val lookup = sourceBlockStartingAt(builder, "private fun RemoteLookupFilterSheet(")
+        val polarity = sourceBlockStartingAt(builder, "private fun FilterPolarityButton(")
+        val selector = sourceBlockStartingAt(builder, "private fun BuilderSelectorField(")
+        lookup shouldContain "MaterialSymbols.Rounded.Search"
+        lookup shouldContain "onStateChange(state.search(it))"
+        lookup shouldContain "capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE"
+        lookup shouldContain "state.selectValue(option.value, selection, capability)"
+        lookup shouldContain "onClick = onApply"
+        lookup shouldContain "state.clearDraft()"
+        polarity shouldContain "Modifier.size(48.dp)"
+        polarity shouldContain "Modifier.size(36.dp)"
+        polarity shouldContain "role = Role.Checkbox"
+        polarity shouldContain "contentDescription = label"
+        selector shouldContain "enabled = enabled, role = Role.Button, onClick = onClick"
+        selector shouldContain "DefaultSkinSelectorChevron()"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
