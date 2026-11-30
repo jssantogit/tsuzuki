@@ -132,7 +132,6 @@ class CanonicalV2EditorialCaptureInstrumentedTest {
             ),
         )
 
-
         try {
             val discovery = CaptureUnboundSourceDiscovery(actualGateway, System::currentTimeMillis)
                 .execute(id, "en", request.queries)
