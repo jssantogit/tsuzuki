@@ -858,6 +858,12 @@ class DefaultSkinVisualContractTest {
     fun `root navigation shows icons and transient contextual labels with accessible tabs`() {
         val navigation = readSource("components/TsuzukiRootNavigation.kt")
         navigation shouldContain "animateColorAsState("
+        navigation shouldContain ".widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)"
+        navigation shouldContain "ROOT_NAVIGATION_GROUP_WIDTH = 288"
+        navigation shouldContain "horizontalAlignment = Alignment.CenterHorizontally"
+        navigation shouldContain ".size(width = 58.dp, height = 36.dp)"
+        navigation shouldContain ".background(indicatorColor, DefaultSkinShape.Pill)"
+        navigation shouldContain "targetValue = if (selected) colors.surfaceMuted else Color.Transparent"
         navigation shouldContain ".selectable(selected = selected, role = Role.Tab, onClick = onClick)"
         navigation shouldContain ".semantics { contentDescription = label }"
         navigation shouldContain ".selectableGroup()"

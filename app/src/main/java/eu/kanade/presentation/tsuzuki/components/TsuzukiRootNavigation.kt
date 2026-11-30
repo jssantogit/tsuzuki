@@ -1,6 +1,7 @@
 package eu.kanade.presentation.tsuzuki.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -44,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -100,13 +103,17 @@ fun TsuzukiRootNavigationScaffold(
                         shadowElevation = 0.dp,
                         tonalElevation = 0.dp,
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .windowInsetsPadding(insets)
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Row(
                                 modifier = Modifier
+                                    .widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)
                                     .fillMaxWidth()
-                                    .windowInsetsPadding(insets)
                                     .selectableGroup()
-                                    .padding(horizontal = 10.dp, vertical = 2.dp)
                                     .rootNavigationGesture(preview),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -145,6 +152,10 @@ fun TsuzukiRootNavigationItem(
         targetValue = if (selected) colors.foreground else colors.secondary,
         label = "rootNavigationForeground",
     )
+    val indicatorColor by animateColorAsState(
+        targetValue = if (selected) colors.surfaceMuted else Color.Transparent,
+        label = "rootNavigationIndicatorColor",
+    )
     val preview = LocalRootNavigationPreview.current
     val key = remember { Any() }
     val visible = preview?.active == key
@@ -163,7 +174,14 @@ fun TsuzukiRootNavigationItem(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painter = icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = foreground)
+        Box(
+            modifier = Modifier
+                .size(width = 58.dp, height = 36.dp)
+                .background(indicatorColor, DefaultSkinShape.Pill),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painter = icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = foreground)
+        }
         if (visible) {
             val offset = with(LocalDensity.current) {
                 if (rail) IntOffset(76.dp.roundToPx(), 0) else IntOffset(0, -48.dp.roundToPx())
@@ -197,6 +215,8 @@ fun TsuzukiRootNavigationItem(
     }
 }
 
+private const val ROOT_NAVIGATION_GROUP_WIDTH = 288
+
 private val LocalRootNavigationPreview = compositionLocalOf<RootNavigationPreview?> { null }
 
 private class RootNavigationPreview {
@@ -222,7 +242,7 @@ private class RootNavigationPreview {
     fun target(position: Offset): Any? = rootNavigationHitTarget(position + origin, bounds)
 
     fun select(key: Any?) {
-        actions[key]?.invoke()
+        if (key != null) actions[key]?.invoke()
     }
 }
 
