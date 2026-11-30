@@ -1003,6 +1003,26 @@ class DefaultSkinVisualContractTest {
         source shouldContain "page.nextCursor != null"
     }
 
+    @Test
+    fun `navigation rows omit decorative arrows while retaining functional controls`() {
+        val settings = readSettingsComponentSource("SettingsPresentation.kt")
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val header = readSource("components/DefaultSkinNavigationHeader.kt")
+        settings shouldContain "showChevron: Boolean = false"
+        settings shouldContain ".clickable(role = Role.Button, onClick = onClick)"
+        builder shouldNotContain "DefaultSkinChevron()"
+        builder shouldContain "DefaultSkinSelectorChevron()"
+        builder shouldContain "onClick = onAdvanced"
+        filters shouldNotContain "DefaultSkinChevron()"
+        filters shouldContain "onClick = { showGenres = true }"
+        trackingService() shouldNotContain "DefaultSkinChevron()"
+        readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt") shouldNotContain
+            "MaterialSymbols.AutoMirroredRounded.ArrowRight"
+        header shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowBack"
+        header shouldContain "fun DefaultSkinSortDirectionAction("
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

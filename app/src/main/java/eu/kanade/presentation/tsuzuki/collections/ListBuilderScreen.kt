@@ -61,7 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinNavigationRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -483,7 +482,6 @@ private fun QuickListBuilder(
                     },
                     icon = MaterialSymbols.Rounded.FilterList,
                     onClick = onAdvanced,
-                    trailing = { DefaultSkinChevron() },
                 )
             }
         }

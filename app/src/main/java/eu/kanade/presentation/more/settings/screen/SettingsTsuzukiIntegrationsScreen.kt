@@ -66,7 +66,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationsSettingsScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationsSettingsState
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
 import tachiyomi.i18n.MR
@@ -512,12 +511,6 @@ internal fun IntegrationSettingRow(
                 )
             }
         }
-        Icon(
-            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
-            contentDescription = null,
-            tint = colors.secondary,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 

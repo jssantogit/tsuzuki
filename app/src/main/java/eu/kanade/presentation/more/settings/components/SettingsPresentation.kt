@@ -141,7 +141,7 @@ internal fun SettingsNavigationRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     selected: Boolean = false,
-    showChevron: Boolean = true,
+    showChevron: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     trailing: (@Composable RowScope.() -> Unit)? = null,

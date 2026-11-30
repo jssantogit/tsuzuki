@@ -159,7 +159,6 @@ internal fun CatalogViewFilterSheet(
                             icon = MaterialSymbols.Rounded.FilterList,
                             selected = filters.genres.isNotEmpty(),
                             onClick = { showGenres = true },
-                            trailing = { DefaultSkinChevron() },
                         )
                     }
                 }

@@ -37,7 +37,6 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -375,7 +374,6 @@ private fun TrackingServiceContent(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                DefaultSkinChevron()
                             }
                         }
                     }
