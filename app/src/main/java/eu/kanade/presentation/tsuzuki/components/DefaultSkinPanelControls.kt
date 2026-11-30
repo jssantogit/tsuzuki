@@ -41,6 +41,7 @@ internal fun DefaultSkinPanelTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val colors = defaultSkinColors()
     Row(
@@ -66,13 +67,18 @@ internal fun DefaultSkinPanelTabs(
                     .heightIn(min = 48.dp)
                     .clip(DefaultSkinShape.Pill)
                     .background(background)
-                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
+                    .selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.Tab,
+                        onClick = { onSelect(index) },
+                    )
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    color = if (selected) colors.foreground else colors.secondary,
+                    color = if (selected && enabled) colors.foreground else colors.secondary,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     textAlign = TextAlign.Center,

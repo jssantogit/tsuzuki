@@ -87,6 +87,24 @@ class DefaultSkinPreferenceControlsContractTest {
     }
 
     @Test
+    fun `theme mode opts into segmented choices without bypassing preference validation`() {
+        val appearance = readSource("screen/SettingsAppearanceScreen.kt")
+        val dispatcher = readSource("PreferenceItem.kt")
+        val widget = readSource("widget/ListPreferenceWidget.kt")
+        appearance shouldContain "segmented = true"
+        appearance shouldContain "setAppCompatDelegateThemeMode(it)"
+        dispatcher shouldContain "segmented = item.segmented"
+        dispatcher shouldContain "if (item.internalOnValueChanged(newValue!!))"
+        dispatcher shouldContain "item.internalSet(newValue)"
+        widget shouldContain "entries.size in 2..3"
+        widget shouldContain "value in entries.keys"
+        widget shouldContain "DefaultSkinPanelTabs("
+        widget shouldContain "if (enabled && chosen != value) onValueChange(chosen)"
+        widget shouldContain "settingsPreferenceHighlightBackground(LocalPreferenceHighlighted.current)"
+        widget shouldContain "PreferenceControlSheet("
+    }
+
+    @Test
     fun `single and multi selection use one scrollable Default Skin sheet family`() {
         val single = readSource("widget/ListPreferenceWidget.kt")
         val multi = readSource("widget/MultiSelectListPreferenceWidget.kt")
