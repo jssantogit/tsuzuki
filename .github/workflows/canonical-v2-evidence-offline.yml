@@ -37,7 +37,7 @@ jobs:
       - name: New evidence contract and existing identity regressions
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
-            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*CanonicalV2ReplayTest' --tests '*CanonicalV2V1ReplayTest' --tests '*CanonicalV2SharedAcquisitionTest' --tests '*CanonicalV2PilotAnalysisTest' --tests '*CanonicalV2DiscoveryTest' --tests '*CanonicalV2SupplementalDiscoveryTest' --tests '*CanonicalV2SnapshotTest' --tests '*CanonicalV2UnboundInventoryTest' --tests '*CanonicalV2SourceDiscoveryTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
+            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*CanonicalV2ReplayTest' --tests '*CanonicalV2V1ReplayTest' --tests '*CanonicalV2SharedAcquisitionTest' --tests '*CanonicalV2PilotAnalysisTest' --tests '*CanonicalV2DiscoveryTest' --tests '*CanonicalV2SupplementalDiscoveryTest' --tests '*CanonicalV2SnapshotTest' --tests '*CanonicalV2UnboundInventoryTest' --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2SequenceDiagnosticTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
             --tests '*CreatorAliasProviderTest' --tests '*ProviderWorkSourcePortfolioTest' \
             --tests '*ReconcileChapterEvidenceTest' --tests '*ParseCanonicalChapterLabelTest' --stacktrace
       - name: Verify V2 tests actually executed
@@ -51,6 +51,11 @@ jobs:
           assert len(inventory) == 1
           source = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SourceDiscoveryTest*.xml'))
           assert len(source) == 1
+          seq = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SequenceDiagnosticTest*.xml'))
+          assert len(seq) == 1
+          sq = ET.parse(seq[0]).getroot()
+          assert int(sq.attrib['tests']) >= 3
+          assert all(int(sq.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           so = ET.parse(source[0]).getroot()
           assert int(so.attrib['tests']) >= 2
           assert all(int(so.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
