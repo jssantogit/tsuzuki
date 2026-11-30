@@ -1,0 +1,68 @@
+name: Canonical V2 — supplemental candidate repository
+on:
+  push:
+    branches: ['research/supplemental-repository-*']
+    paths: ['data/**', '.github/workflows/canonical-v2-supplemental-repository.yml', 'docs/research/canonical-v2/supplemental-*']
+permissions:
+  contents: read
+jobs:
+  data:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Verify additive SQLite schema and migration parity
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          root = Path("data/src/main/sqldelight/tachiyomi")
+          ddl = (root/"data/tsuzuki_supplemental_candidates.sq").read_text().split("getSupplementalSectionCandidate:")[0]
+          migration = (root/"migrations/57.sqm").read_text()
+          assert ddl.strip() == migration.strip()
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys=ON")
+          db.executescript((root/"data/tsuzuki_titles.sq").read_text().split("getTsuzukiTitleById:")[0])
+          db.executescript((root/"data/tsuzuki_canonical_chapters.sq").read_text().split("getTsuzukiCanonicalChaptersByTitle:")[0])
+          db.execute("INSERT INTO tsuzuki_titles VALUES ('existing', 'Existing', 'SOURCE_ONLY', 1, 1)")
+          db.execute("INSERT INTO tsuzuki_canonical_chapters (id,canonical_title_id,display_number,type,confidence,created_at,updated_at) VALUES ('regular','existing','63','REGULAR',1,1,1)")
+          before = db.execute("SELECT * FROM tsuzuki_canonical_chapters").fetchall()
+          db.executescript(migration)
+          assert db.execute("SELECT * FROM tsuzuki_canonical_chapters").fetchall() == before
+          assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+          print("SUPPLEMENTAL_MIGRATION|additive=PASS|existing_chapters=UNCHANGED")
+          PY
+      - name: Format preview and generated SQLDelight contracts
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :data:spotlessKotlinApply --stacktrace
+          git diff -- data/ > "$RUNNER_TEMP/supplemental-format.patch"
+          bash .github/scripts/mangaall_gradle_retry.sh :data:spotlessKotlinCheck :data:testDebugUnitTest --tests '*SupplementalCandidateSqlDelightTest' --tests '*EditorialEditionUnitCommitRepositoryImplTest' --tests '*CanonicalChapterRepositoryImplTest' --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = list(Path("data/build/test-results/testDebugUnitTest").glob("*SupplementalCandidateSqlDelightTest*.xml"))
+          assert len(reports) == 1
+          root = ET.parse(reports[0]).getroot()
+          assert int(root.attrib["tests"]) == 4
+          assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          PY
+      - name: Require committed formatting
+        if: always()
+        run: git diff --exit-code -- data/
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: supplemental-sqldelight-reports
+          path: |
+            data/build/test-results/testDebugUnitTest/
+            ${{ runner.temp }}/supplemental-format.patch
+          if-no-files-found: ignore

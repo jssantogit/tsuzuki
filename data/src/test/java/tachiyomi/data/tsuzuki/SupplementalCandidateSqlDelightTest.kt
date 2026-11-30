@@ -7,6 +7,8 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -18,6 +20,19 @@ import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.domain.tsuzuki.identity.v2.CaptureBoundSupplementalReview
+import tachiyomi.domain.tsuzuki.identity.v2.EditionEvidence
+import tachiyomi.domain.tsuzuki.identity.v2.EditionVariant
+import tachiyomi.domain.tsuzuki.identity.v2.EditorialSection
+import tachiyomi.domain.tsuzuki.identity.v2.EvaluateCatalogReplay
+import tachiyomi.domain.tsuzuki.identity.v2.EvidenceEntity
+import tachiyomi.domain.tsuzuki.identity.v2.EvidenceRef
+import tachiyomi.domain.tsuzuki.identity.v2.ObservationState
+import tachiyomi.domain.tsuzuki.identity.v2.ReviewedSectionRelease
+import tachiyomi.domain.tsuzuki.identity.v2.SourceInventoryStop
+import tachiyomi.domain.tsuzuki.identity.v2.SupplementalSectionReviewScope
+import tachiyomi.domain.tsuzuki.identity.v2.UnboundSourceInventory
+import tachiyomi.domain.tsuzuki.identity.v2.UnboundSourceRelease
 import java.nio.file.Files
 
 /** Candidate ledger only, with no actual publisher identity or Reader permission. */
@@ -120,5 +135,61 @@ class SupplementalCandidateSqlDelightTest {
         queries.getSupplementalSectionCandidate("other").awaitAsList() shouldBe emptyList()
         queries.getSupplementalReleaseCandidate("source", "hid", "en", "release")
             .awaitAsOne().section_key shouldBe "section"
+    }
+
+    @Serializable
+    private data class Capture(val inventories: List<UnboundSourceInventory>)
+
+    private fun fixture(): Pair<ByteArray, CaptureBoundSupplementalReview> {
+        val work = EvidenceRef("synthetic", EvidenceEntity.WORK, "work")
+        val edition = EditionEvidence(
+            EvidenceRef("synthetic", EvidenceEntity.EDITION, "edition"),
+            work, ObservationState.COMPLETE, EditionVariant.BASE,
+        )
+        val release = UnboundSourceRelease(
+            "release", "Ch. 66 - Supplement Chapter 4", 17, "Supplement Chapter 4", "en",
+        )
+        val inventory = UnboundSourceInventory(
+            "source", "en", "hid", 1, 1, SourceInventoryStop.TERMINAL, listOf(release),
+        )
+        val row = ReviewedSectionRelease(
+            "hid", "release", 66, "supplement", 4, EditorialSection(work, edition.ref, "final", 17, 4),
+        )
+        val bytes = Json.encodeToString(Capture.serializer(), Capture(listOf(inventory))).encodeToByteArray()
+        val review = CaptureBoundSupplementalReview(
+            EvaluateCatalogReplay.sha256(bytes),
+            SupplementalSectionReviewScope(inventory, edition, listOf(row)),
+        )
+        return bytes to review
+    }
+
+    @Test
+    fun `repository derives key and replays exact candidate after reopen`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        val key = repository.stage("title", bytes, review).single()
+        driver.close()
+        open(create = false)
+        val restored = SupplementalCandidateRepository(database)
+        restored.stage("title", bytes, review) shouldBe listOf(key)
+        restored.releaseIds(key) shouldBe listOf("release")
+        database.tsuzuki_canonical_chaptersQueries.getTsuzukiCanonicalChaptersByTitle("title")
+            .awaitAsList() shouldBe emptyList()
+    }
+
+    @Test
+    fun `repository rejects tampering and conflicting section without remapping`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        runCatching { repository.stage("title", bytes + byteArrayOf(10), review) }.isFailure shouldBe true
+        val key = repository.stage("title", bytes, review).single()
+        val original = review.scope.reviews.single()
+        val changed = original.copy(section = original.section.copy(sectionId = "other", ordinal = 3))
+        val conflict = review.copy(scope = review.scope.copy(reviews = listOf(changed)))
+        runCatching { repository.stage("title", bytes, conflict) }.isFailure shouldBe true
+        repository.releaseIds(key) shouldBe listOf("release")
+        database.tsuzuki_supplemental_candidatesQueries.getSupplementalReleaseCandidate(
+            "source", "hid", "en", "release",
+        ).awaitAsOne().section_key shouldBe key
     }
 }
