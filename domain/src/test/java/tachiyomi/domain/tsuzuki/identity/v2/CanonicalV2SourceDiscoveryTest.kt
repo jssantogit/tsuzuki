@@ -9,6 +9,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderError
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
@@ -106,6 +107,7 @@ class CanonicalV2SourceDiscoveryTest {
         result.candidates.single().hid shouldBe rival.externalWorkId
         result.queryReceipts.first().failureCode shouldBe "HOST_ERROR"
         result.queryReceipts.last().stop shouldBe SourceInventoryStop.TERMINAL
+        result.accessRefused shouldBe false
     }
 
     @Test
@@ -130,21 +132,93 @@ class CanonicalV2SourceDiscoveryTest {
     }
 
     @Test
-    fun `explicit source refusal prevents further alias requests`() = runTest {
+    fun `identical observations do not exhaust the candidate budget across aliases`() = runTest {
         val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val repeated = List(256) { first }
         val source = gateway(
-            listOf(null),
+            listOf(ProviderPage(repeated, null), ProviderPage(listOf(first, rival), null)),
             calls,
-            ProviderError(
-                ProviderErrorCode.SOURCE_READ_ERROR,
-                true,
-                tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode.HTTP_ERROR,
-                429,
-            ),
         )
         val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
-        calls.size shouldBe 1
-        result.queryReceipts.last().failureCode shouldBe "SKIPPED_AFTER_REFUSAL"
-        result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
+        result.stop shouldBe SourceInventoryStop.TERMINAL
+        result.candidates.map { it.hid } shouldBe listOf(first.externalWorkId, rival.externalWorkId)
+        result.queryReceipts.map { it.acceptedPages } shouldBe listOf(1, 1)
+    }
+
+    @Test
+    fun `full observation budget accepts repeated facts but rejects new facts atomically`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val full = List(256) { first.copy(externalWorkId = "mangadot:${it + 1000}") }
+        val source = gateway(
+            listOf(
+                ProviderPage(full, null),
+                ProviderPage(listOf(full.first()), ProviderCursor("next")),
+                ProviderPage(listOf(full.first(), rival), null),
+            ),
+            calls,
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        result.stop shouldBe SourceInventoryStop.INVALID_PAGE
+        result.candidates.map { it.hid } shouldBe full.map { it.externalWorkId }
+        result.queryReceipts.map { it.acceptedPages } shouldBe listOf(1, 1)
+    }
+
+    @Test
+    fun `explicit HTTP refusal preserves accepted observations and skips every later alias`() = runTest {
+        for (status in listOf(401, 403, 429)) {
+            val calls = mutableListOf<ProviderReadingLookupRequest>()
+            val source = gateway(
+                listOf(ProviderPage(listOf(first), ProviderCursor("next")), null),
+                calls,
+                ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.HTTP_ERROR, status),
+            )
+            val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(
+                provider,
+                "en",
+                listOf("Work", "Alias", "Other"),
+            )
+            calls.size shouldBe 2
+            result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
+            result.candidates.single().hid shouldBe first.externalWorkId
+            result.queryReceipts.map { it.acceptedPages } shouldBe listOf(1, 0, 0)
+            result.queryReceipts.first().httpStatus shouldBe status
+            result.queryReceipts.drop(1).map { it.failureCode } shouldBe
+                listOf("SKIPPED_AFTER_REFUSAL", "SKIPPED_AFTER_REFUSAL")
+        }
+    }
+
+    @Test
+    fun `typed denial without HTTP status also stops discovery`() = runTest {
+        val failures = listOf(
+            ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.CHALLENGE_BLOCKED),
+            ProviderError(ProviderErrorCode.AUTH_REQUIRED, false),
+            ProviderError(ProviderErrorCode.PERMISSION_DENIED, false),
+        )
+        for (failure in failures) {
+            val calls = mutableListOf<ProviderReadingLookupRequest>()
+            val source = gateway(listOf(null), calls, failure)
+            val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+            calls.size shouldBe 1
+            result.queryReceipts.first().sourceFailureCode shouldBe failure.sourceFailureCode?.name
+            result.queryReceipts.last().failureCode shouldBe "SKIPPED_AFTER_REFUSAL"
+            result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
+        }
+    }
+
+    @Test
+    fun `last alias refusal blocks downstream inventory even without skipped receipts`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val source = gateway(
+            listOf(ProviderPage(listOf(first), null), null),
+            calls,
+            ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.CHALLENGE_BLOCKED),
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        result.accessRefused shouldBe true
+        result.candidates.single().hid shouldBe first.externalWorkId
+        result.queryReceipts.first().accessRefused shouldBe false
+        result.queryReceipts.last().accessRefused shouldBe true
+        result.queryReceipts.last().failureCode shouldBe "SOURCE_READ_ERROR"
+        result.queryReceipts.last().httpStatus shouldBe null
     }
 }
