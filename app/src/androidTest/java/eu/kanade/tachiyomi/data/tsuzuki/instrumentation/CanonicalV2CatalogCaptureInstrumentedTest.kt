@@ -111,7 +111,10 @@ class CanonicalV2CatalogCaptureInstrumentedTest {
             require(paired.title == request.title && paired.format == format.name)
             val capture = withTimeout(780_000L) {
                 requireNotNull(
-                    CaptureSupplementalDiscovery(registry, System::currentTimeMillis).execute(original, supplementalDigest),
+                    CaptureSupplementalDiscovery(
+                        registry,
+                        System::currentTimeMillis,
+                    ).execute(original, supplementalDigest),
                 )
             }
             Json.encodeToString(SupplementalDiscoveryCapture.serializer(), capture).encodeToByteArray()
