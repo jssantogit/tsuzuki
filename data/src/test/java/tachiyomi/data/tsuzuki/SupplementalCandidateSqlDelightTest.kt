@@ -324,7 +324,8 @@ class SupplementalCandidateSqlDelightTest {
         repository.stage("title", bytes, review)
         var calls = 0
         val authority = SupplementalMaterializationAuthority { review.takeIf { calls++ < 3 } }
-        repository.commitEditorialReceipts("title", bytes, review, authority, ChapterMutationGate()) shouldBe emptyList()
+        repository.commitEditorialReceipts("title", bytes, review, authority, ChapterMutationGate()) shouldBe
+            emptyList()
         database.tsuzuki_supplemental_materialized_releasesQueries
             .getMaterializedSupplementalRelease("source", "hid", "en", "release").awaitAsList() shouldBe emptyList()
         calls shouldBe 4

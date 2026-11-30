@@ -172,7 +172,9 @@ internal class SupplementalCandidateRepository(private val database: Database) {
                         unit.language,
                         unit.releaseId,
                     ).awaitAsOneOrNull()
-                    check(stored?.section_key == unit.identity.localKey && stored.capture_sha256 == unit.captureSha256) {
+                    check(
+                        stored?.section_key == unit.identity.localKey && stored.capture_sha256 == unit.captureSha256,
+                    ) {
                         "Conflicting editorial receipt"
                     }
                 }
