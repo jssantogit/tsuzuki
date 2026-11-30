@@ -1,0 +1,35 @@
+name: Canonical V2 — exact source wire diagnostic MK27
+on:
+  push:
+    branches: ['research/canonical-v2-source-wire-diagnostic-*']
+    paths: ['.github/workflows/canonical-v2-source-wire-diagnostic.yml', '.github/scripts/observe_canonical_v2_source_wire.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact Android capture and observe metadata counts
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46396591173 | jq -e '.head_sha=="1ee79d379b82833dc5ece8f4931cefcd5564b076" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15367922420 | jq -e '.expired==false and .workflow_run.id==46396591173'
+          gh api repos/$GH_REPO/actions/artifacts/15367922420/zip > /tmp/source.zip
+          unzip -q /tmp/source.zip -d source
+          python3 -m py_compile .github/scripts/observe_canonical_v2_source_wire.py
+          python3 .github/scripts/observe_canonical_v2_source_wire.py --selftest
+          python3 .github/scripts/observe_canonical_v2_source_wire.py --source "$(find source -name source.json)"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-mk27-wire
+          path: canonical-v2-wire/report.json
+          if-no-files-found: error
+          retention-days: 90
