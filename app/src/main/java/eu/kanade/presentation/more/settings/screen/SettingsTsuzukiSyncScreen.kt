@@ -117,7 +117,11 @@ object SettingsTsuzukiSyncScreen : Screen() {
                 item {
                     DefaultSkinPrimaryButton(
                         text = stringResource(
-                            if (running) MR.strings.tsuzuki_sync_skin_syncing else MR.strings.tsuzuki_sync_skin_sync_now,
+                            if (running) {
+                                MR.strings.tsuzuki_sync_skin_syncing
+                            } else {
+                                MR.strings.tsuzuki_sync_skin_sync_now
+                            },
                         ),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = state.cloudEnabled && !running && !state.isLoadingDiagnostics,
