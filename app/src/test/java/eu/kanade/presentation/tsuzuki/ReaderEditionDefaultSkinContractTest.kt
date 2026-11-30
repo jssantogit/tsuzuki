@@ -183,6 +183,36 @@ class ReaderEditionDefaultSkinContractTest {
         filters shouldContain "steps = 0"
     }
 
+    @Test
+    fun `reader panel tabs preserve paging and live color preview`() {
+        val dialog = source("presentation/reader/settings/ReaderSettingsDialog.kt")
+        val controls = source("presentation/tsuzuki/components/DefaultSkinPanelControls.kt")
+        dialog shouldContain "AdaptiveSheet("
+        dialog shouldContain "DefaultSkinPanelTabs("
+        dialog shouldContain "HorizontalPager("
+        dialog shouldContain "pagerState.animateScrollToPage(index)"
+        dialog shouldContain "window?.setDimAmount(0f)"
+        dialog shouldContain "window?.setDimAmount(0.5f)"
+        dialog shouldContain "onHideMenus()"
+        dialog shouldContain "onShowMenus()"
+        dialog shouldContain ".verticalScroll(rememberScrollState())"
+        controls shouldContain ".selectableGroup()"
+        controls shouldContain "role = Role.Tab"
+        controls shouldContain "role = Role.RadioButton"
+    }
+
+    @Test
+    fun `reader illustrated choices remain staged until apply or default`() {
+        listOf("OrientationSelectDialog.kt", "ReadingModeSelectDialog.kt").forEach { file ->
+            val dialog = source("presentation/reader/$file")
+            dialog shouldContain "DefaultSkinIllustratedChoice("
+            dialog shouldContain "selected = mode"
+            dialog shouldContain "onApply ="
+            dialog shouldContain "onUseDefault ="
+            dialog shouldNotContain "IconToggleButton("
+        }
+    }
+
     private fun source(relative: String): String = Files.readString(
         listOf(
             Path.of("src/main/java/eu/kanade/$relative"),
