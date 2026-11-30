@@ -1,0 +1,55 @@
+name: Canonical V2 — evidence engine (offline)
+on:
+  push:
+    branches: ['research/canonical-v2-*']
+    paths:
+      - '.github/workflows/canonical-v2-evidence-offline.yml'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/identity/v2/**'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/identity/v2/**'
+      - 'docs/research/canonical-v2/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: canonical-v2-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  domain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: New evidence contract and existing identity regressions
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
+            --tests '*CanonicalV2EvidenceTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
+            --tests '*CreatorAliasProviderTest' --tests '*ProviderWorkSourcePortfolioTest' \
+            --tests '*ReconcileChapterEvidenceTest' --tests '*ParseCanonicalChapterLabelTest' --stacktrace
+      - name: Verify V2 tests actually executed
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2EvidenceTest*.xml'))
+          assert len(reports) == 1
+          root = ET.parse(reports[0]).getroot()
+          assert int(root.attrib['tests']) >= 8
+          assert all(int(root.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
+          print('CANONICAL_V2|evidence_tests=PASS|live=NOT_STARTED|production=UNCHANGED')
+          PY
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-domain-reports
+          path: domain/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 30
