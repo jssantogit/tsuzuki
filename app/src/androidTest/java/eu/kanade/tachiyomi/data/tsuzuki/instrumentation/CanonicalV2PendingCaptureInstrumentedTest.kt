@@ -148,10 +148,7 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                     (listOf(row.title) + row.aliases).any { key(it) in keys }
             }.map { it.hid }.distinct().groupBy { it.substringBefore(':') }
             val overflow = candidates.filterValues { it.size > 3 }.keys
-            val refused = discovery.queryReceipts.any {
-                it.httpStatus in setOf(401, 403, 429) || it.failureCode == "SKIPPED_AFTER_REFUSAL"
-            }
-            val inventories = if (refused) {
+            val inventories = if (discovery.accessRefused) {
                 emptyList()
             } else {
                 candidates.filterKeys { it !in overflow }.values.flatten().sorted().map { hid ->
