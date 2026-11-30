@@ -1,0 +1,101 @@
+name: Canonical V2 — investigated details replay MK27
+on:
+  workflow_dispatch:
+    inputs:
+      details_run:
+        required: true
+        type: string
+        description: Successful exact details Android run ID
+      details_artifact:
+        required: true
+        type: string
+        description: Exact details artifact ID from that run
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DETAILS_RUN: ${{ inputs.details_run }}
+      DETAILS_ARTIFACT: ${{ inputs.details_artifact }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify immutable artifacts and scope
+        run: |
+          set -euo pipefail
+          [[ "$DETAILS_RUN" =~ ^[0-9]+$ && "$DETAILS_ARTIFACT" =~ ^[0-9]+$ ]]
+          gh api repos/$GH_REPO/actions/runs/46351820741 | jq -e '.head_sha=="0902cdcec287f4a3d3d363fd56f50dc3d7be84ab" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46354961104 | jq -e '.head_sha=="f2b47822c027902a3af37dfbc2b6bef855f50b69" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/$DETAILS_RUN | jq -e '.path==".github/workflows/canonical-v2-android-details.yml" and .head_branch=="research/canonical-v2-android-detail-capture-20261130" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916 | jq -e '.expired==false and .workflow_run.id==46351820741'
+          gh api repos/$GH_REPO/actions/artifacts/15348027788 | jq -e '.expired==false and .workflow_run.id==46354961104'
+          gh api repos/$GH_REPO/actions/artifacts/$DETAILS_ARTIFACT | jq -e --arg id "$DETAILS_RUN" '.expired==false and .name=="canonical-v2-mk27-exact-details" and (.workflow_run.id|tostring)==$id'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916/zip > /tmp/first.zip
+          gh api repos/$GH_REPO/actions/artifacts/15348027788/zip > /tmp/extra.zip
+          gh api repos/$GH_REPO/actions/artifacts/$DETAILS_ARTIFACT/zip > /tmp/details.zip
+          unzip -q /tmp/first.zip -d first
+          unzip -q /tmp/extra.zip -d extra
+          unzip -q /tmp/details.zip -d details
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          def one(folder, name):
+              rows = list(Path(folder).rglob(name))
+              assert len(rows) == 1
+              return rows[0]
+          def sha(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+          first = one("first", "capture.json")
+          extra = one("extra", "supplemental.json")
+          detail = one("details", "details.json")
+          a, b, c = [json.loads(one(folder, "receipt.json").read_text()) for folder in ("first", "extra", "details")]
+          assert a["caseId"] == b["caseId"] == c["caseId"] == "mk30-27"
+          assert sha(first) == a["captureSha256"] == b["originalSha256"] == c["originalSha256"] == "052a92ad86220a93064da3222a51d57dff687d5380850cf644ffbaa23835cfaf"
+          assert sha(extra) == b["supplementalSha256"] == c["supplementalSha256"] == "68246a32f9242e6213c8021bc23cc5e284c2e3f7d25f048ceab5ffc28b8e71c4"
+          assert sha(detail) == c["detailsSha256"]
+          assert c["searches"] == "NOT_EXECUTED"
+          assert all(r["oracleStatus"] == "UNREVIEWED" and r["chapterCanonical"] == "NOT_EXECUTED" for r in (a,b,c))
+          assert sha(one("first","manifest.json")) == a["manifestSha256"]
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              for key, path in (("CAPTURE",first),("SUPPLEMENTAL",extra),("DETAILS",detail)):
+                  print(f"CANONICAL_V2_{key}_FILE={path.resolve()}",file=out)
+                  print(f"CANONICAL_V2_{key}_SHA256={sha(path)}",file=out)
+              print(f"CANONICAL_V2_DIAGNOSTIC_FILE={Path('diagnostic/report.json').resolve()}",file=out)
+          PY
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Analyze record relationships offline
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*InvestigatedDetailsDiagnosticRunner' --tests '*CanonicalV2SnapshotTest' --stacktrace
+          python3 - <<'PY'
+          import json, os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          rows = list(Path("domain/build/test-results/testDebugUnitTest").glob("*InvestigatedDetailsDiagnosticRunner*.xml"))
+          assert len(rows) == 1
+          root = ET.parse(rows[0]).getroot()
+          assert int(root.attrib["tests"]) == 1
+          assert all(int(root.attrib.get(k,0)) == 0 for k in ("failures","errors","skipped"))
+          report = json.loads(Path(os.environ["CANONICAL_V2_DIAGNOSTIC_FILE"]).read_text())
+          assert report["originalSha256"] == os.environ["CANONICAL_V2_CAPTURE_SHA256"]
+          assert report["supplementalSha256"] == os.environ["CANONICAL_V2_SUPPLEMENTAL_SHA256"]
+          assert report["detailsSha256"] == os.environ["CANONICAL_V2_DETAILS_SHA256"]
+          assert report.get("oracleStatus","UNREVIEWED") == "UNREVIEWED"
+          print("CANONICAL_V2_INVESTIGATED_DIAGNOSTIC|" + json.dumps(report,ensure_ascii=False,separators=(",",":")))
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-mk27-investigated-diagnostic
+          path: diagnostic/report.json
+          if-no-files-found: error
+          retention-days: 90
