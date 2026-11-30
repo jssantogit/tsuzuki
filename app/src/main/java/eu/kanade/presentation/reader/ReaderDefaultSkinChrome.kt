@@ -249,8 +249,14 @@ fun ReaderDefaultSkinChrome(
                         }
                         Text(
                             "${pageProgress.current}/${pageProgress.total}",
+                            modifier = Modifier
+                                .background(colors.surfaceMuted, pillShape)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            color = colors.foreground,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }

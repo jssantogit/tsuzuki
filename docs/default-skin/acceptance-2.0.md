@@ -29,7 +29,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 | COLL-03 | Filtros avançados | Agrupamentos, rolagem preservada, confirmação de troca de provedor e consulta preservada. |
 | DETAIL-01 | Obra | Cabeçalho, ações, seletores de fonte/edição; sem chevrons decorativos e sem telas paralelas. |
 | DETAIL-02 | Adoção | Nome legível, edição/idioma ausentes indicados sem inventar valores; procedência e consentimento mantidos. |
-| READER-01 | Leitura | Título da obra truncado antes do capítulo; capítulo sempre legível; slider e navegação coerentes. |
+| READER-01 | Leitura | Título da obra truncado antes do capítulo; capítulo sempre legível; slider e navegação coerentes; contador atual/total em pílula interna neutra, inclusive capítulo de uma página. |
 | READER-02 | Controles | Gestos, modos, brilho, recorte, menu de página, seleção de capítulo/fonte e retorno sem perda de posição. |
 | PROFILE-01 | Perfil | Visitante/autenticado, estatísticas e continuar leitura; estados coerentes. |
 | SETTINGS-01 | Configurações | Grupos, navegação sem chevrons decorativos, diálogos e ações compartilhadas; seletores funcionais preservados. |

@@ -35,6 +35,23 @@ class ReaderEditionDefaultSkinContractTest {
     }
 
     @Test
+    fun `reader page counter has a nested neutral pill without changing scrubber behavior`() {
+        val chrome = source("presentation/reader/ReaderDefaultSkinChrome.kt")
+        val progress = chrome.substringAfter("if (pageProgress != null)")
+            .substringBefore("val tools = readerToolbarTools(")
+        progress shouldContain "shape = pillShape"
+        progress shouldContain "color = surface"
+        progress shouldContain "pageProgress.current"
+        progress shouldContain "pageProgress.total"
+        progress shouldContain ".background(colors.surfaceMuted, pillShape)"
+        progress shouldContain ".padding(horizontal = 12.dp, vertical = 6.dp)"
+        progress shouldContain "color = colors.foreground"
+        progress shouldContain "if (pageProgress.total > 1)"
+        progress shouldContain "onPageIndexChange(it.roundToInt() - 1)"
+        progress shouldContain "onValueChangeFinished = onPageIndexChangeFinished"
+    }
+
+    @Test
     fun `reader source dialog uses the active Default Skin palette`() {
         val context = source("presentation/reader/ReaderSessionCards.kt")
             .substringAfter("fun ReaderContextCard(")
