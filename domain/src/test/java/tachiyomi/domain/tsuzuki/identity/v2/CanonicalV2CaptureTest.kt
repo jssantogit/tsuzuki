@@ -1,0 +1,115 @@
+package tachiyomi.domain.tsuzuki.identity.v2
+
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
+import tachiyomi.domain.tsuzuki.integration.MetadataProvider
+import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import tachiyomi.domain.tsuzuki.integration.TrackingProvider
+
+class CanonicalV2CaptureTest {
+    @Test
+    fun `four independent providers and missing coverage remain distinct in replay`() = runTest {
+        val mal = row("mal", "1")
+        val kitsu = row("kitsu", "2").copy(externalIds = mapOf("mal" to "1"))
+        val shikimori = row("shikimori", "1")
+        val calls = mutableSetOf<String>()
+        val providers = listOf(
+            provider("mal", { calls += "mal"; Result.success(CatalogPage(listOf(mal), false)) }, mal),
+            provider("kitsu", { calls += "kitsu"; Result.success(CatalogPage(listOf(kitsu), false)) }, kitsu),
+            provider("shikimori", { calls += "shikimori"; Result.success(CatalogPage(emptyList(), false)) }, shikimori),
+            provider("mangaupdates", { calls += "mangaupdates"; Result.failure(IllegalStateException()) }, null),
+        )
+        val capture = CaptureCanonicalCatalogEvidence(registry(providers)) { 7 }.execute(listOf("Work"), callsExpected)
+        calls shouldBe callsExpected
+        val states = capture.reports.associate { it.provider to it.state }
+        states["mal"] shouldBe CatalogCaptureState.COMPLETE
+        states["kitsu"] shouldBe CatalogCaptureState.COMPLETE
+        states["shikimori"] shouldBe CatalogCaptureState.COMPLETE
+        states["mangaupdates"] shouldBe CatalogCaptureState.UNAVAILABLE
+        capture.replay.works.size shouldBe 2
+        capture.replay.works.all { !it.creditsComplete } shouldBe true
+        val result = capture.resolve(EvidenceRef("mal", EvidenceEntity.WORK, "1"))
+        result.corroborated shouldBe setOf(EvidenceRef("kitsu", EvidenceEntity.WORK, "2"))
+        val encoded = Json.encodeToString(CatalogEvidenceCapture.serializer(), capture)
+        Json.decodeFromString<CatalogEvidenceCapture>(encoded) shouldBe capture
+    }
+
+    @Test
+    fun `partial search cannot certify otherwise linked detail`() = runTest {
+        val mal = row("mal", "1")
+        val kitsu = row("kitsu", "2").copy(externalIds = mapOf("mal" to "1"))
+        val sources = listOf(
+            provider("mal", { Result.success(CatalogPage(listOf(mal), false)) }, mal),
+            provider("kitsu", { Result.success(CatalogPage(listOf(kitsu), true)) }, kitsu),
+        )
+        val capture = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }.execute(
+            listOf("Work"),
+            setOf("mal", "kitsu"),
+        )
+        capture.reports.single { it.provider == "kitsu" }.state shouldBe CatalogCaptureState.PARTIAL
+        capture.resolve(EvidenceRef("mal", EvidenceEntity.WORK, "1")).corroborated shouldBe emptySet()
+    }
+
+    @Test
+    fun `different detail id is retained as incomplete not a replacement candidate`() = runTest {
+        val item = row("mal", "1")
+        val sources = listOf(provider("mal", { Result.success(CatalogPage(listOf(item), false)) }, item.copy(providerId = "2")))
+        val capture = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }.execute(listOf("Work"), setOf("mal"))
+        capture.replay.works.single().state shouldBe ObservationState.PARTIAL
+        capture.replay.works.single().ref.id shouldBe "1"
+        capture.reports.single().state shouldBe CatalogCaptureState.PARTIAL
+    }
+
+    @Test
+    fun `missing registry is not an empty catalog`() = runTest {
+        val capture = CaptureCanonicalCatalogEvidence(registry(emptyList())) { 7 }.execute(
+            listOf("Work"),
+            callsExpected,
+        )
+        capture.replay.works shouldBe emptyList()
+        capture.reports.map { it.state }.toSet() shouldBe setOf(CatalogCaptureState.NOT_REGISTERED)
+    }
+
+    private fun row(provider: String, id: String) = CatalogItem(
+        provider,
+        id,
+        "Work",
+        format = CatalogItemFormat.MANGA,
+        authors = listOf("Writer"),
+    )
+
+    private fun provider(
+        id: String,
+        lookup: (CatalogQuery) -> Result<CatalogPage>,
+        detail: CatalogItem?,
+    ) = object : SearchProvider, MetadataProvider {
+        override val integrationId = IntegrationId(id)
+        override suspend fun search(query: CatalogQuery) = lookup(query)
+        override suspend fun getDetails(externalId: String) = detail?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException())
+    }
+
+    private fun registry(providers: List<SearchProvider>) = object : IntegrationRegistry {
+        override fun searchProviders() = providers
+        override fun metadataProviders() = providers.filterIsInstance<MetadataProvider>()
+        override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+        override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+        override fun ratingsProviders(): List<RatingsProvider> = emptyList()
+        override fun trackingProviders(): List<TrackingProvider> = emptyList()
+    }
+
+    private companion object {
+        val callsExpected = setOf("mal", "kitsu", "shikimori", "mangaupdates")
+    }
+}
