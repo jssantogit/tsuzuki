@@ -127,4 +127,37 @@ class CanonicalV2SourceDiscoveryTest {
         result.candidates.map { it.authors } shouldBe listOf(listOf("Author"), listOf("Other"))
         calls.map { it.cursor } shouldBe listOf(null, null)
     }
+
+    @Test
+    fun `identical observations do not exhaust the candidate budget across aliases`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val repeated = List(256) { first }
+        val source = gateway(
+            listOf(ProviderPage(repeated, null), ProviderPage(listOf(first, rival), null)),
+            calls,
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        result.stop shouldBe SourceInventoryStop.TERMINAL
+        result.candidates.map { it.hid } shouldBe listOf(first.externalWorkId, rival.externalWorkId)
+        result.queryReceipts.map { it.acceptedPages } shouldBe listOf(1, 1)
+    }
+
+    @Test
+    fun `full observation budget accepts repeated facts but rejects new facts atomically`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val full = List(256) { first.copy(externalWorkId = "mangadot:${it + 1000}") }
+        val source = gateway(
+            listOf(
+                ProviderPage(full, null),
+                ProviderPage(listOf(full.first()), ProviderCursor("next")),
+                ProviderPage(listOf(full.first(), rival), null),
+            ),
+            calls,
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        result.stop shouldBe SourceInventoryStop.INVALID_PAGE
+        result.candidates.map { it.hid } shouldBe full.map { it.externalWorkId }
+        result.queryReceipts.map { it.acceptedPages } shouldBe listOf(1, 1)
+    }
 }
+
