@@ -9,4 +9,5 @@
     <string name="tsuzuki_filter_state_active">Filters applied</string>
     <string name="tsuzuki_filter_state_inactive">No filters applied</string>
     <string name="tsuzuki_search_all_formats">All</string>
+    <string name="tsuzuki_search_other_formats">Other</string>
 </resources>

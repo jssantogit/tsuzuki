@@ -1349,6 +1349,20 @@ class DefaultSkinVisualContractTest {
         editorial shouldContain "genres.map { localizedGenreLabel(it) }"
     }
 
+    @Test
+    fun `search format labels share the filter locale and segmented preferences expose the correct role`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val controls = readSource("components/DefaultSkinPanelControls.kt")
+        search shouldContain "catalogViewFormatLabel(format)"
+        search shouldContain "catalogViewFormatLabel(item.format)"
+        search shouldNotContain "private fun CatalogItemFormat.displayName()"
+        filters shouldContain "internal fun catalogViewFormatLabel"
+        filters shouldContain "MR.strings.tsuzuki_search_other_formats"
+        controls shouldContain "selectionRole: Role = Role.Tab"
+        controls shouldContain "role = selectionRole"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

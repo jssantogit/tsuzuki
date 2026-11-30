@@ -169,7 +169,7 @@ internal fun CatalogViewFilterSheet(
 }
 
 @Composable
-private fun catalogViewFormatLabel(format: CatalogItemFormat): String = when (format) {
+internal fun catalogViewFormatLabel(format: CatalogItemFormat): String = when (format) {
     CatalogItemFormat.MANGA -> stringResource(MR.strings.tsuzuki_details_format_manga)
     CatalogItemFormat.WEBTOON -> stringResource(MR.strings.tsuzuki_details_format_webtoon)
     CatalogItemFormat.ONE_SHOT -> stringResource(MR.strings.tsuzuki_details_format_one_shot)
@@ -177,7 +177,7 @@ private fun catalogViewFormatLabel(format: CatalogItemFormat): String = when (fo
     CatalogItemFormat.MANHUA -> stringResource(MR.strings.tsuzuki_details_format_manhua)
     CatalogItemFormat.DOUJIN -> stringResource(MR.strings.tsuzuki_details_format_doujin)
     CatalogItemFormat.NOVEL -> stringResource(MR.strings.tsuzuki_details_format_novel)
-    CatalogItemFormat.UNKNOWN -> format.name
+    CatalogItemFormat.UNKNOWN -> stringResource(MR.strings.tsuzuki_search_other_formats)
 }
 
 @Composable

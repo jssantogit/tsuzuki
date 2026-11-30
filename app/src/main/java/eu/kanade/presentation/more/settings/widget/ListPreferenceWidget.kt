@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.LocalPreferenceEnabled
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
@@ -61,6 +62,7 @@ fun <T> ListPreferenceWidget(
                     if (enabled && chosen != value) onValueChange(chosen)
                 },
                 enabled = enabled,
+                selectionRole = Role.RadioButton,
             )
         }
         return

@@ -74,6 +74,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
+import eu.kanade.presentation.tsuzuki.components.catalogViewFormatLabel
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinSearchHighlight
@@ -286,7 +287,7 @@ fun TsuzukiSearchScreen(
                                     }
                                     items(resultGroups, key = { it.first.name }) { (format, _) ->
                                         DefaultSkinChoiceChip(
-                                            text = format.displayName(),
+                                            text = catalogViewFormatLabel(format),
                                             selected = effectiveFormat == format,
                                             onClick = { selectedFormat = format },
                                         )
@@ -606,7 +607,7 @@ private fun LazyListScope.catalogItems(
     groups.forEach { (format, groupedItems) ->
         item(key = "result_format_$format", contentType = "result_format") {
             DefaultSkinSectionLabel(
-                text = format.displayName(),
+                text = catalogViewFormatLabel(format),
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
@@ -660,7 +661,7 @@ private fun SearchResultRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = listOfNotNull(metadataStartYear(item.startDate), item.format.displayName())
+                    text = listOfNotNull(metadataStartYear(item.startDate), catalogViewFormatLabel(item.format))
                         .joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondary,
@@ -802,17 +803,6 @@ private fun SearchCompactRatings(
             )
         }
     }
-}
-
-private fun CatalogItemFormat.displayName(): String = when (this) {
-    CatalogItemFormat.MANGA -> "Manga"
-    CatalogItemFormat.MANHWA -> "Manhwa"
-    CatalogItemFormat.MANHUA -> "Manhua"
-    CatalogItemFormat.WEBTOON -> "Webtoon"
-    CatalogItemFormat.ONE_SHOT -> "One-shot"
-    CatalogItemFormat.NOVEL -> "Novel"
-    CatalogItemFormat.DOUJIN -> "Doujinshi"
-    CatalogItemFormat.UNKNOWN -> "Outros"
 }
 
 private val FORMAT_ORDER = listOf(

@@ -99,6 +99,7 @@ class DefaultSkinPreferenceControlsContractTest {
         widget shouldContain "entries.size in 2..3"
         widget shouldContain "value in entries.keys"
         widget shouldContain "DefaultSkinPanelTabs("
+        widget shouldContain "selectionRole = Role.RadioButton"
         widget shouldContain "if (enabled && chosen != value) onValueChange(chosen)"
         widget shouldContain "settingsPreferenceHighlightBackground(LocalPreferenceHighlighted.current)"
         widget shouldContain "PreferenceControlSheet("

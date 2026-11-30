@@ -42,6 +42,7 @@ internal fun DefaultSkinPanelTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    selectionRole: Role = Role.Tab,
 ) {
     val colors = defaultSkinColors()
     Row(
@@ -70,7 +71,7 @@ internal fun DefaultSkinPanelTabs(
                     .selectable(
                         selected = selected,
                         enabled = enabled,
-                        role = Role.Tab,
+                        role = selectionRole,
                         onClick = { onSelect(index) },
                     )
                     .padding(horizontal = 6.dp, vertical = 8.dp),
