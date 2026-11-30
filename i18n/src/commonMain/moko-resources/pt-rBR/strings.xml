@@ -1166,7 +1166,7 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_collections_overview">SUAS COLLECTIONS</string>
     <string name="tsuzuki_collections_totals">%1$d coleções · %2$d pastas</string>
     <string name="tsuzuki_collections_new">Nova coleção</string>
-    <string name="tsuzuki_collections_empty">Nenhuma Collection ainda</string>
+    <string name="tsuzuki_collections_empty">Nenhuma coleção ainda</string>
     <string name="tsuzuki_collections_folder_count">%1$d pastas</string>
     <string name="tsuzuki_collections_no_folders">Nenhuma pasta ainda</string>
     <string name="tsuzuki_collections_more_folders">+%1$d outras</string>

@@ -1577,6 +1577,23 @@ class DefaultSkinVisualContractTest {
         tracking shouldContain "containerColor = MaterialTheme.colorScheme.error"
     }
 
+    @Test
+    fun `collections empty state offers existing editor and cards keep real counts without default borders`() {
+        val collections = readSource("collections/CollectionsScreen.kt")
+        val ready = sourceBlockStartingAt(collections, "private fun CollectionsReadyContent(")
+        val card = sourceBlockStartingAt(collections, "private fun CollectionCard(")
+        val admin = readSource("collections/CollectionsAdminPresentation.kt")
+        ready shouldContain "if (collections.isEmpty())"
+        ready shouldContain "MR.strings.tsuzuki_collections_empty"
+        ready shouldContain "onClick = { onEdit(EditorDialog.CreateCollection) }"
+        ready shouldContain "CollectionsAction.ReorderCollections(displayedOrder)"
+        card shouldContain "MaterialSymbols.Rounded.Folder"
+        card shouldContain "graph.folders.size"
+        card shouldContain "onClick = onOpen"
+        admin shouldContain "outlineAlpha = if (isDragging) 1f else null"
+        admin shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

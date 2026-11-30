@@ -1467,7 +1467,7 @@
     <string name="tsuzuki_collections_overview">YOUR COLLECTIONS</string>
     <string name="tsuzuki_collections_totals">%1$d collections · %2$d folders</string>
     <string name="tsuzuki_collections_new">New collection</string>
-    <string name="tsuzuki_collections_empty">No Collections yet</string>
+    <string name="tsuzuki_collections_empty">No collections yet</string>
     <string name="tsuzuki_collections_folder_count">%1$d folders</string>
     <string name="tsuzuki_collections_no_folders">No folders yet</string>
     <string name="tsuzuki_collections_more_folders">+%1$d more</string>

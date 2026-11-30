@@ -268,7 +268,7 @@ internal fun CollectionsAdminSurface(
     }
     DefaultSkinCardSurface(
         modifier = clickableModifier.fillMaxWidth(),
-        outlineAlpha = 1f,
+        outlineAlpha = if (isDragging) 1f else null,
         shadowElevation = if (isDragging) 5.dp else 0.dp,
     ) {
         Column(content = content)

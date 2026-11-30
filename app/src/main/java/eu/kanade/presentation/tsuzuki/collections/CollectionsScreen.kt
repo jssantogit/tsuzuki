@@ -24,7 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionCardAction
@@ -40,6 +43,7 @@ import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
+import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.VisibilityOff
 import sh.calvin.reorderable.ReorderableItem
@@ -420,16 +424,38 @@ private fun CollectionsReadyContent(
     LazyColumn(
         modifier = modifier,
         state = lazyListState,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = DefaultSkinSpacing.PageHorizontal,
+            vertical = 12.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
     ) {
         if (collections.isEmpty()) {
             item(key = "empty") {
                 val colors = defaultSkinColors()
-                Text(
-                    stringResource(MR.strings.tsuzuki_collections_empty),
-                    color = colors.secondary,
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Folder,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                        tint = colors.secondary,
+                    )
+                    Text(
+                        text = stringResource(MR.strings.tsuzuki_collections_empty),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.foreground,
+                        textAlign = TextAlign.Center,
+                    )
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.tsuzuki_collections_new),
+                        onClick = { onEdit(EditorDialog.CreateCollection) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
         items(items = displayedCollections, key = { "collection:${it.collection.id}" }) { graph ->
@@ -564,6 +590,12 @@ private fun CollectionCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.Folder,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = colors.secondary,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
