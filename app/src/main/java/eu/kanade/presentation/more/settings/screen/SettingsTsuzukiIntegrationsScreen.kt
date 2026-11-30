@@ -23,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,10 +58,12 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.hikka.Hikka
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationSettingsItem
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationsSettingsScreenModel
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationsSettingsState
@@ -69,6 +72,14 @@ import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+
+/** Distinct route identity keeps tracking and the full integrations page separate in two-pane settings. */
+object SettingsTsuzukiMonitoringScreen : Screen() {
+    @Composable
+    override fun Content() {
+        SettingsTsuzukiIntegrationsScreen(trackingOnly = true).Content()
+    }
+}
 
 class SettingsTsuzukiIntegrationsScreen(private val trackingOnly: Boolean = false) : Screen() {
 
@@ -79,7 +90,16 @@ class SettingsTsuzukiIntegrationsScreen(private val trackingOnly: Boolean = fals
         val state by screenModel.state.collectAsStateWithLifecycle()
         val colors = defaultSkinColors()
         val lifecycleOwner = LocalLifecycleOwner.current
+        val context = LocalContext.current
+        val trackerManager = remember { context.appGraph.trackerManager }
         var statusRefreshToken by remember { mutableIntStateOf(0) }
+        val installedSources by produceState(
+            initialValue = emptyList<Source>(),
+            key1 = trackingOnly,
+            key2 = statusRefreshToken,
+        ) {
+            if (trackingOnly) value = context.appGraph.sourceManager.getAll()
+        }
 
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
@@ -119,6 +139,17 @@ class SettingsTsuzukiIntegrationsScreen(private val trackingOnly: Boolean = fals
                             } else {
                                 current.items
                             }
+                            if (trackingOnly) {
+                                item(key = "tracking_behavior") {
+                                    SettingsGroup {
+                                        IntegrationActionRow(
+                                            title = stringResource(MR.strings.tsuzuki_integrations_tracking_behavior_title),
+                                            summary = stringResource(MR.strings.tsuzuki_integrations_tracking_behavior_summary),
+                                            onClick = { navigator.push(SettingsTsuzukiTrackingBehaviorScreen) },
+                                        )
+                                    }
+                                }
+                            }
                             IntegrationCategory.entries.forEach { category ->
                                 val categoryItems = visibleItems.filter { it.category == category }
                                 if (categoryItems.isEmpty()) return@forEach
@@ -142,9 +173,102 @@ class SettingsTsuzukiIntegrationsScreen(private val trackingOnly: Boolean = fals
                                     }
                                 }
                             }
+                            if (trackingOnly) {
+                                val registeredIds = visibleItems.mapNotNull { it.legacyTrackerId }.toSet()
+                                val (enhanced, standard) = trackerManager.trackers
+                                    .filterNot { it.id in registeredIds }
+                                    .partition { it is EnhancedTracker }
+                                if (standard.isNotEmpty()) {
+                                    item(key = "additional_tracking_services") {
+                                        SettingsGroup(title = stringResource(MR.strings.services)) {
+                                            standard.forEachIndexed { index, tracker ->
+                                                MonitoringTrackerRow(
+                                                    tracker = tracker,
+                                                    onOpen = {
+                                                        navigator.push(
+                                                            SettingsTsuzukiTrackingServiceScreen(tracker.id),
+                                                        )
+                                                    },
+                                                )
+                                                if (index < standard.lastIndex) SettingsGroupDivider()
+                                            }
+                                        }
+                                    }
+                                }
+                                if (enhanced.isNotEmpty()) {
+                                    item(key = "enhanced_tracking_services") {
+                                        SettingsGroup(title = stringResource(MR.strings.enhanced_services)) {
+                                            enhanced.forEachIndexed { index, tracker ->
+                                                val accepted = (tracker as EnhancedTracker).getAcceptedSources()
+                                                val available = installedSources.any {
+                                                    it::class.qualifiedName in accepted
+                                                }
+                                                MonitoringTrackerRow(
+                                                    tracker = tracker,
+                                                    sourceAvailable = available,
+                                                    onOpen = {
+                                                        navigator.push(
+                                                            SettingsTsuzukiTrackingServiceScreen(tracker.id),
+                                                        )
+                                                    },
+                                                )
+                                                if (index < enhanced.lastIndex) SettingsGroupDivider()
+                                            }
+                                            IntegrationInfoRow(
+                                                title = stringResource(MR.strings.enhanced_services),
+                                                summary = stringResource(MR.strings.enhanced_tracking_info),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonitoringTrackerRow(
+    tracker: Tracker,
+    sourceAvailable: Boolean? = null,
+    onOpen: () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val connected by tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            TrackLogoIcon(tracker)
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(tracker.name, color = colors.foreground, fontWeight = FontWeight.Medium)
+            Text(
+                stringResource(
+                    if (connected) {
+                        MR.strings.tsuzuki_tracking_connected
+                    } else {
+                        MR.strings.tsuzuki_tracking_not_connected
+                    },
+                ),
+                color = colors.secondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (sourceAvailable == false) {
+                Text(
+                    stringResource(MR.strings.tsuzuki_tracking_source_missing),
+                    color = colors.secondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

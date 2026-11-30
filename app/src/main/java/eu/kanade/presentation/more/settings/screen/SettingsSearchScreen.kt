@@ -335,7 +335,7 @@ private val settingScreens = listOf(
     SettingsLibraryScreen,
     SettingsReaderScreen,
     SettingsDownloadScreen,
-    SettingsTrackingScreen,
+    SettingsTsuzukiTrackingBehaviorScreen,
     SettingsDataScreen,
     SettingsSecurityScreen,
     SettingsTsuzukiLogsScreen,

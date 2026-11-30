@@ -133,7 +133,7 @@ object SettingsMainScreen : Screen() {
                     visualKey = "tracking",
                     titleRes = MR.strings.pref_category_tracking,
                     icon = MaterialSymbols.Rounded.Security,
-                    screen = SettingsTrackingScreen,
+                    screen = SettingsTsuzukiMonitoringScreen,
                 ),
             ),
         ),

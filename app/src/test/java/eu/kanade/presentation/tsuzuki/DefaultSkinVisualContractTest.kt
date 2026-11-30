@@ -359,8 +359,8 @@ class DefaultSkinVisualContractTest {
         groups.split("SettingsMacroGroup(").size shouldBe 7
 
         account shouldContain "SettingsTsuzukiAccountScreen"
-        account shouldContain "SettingsTrackingScreen"
-        (account.indexOf("SettingsTsuzukiAccountScreen") < account.indexOf("SettingsTrackingScreen")) shouldBe true
+        account shouldContain "SettingsTsuzukiMonitoringScreen"
+        (account.indexOf("SettingsTsuzukiAccountScreen") < account.indexOf("SettingsTsuzukiMonitoringScreen")) shouldBe true
 
         experience shouldContain "SettingsTsuzukiPersonalizationsScreen"
         experience shouldContain "SettingsTsuzukiReadingHubScreen"
@@ -1656,6 +1656,25 @@ class DefaultSkinVisualContractTest {
         admin shouldContain "collectionTransferIcon(importing = true)"
         admin shouldContain "collectionTransferIcon(importing = false)"
         admin shouldContain "icon = action.icon"
+    }
+
+    @Test
+    fun `monitoring landing preserves unregistered trackers and behavior preferences on canonical route`() {
+        val integrations = readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt")
+        val main = readSettingsSource("SettingsMainScreen.kt")
+        val search = readSettingsSource("SettingsSearchScreen.kt")
+        main shouldContain "screen = SettingsTsuzukiMonitoringScreen"
+        main shouldNotContain "screen = SettingsTrackingScreen"
+        search shouldContain "SettingsTsuzukiTrackingBehaviorScreen,"
+        integrations shouldContain "object SettingsTsuzukiMonitoringScreen : Screen()"
+        integrations shouldContain "SettingsTsuzukiIntegrationsScreen(trackingOnly = true).Content()"
+        integrations shouldContain "navigator.push(SettingsTsuzukiTrackingBehaviorScreen)"
+        integrations shouldContain "visibleItems.mapNotNull { it.legacyTrackerId }.toSet()"
+        integrations shouldContain ".filterNot { it.id in registeredIds }"
+        integrations shouldContain ".partition { it is EnhancedTracker }"
+        integrations shouldContain "getAcceptedSources()"
+        integrations shouldContain "SettingsTsuzukiTrackingServiceScreen(tracker.id)"
+        integrations shouldContain "MR.strings.tsuzuki_tracking_source_missing"
     }
 
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
