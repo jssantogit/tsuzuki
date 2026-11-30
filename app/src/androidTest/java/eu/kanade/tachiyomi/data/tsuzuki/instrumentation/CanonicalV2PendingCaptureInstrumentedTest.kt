@@ -56,6 +56,7 @@ class CanonicalV2PendingCaptureInstrumentedTest {
         val discovery: UnboundSourceDiscovery,
         val overflowSources: Set<String>,
         val inventories: List<UnboundSourceInventory>,
+        val skippedInventoryHids: List<String> = emptyList(),
     )
 
     @Test(timeout = 1_800_000L)
@@ -148,14 +149,16 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                     (listOf(row.title) + row.aliases).any { key(it) in keys }
             }.map { it.hid }.distinct().groupBy { it.substringBefore(':') }
             val overflow = candidates.filterValues { it.size > 3 }.keys
+            val targetHids = candidates.filterKeys { it !in overflow }.values.flatten().sorted()
             val inventories = if (discovery.accessRefused) {
                 emptyList()
             } else {
-                candidates.filterKeys { it !in overflow }.values.flatten().sorted().map { hid ->
-                    CaptureUnboundSourceInventory(actualGateway, System::currentTimeMillis)
-                        .execute(ProviderBindingRef(id, "en", hid), maxPages = 12)
-                }
+                CaptureUnboundSourceInventory(actualGateway, System::currentTimeMillis).executeBatch(
+                    targetHids.map { ProviderBindingRef(id, "en", it) },
+                    maxPages = 12,
+                )
             }
+            val skippedHids = targetHids - inventories.map { it.hid }.toSet()
             val capture = Capture(
                 requestSha,
                 packageSha,
@@ -163,6 +166,7 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                 discovery,
                 overflow,
                 inventories,
+                skippedHids,
             )
             val output = File(context.filesDir, "canonical-v2-pending-capture.json")
             require(!output.exists())
