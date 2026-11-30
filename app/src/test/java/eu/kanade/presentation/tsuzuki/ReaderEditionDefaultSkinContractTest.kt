@@ -161,6 +161,28 @@ class ReaderEditionDefaultSkinContractTest {
         filters shouldContain "viewModel.preferences.colorFilterMode.set(index)"
     }
 
+    @Test
+    fun `reader settings reuse canonical switch and slider widgets`() {
+        listOf("ReadingModePage.kt", "GeneralSettingsPage.kt", "ColorFilterPage.kt").forEach { file ->
+            val settings = source("presentation/reader/settings/$file")
+            settings shouldContain "ReaderSettingsSwitch("
+            settings shouldContain "ReaderSettingsSlider("
+            settings shouldNotContain "CheckboxItem("
+            settings shouldNotContain "SliderItem("
+        }
+        val controls = source("presentation/reader/settings/ReaderSettingsControls.kt")
+        controls shouldContain "SwitchPreferenceWidget("
+        controls shouldContain "onCheckedChanged = { pref.toggle() }"
+        controls shouldContain "SliderPreferenceWidget("
+        controls shouldContain "valueRange = valueRange"
+        controls shouldContain "steps = steps"
+        controls shouldContain "onValueChange = onChange"
+        val filters = source("presentation/reader/settings/ColorFilterPage.kt")
+        filters shouldContain "valueRange = -75..100"
+        filters shouldContain "valueRange = 0..255"
+        filters shouldContain "steps = 0"
+    }
+
     private fun source(relative: String): String = Files.readString(
         listOf(
             Path.of("src/main/java/eu/kanade/$relative"),

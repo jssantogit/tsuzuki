@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
-import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
@@ -18,10 +17,8 @@ import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.SettingsChipRow
-import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import java.text.NumberFormat
@@ -67,7 +64,7 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
         if (resolved == ReadingMode.WEBTOON || resolved == ReadingMode.CONTINUOUS_VERTICAL) {
             val numberFormat = remember { NumberFormat.getPercentInstance() }
             val continuousMinWidth by viewModel.preferences.continuousMinWidth.collectAsState()
-            SliderItem(
+            ReaderSettingsSlider(
                 value = continuousMinWidth,
                 valueRange = ReaderPreferences.let { 1..100 },
                 label = stringResource(MR.strings.pref_continuous_minwidth),
@@ -75,12 +72,11 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
                 onChange = {
                     viewModel.preferences.continuousMinWidth.set(it)
                 },
-                pillColor = defaultSkinColors().surfaceMuted,
             )
 
             if (resolved == ReadingMode.CONTINUOUS_VERTICAL) {
                 val continuousGap by viewModel.preferences.continuousGap.collectAsState()
-                SliderItem(
+                ReaderSettingsSlider(
                     value = continuousGap,
                     valueRange = ReaderPreferences.let { 1..100 },
                     label = stringResource(MR.strings.pref_continuous_gap),
@@ -88,11 +84,10 @@ internal fun ColumnScope.ReadingModePage(viewModel: ReaderSettingsViewModel) {
                     onChange = {
                         viewModel.preferences.continuousGap.set(it)
                     },
-                    pillColor = defaultSkinColors().surfaceMuted,
                 )
             }
 
-            CheckboxItem(
+            ReaderSettingsSwitch(
                 label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
                 pref = viewModel.preferences.webtoonDisableZoomOut,
             )
@@ -152,42 +147,42 @@ private fun ColumnScope.PagerViewerSettings(viewModel: ReaderSettingsViewModel) 
         }
     }
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_crop_borders),
         pref = viewModel.preferences.cropBorders,
     )
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_landscape_zoom),
         pref = viewModel.preferences.landscapeZoom,
     )
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_navigate_pan),
         pref = viewModel.preferences.navigateToPan,
     )
 
     val dualPageSplitPaged by viewModel.preferences.dualPageSplitPaged.collectAsState()
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_dual_page_split),
         pref = viewModel.preferences.dualPageSplitPaged,
     )
 
     if (dualPageSplitPaged) {
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_dual_page_invert),
             pref = viewModel.preferences.dualPageInvertPaged,
         )
     }
 
     val dualPageRotateToFit by viewModel.preferences.dualPageRotateToFit.collectAsState()
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_page_rotate),
         pref = viewModel.preferences.dualPageRotateToFit,
     )
 
     if (dualPageRotateToFit) {
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_page_rotate_invert),
             pref = viewModel.preferences.dualPageRotateToFitInvert,
         )
@@ -210,7 +205,7 @@ private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel
     )
 
     val webtoonSidePadding by viewModel.preferences.webtoonSidePadding.collectAsState()
-    SliderItem(
+    ReaderSettingsSlider(
         value = webtoonSidePadding,
         valueRange = ReaderPreferences.let { it.WEBTOON_PADDING_MIN..it.WEBTOON_PADDING_MAX },
         label = stringResource(MR.strings.pref_webtoon_side_padding),
@@ -218,45 +213,44 @@ private fun ColumnScope.WebtoonViewerSettings(viewModel: ReaderSettingsViewModel
         onChange = {
             viewModel.preferences.webtoonSidePadding.set(it)
         },
-        pillColor = defaultSkinColors().surfaceMuted,
     )
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_crop_borders),
         pref = viewModel.preferences.cropBordersWebtoon,
     )
 
     val dualPageSplitWebtoon by viewModel.preferences.dualPageSplitWebtoon.collectAsState()
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_dual_page_split),
         pref = viewModel.preferences.dualPageSplitWebtoon,
     )
 
     if (dualPageSplitWebtoon) {
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_dual_page_invert),
             pref = viewModel.preferences.dualPageInvertWebtoon,
         )
     }
 
     val dualPageRotateToFitWebtoon by viewModel.preferences.dualPageRotateToFitWebtoon.collectAsState()
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_page_rotate),
         pref = viewModel.preferences.dualPageRotateToFitWebtoon,
     )
 
     if (dualPageRotateToFitWebtoon) {
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_page_rotate_invert),
             pref = viewModel.preferences.dualPageRotateToFitInvertWebtoon,
         )
     }
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_double_tap_zoom),
         pref = viewModel.preferences.webtoonDoubleTapZoomEnabled,
     )
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
         pref = viewModel.preferences.webtoonDisableZoomOut,
     )
@@ -370,17 +364,17 @@ private fun ColumnScope.WebGpuViewerSettings(viewModel: ReaderSettingsViewModel)
             }
         }
 
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_crop_borders),
             pref = viewModel.preferences.cropBorders,
         )
 
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_landscape_zoom),
             pref = viewModel.preferences.landscapeZoom,
         )
 
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_navigate_pan),
             pref = viewModel.preferences.navigateToPan,
         )
