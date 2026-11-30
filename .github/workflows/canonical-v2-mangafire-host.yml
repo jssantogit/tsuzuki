@@ -1,0 +1,43 @@
+name: Canonical V2 — MangaFire Host inventory contract
+on:
+  push:
+    branches: ['research/canonical-v2-mangafire-host-*']
+    paths:
+      - 'app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaFireInventoryEvidenceGatewayTest.kt'
+      - '.github/workflows/canonical-v2-mangafire-host.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Verify Host contracts without source requests
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:testDebugUnitTest --tests '*MangaFireInventoryEvidenceGatewayTest' --tests '*ScriptProviderReadingGatewayTest' --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = Path('app/build/test-results/testDebugUnitTest')
+          for name, minimum in [('MangaFireInventoryEvidenceGatewayTest', 3), ('ScriptProviderReadingGatewayTest', 1)]:
+              reports = list(root.glob('*'+name+'*.xml'))
+              assert len(reports) == 1
+              report = ET.parse(reports[0]).getroot()
+              assert int(report.attrib['tests']) >= minimum
+              assert all(int(report.attrib.get(k,0)) == 0 for k in ('failures','errors','skipped'))
+          PY
+      - name: Require committed formatting
+        if: always()
+        run: git diff --exit-code -- app/

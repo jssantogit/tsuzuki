@@ -117,6 +117,8 @@ class ScriptProviderReadingGateway internal constructor(
     private val enableExperimentalMangaAllV2: Boolean = false,
     /** Test-only; the public production constructor NEVER enables unsigned archives. */
     private val allowUnsignedMangaAllV2Fixtures: Boolean = false,
+    /** Test-only exact package pin. The public constructor never supplies it. */
+    private val mangaFireInventoryFixtureSha256: String? = null,
 ) : ProviderReadingGateway {
 
     constructor(
@@ -391,6 +393,46 @@ class ScriptProviderReadingGateway internal constructor(
     override suspend fun chapters(
         providerId: ProviderId,
         request: ProviderReadingChaptersRequest,
+    ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> =
+        chapterPage(providerId, request)
+
+    /** Diagnostic fixture only. Does not grant installation, canonical or Reader authority. */
+    internal suspend fun captureMangaFireInventoryEvidence(
+        providerId: ProviderId,
+        request: ProviderReadingChaptersRequest,
+    ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+        val digest = mangaFireInventoryFixtureSha256
+        if (digest == null || !digest.matches(Regex("[0-9a-f]{64}")) ||
+            packageSource is StoredProviderScriptPackageSource
+        ) {
+            return unavailable()
+        }
+        if (providerId.value != MANGAALL_PROVIDER_ID || request.binding.providerId != providerId ||
+            request.binding.facetId != "en" ||
+            !request.binding.externalWorkId.matches(Regex("mangafire:[A-Za-z0-9_-]{1,128}"))
+        ) {
+            return malformed()
+        }
+        return chapterPage(providerId, request, inventoryEvidence = true)
+    }
+
+    private fun isPinnedMangaFireInventoryFixture(active: ActiveProviderScriptPackage): Boolean =
+        mangaFireInventoryFixtureSha256 != null &&
+            packageSource !is StoredProviderScriptPackageSource &&
+            active.repositoryId == "mangaall-isolated-unsigned-research" &&
+            active.installedArtifactSha256 == null &&
+            active.repositoryTrustAnchorSha256 == null &&
+            active.versionCode == 11L &&
+            active.parsed.manifest.id == MANGAALL_PROVIDER_ID &&
+            active.parsed.manifest.version.code == 11L &&
+            active.parsed.manifest.name == "MangaALL — isolated unsigned research mangafire" &&
+            active.parsed.manifest.contentLanguages == setOf("en") &&
+            sha256Hex(active.bytes) == mangaFireInventoryFixtureSha256
+
+    private suspend fun chapterPage(
+        providerId: ProviderId,
+        request: ProviderReadingChaptersRequest,
+        inventoryEvidence: Boolean = false,
     ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
         if (request.binding.providerId != providerId) {
             return malformed()
@@ -403,9 +445,12 @@ class ScriptProviderReadingGateway internal constructor(
                 ChaptersRequestDto(
                     binding = request.binding.toDto(),
                     cursor = request.cursor?.value,
+                    inventoryEvidenceVersion = if (inventoryEvidence) 1 else null,
                 ),
             ),
-            nativeChapterStart = request.cursor == null &&
+            packageGate = { !inventoryEvidence || isPinnedMangaFireInventoryFixture(it) },
+            recheckPackageAfterInvocation = inventoryEvidence,
+            nativeChapterStart = !inventoryEvidence && request.cursor == null &&
                 request.binding.facetId in setOf("en", "pt-br") &&
                 request.binding.externalWorkId.matches(Regex("mangadot:[1-9][0-9]{0,15}")),
         ) { value, _ ->
@@ -620,6 +665,8 @@ class ScriptProviderReadingGateway internal constructor(
             if (
                 stillActive == null ||
                 !matchesRegistration(registration, stillActive, capability) ||
+                !packageGate(stillActive) ||
+                sha256Hex(stillActive.bytes) != sha256Hex(active.bytes) ||
                 mangaAllV2HostProvenance(stillActive) != mangaAllV2HostProvenance(active)
             ) {
                 return unavailable()
@@ -796,6 +843,7 @@ class ScriptProviderReadingGateway internal constructor(
     internal data class ChaptersRequestDto(
         val binding: BindingDto,
         val cursor: String? = null,
+        val inventoryEvidenceVersion: Int? = null,
     )
 
     @Serializable
