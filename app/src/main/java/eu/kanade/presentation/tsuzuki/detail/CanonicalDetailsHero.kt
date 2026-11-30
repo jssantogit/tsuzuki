@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,11 +61,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
@@ -401,6 +404,7 @@ internal fun canonicalDetailsHeroFadeStops(background: Color): List<Pair<Float, 
     1f to background,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
     val colors = defaultSkinColors()
@@ -408,11 +412,21 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
     val artists = state.artists.filter(String::isNotBlank).distinct()
         .filterNot { name -> state.author?.split(",")?.any { it.trim() == name } == true }
     val publication = listOfNotNull(
-        editorialFormatLabel(state.editorialFormat),
-        state.startDate?.takeIf(String::isNotBlank),
-        state.endDate?.takeIf(String::isNotBlank),
-        state.editorialVolumeCount?.let { stringResource(MR.strings.tsuzuki_details_volumes, it) },
+        editorialFormatLabel(state.editorialFormat)?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_format) to it
+        },
+        state.startDate?.takeIf(String::isNotBlank)?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_start) to it
+        },
+        state.endDate?.takeIf(String::isNotBlank)?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_end) to it
+        },
+        state.editorialVolumeCount?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_volumes) to it.toString()
+        },
     )
+    val tags = state.tags.map(String::trim).filter(String::isNotBlank).distinct()
+    var tagsExpanded by rememberSaveable(state.title.id) { mutableStateOf(false) }
     val hasEditorialFacts = !state.author.isNullOrBlank() ||
         artists.isNotEmpty() || genres.isNotEmpty() || publication.isNotEmpty() ||
         state.tags.any(String::isNotBlank)
@@ -428,16 +442,49 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
             EditorialSection(stringResource(MR.strings.tsuzuki_details_artists), artists.joinToString(" · "))
         }
         if (genres.isNotEmpty()) {
-            EditorialSection(stringResource(MR.strings.tsuzuki_details_genres), genres.joinToString(" · "))
+            EditorialTags(stringResource(MR.strings.tsuzuki_details_genres), genres)
         }
         if (publication.isNotEmpty()) {
-            EditorialSection(
-                stringResource(MR.strings.tsuzuki_details_publication),
-                publication.joinToString("\n"),
-            )
+            DefaultSkinCard {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        stringResource(MR.strings.tsuzuki_details_publication),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.secondary,
+                    )
+                    publication.forEachIndexed { index, (label, value) ->
+                        if (index > 0) HorizontalDivider(color = colors.outline)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, Modifier.weight(1f), color = colors.secondary)
+                            Text(value, Modifier.weight(1f), textAlign = TextAlign.End)
+                        }
+                    }
+                }
+            }
         }
-        state.tags.filter(String::isNotBlank).distinct().takeIf(List<String>::isNotEmpty)?.let {
-            EditorialSection(stringResource(MR.strings.tsuzuki_details_tags), it.joinToString(" · "))
+        if (tags.isNotEmpty()) {
+            EditorialTags(
+                title = stringResource(MR.strings.tsuzuki_details_tags),
+                values = if (tagsExpanded) tags else tags.take(EDITORIAL_TAG_PREVIEW_LIMIT),
+            )
+            if (tags.size > EDITORIAL_TAG_PREVIEW_LIMIT) {
+                DefaultSkinSecondaryButton(
+                    text = if (tagsExpanded) {
+                        stringResource(MR.strings.tsuzuki_editorial_skin_less)
+                    } else {
+                        stringResource(MR.strings.tsuzuki_editorial_skin_all, tags.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { tagsExpanded = !tagsExpanded },
+                )
+            }
         }
         if (!hasEditorialFacts) {
             Text(
@@ -453,20 +500,41 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
 internal fun editorialGenres(genres: List<String>): List<String> =
     genres.map(String::trim).filter(String::isNotBlank).distinct()
 
+private const val EDITORIAL_TAG_PREVIEW_LIMIT = 8
+
 @Composable
 private fun EditorialSection(title: String, text: String) {
     val colors = defaultSkinColors()
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.secondary,
-        )
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.foreground,
-        )
+    DefaultSkinCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.secondary)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.foreground)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditorialTags(title: String, values: List<String>) {
+    val colors = defaultSkinColors()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = colors.secondary)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            values.forEach { value ->
+                Text(
+                    text = value,
+                    modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.foreground,
+                )
+            }
+        }
     }
 }
 

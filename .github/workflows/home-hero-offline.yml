@@ -41,6 +41,7 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/reader/**'
       - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_search.xml'
       - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_profile.xml'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_editorial.xml'
       - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/*CollectionQueryProvider.kt'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/kitsu/collections/**'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/home/GetHomeHeroTest.kt'

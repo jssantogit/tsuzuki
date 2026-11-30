@@ -1,0 +1,8 @@
+<resources>
+    <string name="tsuzuki_editorial_skin_format">Formato</string>
+    <string name="tsuzuki_editorial_skin_start">Início</string>
+    <string name="tsuzuki_editorial_skin_end">Término</string>
+    <string name="tsuzuki_editorial_skin_volumes">Volumes</string>
+    <string name="tsuzuki_editorial_skin_less">Mostrar menos</string>
+    <string name="tsuzuki_editorial_skin_all">Mostrar todas as tags (%1$d)</string>
+</resources>

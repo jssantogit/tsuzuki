@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
@@ -907,49 +908,16 @@ private fun InventoryFailureReasonText(reason: InventoryFetchFailureReason) {
 
 @Composable
 private fun DetailsModes(mode: CanonicalDetailsLowerMode, onAction: (CanonicalDetailsLowerAction) -> Unit) {
-    val colors = defaultSkinColors()
-    Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            listOf(CanonicalDetailsLowerAction.CHAPTERS, CanonicalDetailsLowerAction.EDITORIAL).forEach { action ->
-                val selected = if (action ==
-                    CanonicalDetailsLowerAction.EDITORIAL
-                ) {
-                    mode == CanonicalDetailsLowerMode.EDITORIAL
-                } else {
-                    mode !=
-                        CanonicalDetailsLowerMode.EDITORIAL
-                }
-                Column(
-                    Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onAction(action) }),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(
-                            if (action ==
-                                CanonicalDetailsLowerAction.EDITORIAL
-                            ) {
-                                MR.strings.tsuzuki_details_editorial
-                            } else {
-                                MR.strings.tsuzuki_details_chapters
-                            },
-                        ),
-                        Modifier.heightIn(min = 48.dp).padding(vertical = 14.dp),
-                        color = if (selected) {
-                            colors.foreground
-                        } else {
-                            colors.secondary
-                        },
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    )
-                    HorizontalDivider(
-                        thickness = 2.dp,
-                        color = if (selected) colors.foreground else Color.Transparent,
-                    )
-                }
-            }
-        }
-        HorizontalDivider(color = colors.outline)
-    }
+    DefaultSkinPanelTabs(
+        labels = listOf(
+            stringResource(MR.strings.tsuzuki_details_chapters),
+            stringResource(MR.strings.tsuzuki_details_editorial),
+        ),
+        selectedIndex = if (mode == CanonicalDetailsLowerMode.EDITORIAL) 1 else 0,
+        onSelect = { index ->
+            onAction(if (index == 1) CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS)
+        },
+    )
 }
 
 @Composable

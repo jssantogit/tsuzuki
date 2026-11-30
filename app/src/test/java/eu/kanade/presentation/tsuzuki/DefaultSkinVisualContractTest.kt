@@ -1196,6 +1196,25 @@ class DefaultSkinVisualContractTest {
         home shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
     }
 
+    @Test
+    fun `editorial details group facts and expand tags without discarding them`() {
+        val hero = readSource("detail/CanonicalDetailsHero.kt")
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        val editorial = hero.substringAfter("internal fun DetailsEditorial(")
+        editorial shouldContain "tags.take(EDITORIAL_TAG_PREVIEW_LIMIT)"
+        editorial shouldContain "if (tagsExpanded) tags else"
+        editorial shouldContain "onClick = { tagsExpanded = !tagsExpanded }"
+        editorial shouldContain "state.tags.map(String::trim)"
+        editorial shouldContain "publication.forEachIndexed"
+        editorial shouldContain "DefaultSkinCard"
+        editorial shouldContain "EditorialTags("
+        editorial shouldContain "FlowRow("
+        val modes = details.substringAfter("private fun DetailsModes(").substringBefore("private fun DetailsToolbar(")
+        modes shouldContain "DefaultSkinPanelTabs("
+        modes shouldContain "CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS"
+        modes shouldNotContain "HorizontalDivider("
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
