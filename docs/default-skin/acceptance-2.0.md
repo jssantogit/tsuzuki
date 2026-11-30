@@ -1,6 +1,6 @@
 # Default Skin 2.0 — roteiro de homologação
 
-Estado: preparado; não equivale a aprovação visual. Baseline publicado: `ccc5eb59`.
+Estado: preparado; não equivale a aprovação visual. Baseline de referência da segunda etapa: `b92b592d`; correção de formatação pendente de revalidação.
 Escopo: Android, tema claro/escuro, sem novos requisitos de catálogo ou de Reader.
 A execução em emulador da fixture de navegação não substitui o smoke no aplicativo.
 
@@ -22,16 +22,23 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 | NAV-04 | Variações | Claro/escuro, tela estreita, fonte ampliada e RTL; sem cortes, saltos de layout ou perda de alvos. Rail apenas se aplicável. |
 | HOME-01 | Carregamento | Não exibir vazio definitivo durante busca dos destaques; módulos locais continuam disponíveis. |
 | HOME-02 | Sem conteúdo | Mensagem contextual somente quando não houver módulos visíveis após a busca; sem dados fictícios. |
+| HOME-03 | Módulos | Hero preservado; pastas compactas com ícone real, checkpoint de página sem percentual inventado, navegação por ID. |
 | SEARCH-01 | Pesquisa | Abrir campo, digitar, limpar, enviar, voltar, preservar resultados e distinção de integração/provedor. No campo expandido, lupa sem fundo à esquerda, filtro com pílula à direita; filtro ativo destacado e anunciado pelo leitor de tela. |
+| SEARCH-02 | Resultados | Linhas verticais, capa, título destacado, notas reais, filtros de formato e Todos; descoberta conserva carrosséis; sem reordenar dentro de cada formato. |
 | LIB-01 | Biblioteca | Grade canônica, capas, pesquisa e filtros; limpar visão não altera dados persistidos. |
 | COLL-01 | Coleções | Navegar pastas/listas; criar e editar; critérios, provedor, ordenação e prévia coerentes; direção segmentada somente quando houver duas direções suportadas. |
 | COLL-02 | Vazio filtrado | Mensagem diferencia ausência de correspondências nos itens carregados; cursor adicional continua acessível. |
 | COLL-03 | Filtros avançados | Agrupamentos, rolagem preservada, confirmação de troca de provedor e consulta preservada. |
+| COLL-04 | Subtelas | Pastas em linhas; seletor segmentado para 2–3 listas curtas e rolável nos demais casos; seleção por ID, grade e cursor preservados. |
 | DETAIL-01 | Obra | Cabeçalho, ações, seletores de fonte/edição; sem chevrons decorativos e sem telas paralelas. |
 | DETAIL-02 | Adoção | Nome legível, edição/idioma ausentes indicados sem inventar valores; procedência e consentimento mantidos. |
+| DETAIL-03 | Editorial | Hero preservado; autoria e publicação agrupadas; gêneros e tags legíveis, expansão integral e retorno à prévia. |
+| DETAIL-04 | Capítulos e evidências | Prévia vertical compacta, estados atual/lido/parcial, download, acesso à lista completa, fontes e evidências agrupadas; confirmar edição e fonte somente por ação explícita. |
 | READER-01 | Leitura | Título da obra truncado antes do capítulo; capítulo sempre legível; slider e navegação coerentes; contador atual/total em pílula interna neutra, inclusive capítulo de uma página. |
 | READER-02 | Controles | Gestos, modos, brilho, recorte, menu de página, seleção de capítulo/fonte e retorno sem perda de posição; abas segmentadas e valores dos sliders legíveis. |
-| PROFILE-01 | Perfil | Visitante/autenticado, estatísticas e continuar leitura; estados coerentes. |
+| PROFILE-01 | Perfil | Visitante/autenticado, métricas reais e continuar leitura; nome se disponível, fallback Minha conta, nenhum e-mail no perfil. |
+| PROFILE-02 | Conta | E-mail oculto por padrão e revelável somente na administração; sync real, confirmar saída, voltar sem revelar e-mail automaticamente. |
+| PROFILE-03 | Acompanhamento | Destino dedicado filtra serviços compatíveis, estado conectado/desconectado independente de integração ativa; fluxo de credenciais e confirmação preservados; integrações gerais continuam completas. |
 | SETTINGS-01 | Configurações | Grupos, navegação sem chevrons decorativos, diálogos e ações compartilhadas; seletor inline Sistema/Claro/Escuro preserva preferência e opção AMOLED; verificar seleção, estado desabilitado, fonte ampliada e highlight da busca. |
 | SETTINGS-02 | Sync | Estados reais, horário legível, conflitos com ambos os valores e nenhuma escolha automática. |
 | SETTINGS-03 | Diagnósticos | Captura/parada/cópia/compartilhamento; confirmar limpeza sem executá-la em dados pessoais. |

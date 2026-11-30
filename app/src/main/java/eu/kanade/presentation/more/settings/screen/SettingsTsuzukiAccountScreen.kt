@@ -388,8 +388,11 @@ private fun ConnectedAccountContent(
             }
             DefaultSkinSecondaryButton(
                 text = stringResource(
-                    if (showEmail) MR.strings.tsuzuki_profile_skin_hide_email
-                    else MR.strings.tsuzuki_profile_skin_show_email,
+                    if (showEmail) {
+                        MR.strings.tsuzuki_profile_skin_hide_email
+                    } else {
+                        MR.strings.tsuzuki_profile_skin_show_email
+                    },
                 ),
                 onClick = { showEmail = !showEmail },
                 modifier = Modifier.fillMaxWidth(),
