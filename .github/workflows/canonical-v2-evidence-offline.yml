@@ -7,9 +7,11 @@ on:
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/identity/v2/**'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/identity/v2/**'
       - 'docs/research/canonical-v2/**'
+      - '.github/scripts/stage_canonical_v2_replay.py'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: canonical-v2-${{ github.ref }}
   cancel-in-progress: true
@@ -35,7 +37,7 @@ jobs:
       - name: New evidence contract and existing identity regressions
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
-            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
+            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*CanonicalV2ReplayTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
             --tests '*CreatorAliasProviderTest' --tests '*ProviderWorkSourcePortfolioTest' \
             --tests '*ReconcileChapterEvidenceTest' --tests '*ParseCanonicalChapterLabelTest' --stacktrace
       - name: Verify V2 tests actually executed
@@ -45,6 +47,11 @@ jobs:
           from pathlib import Path
           reports = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2EvidenceTest*.xml'))
           assert len(reports) == 1
+          replay = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2ReplayTest*.xml'))
+          assert len(replay) == 1
+          rp = ET.parse(replay[0]).getroot()
+          assert int(rp.attrib['tests']) >= 5
+          assert all(int(rp.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           alignment = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2AlignmentTest*.xml'))
           assert len(alignment) == 1
           al = ET.parse(alignment[0]).getroot()
@@ -72,3 +79,27 @@ jobs:
             ${{ runner.temp }}/canonical-v2-format.patch
           if-no-files-found: ignore
           retention-days: 30
+  historical-manifest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify historical receipt provenance and stage replay cases
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46312303593 | jq -e '.head_sha=="8df60a88fdb5fbbb69447c8fad31b748d18fc829" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15329693786 | jq -e '.expired==false and .workflow_run.id==46312303593'
+          gh api repos/$GH_REPO/actions/artifacts/15329693786/zip > /tmp/canonical-v2-history.zip
+          unzip -q /tmp/canonical-v2-history.zip -d canonical-v2-history
+          python3 .github/scripts/stage_canonical_v2_replay.py --receipt canonical-v2-history/consolidated-summary.json --output canonical-v2-replay/manifest.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-replay-manifest
+          path: canonical-v2-replay/manifest.json
+          if-no-files-found: error
+          retention-days: 90
