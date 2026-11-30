@@ -305,6 +305,7 @@ internal fun CanonicalDetailsHero(
                             onClick = onReadTitle,
                             enabled = !state.readingStartInProgress,
                             modifier = Modifier.weight(1f),
+                            minimumHeight = 52.dp,
                         )
                     }
                     IconButton(
@@ -361,6 +362,7 @@ internal fun CanonicalDetailsHero(
                             text = stringResource(MR.strings.action_retry),
                             onClick = onRefresh,
                             modifier = Modifier.heightIn(min = 48.dp),
+                            compact = false,
                         )
                     }
                 }

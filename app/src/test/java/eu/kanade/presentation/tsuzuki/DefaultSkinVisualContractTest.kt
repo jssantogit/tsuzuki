@@ -198,7 +198,8 @@ class DefaultSkinVisualContractTest {
         homeHero shouldNotContain "item.status"
         home shouldNotContain "onHeroRead"
         home shouldNotContain "DefaultSkinHomeHeroAction"
-        button shouldContain "minimumHeight: Dp = 52.dp"
+        button shouldContain "minimumHeight: Dp = 48.dp"
+        homeHero shouldContain "minimumHeight = 48.dp"
     }
 
     @Test
@@ -693,7 +694,7 @@ class DefaultSkinVisualContractTest {
         formField shouldContain "PasswordVisualTransformation()"
         formField shouldContain "contentDescription = label"
         formField shouldContain "this.error(error)"
-        formField shouldContain ".heightIn(min = 54.dp)"
+        formField shouldContain ".heightIn(min = 48.dp)"
         formField shouldContain "modifier = Modifier.size(48.dp)"
         formField shouldContain "onClick = onTogglePassword"
         formField shouldNotContain "OutlinedTextField("
@@ -1385,6 +1386,29 @@ class DefaultSkinVisualContractTest {
         val field = sourceBlockStartingAt(primitives, "fun DefaultSkinFormField(")
         field shouldContain "if (focused || error != null) 2.dp else 1.dp"
         field shouldContain "error != null -> errorColor"
+    }
+
+    @Test
+    fun `compact buttons and fields retain touch targets focus and explicit hero sizing`() {
+        val primitives = readSource("components/DefaultSkinPrimitives.kt")
+        val primary = sourceBlockStartingAt(primitives, "fun DefaultSkinPrimaryButton(")
+        val secondary = sourceBlockStartingAt(primitives, "fun DefaultSkinSecondaryButton(")
+        val textField = sourceBlockStartingAt(primitives, "fun DefaultSkinTextField(")
+        val formField = sourceBlockStartingAt(primitives, "fun DefaultSkinFormField(")
+        val hero = readSource("detail/CanonicalDetailsHero.kt")
+        // Inspect signatures separately because the helper extracts function bodies.
+        primitives shouldContain "minimumHeight: Dp = 48.dp"
+        primary shouldContain "modifier.heightIn(min = minimumHeight)"
+        secondary shouldContain ".heightIn(min = if (compact) 48.dp else 52.dp)"
+        secondary shouldContain "border = if (compact) null else BorderStroke"
+        secondary shouldContain "clickable(enabled = enabled, role = Role.Button, onClick = onClick)"
+        textField shouldContain ".heightIn(min = 48.dp)"
+        textField shouldContain "errorMessage != null -> errorColor"
+        formField shouldContain ".heightIn(min = 48.dp)"
+        formField shouldContain "modifier = Modifier.size(48.dp)"
+        formField shouldContain "onFocusChanged"
+        hero shouldContain "minimumHeight = 52.dp"
+        hero shouldContain "compact = false"
     }
 
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")

@@ -194,7 +194,7 @@ fun DefaultSkinPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
-    minimumHeight: Dp = 52.dp,
+    minimumHeight: Dp = 48.dp,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
 ) {
     val colors = defaultSkinColors()
@@ -232,21 +232,25 @@ fun DefaultSkinSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    compact: Boolean = true,
 ) {
     val colors = defaultSkinColors()
     Surface(
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (compact) 48.dp else 52.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         shape = DefaultSkinShape.Action,
-        color = if (enabled) colors.surface else colors.surfaceMuted,
+        color = if (compact || !enabled) colors.surfaceMuted else colors.surface,
         contentColor = if (enabled) colors.foreground else colors.secondary,
-        border = BorderStroke(1.dp, colors.outline),
+        border = if (compact) null else BorderStroke(1.dp, colors.outline),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 16.dp else 20.dp,
+                vertical = if (compact) 10.dp else 14.dp,
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -397,8 +401,8 @@ fun DefaultSkinTextField(
                 onValueChange = onValueChange,
                 modifier = inputModifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 20.dp, vertical = 15.dp)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .onFocusChanged { focused = it.isFocused }
                     .semantics {
                         contentDescription = label
@@ -460,7 +464,7 @@ fun DefaultSkinFormField(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp),
+                .heightIn(min = 48.dp),
             shape = DefaultSkinShape.Field,
             color = colors.surface,
             contentColor = colors.foreground,
@@ -484,6 +488,8 @@ fun DefaultSkinFormField(
                     onValueChange = onValueChange,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 12.dp)
                         .onFocusChanged { focused = it.isFocused }
                         .semantics {
                             contentDescription = label
