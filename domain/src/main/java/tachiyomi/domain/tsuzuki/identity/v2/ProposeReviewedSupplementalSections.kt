@@ -44,11 +44,30 @@ data class SupplementalSectionProposal(
 )
 
 /**
+ * Review scope for an exact inventory and edition snapshot. This is a structural
+ * binding, not proof of reviewer authority or provenance of the capture bytes.
+ */
+data class SupplementalSectionReviewScope(
+    val inventory: UnboundSourceInventory,
+    val edition: EditionEvidence,
+    val reviews: List<ReviewedSectionRelease>,
+)
+
+/**
  * Structural gate only. The caller must independently establish the editorial
  * review and bind it to the immutable capture. Never manufacture a review from
  * a title match, and never modify SQLite or grant Reader access here.
  */
 class ProposeReviewedSupplementalSections {
+    fun execute(
+        inventory: UnboundSourceInventory,
+        edition: EditionEvidence,
+        scope: SupplementalSectionReviewScope,
+    ): List<SupplementalSectionProposal> {
+        if (scope.inventory != inventory || scope.edition != edition) return emptyList()
+        return execute(inventory, edition, scope.reviews)
+    }
+
     fun execute(
         inventory: UnboundSourceInventory,
         edition: EditionEvidence,
