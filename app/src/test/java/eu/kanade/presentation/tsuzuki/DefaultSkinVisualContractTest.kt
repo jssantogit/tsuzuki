@@ -1629,6 +1629,22 @@ class DefaultSkinVisualContractTest {
         selector shouldContain "DefaultSkinSelectorChevron()"
     }
 
+    @Test
+    fun `numeric filter sheet uses compact header actions without bypassing draft validation`() {
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val numeric = sourceBlockStartingAt(builder, "private fun NumericFilterControl(")
+        numeric shouldContain "capability.validNumericDraft(minimum, maximum, decimal)"
+        numeric shouldContain "if (valid)"
+        numeric shouldContain "capability.rangeExpression(minimum, maximum, decimal)"
+        numeric shouldContain "DefaultSkinToolbarAction(onClick = applyDraft, enabled = valid)"
+        numeric shouldContain "enabled = minimum.isNotBlank() || maximum.isNotBlank()"
+        numeric shouldContain "FlowRow("
+        numeric shouldContain "onDismissRequest = { expanded = false }"
+        numeric shouldContain "if (canMin)"
+        numeric shouldContain "if (canMax)"
+        numeric shouldNotContain "DefaultSkinPrimaryButton("
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

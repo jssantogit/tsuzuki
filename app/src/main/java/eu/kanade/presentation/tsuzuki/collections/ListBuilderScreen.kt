@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinNavigationRow
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSelectorChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
@@ -1127,6 +1128,7 @@ private fun DescriptorFilterControl(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NumericFilterControl(
     capability: CollectionFilterCapability,
@@ -1166,6 +1168,18 @@ private fun NumericFilterControl(
         val max = maximum.toDoubleOrNull()
         val scale = capability.numericScale
         val valid = capability.validNumericDraft(minimum, maximum, decimal)
+        val applyDraft = {
+            if (valid) {
+                onEditorChange(
+                    editor.replaceFieldTerm(
+                        field = capability.field,
+                        negated = false,
+                        predicate = capability.rangeExpression(minimum, maximum, decimal),
+                    ),
+                )
+                expanded = false
+            }
+        }
         DefaultSkinSheet(onDismissRequest = { expanded = false }) {
             Column(
                 modifier = Modifier.fillMaxWidth().imePadding()
@@ -1173,11 +1187,18 @@ private fun NumericFilterControl(
                 verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
             ) {
                 DefaultSkinSheetHeader(label) {
-                    DefaultSkinToolbarAction(onClick = {
-                        minimum = ""
-                        maximum = ""
-                    }) {
+                    DefaultSkinToolbarAction(
+                        onClick = {
+                            minimum = ""
+                            maximum = ""
+                        },
+                        enabled = minimum.isNotBlank() || maximum.isNotBlank(),
+                        filled = false,
+                    ) {
                         Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
+                    }
+                    DefaultSkinToolbarAction(onClick = applyDraft, enabled = valid) {
+                        Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_list_builder_apply))
                     }
                 }
                 if (scale != null && (canMin || canMax)) {
@@ -1196,7 +1217,10 @@ private fun NumericFilterControl(
                     val presets = listOf(0.6f, 0.7f, 0.8f, 0.9f).map { fraction ->
                         scale.sliderText(scale.minimum + (scale.maximum - scale.minimum) * fraction)
                     }.distinct()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         presets.forEach { preset ->
                             DefaultSkinChoiceChip(
                                 text = "$preset+",
@@ -1229,21 +1253,6 @@ private fun NumericFilterControl(
                         )
                     }
                 }
-                DefaultSkinPrimaryButton(
-                    text = stringResource(MR.strings.tsuzuki_list_builder_apply),
-                    enabled = valid,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        onEditorChange(
-                            editor.replaceFieldTerm(
-                                field = capability.field,
-                                negated = false,
-                                predicate = capability.rangeExpression(minimum, maximum, decimal),
-                            ),
-                        )
-                        expanded = false
-                    },
-                )
             }
         }
     }
