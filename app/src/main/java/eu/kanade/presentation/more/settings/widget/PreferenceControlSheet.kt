@@ -78,6 +78,7 @@ internal fun PreferenceOptionRow(
     selected: Boolean,
     toggleable: Boolean = false,
     showDivider: Boolean = false,
+    enabled: Boolean = true,
     onSelectionChange: (Boolean) -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -85,12 +86,14 @@ internal fun PreferenceOptionRow(
         val selectionModifier = if (toggleable) {
             Modifier.toggleable(
                 value = selected,
+                enabled = enabled,
                 role = Role.Checkbox,
                 onValueChange = onSelectionChange,
             )
         } else {
             Modifier.selectable(
                 selected = selected,
+                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = { onSelectionChange(!selected) },
             )
@@ -109,7 +112,7 @@ internal fun PreferenceOptionRow(
             Text(
                 text = label,
                 modifier = Modifier.weight(1f),
-                color = colors.foreground,
+                color = if (enabled) colors.foreground else colors.secondary,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             )
@@ -119,10 +122,10 @@ internal fun PreferenceOptionRow(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(checkboxShape)
-                        .background(if (selected) colors.accent else Color.Transparent)
+                        .background(if (selected && enabled) colors.accent else Color.Transparent)
                         .border(
                             width = 1.dp,
-                            color = if (selected) colors.accent else colors.outline,
+                            color = if (selected && enabled) colors.accent else colors.outline,
                             shape = checkboxShape,
                         ),
                     contentAlignment = Alignment.Center,
@@ -131,7 +134,7 @@ internal fun PreferenceOptionRow(
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Check,
                             contentDescription = null,
-                            tint = colors.onAccent,
+                            tint = if (enabled) colors.onAccent else colors.secondary,
                             modifier = Modifier.size(16.dp),
                         )
                     }

@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +55,7 @@ import eu.kanade.presentation.more.settings.components.SettingsGroupDivider
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndicator
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinExpandableSection
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -351,9 +351,9 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
 
         providerToUninstall?.let { registration ->
             val providerId = registration.descriptor.id.value
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { providerToUninstall = null },
-                title = { Text(stringResource(MR.strings.tsuzuki_providers_uninstall)) },
+                title = stringResource(MR.strings.tsuzuki_providers_uninstall),
                 text = {
                     Text(
                         "${registration.descriptor.name}\n\n" +
@@ -378,18 +378,13 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                         onClick = { providerToUninstall = null },
                     )
                 },
-                shape = DefaultSkinShape.Card,
-                tonalElevation = 0.dp,
-                containerColor = colors.surface,
-                titleContentColor = colors.foreground,
-                textContentColor = colors.secondary,
             )
         }
 
         repositoryToRemove?.let { repository ->
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { repositoryToRemove = null },
-                title = { Text(stringResource(MR.strings.tsuzuki_providers_repository_remove)) },
+                title = stringResource(MR.strings.tsuzuki_providers_repository_remove),
                 text = { Text(stringResource(MR.strings.tsuzuki_providers_repository_remove_confirm)) },
                 confirmButton = {
                     DefaultSkinPrimaryButton(
@@ -414,11 +409,6 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                         onClick = { repositoryToRemove = null },
                     )
                 },
-                shape = DefaultSkinShape.Card,
-                tonalElevation = 0.dp,
-                containerColor = colors.surface,
-                titleContentColor = colors.foreground,
-                textContentColor = colors.secondary,
             )
         }
     }
@@ -738,33 +728,23 @@ private fun DefaultSkinRepositoriesDialog(
     onRemove: (EnrolledProviderRepository) -> Unit,
 ) {
     val colors = defaultSkinColors()
-    AlertDialog(
+    DefaultSkinDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_providers_repositories),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
+        title = stringResource(MR.strings.tsuzuki_providers_repositories),
+        titleActions = {
+            DefaultSkinToolbarAction(onClick = onAdd) {
+                Icon(
+                    MaterialSymbols.Rounded.Add,
+                    stringResource(MR.strings.tsuzuki_providers_add_repository),
+                    tint = colors.foreground,
                 )
-                DefaultSkinToolbarAction(onClick = onAdd) {
-                    Icon(
-                        MaterialSymbols.Rounded.Add,
-                        stringResource(MR.strings.tsuzuki_providers_add_repository),
-                        tint = colors.foreground,
-                    )
-                }
-                DefaultSkinToolbarAction(onClick = onDismiss) {
-                    Icon(
-                        MaterialSymbols.Rounded.Close,
-                        stringResource(MR.strings.action_close),
-                        tint = colors.foreground,
-                    )
-                }
+            }
+            DefaultSkinToolbarAction(onClick = onDismiss) {
+                Icon(
+                    MaterialSymbols.Rounded.Close,
+                    stringResource(MR.strings.action_close),
+                    tint = colors.foreground,
+                )
             }
         },
         text = {
@@ -843,11 +823,7 @@ private fun DefaultSkinRepositoriesDialog(
             }
         },
         confirmButton = {},
-        shape = DefaultSkinShape.Card,
-        tonalElevation = 0.dp,
-        containerColor = colors.surface,
-        titleContentColor = colors.foreground,
-        textContentColor = colors.foreground,
+        bodyForeground = true,
     )
 }
 
@@ -881,9 +857,9 @@ private fun DefaultSkinAddRepositoryDialog(
     val trustConfirmed = trustToken != null && trustToken == confirmedTrustToken
     val canConfirm = candidate != null && trustConfirmed && !isResolving
 
-    AlertDialog(
+    DefaultSkinDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(MR.strings.tsuzuki_providers_add_repository)) },
+        title = stringResource(MR.strings.tsuzuki_providers_add_repository),
         text = {
             Column(
                 modifier = Modifier
@@ -1010,11 +986,7 @@ private fun DefaultSkinAddRepositoryDialog(
                 onClick = onDismiss,
             )
         },
-        shape = DefaultSkinShape.Card,
-        tonalElevation = 0.dp,
-        containerColor = colors.surface,
-        titleContentColor = colors.foreground,
-        textContentColor = colors.foreground,
+        bodyForeground = true,
     )
 }
 

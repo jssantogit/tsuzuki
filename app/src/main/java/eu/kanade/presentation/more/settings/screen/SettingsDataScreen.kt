@@ -9,16 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -28,10 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -42,10 +32,11 @@ import eu.kanade.presentation.more.settings.screen.data.CreateBackupScreen
 import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.more.settings.screen.data.StorageInfo
 import eu.kanade.presentation.more.settings.widget.BasePreferenceWidget
+import eu.kanade.presentation.more.settings.widget.PreferenceOptionRow
 import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
-import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
@@ -424,64 +415,16 @@ object SettingsDataScreen : SearchableSettings {
         var titleSelected by remember { mutableStateOf(options.includeTitle) }
         var authorSelected by remember { mutableStateOf(options.includeAuthor) }
         var artistSelected by remember { mutableStateOf(options.includeArtist) }
-        val colors = defaultSkinColors()
-
-        AlertDialog(
+        DefaultSkinDialog(
             onDismissRequest = onDismissRequest,
-            shape = DefaultSkinShape.Card,
-            containerColor = colors.surface,
-            titleContentColor = colors.foreground,
-            textContentColor = colors.secondary,
-            tonalElevation = 0.dp,
-            title = {
-                Text(
-                    text = stringResource(MR.strings.migration_dialog_what_to_include),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            },
+            title = stringResource(MR.strings.migration_dialog_what_to_include),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    @Composable
-                    fun ExportColumnChoice(
-                        label: String,
-                        selected: Boolean,
-                        enabled: Boolean,
-                        onSelect: (Boolean) -> Unit,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .toggleable(
-                                    value = selected,
-                                    enabled = enabled,
-                                    role = Role.Checkbox,
-                                    onValueChange = onSelect,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Checkbox(
-                                checked = selected,
-                                onCheckedChange = null,
-                                enabled = enabled,
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = colors.accent,
-                                    uncheckedColor = colors.outline,
-                                    checkmarkColor = colors.onAccent,
-                                ),
-                            )
-                            Text(
-                                text = label,
-                                color = if (enabled) colors.foreground else colors.secondary,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                    ExportColumnChoice(
+                    PreferenceOptionRow(
                         label = stringResource(MR.strings.title),
                         selected = titleSelected,
                         enabled = true,
+                        toggleable = true,
                     ) { checked ->
                         titleSelected = checked
                         if (!checked) {
@@ -489,22 +432,24 @@ object SettingsDataScreen : SearchableSettings {
                             artistSelected = false
                         }
                     }
-                    ExportColumnChoice(
+                    PreferenceOptionRow(
                         label = stringResource(MR.strings.author),
                         selected = authorSelected,
                         enabled = titleSelected,
-                        onSelect = { authorSelected = it },
+                        toggleable = true,
+                        onSelectionChange = { authorSelected = it },
                     )
-                    ExportColumnChoice(
+                    PreferenceOptionRow(
                         label = stringResource(MR.strings.artist),
                         selected = artistSelected,
                         enabled = titleSelected,
-                        onSelect = { artistSelected = it },
+                        toggleable = true,
+                        onSelectionChange = { artistSelected = it },
                     )
                 }
             },
             confirmButton = {
-                DefaultSkinTextAction(
+                DefaultSkinPrimaryButton(
                     text = stringResource(MR.strings.action_save),
                     enabled = titleSelected,
                     onClick = {
@@ -520,7 +465,7 @@ object SettingsDataScreen : SearchableSettings {
                 )
             },
             dismissButton = {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.action_cancel),
                     onClick = onDismissRequest,
                 )
