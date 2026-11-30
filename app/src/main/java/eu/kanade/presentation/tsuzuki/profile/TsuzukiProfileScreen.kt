@@ -141,7 +141,9 @@ fun TsuzukiProfileScreen(
                     colors = colors,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = DefaultSkinSpacing.Section).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                        .padding(
+                            top = DefaultSkinSpacing.Section,
+                        ).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 )
             }
 
