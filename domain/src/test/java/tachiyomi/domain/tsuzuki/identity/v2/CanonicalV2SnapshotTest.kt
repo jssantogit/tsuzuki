@@ -312,6 +312,53 @@ class CanonicalV2SnapshotTest {
     }
 
     @Test
+    fun `investigated published relation preserves original incomplete search`() = runTest {
+        val (first, extra) = investigationInputs()
+        val result = CaptureInvestigatedDetails(detailRegistry("2", mutableListOf())) { 9 }.execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        val bytes = Json.encodeToString(DetailInvestigationCapture.serializer(), result).encodeToByteArray()
+        val diagnostic = AnalyzeInvestigatedDetails().execute(
+            first,
+            extra,
+            bytes,
+            EvaluateCatalogReplay.sha256(first),
+            EvaluateCatalogReplay.sha256(extra),
+            EvaluateCatalogReplay.sha256(bytes),
+        )
+        val relation = diagnostic.relations.single()
+        relation.relation shouldBe WorkRelation.PUBLISHED_LINK.name
+        relation.originalSearchComplete shouldBe false
+        relation.supplementalSearchComplete shouldBe true
+        diagnostic.oracleStatus shouldBe "UNREVIEWED"
+    }
+
+    @Test
+    fun `failed exact detail cannot donate published link proof`() = runTest {
+        val (first, extra) = investigationInputs()
+        val result = CaptureInvestigatedDetails(detailRegistry("99", mutableListOf())) { 9 }.execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        val bytes = Json.encodeToString(DetailInvestigationCapture.serializer(), result).encodeToByteArray()
+        val diagnostic = AnalyzeInvestigatedDetails().execute(
+            first,
+            extra,
+            bytes,
+            EvaluateCatalogReplay.sha256(first),
+            EvaluateCatalogReplay.sha256(extra),
+            EvaluateCatalogReplay.sha256(bytes),
+        )
+        diagnostic.relations.single().relation shouldBe WorkRelation.INCOMPLETE.name
+        diagnostic.relations.single().detailState shouldBe ObservationState.PARTIAL
+    }
+
+    @Test
     fun `different original artifact cannot authorize the supplemental capture`() {
         val first = original()
         val extra = supplemental(first)
