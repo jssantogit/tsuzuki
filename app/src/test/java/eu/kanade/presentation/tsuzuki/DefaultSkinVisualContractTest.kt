@@ -693,7 +693,9 @@ class DefaultSkinVisualContractTest {
         formField shouldContain "PasswordVisualTransformation()"
         formField shouldContain "contentDescription = label"
         formField shouldContain "this.error(error)"
-        formField shouldContain "Modifier.heightIn(min = 48.dp)"
+        formField shouldContain ".heightIn(min = 54.dp)"
+        formField shouldContain "modifier = Modifier.size(48.dp)"
+        formField shouldContain "onClick = onTogglePassword"
         formField shouldNotContain "OutlinedTextField("
     }
 
@@ -1361,6 +1363,28 @@ class DefaultSkinVisualContractTest {
         filters shouldContain "MR.strings.tsuzuki_search_other_formats"
         controls shouldContain "selectionRole: Role = Role.Tab"
         controls shouldContain "role = selectionRole"
+    }
+
+    @Test
+    fun `first access density keeps ordinary cards borderless and explicit selections outlined`() {
+        val primitives = readSource("components/DefaultSkinPrimitives.kt")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val title = sourceBlockStartingAt(primitives, "fun DefaultSkinPageTitle(")
+        val card = sourceBlockStartingAt(primitives, "fun DefaultSkinCard(")
+        val surface = surfaces.substringAfter("internal fun DefaultSkinCardSurface(")
+            .substringBefore("internal fun DefaultSkinContextMenu(")
+        DefaultSkinSpacing.Section shouldBe 24.dp
+        DefaultSkinSpacing.Group shouldBe 12.dp
+        title shouldContain "fontSize = 28.sp"
+        title shouldContain "FontWeight.SemiBold"
+        title shouldNotContain "typography.displaySmall"
+        card shouldContain "outlineAlpha = if (selected) 1f else null"
+        surface shouldContain "outlineAlpha: Float? = if (selected) 1f else null"
+        surface shouldContain "color = if (selected) colors.surfaceMuted else colors.surface"
+        surface shouldContain "border = outlineAlpha?.let"
+        val field = sourceBlockStartingAt(primitives, "fun DefaultSkinFormField(")
+        field shouldContain "if (focused || error != null) 2.dp else 1.dp"
+        field shouldContain "error != null -> errorColor"
     }
 
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")

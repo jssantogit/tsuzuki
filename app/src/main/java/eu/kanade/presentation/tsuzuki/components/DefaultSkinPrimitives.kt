@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.kanade.domain.ui.model.AppTheme
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -141,8 +142,8 @@ internal fun defaultSkinPalette(
 
 object DefaultSkinSpacing {
     val PageHorizontal = 20.dp
-    val Section = 28.dp
-    val Group = 14.dp
+    val Section = 24.dp
+    val Group = 12.dp
     val Row = 12.dp
     val SheetGap = 12.dp
     val ActionGap = 8.dp
@@ -169,7 +170,7 @@ fun DefaultSkinPageTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         modifier = modifier,
         color = colors.foreground,
-        style = MaterialTheme.typography.displaySmall,
+        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp),
         fontWeight = FontWeight.SemiBold,
     )
 }
@@ -551,7 +552,7 @@ fun DefaultSkinCard(
     DefaultSkinCardSurface(
         modifier = modifier.then(clickableModifier),
         selected = selected,
-        outlineAlpha = if (selected) 1f else 0.65f,
+        outlineAlpha = if (selected) 1f else null,
         content = content,
     )
 }

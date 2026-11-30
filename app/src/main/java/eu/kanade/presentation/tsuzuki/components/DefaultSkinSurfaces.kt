@@ -42,7 +42,7 @@ import mihon.icons.materialsymbols.rounded.ExpandMore
 internal fun DefaultSkinCardSurface(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    outlineAlpha: Float? = 0.65f,
+    outlineAlpha: Float? = if (selected) 1f else null,
     shadowElevation: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
