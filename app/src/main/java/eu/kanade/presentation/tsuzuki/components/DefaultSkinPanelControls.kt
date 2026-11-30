@@ -1,10 +1,12 @@
 package eu.kanade.presentation.tsuzuki.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -114,5 +116,20 @@ internal fun DefaultSkinIllustratedChoice(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** The nested destination owns its state; system back returns to the parent while it is open. */
+@Composable
+internal fun DefaultSkinPanelHeader(
+    title: String,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
+    if (onBack != null) {
+        DefaultSkinSecondaryHeader(title = title, onBack = onBack, actions = actions)
+    } else {
+        DefaultSkinSheetHeader(title = title, actions = actions)
     }
 }

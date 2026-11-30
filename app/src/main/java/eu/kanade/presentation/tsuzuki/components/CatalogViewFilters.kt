@@ -10,10 +10,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -51,63 +56,97 @@ internal fun CatalogViewFilterSheet(
     onChange: (CatalogViewFilters) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var showGenres by rememberSaveable { mutableStateOf(false) }
+    val rootScroll = rememberScrollState()
+    val genreScroll = rememberScrollState()
+    val genres = (
+        items.flatMap { it.genres }.map(String::trim).filter(String::isNotBlank).toSet() +
+            filters.genres
+        ).sorted()
     DefaultSkinSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = DefaultSkinSpacing.PageHorizontal).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_library_filters)) {
-                DefaultSkinToolbarAction(onClick = { onChange(CatalogViewFilters()) }) {
-                    Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_library_clear_filters))
+            DefaultSkinPanelHeader(
+                title = stringResource(
+                    if (showGenres) MR.strings.tsuzuki_details_genres else MR.strings.tsuzuki_library_filters,
+                ),
+                onBack = if (showGenres) {
+                    { showGenres = false }
+                } else {
+                    null
+                },
+            ) {
+                if (!showGenres) {
+                    DefaultSkinToolbarAction(onClick = { onChange(CatalogViewFilters()) }) {
+                        Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_library_clear_filters))
+                    }
                 }
                 DefaultSkinToolbarAction(onClick = onDismiss) {
                     Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_library_done))
                 }
             }
-            DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_library_format))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                (items.map { it.format }.toSet() + filters.formats)
-                    .filter { it != CatalogItemFormat.UNKNOWN }.sortedBy { it.ordinal }.forEach { format ->
-                        DefaultSkinChoiceChip(
-                            text = catalogViewFormatLabel(format),
-                            selected = format in filters.formats,
-                            onClick = { onChange(filters.copy(formats = filters.formats.toggled(format))) },
-                        )
-                    }
-            }
-            DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_details_publication))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                (items.map { it.status }.toSet() + filters.statuses)
-                    .filter { it != CatalogItemStatus.UNKNOWN }.sortedBy { it.ordinal }.forEach { status ->
-                        DefaultSkinChoiceChip(
-                            text = catalogViewStatusLabel(status),
-                            selected = status in filters.statuses,
-                            onClick = { onChange(filters.copy(statuses = filters.statuses.toggled(status))) },
-                        )
-                    }
-            }
-            val genres = (
-                items.flatMap { it.genres }.map(String::trim).filter(String::isNotBlank).toSet() +
-                    filters.genres
-                ).sorted()
-            if (genres.isNotEmpty()) {
-                DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_details_genres))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+
+            if (showGenres) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(genreScroll),
                 ) {
-                    genres.forEach { genre ->
-                        DefaultSkinChoiceChip(
-                            text = genre,
-                            selected = genre in filters.genres,
-                            onClick = { onChange(filters.copy(genres = filters.genres.toggled(genre))) },
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        genres.forEach { genre ->
+                            DefaultSkinChoiceChip(
+                                text = genre,
+                                selected = genre in filters.genres,
+                                onClick = { onChange(filters.copy(genres = filters.genres.toggled(genre))) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rootScroll),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_library_format))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        (items.map { it.format }.toSet() + filters.formats)
+                            .filter { it != CatalogItemFormat.UNKNOWN }.sortedBy { it.ordinal }.forEach { format ->
+                                DefaultSkinChoiceChip(
+                                    text = catalogViewFormatLabel(format),
+                                    selected = format in filters.formats,
+                                    onClick = { onChange(filters.copy(formats = filters.formats.toggled(format))) },
+                                )
+                            }
+                    }
+                    DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_details_publication))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        (items.map { it.status }.toSet() + filters.statuses)
+                            .filter { it != CatalogItemStatus.UNKNOWN }.sortedBy { it.ordinal }.forEach { status ->
+                                DefaultSkinChoiceChip(
+                                    text = catalogViewStatusLabel(status),
+                                    selected = status in filters.statuses,
+                                    onClick = { onChange(filters.copy(statuses = filters.statuses.toggled(status))) },
+                                )
+                            }
+                    }
+                    if (genres.isNotEmpty()) {
+                        DefaultSkinNavigationRow(
+                            title = stringResource(MR.strings.tsuzuki_details_genres),
+                            subtitle = filters.genres.sorted().joinToString(", ").takeIf(String::isNotBlank),
+                            icon = MaterialSymbols.Rounded.FilterList,
+                            selected = filters.genres.isNotEmpty(),
+                            onClick = { showGenres = true },
+                            trailing = { DefaultSkinChevron() },
                         )
                     }
                 }

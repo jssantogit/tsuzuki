@@ -877,6 +877,24 @@ class DefaultSkinVisualContractTest {
         library shouldContain "BackHandler(enabled = query != null) { onQueryChange(null) }"
     }
 
+    @Test
+    fun `catalog genre subpanel preserves independent scroll and immediate facet updates`() {
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val controls = readSource("components/DefaultSkinPanelControls.kt")
+        filters shouldContain "var showGenres by rememberSaveable"
+        filters shouldContain "val rootScroll = rememberScrollState()"
+        filters shouldContain "val genreScroll = rememberScrollState()"
+        filters shouldContain "verticalScroll(rootScroll)"
+        filters shouldContain "verticalScroll(genreScroll)"
+        filters shouldContain "onClick = { showGenres = true }"
+        filters shouldContain "{ showGenres = false }"
+        filters shouldContain "onChange(filters.copy(genres = filters.genres.toggled(genre)))"
+        filters shouldContain "onChange(CatalogViewFilters())"
+        filters shouldContain "onClick = onDismiss"
+        controls shouldContain "BackHandler(enabled = onBack != null)"
+        controls shouldContain "DefaultSkinSecondaryHeader(title = title, onBack = onBack, actions = actions)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
