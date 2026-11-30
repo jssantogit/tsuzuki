@@ -2,8 +2,19 @@ package tachiyomi.domain.tsuzuki.identity.v2
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
+import tachiyomi.domain.tsuzuki.integration.MetadataProvider
+import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 
 class CanonicalV2SnapshotTest {
     private val anchor = EvidenceRef("kitsu", EvidenceEntity.WORK, "1")
@@ -215,6 +226,89 @@ class CanonicalV2SnapshotTest {
             EvaluateCatalogReplay.sha256(extra),
         )
         plan.targets shouldBe emptyList()
+    }
+
+    private fun investigationInputs(): Pair<ByteArray, ByteArray> {
+        val paired = Json.decodeFromString<PairedCatalogCapture>(original().decodeToString())
+        val changed = paired.copy(
+            v2 = paired.v2.copy(
+                replay = EvidenceReplay(works = listOf(seed.copy(publishedLinks = setOf(rival)))),
+            ),
+        )
+        val first = Json.encodeToString(PairedCatalogCapture.serializer(), changed).encodeToByteArray()
+        val plan = PlanSupplementalDiscovery().execute(first, EvaluateCatalogReplay.sha256(first))
+        val extra = SupplementalDiscoveryCapture(
+            plan,
+            CatalogEvidenceCapture(
+                EvidenceReplay(works = emptyList()),
+                listOf(
+                    CatalogCaptureReport(
+                        "mal",
+                        "Alternate",
+                        CatalogCaptureState.COMPLETE,
+                        1,
+                        setOf(rival),
+                        emptySet(),
+                        emptySet(),
+                    ),
+                ),
+            ),
+        )
+        return first to Json.encodeToString(SupplementalDiscoveryCapture.serializer(), extra).encodeToByteArray()
+    }
+
+    private fun detailRegistry(returnedId: String, requested: MutableList<String>) = object : IntegrationRegistry {
+        override fun searchProviders(): List<SearchProvider> = error("Search must not be accessed")
+        override fun metadataProviders(): List<MetadataProvider> = listOf(
+            object : MetadataProvider {
+                override val integrationId = IntegrationId("mal")
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                    requested += externalId
+                    return Result.success(
+                        CatalogItem("mal", returnedId, "Work!", format = CatalogItemFormat.MANGA),
+                    )
+                }
+            },
+        )
+        override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+        override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+        override fun ratingsProviders(): List<RatingsProvider> = emptyList()
+        override fun trackingProviders(): List<TrackingProvider> = emptyList()
+    }
+
+    @Test
+    fun `published crosswalk and complete singleton queue one detail without search`() = runTest {
+        val (first, extra) = investigationInputs()
+        val calls = mutableListOf<String>()
+        val result = CaptureInvestigatedDetails(detailRegistry("2", calls)) { 9 }.execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        calls shouldBe listOf("2")
+        result.plan.targets.single().reasons shouldBe setOf(
+            DetailInvestigationReason.PUBLISHED_CROSSWALK_TARGET,
+            DetailInvestigationReason.SINGLE_COMPLETE_SEARCH_RESULT,
+        )
+        result.details.single().work.ref shouldBe rival
+        result.details.single().work.state shouldBe ObservationState.COMPLETE
+        result.details.single().work.creditsComplete shouldBe false
+    }
+
+    @Test
+    fun `detail response with wrong ID is partial not substituted`() = runTest {
+        val (first, extra) = investigationInputs()
+        val calls = mutableListOf<String>()
+        val result = CaptureInvestigatedDetails(detailRegistry("99", calls)) { 9 }.execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        calls shouldBe listOf("2")
+        result.details.single().work.ref shouldBe rival
+        result.details.single().work.state shouldBe ObservationState.PARTIAL
     }
 
     @Test

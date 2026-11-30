@@ -21,8 +21,10 @@ import org.junit.runner.RunWith
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.data.tsuzuki.kitsu.client.KitsuHttpClient
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.identity.v2.CaptureInvestigatedDetails
 import tachiyomi.domain.tsuzuki.identity.v2.CapturePairedCatalogEvidence
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureSupplementalDiscovery
+import tachiyomi.domain.tsuzuki.identity.v2.DetailInvestigationCapture
 import tachiyomi.domain.tsuzuki.identity.v2.EvaluateCatalogReplay
 import tachiyomi.domain.tsuzuki.identity.v2.PairedCatalogCapture
 import tachiyomi.domain.tsuzuki.identity.v2.SupplementalDiscoveryCapture
@@ -51,6 +53,8 @@ class CanonicalV2CatalogCaptureInstrumentedTest {
         val args = InstrumentationRegistry.getArguments()
         assertEquals("I_ACCEPT_CANONICAL_V2_CAPTURE_ONLY", args.getString("canonicalV2CaptureOptIn"))
         val supplementalDigest = args.getString("canonicalV2SupplementalSha256")
+        val detailDigest = args.getString("canonicalV2DetailSha256")
+        require(detailDigest == null || supplementalDigest != null)
         val target = instrument.targetContext
         assertEquals("app.tsuzuki.dev", target.packageName)
         assertTrue(
@@ -88,7 +92,7 @@ class CanonicalV2CatalogCaptureInstrumentedTest {
             MangaUpdatesIntegrationProvider(app.graph.trackerManager),
         )
         val registry = object : IntegrationRegistry {
-            override fun searchProviders(): List<SearchProvider> = catalogs
+            override fun searchProviders(): List<SearchProvider> = if (detailDigest == null) catalogs else emptyList()
             override fun metadataProviders(): List<MetadataProvider> = catalogs.filterIsInstance<MetadataProvider>()
             override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
             override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
@@ -97,7 +101,24 @@ class CanonicalV2CatalogCaptureInstrumentedTest {
         }
         val output = File(target.filesDir, "canonical-v2-capture.json")
         require(!output.exists())
-        val bytes = if (supplementalDigest == null) {
+        val bytes = if (detailDigest != null) {
+            val file = File(target.filesDir, "canonical-v2-original.json")
+            val extra = File(target.filesDir, "canonical-v2-supplemental.json")
+            require(file.isFile && file.length() in 1L..4_000_000L)
+            require(extra.isFile && extra.length() in 1L..4_000_000L)
+            val original = file.readBytes()
+            val paired = Json.decodeFromString<PairedCatalogCapture>(original.decodeToString())
+            require(paired.title == request.title && paired.format == format.name)
+            val capture = withTimeout(780_000L) {
+                CaptureInvestigatedDetails(registry, System::currentTimeMillis).execute(
+                    original,
+                    requireNotNull(supplementalDigest),
+                    extra.readBytes(),
+                    detailDigest,
+                )
+            }
+            Json.encodeToString(DetailInvestigationCapture.serializer(), capture).encodeToByteArray()
+        } else if (supplementalDigest == null) {
             val capture = withTimeout(780_000L) {
                 CapturePairedCatalogEvidence(registry, System::currentTimeMillis).execute(request.title, format)
             }

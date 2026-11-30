@@ -70,6 +70,10 @@ def validate_normalized_capture(doc, providers, queries):
         for key in ("observed", "detailCandidates", "verifiedDetails"):
             assert all(ref["provider"] == row["provider"] and ref["entity"] == "WORK"
                        for ref in row[key])
+    validate_evidence_records(replay, providers)
+    return doc
+
+def validate_evidence_records(replay, providers):
     # Fail closed on structural additions that could leak raw network or user data.
     def ref_ok(ref, entity=None):
         assert set(ref) == {"provider", "entity", "id"}
@@ -94,7 +98,7 @@ def validate_normalized_capture(doc, providers, queries):
         assert person["ref"]["provider"] in providers
         for link in person.get("publishedLinks", []):
             ref_ok(link, "PERSON")
-    return doc
+    return replay
 
 def run(manifest_path, case_id):
     manifest_raw = manifest_path.read_bytes()
