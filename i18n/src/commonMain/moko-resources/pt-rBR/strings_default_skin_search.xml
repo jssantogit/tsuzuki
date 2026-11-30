@@ -8,4 +8,5 @@
     <string name="tsuzuki_search_recent_cleared">Buscas recentes limpas</string>
     <string name="tsuzuki_filter_state_active">Filtros aplicados</string>
     <string name="tsuzuki_filter_state_inactive">Nenhum filtro aplicado</string>
+    <string name="tsuzuki_search_all_formats">Todos</string>
 </resources>

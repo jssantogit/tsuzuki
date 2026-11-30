@@ -61,6 +61,7 @@ import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinFeedbackHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
@@ -112,6 +113,9 @@ fun TsuzukiSearchScreen(
     val colors = defaultSkinColors()
     val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
     val resultItems = (state as? SearchState.Results)?.items.orEmpty()
+    var selectedFormat by rememberSaveable((state as? SearchState.Results)?.query) {
+        mutableStateOf<CatalogItemFormat?>(null)
+    }
     val currentFormats = resultItems.map { it.format }.distinct()
     var filters by remember { mutableStateOf(CatalogViewFilters()) }
     var showFilters by remember { mutableStateOf(false) }
@@ -162,6 +166,7 @@ fun TsuzukiSearchScreen(
             ?.let { format to it }
     }
 
+    val effectiveFormat = selectedFormat?.takeIf { selected -> resultGroups.any { it.first == selected } }
     Scaffold(
         modifier = modifier,
         containerColor = colors.canvas,
@@ -260,7 +265,34 @@ fun TsuzukiSearchScreen(
                             MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
                         }
                     } else {
-                        catalogItems(resultGroups, state.query, onResultClick)
+                        if (resultGroups.size > 1) {
+                            item(key = "result_format_selector") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 20.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    item(key = "all") {
+                                        DefaultSkinChoiceChip(
+                                            text = stringResource(MR.strings.tsuzuki_search_all_formats),
+                                            selected = effectiveFormat == null,
+                                            onClick = { selectedFormat = null },
+                                        )
+                                    }
+                                    items(resultGroups, key = { it.first.name }) { (format, _) ->
+                                        DefaultSkinChoiceChip(
+                                            text = format.displayName(),
+                                            selected = effectiveFormat == format,
+                                            onClick = { selectedFormat = format },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        catalogItems(
+                            resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat },
+                            state.query,
+                            onResultClick,
+                        )
                     }
                 }
                 is SearchState.Empty -> item(key = "empty") {
@@ -565,30 +597,72 @@ private fun LazyListScope.catalogItems(
     query: String,
     onResultClick: (CatalogItem) -> Unit,
 ) {
-    items(
-        items = groups,
-        key = { (format, _) -> "result_format_$format" },
-    ) { (format, groupedItems) ->
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    groups.forEach { (format, groupedItems) ->
+        item(key = "result_format_$format", contentType = "result_format") {
             DefaultSkinSectionLabel(
                 text = format.displayName(),
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+        }
+        items(
+            items = groupedItems,
+            key = { "result:$format:${it.provider}:${it.providerId}" },
+            contentType = { "search_result_row" },
+        ) { result ->
+            SearchResultRow(
+                item = result,
+                highlightQuery = query,
+                onClick = { onResultClick(result) },
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(
+    item: CatalogItem,
+    highlightQuery: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = defaultSkinColors()
+    val title = item.preferredDisplayTitle()
+    val highlightedTitle = remember(title, highlightQuery) { defaultSkinSearchHighlight(title, highlightQuery) }
+    DefaultSkinCard(modifier = modifier.fillMaxWidth().testTag("search_result_row"), onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TsuzukiDefaultSkinCover(
+                data = item.coverUrl,
+                contentDescription = title,
+                modifier = Modifier.width(64.dp),
+                size = TsuzukiDefaultSkinCoverSize.Grid,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(
-                    items = groupedItems,
-                    key = { "${it.provider}:${it.providerId}" },
-                ) { result ->
-                    SearchCompactCard(
-                        item = result,
-                        year = metadataStartYear(result.startDate),
-                        highlightQuery = query,
-                        onClick = { onResultClick(result) },
-                    )
-                }
+                Text(
+                    text = highlightedTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.foreground,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = listOfNotNull(metadataStartYear(item.startDate), item.format.displayName())
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                )
+                SearchCompactRatings(
+                    scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+                    tsuzukiRating = item.tsuzukiRating,
+                )
             }
         }
     }

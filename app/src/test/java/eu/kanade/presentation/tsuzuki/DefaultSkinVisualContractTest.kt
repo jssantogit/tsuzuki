@@ -1215,6 +1215,24 @@ class DefaultSkinVisualContractTest {
         modes shouldNotContain "HorizontalDivider("
     }
 
+    @Test
+    fun `submitted search uses vertical results while discovery retains compact artwork`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val results = search.substringAfter("private fun LazyListScope.catalogItems(")
+            .substringBefore("internal fun SearchCompactCard(")
+        results shouldContain "groups.forEach"
+        results shouldContain "items = groupedItems"
+        results shouldContain "SearchResultRow("
+        results shouldContain "item.preferredDisplayTitle()"
+        results shouldContain "defaultSkinSearchHighlight(title, highlightQuery)"
+        results shouldContain "SearchCompactRatings("
+        results shouldNotContain "LazyRow("
+        search shouldContain "resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }"
+        search shouldContain "onClick = { selectedFormat = null }"
+        search shouldContain "SearchCompactCard(item = item, onClick = { onResultClick(item) })"
+        search shouldContain "filters.matches(it)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
