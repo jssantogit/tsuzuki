@@ -54,6 +54,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.tachiyomi.ui.reader.ReaderSessionTool
 import eu.kanade.tachiyomi.ui.reader.readerPageProgress
 import eu.kanade.tachiyomi.ui.reader.readerToolbarTools
@@ -249,9 +250,7 @@ fun ReaderDefaultSkinChrome(
                         }
                         Text(
                             "${pageProgress.current}/${pageProgress.total}",
-                            modifier = Modifier
-                                .background(colors.surfaceMuted, pillShape)
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
                             color = colors.foreground,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,

@@ -43,8 +43,13 @@ class ReaderEditionDefaultSkinContractTest {
         progress shouldContain "color = surface"
         progress shouldContain "pageProgress.current"
         progress shouldContain "pageProgress.total"
-        progress shouldContain ".background(colors.surfaceMuted, pillShape)"
-        progress shouldContain ".padding(horizontal = 12.dp, vertical = 6.dp)"
+        progress shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        val shared = source("presentation/tsuzuki/components/DefaultSkinPrimitives.kt")
+            .substringAfter("internal fun Modifier.defaultSkinValuePill(")
+            .substringBefore("@Composable")
+        shared shouldContain "background(color, DefaultSkinShape.Pill)"
+        shared shouldContain ".padding(horizontal = 12.dp, vertical = 6.dp)"
+        shared shouldNotContain "clickable("
         progress shouldContain "color = colors.foreground"
         progress shouldContain "if (pageProgress.total > 1)"
         progress shouldContain "onPageIndexChange(it.roundToInt() - 1)"

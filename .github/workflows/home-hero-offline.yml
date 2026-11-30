@@ -7,6 +7,8 @@ on:
       - '.github/workflows/home-hero-offline.yml'
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/components/**'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/components/SettingsPresentation.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/widget/SliderPreferenceWidget.kt'
+      - 'app/src/test/java/eu/kanade/presentation/more/settings/DefaultSkinPreferenceControlsContractTest.kt'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzuki*Screen.kt'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsSecurityScreen.kt'
       - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/advanced/ClearDatabaseScreen.kt'
@@ -74,7 +76,7 @@ jobs:
           run_gate() {
             ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' --tests '*CollectionProviderSwitchPlannerTest' \
-            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinVisualContractTest' --tests '*ReaderEditionDefaultSkinContractTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' --tests '*SettingsTsuzukiAccountContractTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinVisualContractTest' --tests '*ReaderEditionDefaultSkinContractTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' --tests '*SettingsTsuzukiAccountContractTest' --tests '*DefaultSkinPreferenceControlsContractTest' \
               --stacktrace
           }
           # Retry only an explicitly reported transient Maven rate limit, never a test or lint failure.

@@ -38,6 +38,8 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.content.ContentBindingLinkSheet
 import eu.kanade.presentation.tsuzuki.content.ContentOptionSelectorSheet
 import eu.kanade.presentation.tsuzuki.detail.CanonicalTitleDetailScreen
@@ -322,6 +324,8 @@ data class CanonicalTitleScreen(
                                 selectedCandidates.size,
                                 PreviewUserAdoptedInventory.MAX_SELECTION,
                             ),
+                            modifier = Modifier.defaultSkinValuePill(defaultSkinColors().surfaceMuted),
+                            color = defaultSkinColors().foreground,
                         )
                     }
                 },

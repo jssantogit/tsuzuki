@@ -157,6 +157,11 @@ object DefaultSkinShape {
     val Sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 }
 
+/** Passive value emphasis, not an action or a selection control. */
+internal fun Modifier.defaultSkinValuePill(color: Color): Modifier =
+    background(color, DefaultSkinShape.Pill)
+        .padding(horizontal = 12.dp, vertical = 6.dp)
+
 @Composable
 fun DefaultSkinPageTitle(text: String, modifier: Modifier = Modifier) {
     val colors = defaultSkinColors()

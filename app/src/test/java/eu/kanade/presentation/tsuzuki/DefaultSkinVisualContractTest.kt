@@ -1020,6 +1020,7 @@ class DefaultSkinVisualContractTest {
         source shouldContain "unit.provenance.exactRevision"
         source shouldContain "loaded?.title?.displayTitle ?: canonicalTitleId"
         source shouldContain "MR.strings.tsuzuki_adoption_skin_notice"
+        source shouldContain "Modifier.defaultSkinValuePill(defaultSkinColors().surfaceMuted)"
         source shouldContain "MR.strings.tsuzuki_adoption_skin_ack"
         source shouldContain "MR.strings.tsuzuki_adoption_skin_failure_body"
         source shouldContain "page.nextCursor != null"
