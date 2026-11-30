@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -177,5 +179,30 @@ internal fun DefaultSkinListActionRow(
                 color = colors.outline.copy(alpha = 0.45f),
             )
         }
+    }
+}
+
+/** Text-only actions use the same grouped surface instead of individual cards. */
+@Composable
+internal fun DefaultSkinListIconAction(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    showDivider: Boolean = false,
+) {
+    val colors = defaultSkinColors()
+    DefaultSkinListActionRow(onClick = onClick, showDivider = showDivider) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.foreground,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.foreground,
+        )
     }
 }

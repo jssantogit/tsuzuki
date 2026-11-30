@@ -127,7 +127,9 @@ class ReaderEditionDefaultSkinContractTest {
     @Test
     fun `reader page actions and mode confirmation use shared controls`() {
         val actions = source("presentation/reader/ReaderPageActionsDialog.kt")
-        actions shouldContain "DefaultSkinNavigationRow("
+        actions shouldContain "DefaultSkinListSurface {"
+        actions shouldContain "DefaultSkinListIconAction("
+        actions shouldNotContain "DefaultSkinNavigationRow("
         actions shouldContain "DefaultSkinDialog("
         actions shouldContain "onShare(true)"
         actions shouldContain "onShare(false)"
