@@ -1288,6 +1288,19 @@ class DefaultSkinVisualContractTest {
         card shouldContain "onClick = { onReviewCandidates(source) }"
     }
 
+    @Test
+    fun `profile tracking summary uses only observed connected services`() {
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val summary = profile.substringAfter("private fun TrackingSummary(")
+        summary shouldContain "trackers.filter { it.isLoggedIn }"
+        summary shouldContain "connectedTrackers.forEach"
+        summary shouldContain "text = tracker.name"
+        summary shouldContain "connectedTrackers.size"
+        summary shouldContain "trackers.size"
+        summary shouldContain "onClick = onClick"
+        summary shouldNotContain "connectedNames"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

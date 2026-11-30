@@ -90,6 +90,13 @@ class SettingsTsuzukiAccountContractTest {
         val source = readAccountScreenSource()
 
         source shouldContain "email = account.account.email"
+        val connected = source.substringAfter("private fun ConnectedAccountContent(")
+            .substringBefore("private fun AccountFeedback(")
+        connected shouldContain "var showEmail by remember(email) { mutableStateOf(false) }"
+        connected shouldContain "if (showEmail)"
+        connected shouldContain "onClick = { showEmail = !showEmail }"
+        connected shouldContain "MR.strings.tsuzuki_profile_skin_account"
+        connected shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
         source shouldContain "state.isSyncing"
         source shouldContain "screenModel::syncNow"
         source shouldNotContain "lastSync"

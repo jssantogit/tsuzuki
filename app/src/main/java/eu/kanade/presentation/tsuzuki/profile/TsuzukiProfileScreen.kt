@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -424,6 +426,7 @@ private fun PagerIndicator(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrackingSummary(
     trackers: List<ProfileTrackerState>,
@@ -432,7 +435,6 @@ private fun TrackingSummary(
     modifier: Modifier = Modifier,
 ) {
     val connectedTrackers = trackers.filter { it.isLoggedIn }
-    val connectedNames = connectedTrackers.joinToString(separator = ", ") { it.name }
     val statusSummary = stringResource(
         MR.strings.tsuzuki_profile_tracking_summary,
         connectedTrackers.size,
@@ -450,13 +452,20 @@ private fun TrackingSummary(
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (connectedNames.isNotBlank()) {
-                    Text(
-                        text = connectedNames,
-                        color = colors.foreground,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
+                if (connectedTrackers.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        connectedTrackers.forEach { tracker ->
+                            Text(
+                                text = tracker.name,
+                                modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                                color = colors.foreground,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
                 }
                 Text(
                     text = statusSummary,

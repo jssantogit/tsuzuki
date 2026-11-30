@@ -4,4 +4,6 @@
     <string name="tsuzuki_profile_skin_manage_account">Gerenciar conta</string>
     <string name="tsuzuki_profile_skin_activity">Minha atividade</string>
     <string name="tsuzuki_profile_skin_reading">Em leitura</string>
+    <string name="tsuzuki_profile_skin_show_email">Mostrar e-mail da conta</string>
+    <string name="tsuzuki_profile_skin_hide_email">Ocultar e-mail da conta</string>
 </resources>
