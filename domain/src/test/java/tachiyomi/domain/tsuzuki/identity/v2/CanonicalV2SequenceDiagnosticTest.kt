@@ -7,8 +7,11 @@ class CanonicalV2SequenceDiagnosticTest {
     private fun row(id: String, label: String, title: String?, volume: Int? = null, language: String? = "en") =
         UnboundSourceRelease(id, label, volume, title, language)
 
-    private fun inventory(hid: String, rows: List<UnboundSourceRelease>, stop: SourceInventoryStop = SourceInventoryStop.TERMINAL) =
-        UnboundSourceInventory("app.tsuzuki.mangaall", "en", hid, 9, 1, stop, rows)
+    private fun inventory(
+        hid: String,
+        rows: List<UnboundSourceRelease>,
+        stop: SourceInventoryStop = SourceInventoryStop.TERMINAL,
+    ) = UnboundSourceInventory("app.tsuzuki.mangaall", "en", hid, 9, 1, stop, rows)
 
     @Test
     fun `unique titles report offsets without establishing edition or chapter identity`() {

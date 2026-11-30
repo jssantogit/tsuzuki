@@ -161,7 +161,10 @@ class AnalyzeUnboundSequences {
         val key = Normalizer.normalize(value.orEmpty(), Normalizer.Form.NFKC).lowercase(Locale.ROOT)
             .trim().replace(Regex("\\s+"), " ")
         if (key.length < 6 || key.count(Char::isLetter) < 4) return null
-        if (key.matches(Regex("(chapter|ch\\.?|part|volume|vol\\.?|episode|extra|special|prologue|epilogue)[\\s.:#-]*[0-9.]*"))) {
+        if (key.matches(
+                Regex("(chapter|ch\\.?|part|volume|vol\\.?|episode|extra|special|prologue|epilogue)[\\s.:#-]*[0-9.]*"),
+            )
+        ) {
             return null
         }
         return key
