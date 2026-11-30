@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.identity.v2
 
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
@@ -114,5 +115,44 @@ class CanonicalV2UnboundInventoryTest {
         val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
         result.releases.single().rawNumber shouldBe 510.0
         result.releases.single().label shouldBe "S7-44"
+    }
+
+    @Test
+    fun `distinct releases retain source group and date without choosing a winner`() = runTest {
+        val calls = mutableListOf<ProviderReadingChaptersRequest>()
+        val official = chapter("1").copy(rawNumber = 510.0, scanlationGroup = "official", releaseDateMillis = 123L)
+        val alternate = official.copy(providerChapterId = "2", scanlationGroup = "fan", releaseDateMillis = 456L)
+        val source = gateway(listOf(ProviderPage(listOf(official, alternate), null)), calls)
+        val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
+        result.releases.map { it.scanlationGroup } shouldBe listOf("official", "fan")
+        result.releases.map { it.releaseDateMillis } shouldBe listOf(123L, 456L)
+        result.releases.map { it.rawNumber } shouldBe listOf(510.0, 510.0)
+        Json.decodeFromString<UnboundSourceInventory>(Json.encodeToString(result)) shouldBe result
+    }
+
+    @Test
+    fun `historical capture without release metadata remains unknown`() {
+        val old = """{"id":"one","label":"Ch. 1","volume":null,"title":null,"reportedLanguage":"en"}"""
+        val decoded = Json.decodeFromString<UnboundSourceRelease>(old)
+        decoded.scanlationGroup shouldBe null
+        decoded.releaseDateMillis shouldBe null
+    }
+
+    @Test
+    fun `invalid release metadata rejects entire page without dropping accepted evidence`() = runTest {
+        for (invalid in listOf("x".repeat(513), "bad\nvalue")) {
+            val calls = mutableListOf<ProviderReadingChaptersRequest>()
+            val source = gateway(
+                listOf(
+                    ProviderPage(listOf(chapter("1")), ProviderCursor("next")),
+                    ProviderPage(listOf(chapter("2"), chapter("3").copy(scanlationGroup = invalid)), null),
+                ),
+                calls,
+            )
+            val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
+            result.stop shouldBe SourceInventoryStop.INVALID_PAGE
+            result.acceptedPages shouldBe 1
+            result.releases.map { it.id } shouldBe listOf("1")
+        }
     }
 }

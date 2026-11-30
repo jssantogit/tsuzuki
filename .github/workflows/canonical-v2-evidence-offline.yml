@@ -90,7 +90,7 @@ jobs:
           assert int(so.attrib['tests']) == 5
           assert all(int(so.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           inv = ET.parse(inventory[0]).getroot()
-          assert int(inv.attrib['tests']) == 5
+          assert int(inv.attrib['tests']) == 8
           assert all(int(inv.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           snapshots = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SnapshotTest*.xml'))
           assert len(snapshots) == 1

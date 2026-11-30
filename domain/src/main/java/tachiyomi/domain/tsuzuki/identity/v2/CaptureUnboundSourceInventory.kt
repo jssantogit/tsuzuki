@@ -27,9 +27,13 @@ data class UnboundSourceRelease(
     val title: String?,
     val reportedLanguage: String?,
     val rawNumber: Double? = null,
+    val scanlationGroup: String? = null,
+    val releaseDateMillis: Long? = null,
 ) {
     init {
         require(rawNumber == null || rawNumber.isFinite())
+        require(releaseDateMillis == null || releaseDateMillis >= 0L)
+        require(scanlationGroup == null || (scanlationGroup.length <= 512 && scanlationGroup.none(Char::isISOControl)))
     }
 }
 
@@ -115,6 +119,7 @@ class CaptureUnboundSourceInventory(
                     item.providerChapterId.length > 512 || item.rawLabel.length > 512 ||
                         item.rawLabel.any(Char::isISOControl) || item.providerChapterId.any(Char::isISOControl) ||
                         item.title?.let { it.length > 512 || it.any(Char::isISOControl) } == true ||
+                        item.scanlationGroup?.let { it.length > 512 || it.any(Char::isISOControl) } == true ||
                         item.volume?.let { it > 1_000_000 } == true
                 }
             ) {
@@ -129,6 +134,8 @@ class CaptureUnboundSourceInventory(
                     it.title,
                     it.language,
                     it.rawNumber,
+                    it.scanlationGroup,
+                    it.releaseDateMillis,
                 )
             }
             pages++
