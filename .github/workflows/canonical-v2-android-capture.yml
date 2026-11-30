@@ -1,0 +1,50 @@
+name: Canonical V2 — Android capture preparation
+on:
+  push:
+    branches: ['research/canonical-v2-android-capture-*']
+    paths:
+      - '.github/workflows/canonical-v2-android-capture.yml'
+      - '.github/scripts/run_canonical_v2_capture.py'
+      - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/CanonicalV2CatalogCaptureInstrumentedTest.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile capture only and verify Python runner syntax
+        run: |
+          python3 -m py_compile .github/scripts/run_canonical_v2_capture.py
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply :domain:spotlessKotlinApply --stacktrace
+          git diff -- app/ domain/ > "$RUNNER_TEMP/canonical-v2-capture-format.patch"
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Require committed format
+        if: always()
+        run: git diff --exit-code -- app/ domain/
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-capture-format
+          path: ${{ runner.temp }}/canonical-v2-capture-format.patch
+          if-no-files-found: ignore
+      - if: success()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-capture-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Explicit scope
+        run: echo 'CANONICAL_V2_CAPTURE|compile=PASS|live=NOT_STARTED|production=UNCHANGED'
