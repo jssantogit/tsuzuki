@@ -54,9 +54,11 @@ class CapturedPendingAliasDiagnosticRunner {
             require(capture.inventories.size <= 6)
             require(capture.discovery.queryReceipts.map { it.query } == capture.discovery.queries)
             val candidates = capture.discovery.candidates.map { it.hid }.toSet()
-            require(capture.inventories.all {
-                it.provider == capture.discovery.provider && it.facet == "en" && it.hid in candidates
-            })
+            require(
+                capture.inventories.all {
+                    it.provider == capture.discovery.provider && it.facet == "en" && it.hid in candidates
+                },
+            )
             val diagnostic = capture.inventories.takeIf { it.isNotEmpty() }?.let {
                 AnalyzeUnboundSequences().execute(it)
             }
