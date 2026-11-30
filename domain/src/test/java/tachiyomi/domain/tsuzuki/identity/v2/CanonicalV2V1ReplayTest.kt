@@ -43,7 +43,11 @@ class CanonicalV2V1ReplayTest {
     fun `wrong query geometry missing details and unused calls cannot masquerade as replay`() = runTest {
         val wrong = search.copy(query = query.copy(limit = 20))
         for (calls in listOf(listOf(wrong, detail), listOf(search), listOf(search, detail, detail))) {
-            val result = ReplayV1CatalogTape().execute(V1CatalogTape(providers = listOf("mal"), calls = calls), "Work", format)
+            val result = ReplayV1CatalogTape().execute(
+                V1CatalogTape(providers = listOf("mal"), calls = calls),
+                "Work",
+                format,
+            )
             result.state shouldBe V1ReplayState.NOT_REPLAYABLE
         }
     }

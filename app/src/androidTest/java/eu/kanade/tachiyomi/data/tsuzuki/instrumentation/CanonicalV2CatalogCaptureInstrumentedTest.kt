@@ -21,8 +21,8 @@ import org.junit.runner.RunWith
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.data.tsuzuki.kitsu.client.KitsuHttpClient
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
-import tachiyomi.domain.tsuzuki.identity.v2.CaptureCanonicalCatalogEvidence
-import tachiyomi.domain.tsuzuki.identity.v2.CatalogEvidenceCapture
+import tachiyomi.domain.tsuzuki.identity.v2.CapturePairedCatalogEvidence
+import tachiyomi.domain.tsuzuki.identity.v2.PairedCatalogCapture
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -32,7 +32,7 @@ import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import java.io.File
 
-/** Research-only acquisition; deliberately never calls the canonical resolver or Reader. */
+/** Research-only catalog acquisition; V1 bibliographic decision only, no chapter writes or Reader. */
 @RunWith(AndroidJUnit4::class)
 class CanonicalV2CatalogCaptureInstrumentedTest {
     @Serializable
@@ -94,13 +94,9 @@ class CanonicalV2CatalogCaptureInstrumentedTest {
         val output = File(target.filesDir, "canonical-v2-capture.json")
         require(!output.exists())
         val capture = withTimeout(780_000L) {
-            CaptureCanonicalCatalogEvidence(registry, System::currentTimeMillis).execute(
-                listOf(request.title),
-                setOf("mal", "kitsu", "shikimori", "mangaupdates"),
-                format,
-            )
+            CapturePairedCatalogEvidence(registry, System::currentTimeMillis).execute(request.title, format)
         }
-        val bytes = Json.encodeToString(CatalogEvidenceCapture.serializer(), capture).encodeToByteArray()
+        val bytes = Json.encodeToString(PairedCatalogCapture.serializer(), capture).encodeToByteArray()
         require(bytes.size in 1..4_000_000)
         // Private file, extracted by run-as. Never log raw HTTP, headers or response data.
         output.writeBytes(bytes)

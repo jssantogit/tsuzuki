@@ -198,6 +198,12 @@ class CapturePairedCatalogEvidence(
         // timeouts are not coupled to V2's cancellation.
         val v1 = RecordV1CatalogTape(session).execute(title, format)
         val v2 = CaptureCanonicalCatalogEvidence(session, clock).execute(listOf(title), providers, format)
-        return PairedCatalogCapture(title = title, format = format.name, v1 = v1, v2 = v2, acquisition = session.report())
+        return PairedCatalogCapture(
+            title = title,
+            format = format.name,
+            v1 = v1,
+            v2 = v2,
+            acquisition = session.report(),
+        )
     }
 }

@@ -163,7 +163,8 @@ class RecordV1CatalogTape(private val registry: IntegrationRegistry) {
             object : SearchProvider by source {
                 override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
                     val key = RecordedCatalogQuery.from(query)
-                    val call = RecordedCatalogCall(source.integrationId.value, query = key, state = RecordedCallState.FAILURE)
+                    val call =
+                        RecordedCatalogCall(source.integrationId.value, query = key, state = RecordedCallState.FAILURE)
                     val result = try {
                         source.search(query)
                     } catch (error: CancellationException) {
@@ -217,10 +218,14 @@ class RecordV1CatalogTape(private val registry: IntegrationRegistry) {
                     }
                     val item = result.getOrNull()
                     append(
-                        if (item == null) call else call.copy(
-                            state = RecordedCallState.SUCCESS,
-                            rows = listOf(RecordedCatalogRow.from(item)),
-                        ),
+                        if (item == null) {
+                            call
+                        } else {
+                            call.copy(
+                                state = RecordedCallState.SUCCESS,
+                                rows = listOf(RecordedCatalogRow.from(item)),
+                            )
+                        },
                     )
                     return result
                 }
@@ -280,7 +285,15 @@ class ReplayV1CatalogTape {
                 override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
                     val call = take(provider, RecordedCatalogQuery.from(query), null)
                     if (call?.state != RecordedCallState.SUCCESS) return Result.failure(IllegalStateException())
-                    return Result.success(CatalogPage(call.rows.map { it.item() }, requireNotNull(call.hasNext), call.total))
+                    return Result.success(
+                        CatalogPage(
+                            call.rows.map {
+                                it.item()
+                            },
+                            requireNotNull(call.hasNext),
+                            call.total,
+                        ),
+                    )
                 }
 
                 override suspend fun getDetails(externalId: String): Result<CatalogItem> {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture-only Android runner: no resolution, chapter collection or Reader."""
+"""Paired bibliographic capture: no chapter collection or Reader."""
 import argparse
 import base64
 import hashlib
@@ -18,7 +18,38 @@ OUT = Path("canonical-v2-captures")
 
 def validate_capture(raw, case):
     assert 0 < len(raw) <= 4_000_000
-    doc = json.loads(raw)
+    paired = json.loads(raw)
+    assert set(paired) <= {"schemaVersion", "title", "format", "v1", "v2", "acquisition"}
+    assert paired.get("schemaVersion", 1) == 1
+    assert paired["title"] == case["title"] and paired["format"] == case["format"].upper()
+    tape = paired["v1"]
+    assert set(tape) <= {"schemaVersion", "providers", "calls", "metadataProviders"}
+    assert tape.get("schemaVersion", 1) == 1
+    assert len(tape["providers"]) == 4 and set(tape["providers"]) == CATALOGS
+    assert set(tape.get("metadataProviders", tape["providers"])) <= CATALOGS
+    assert len(tape["calls"]) <= 512
+    for call in tape["calls"]:
+        assert set(call) <= {"provider", "query", "detailId", "state", "rows", "hasNext", "total"}
+        assert call["provider"] in CATALOGS
+        assert call["state"] in {"SUCCESS", "FAILURE", "CANCELLED"}
+        assert (call.get("query") is None) != (call.get("detailId") is None)
+        if call.get("query") is not None:
+            assert set(call["query"]) <= {"query", "sort", "genres", "format", "status", "offset", "limit"}
+            assert call["query"]["query"] == case["title"]
+        rows = call.get("rows", [])
+        assert len(rows) <= 100
+        if call["state"] != "SUCCESS":
+            assert not rows and call.get("hasNext") is None and call.get("total") is None
+        for row in rows:
+            assert set(row) <= {"provider", "id", "title", "titles", "format", "status",
+                                "externalIds", "authors", "artists", "chapterCount", "volumeCount"}
+    assert set(paired["acquisition"]) == {"searches", "details", "aliases"}
+    for counts in paired["acquisition"].values():
+        assert set(counts) <= {"requests", "reused", "upstream", "failed", "blocked"}
+        assert all(type(n) is int and n >= 0 for n in counts.values())
+        assert counts["requests"] == counts["reused"] + counts["upstream"] + counts.get("blocked", 0)
+        assert counts["failed"] <= counts["upstream"]
+    doc = paired["v2"]
     assert set(doc) == {"replay", "reports"}
     replay = doc["replay"]
     assert set(replay) <= {"schemaVersion", "works", "people"}
@@ -58,7 +89,7 @@ def validate_capture(raw, case):
         ref_ok(person["ref"], "PERSON")
         for link in person.get("publishedLinks", []):
             ref_ok(link, "PERSON")
-    return doc
+    return paired
 
 def run(manifest_path, case_id):
     manifest_raw = manifest_path.read_bytes()
@@ -103,13 +134,14 @@ def run(manifest_path, case_id):
     folder = OUT / case_id
     folder.mkdir(parents=True, exist_ok=False)
     (folder / "capture.json").write_bytes(raw)
-    receipt = dict(schemaVersion=1, scope="CANONICAL_V2_ANDROID_CATALOG_CAPTURE_ONLY",
+    receipt = dict(schemaVersion=1, scope="CANONICAL_V2_ANDROID_PAIRED_CATALOG_CAPTURE",
                    caseId=case_id, manifestSha256=hashlib.sha256(manifest_raw).hexdigest(),
                    captureSha256=hashlib.sha256(raw).hexdigest(), origin="PROVIDER_CAPTURE",
-                   catalogStates={r["provider"]: r["state"] for r in doc["reports"]},
-                   oracleStatus="UNREVIEWED", canonical="NOT_EXECUTED", reader="NOT_EXECUTED")
+                   catalogStates={r["provider"]: r["state"] for r in doc["v2"]["reports"]},
+                   acquisition=doc["acquisition"], v1Calls=len(doc["v1"]["calls"]),
+                   oracleStatus="UNREVIEWED", chapterCanonical="NOT_EXECUTED", reader="NOT_EXECUTED")
     (folder / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    print(f"CANONICAL_V2_CAPTURE|case={case_id}|observed=4|oracle=UNREVIEWED|canonical=NOT_EXECUTED")
+    print(f"CANONICAL_V2_CAPTURE|case={case_id}|observed=4|oracle=UNREVIEWED|chapterCanonical=NOT_EXECUTED")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
