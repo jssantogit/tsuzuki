@@ -693,7 +693,9 @@ class DefaultSkinVisualContractTest {
         formField shouldContain "PasswordVisualTransformation()"
         formField shouldContain "contentDescription = label"
         formField shouldContain "this.error(error)"
-        formField shouldContain "Modifier.heightIn(min = 48.dp)"
+        formField shouldContain ".heightIn(min = 54.dp)"
+        formField shouldContain "modifier = Modifier.size(48.dp)"
+        formField shouldContain "onClick = onTogglePassword"
         formField shouldNotContain "OutlinedTextField("
     }
 

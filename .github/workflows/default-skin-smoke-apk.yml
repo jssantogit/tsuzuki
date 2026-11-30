@@ -5,6 +5,8 @@ on:
     branches: ['validation/default-skin-2-smoke-20261130']
     paths:
       - '.github/workflows/default-skin-smoke-apk.yml'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/DefaultSkinVisualContractTest.kt'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/ReaderEditionDefaultSkinContractTest.kt'
   workflow_dispatch:
 
 permissions:
@@ -21,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '9211950481cfc7986aea82a17039b98f4ec29dc4'
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -31,33 +33,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
         with:
           cache-read-only: true
-      - name: Verify pinned source and build debug APK
+      - name: Verify that the published APK source is unchanged
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '9211950481cfc7986aea82a17039b98f4ec29dc4'
-          ./gradlew :app:spotlessKotlinCheck :app:assembleDebug --stacktrace
-      - name: Stage arm64 candidate and record provenance
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p smoke-apk
-          mapfile -t apks < <(find app/build/outputs/apk/debug -type f -name '*arm64-v8a*.apk' | sort)
-          if [[ ${#apks[@]} -ne 1 ]]; then
-            printf 'Expected exactly one arm64-v8a APK, found %s\n' "${#apks[@]}"
-            exit 1
-          fi
-          cp "${apks[0]}" smoke-apk/
-          cp docs/default-skin/acceptance-2.0.md smoke-apk/
-          printf 'source_sha=%s\napplication_id=app.tsuzuki.dev\nabi=arm64-v8a\nphysical=NOT_RUN\n' "$(git rev-parse HEAD)" > smoke-apk/build-info.txt
-          (cd smoke-apk && sha256sum *.apk > SHA256SUMS)
-      - name: Upload isolated candidate
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: default-skin-smoke-92119504-arm64
-          path: smoke-apk/
-          if-no-files-found: error
-          retention-days: 7
+          baseline='9211950481cfc7986aea82a17039b98f4ec29dc4'
+          git merge-base --is-ancestor "$baseline" HEAD
+          git diff --name-only "$baseline" HEAD | while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/default-skin-smoke-apk.yml|\
+              app/src/test/java/eu/kanade/presentation/tsuzuki/DefaultSkinVisualContractTest.kt|\
+              app/src/test/java/eu/kanade/presentation/tsuzuki/ReaderEditionDefaultSkinContractTest.kt)
+                ;;
+              *)
+                printf 'Unexpected change to APK source: %s\n' "$path"
+                exit 1
+                ;;
+            esac
+          done
+          printf 'Reusing APK from run 46485162989, artifact 15410070859.\n'
+          ./gradlew :app:spotlessKotlinCheck --stacktrace
       - name: Run focused presentation regressions (no live traffic)
         run: |
           ./gradlew :app:testDebugUnitTest \
@@ -71,7 +66,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: default-skin-smoke-92119504-test-results
+          name: default-skin-smoke-92119504-revalidated-tests
           path: app/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 7

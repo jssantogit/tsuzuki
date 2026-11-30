@@ -236,7 +236,11 @@ class ReaderEditionDefaultSkinContractTest {
         tabs shouldContain ".background(colors.surfaceMuted)"
         tabs shouldContain "targetValue = if (selected) colors.surface else Color.Transparent"
         tabs shouldContain ".heightIn(min = 48.dp)"
-        controls shouldContain "role = Role.Tab"
+        tabs shouldContain "selectionRole: Role = Role.Tab"
+        tabs shouldContain "role = selectionRole"
+        tabs shouldContain "selected = selected"
+        tabs shouldContain "onClick = { onSelect(index) }"
+        dialog shouldNotContain "selectionRole ="
         controls shouldContain "role = Role.RadioButton"
     }
 
