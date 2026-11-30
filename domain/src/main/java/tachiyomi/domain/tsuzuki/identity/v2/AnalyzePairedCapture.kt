@@ -102,7 +102,13 @@ class AnalyzePairedCapture {
             v1Status = legacy.status,
             v1Selected = legacy.selected,
             providers = capture.reports.map {
-                ProviderDiagnostic(it.provider, it.state, it.observed.size, it.detailCandidates.size, it.verifiedDetails.size)
+                ProviderDiagnostic(
+                    it.provider,
+                    it.state,
+                    it.observed.size,
+                    it.detailCandidates.size,
+                    it.verifiedDetails.size,
+                )
             },
             acquisition = paired.acquisition,
             anchors = anchors,

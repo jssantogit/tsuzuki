@@ -1,0 +1,80 @@
+name: Canonical V2 — offline pilot analysis
+on:
+  push:
+    branches: ['research/canonical-v2-pilot-analysis-*']
+    paths:
+      - '.github/workflows/canonical-v2-pilot-analysis.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch verified pilot artifact
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46351820741 | jq -e '.head_sha=="0902cdcec287f4a3d3d363fd56f50dc3d7be84ab" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916 | jq -e '.expired==false and .workflow_run.id==46351820741'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916/zip > /tmp/pilot.zip
+          unzip -q /tmp/pilot.zip -d pilot
+          python3 - <<'PY'
+          import json, hashlib, os
+          from pathlib import Path
+          def one(name):
+              rows = list(Path("pilot").rglob(name))
+              assert len(rows) == 1
+              return rows[0]
+          receipt = json.loads(one("receipt.json").read_text())
+          capture = one("capture.json")
+          manifest = one("manifest.json")
+          assert receipt["scope"] == "CANONICAL_V2_ANDROID_PAIRED_CATALOG_CAPTURE"
+          assert receipt["caseId"] == "mk30-27" and receipt["origin"] == "PROVIDER_CAPTURE"
+          assert receipt["oracleStatus"] == "UNREVIEWED" and receipt["chapterCanonical"] == "NOT_EXECUTED"
+          assert hashlib.sha256(manifest.read_bytes()).hexdigest() == receipt["manifestSha256"]
+          digest = hashlib.sha256(capture.read_bytes()).hexdigest()
+          assert digest == receipt["captureSha256"]
+          cases = [c for c in json.loads(manifest.read_text())["cases"] if c["caseId"] == "mk30-27"]
+          assert len(cases) == 1 and cases[0]["captureEligible"]
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print("CANONICAL_V2_CAPTURE_FILE=" + str(capture.resolve()), file=out)
+              print("CANONICAL_V2_CAPTURE_SHA256=" + digest, file=out)
+              print("CANONICAL_V2_DIAGNOSTIC_FILE=" + str(Path("pilot-diagnostic/report.json").resolve()), file=out)
+          PY
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Reproduce actual pilot offline
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CapturedPairDiagnosticRunner' --tests '*CanonicalV2PilotAnalysisTest' --stacktrace
+          python3 - <<'PY'
+          import json, os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          rows = list(Path("domain/build/test-results/testDebugUnitTest").glob("*CapturedPairDiagnosticRunner*.xml"))
+          assert len(rows) == 1
+          root = ET.parse(rows[0]).getroot()
+          assert int(root.attrib["tests"]) == 1
+          assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          report = json.loads(Path(os.environ["CANONICAL_V2_DIAGNOSTIC_FILE"]).read_text())
+          assert report["captureSha256"] == os.environ["CANONICAL_V2_CAPTURE_SHA256"]
+          assert report.get("oracleStatus", "UNREVIEWED") == "UNREVIEWED"
+          print("CANONICAL_V2_PILOT_DIAGNOSTIC|" + json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-mk27-offline-diagnostic
+          path: pilot-diagnostic/report.json
+          if-no-files-found: error
+          retention-days: 90
