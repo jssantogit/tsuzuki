@@ -50,6 +50,7 @@ jobs:
           esac
           gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --arg name "pending-catalog-${{ matrix.case }}" '.expired==false and .workflow_run.id==46482413397 and .name==$name'
           gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > /tmp/original-catalog.zip
+          mkdir -p "original-catalog/${{ matrix.case }}"
           unzip -q /tmp/original-catalog.zip -d "original-catalog/${{ matrix.case }}"
           python3 .github/scripts/run_canonical_v2_pending_capture.py --case "${{ matrix.case }}" --preflight-only
       - name: Enable KVM
