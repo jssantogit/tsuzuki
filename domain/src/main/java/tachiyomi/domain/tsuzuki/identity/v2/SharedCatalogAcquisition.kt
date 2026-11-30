@@ -24,10 +24,11 @@ data class AcquisitionCounts(
     val reused: Int,
     val upstream: Int,
     val failed: Int,
+    val blocked: Int = 0,
 ) {
     init {
-        require(requests >= 0 && reused >= 0 && upstream >= 0 && failed >= 0)
-        require(requests == reused + upstream && failed <= upstream)
+        require(requests >= 0 && reused >= 0 && upstream >= 0 && failed >= 0 && blocked >= 0)
+        require(requests == reused + upstream + blocked && failed <= upstream)
     }
 }
 
@@ -45,6 +46,7 @@ private class SuccessCache<K, V>(private val capacity: Int) {
     private var reused = 0
     private var upstream = 0
     private var failed = 0
+    private var blocked = 0
 
     suspend fun get(key: K, load: suspend () -> Result<V>): Result<V> = lock.withLock {
         requested++
@@ -52,12 +54,13 @@ private class SuccessCache<K, V>(private val capacity: Int) {
             reused++
             return@withLock Result.success(it)
         }
-        upstream++
-        // No eviction: overflow is a bounded failure, not a hidden extra lookup.
-        if (values.size >= capacity) {
-            failed++
+        // No eviction; failed attempts are bounded too. A local rejection
+        // is not an upstream request and has a separate diagnostic counter.
+        if (values.size >= capacity || upstream >= capacity * 2) {
+            blocked++
             return@withLock Result.failure(IllegalStateException("SESSION_CAPACITY"))
         }
+        upstream++
         val result = try {
             load()
         } catch (error: CancellationException) {
@@ -80,7 +83,7 @@ private class SuccessCache<K, V>(private val capacity: Int) {
     }
 
     suspend fun counts(): AcquisitionCounts = lock.withLock {
-        AcquisitionCounts(requested, reused, upstream, failed)
+        AcquisitionCounts(requested, reused, upstream, failed, blocked)
     }
 }
 
@@ -91,7 +94,8 @@ private class SuccessCache<K, V>(private val capacity: Int) {
  * No production cache or cross-work persistence.
  */
 class SharedCatalogAcquisition private constructor(
-    private val source: IntegrationRegistry,
+    searchSources: List<SearchProvider>,
+    metadataSources: List<MetadataProvider>,
 ) : IntegrationRegistry {
     private class ProviderSession {
         val searches = SuccessCache<RecordedCatalogQuery, CatalogPage>(128)
@@ -99,10 +103,10 @@ class SharedCatalogAcquisition private constructor(
         val aliases = SuccessCache<String, List<CatalogCreatorAliasEvidence>>(64)
     }
 
-    private val sessions = source.searchProviders().map { it.integrationId.value }
+    private val sessions = searchSources.map { it.integrationId.value }
         .associateWith { ProviderSession() }
 
-    private val searches = source.searchProviders().map { provider ->
+    private val searches = searchSources.map { provider ->
         val session = sessions.getValue(provider.integrationId.value)
         object : SearchProvider by provider {
             override suspend fun search(query: CatalogQuery): Result<CatalogPage> =
@@ -110,7 +114,7 @@ class SharedCatalogAcquisition private constructor(
         }
     }
 
-    private val metadata = source.metadataProviders().filter { it.integrationId.value in sessions }.map { provider ->
+    private val metadata = metadataSources.filter { it.integrationId.value in sessions }.map { provider ->
         val session = sessions.getValue(provider.integrationId.value)
         val aliases = provider as? CreatorAliasProvider
         if (aliases == null) {
@@ -142,6 +146,7 @@ class SharedCatalogAcquisition private constructor(
             rows.sumOf { it.reused },
             rows.sumOf { it.upstream },
             rows.sumOf { it.failed },
+            rows.sumOf { it.blocked },
         )
         return SharedAcquisitionReport(
             sum(sessions.values.map { it.searches.counts() }),
@@ -153,12 +158,14 @@ class SharedCatalogAcquisition private constructor(
     companion object {
         suspend fun open(source: IntegrationRegistry): SharedCatalogAcquisition {
             source.awaitReady()
-            val searches = source.searchProviders().map { it.integrationId.value }
-            val metadata = source.metadataProviders().map { it.integrationId.value }
+            val searchSources = source.searchProviders().toList()
+            val metadataSources = source.metadataProviders().toList()
+            val searches = searchSources.map { it.integrationId.value }
+            val metadata = metadataSources.map { it.integrationId.value }
             require(searches.size in 1..10 && searches.distinct().size == searches.size)
             require(searches.none { it.startsWith("app.tsuzuki.mangaall") })
             require(metadata.distinct().size == metadata.size)
-            return SharedCatalogAcquisition(source)
+            return SharedCatalogAcquisition(searchSources, metadataSources)
         }
     }
 }

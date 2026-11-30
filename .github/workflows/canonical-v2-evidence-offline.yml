@@ -50,7 +50,7 @@ jobs:
           shared = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SharedAcquisitionTest*.xml'))
           assert len(shared) == 1
           sh = ET.parse(shared[0]).getroot()
-          assert int(sh.attrib['tests']) >= 4
+          assert int(sh.attrib['tests']) >= 5
           assert all(int(sh.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           v1 = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2V1ReplayTest*.xml'))
           assert len(v1) == 1

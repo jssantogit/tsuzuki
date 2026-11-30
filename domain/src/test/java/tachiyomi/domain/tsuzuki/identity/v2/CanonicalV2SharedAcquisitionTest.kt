@@ -112,6 +112,20 @@ class CanonicalV2SharedAcquisitionTest {
     }
 
     @Test
+    fun `session capacity never inflates actual upstream calls and new sessions start empty`() = runTest {
+        val fake = Fake()
+        val session = SharedCatalogAcquisition.open(registry(fake))
+        val source = session.searchProviders().single()
+        repeat(129) { index -> source.search(CatalogQuery(query = "Work $index")) }
+        fake.searches shouldBe 128
+        session.report().searches shouldBe AcquisitionCounts(129, 0, 128, 0, 1)
+        source.search(CatalogQuery(query = "Work 0")).isSuccess shouldBe true
+        val fresh = SharedCatalogAcquisition.open(registry(fake))
+        fresh.searchProviders().single().search(CatalogQuery(query = "Work 0"))
+        fake.searches shouldBe 129
+    }
+
+    @Test
     fun `paired capture retains distinct searches and shares exact details`() = runTest {
         val fake = Fake()
         val capture = CapturePairedCatalogEvidence(registry(fake)) { 10 }.execute("Work", CatalogItemFormat.MANGA)
