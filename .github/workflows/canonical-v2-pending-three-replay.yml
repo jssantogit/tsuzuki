@@ -1,0 +1,66 @@
+name: Canonical V2 — replay three pending catalog captures
+on:
+  push:
+    branches: ['research/canonical-v2-pending-three-replay-*']
+    paths: ['.github/workflows/canonical-v2-pending-three-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify all three original captures
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46482413397 | jq -e '.head_sha=="63c6caf63424d702ce0a0da8af2c4c92f2363677" and .conclusion=="success"'
+          mkdir -p captures
+          for entry in 'fv30a-10 15408377934' 'fv30c-14 15407972782' 'fv30c-29 15408091579'; do
+            read -r case artifact <<< "$entry"
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --arg name "pending-catalog-$case" '.expired==false and .workflow_run.id==46482413397 and .name==$name'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            unzip -q "/tmp/$artifact.zip" -d "captures/$case"
+          done
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Diagnose aliases and independent work evidence offline
+        run: |
+          set -euo pipefail
+          for case in fv30a-10 fv30c-14 fv30c-29; do
+            export CANONICAL_V2_CAPTURE_FILE="$(realpath "captures/$case/capture.json")"
+            export CANONICAL_V2_DIAGNOSTIC_FILE="$PWD/replay/$case/report.json"
+            export CANONICAL_V2_CAPTURE_SHA256="$(sha256sum "$CANONICAL_V2_CAPTURE_FILE" | cut -d' ' -f1)"
+            jq -e --arg c "$case" --arg sha "$CANONICAL_V2_CAPTURE_SHA256" '.caseId==$c and .captureSha256==$sha and .oracleStatus=="UNREVIEWED" and .chapterCanonical=="NOT_EXECUTED"' "captures/$case/receipt.json"
+            bash .github/scripts/mangaall_gradle_retry.sh :domain:testDebugUnitTest --tests '*CapturedPairDiagnosticRunner' --rerun-tasks --stacktrace
+            python3 - <<'PY'
+          import os, json, xml.etree.ElementTree as ET
+          from pathlib import Path
+          rows = list(Path("domain/build/test-results/testDebugUnitTest").glob("*CapturedPairDiagnosticRunner*.xml"))
+          assert len(rows) == 1
+          root = ET.parse(rows[0]).getroot()
+          assert int(root.attrib["tests"]) == 1
+          assert all(int(root.attrib.get(k,0)) == 0 for k in ("failures","errors","skipped"))
+          report = json.loads(Path(os.environ["CANONICAL_V2_DIAGNOSTIC_FILE"]).read_text())
+          assert report["captureSha256"] == os.environ["CANONICAL_V2_CAPTURE_SHA256"]
+          assert report.get("oracleStatus","UNREVIEWED") == "UNREVIEWED"
+          print("PENDING_CATALOG_REPLAY|" + json.dumps(report,ensure_ascii=False,separators=(",",":")))
+          PY
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-three-bibliographic-replay
+          path: replay/
+          if-no-files-found: error
+          retention-days: 90
