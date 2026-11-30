@@ -267,7 +267,7 @@ object ChapterInventoryDiagnosticLabels {
             CanonicalChapterType.EXTRA -> semantic("extra", base)
             CanonicalChapterType.SPECIAL -> semantic("special", base)
             CanonicalChapterType.ONESHOT -> semantic("oneshot", base)
-            CanonicalChapterType.UNKNOWN -> return null
+            CanonicalChapterType.SUPPLEMENTAL, CanonicalChapterType.UNKNOWN -> return null
         }
         return raw.takeIf(allowedLabel::matches)
     }

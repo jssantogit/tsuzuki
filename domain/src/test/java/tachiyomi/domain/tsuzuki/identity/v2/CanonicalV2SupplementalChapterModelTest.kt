@@ -34,7 +34,14 @@ class CanonicalV2SupplementalChapterModelTest {
         val final = chapter("final", 4)
         (first.identity == final.identity) shouldBe false
         first.identity.isNumbered shouldBe false
-        (first.identity == CanonicalChapter("extra", "title", "Extra", type = CanonicalChapterType.EXTRA).identity) shouldBe
+        (
+            first.identity == CanonicalChapter(
+                "extra",
+                "title",
+                "Extra",
+                type = CanonicalChapterType.EXTRA,
+            ).identity
+            ) shouldBe
             false
     }
 
