@@ -8,7 +8,6 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -123,12 +122,14 @@ data class V1CatalogTape(
     val schemaVersion: Int = 1,
     val providers: List<String>,
     val calls: List<RecordedCatalogCall>,
+    val metadataProviders: List<String> = providers,
 ) {
     init {
         require(schemaVersion == 1)
         require(providers.size in 1..10 && providers.distinct().size == providers.size)
         require(providers.all { it.matches(Regex("[a-z][a-z0-9.-]{0,127}")) })
         require(calls.size <= 512 && calls.all { it.provider in providers })
+        require(metadataProviders.distinct().size == metadataProviders.size && providers.containsAll(metadataProviders))
     }
 }
 
@@ -230,7 +231,11 @@ class RecordV1CatalogTape(private val registry: IntegrationRegistry) {
             override fun metadataProviders(): List<MetadataProvider> = metadata
         }
         ResolveMangaAllIndependentCatalogIdentity(recording).execute(title, format)
-        return V1CatalogTape(providers = providers, calls = records.toList())
+        return V1CatalogTape(
+            providers = providers,
+            calls = records.toList(),
+            metadataProviders = metadata.map { it.integrationId.value },
+        )
     }
 }
 
@@ -287,7 +292,8 @@ class ReplayV1CatalogTape {
         }
         val registry = object : TapeRegistry() {
             override fun searchProviders(): List<SearchProvider> = providers
-            override fun metadataProviders(): List<MetadataProvider> = providers
+            override fun metadataProviders(): List<MetadataProvider> =
+                providers.filter { it.integrationId.value in tape.metadataProviders }
         }
         val result = ResolveMangaAllIndependentCatalogIdentity(registry).execute(title, format)
         if (missing || pending.isNotEmpty()) return V1ReplayResult(V1ReplayState.NOT_REPLAYABLE)
