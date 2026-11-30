@@ -61,16 +61,19 @@ data class CatalogEvidenceCapture(
     init {
         require(reports.size <= 30)
         require(reports.distinctBy { it.provider to it.query }.size == reports.size)
-        require(reports.flatMap { it.verifiedDetails }.all { ref ->
-            replay.works.any { it.ref == ref && it.state == ObservationState.COMPLETE }
-        })
+        require(
+            reports.flatMap { it.verifiedDetails }.all { ref ->
+                replay.works.any { it.ref == ref && it.state == ObservationState.COMPLETE }
+            },
+        )
     }
 
     /** No production identity write, source binding, chapter or Reader permission. */
     fun resolve(anchor: EvidenceRef): WorkResolution {
         val result = ResolveWorkEvidence().execute(replay, anchor)
-        val incomplete = reports.groupBy { it.provider }
-            .filterValues { rows -> rows.any { it.state != CatalogCaptureState.COMPLETE } }.keys
+        val complete = reports.groupBy { it.provider }
+            .filterValues { rows -> rows.all { it.state == CatalogCaptureState.COMPLETE } }.keys
+        val incomplete = replay.works.map { it.ref.provider }.toSet() - complete
         if (anchor.provider in incomplete) {
             return result.copy(
                 corroborated = emptySet(),
@@ -282,7 +285,9 @@ class CaptureCanonicalCatalogEvidence(
         }.map { (key, id) -> EvidenceRef(key, EvidenceEntity.WORK, id) }.toSet()
         if (titles.size > 32 || nativeTitles.size > 16 || rawCredits.size > 32 || links.size > 16 ||
             titles.any { !validName(it, 256) } || rawCredits.any { !validName(it.second, 128) } ||
-            item.externalIds[item.provider]?.let { it != item.providerId } == true
+            item.externalIds[item.provider]?.let { it != item.providerId } == true ||
+            item.externalIds.keys.any { it.startsWith("app.tsuzuki.mangaall") } ||
+            item.externalIds.size - (if (item.provider in item.externalIds) 1 else 0) != links.size
         ) {
             return WorkEvidence(workRef, ObservationState.PARTIAL, observedAt) to emptyList()
         }

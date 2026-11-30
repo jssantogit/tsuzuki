@@ -25,10 +25,22 @@ class CanonicalV2CaptureTest {
         val shikimori = row("shikimori", "1")
         val calls = mutableSetOf<String>()
         val providers = listOf(
-            provider("mal", { calls += "mal"; Result.success(CatalogPage(listOf(mal), false)) }, mal),
-            provider("kitsu", { calls += "kitsu"; Result.success(CatalogPage(listOf(kitsu), false)) }, kitsu),
-            provider("shikimori", { calls += "shikimori"; Result.success(CatalogPage(emptyList(), false)) }, shikimori),
-            provider("mangaupdates", { calls += "mangaupdates"; Result.failure(IllegalStateException()) }, null),
+            provider("mal", {
+                calls += "mal"
+                Result.success(CatalogPage(listOf(mal), false))
+            }, mal),
+            provider("kitsu", {
+                calls += "kitsu"
+                Result.success(CatalogPage(listOf(kitsu), false))
+            }, kitsu),
+            provider("shikimori", {
+                calls += "shikimori"
+                Result.success(CatalogPage(emptyList(), false))
+            }, shikimori),
+            provider("mangaupdates", {
+                calls += "mangaupdates"
+                Result.failure(IllegalStateException())
+            }, null),
         )
         val capture = CaptureCanonicalCatalogEvidence(registry(providers)) { 7 }.execute(listOf("Work"), callsExpected)
         calls shouldBe callsExpected

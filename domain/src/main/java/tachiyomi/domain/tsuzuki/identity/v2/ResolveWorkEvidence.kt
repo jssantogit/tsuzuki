@@ -69,8 +69,10 @@ class ResolveWorkEvidence {
         }
         val lockedConflict = candidates.any { candidate ->
             decisions.getValue(candidate.ref).relation == WorkRelation.CONFLICT &&
-                (candidate.ref in owner.publishedLinks || owner.ref in candidate.publishedLinks ||
-                    keys(owner).intersect(keys(candidate)).isNotEmpty())
+                (
+                    candidate.ref in owner.publishedLinks || owner.ref in candidate.publishedLinks ||
+                        keys(owner).intersect(keys(candidate)).isNotEmpty()
+                    )
         }
         val blocked = competing || inconsistent || unresolvedRival || lockedConflict
         if (blocked) {
