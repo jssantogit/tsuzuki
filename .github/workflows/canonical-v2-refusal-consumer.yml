@@ -1,0 +1,56 @@
+name: Canonical V2 — Android refusal consumer compile
+on:
+  push:
+    branches: ['research/canonical-v2-refusal-consumer-*']
+    paths:
+      - '.github/workflows/canonical-v2-refusal-consumer.yml'
+      - 'domain/src/**/identity/v2/**'
+      - 'app/src/androidTest/**/CanonicalV2PendingCaptureInstrumentedTest.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: refusal-consumer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c161273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile new consumer and run discovery contracts (no provider calls)
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply :domain:spotlessKotlinApply --stacktrace
+          git diff -- app/ domain/ > "$RUNNER_TEMP/refusal-format.patch"
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' :app:assembleDebugAndroidTest --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = list(Path("domain/build/test-results/testDebugUnitTest").glob("*CanonicalV2SourceDiscoveryTest*.xml"))
+          assert len(reports) == 1
+          root = ET.parse(reports[0]).getroot()
+          assert int(root.attrib["tests"]) == 10
+          assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          print("REFUSAL_CONSUMER|contracts=10|android=COMPILED|live=NOT_RUN")
+          PY
+      - name: Require committed formatting
+        if: always()
+        run: git diff --exit-code -- app/ domain/
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: refusal-consumer-contracts
+          path: |
+            domain/build/test-results/testDebugUnitTest/
+            ${{ runner.temp }}/refusal-format.patch
+          if-no-files-found: ignore
+          retention-days: 30
