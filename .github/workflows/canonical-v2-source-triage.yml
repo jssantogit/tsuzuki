@@ -1,0 +1,38 @@
+name: Canonical V2 — source triage MK27 offline
+on:
+  push:
+    branches: ['research/canonical-v2-source-triage-*']
+    paths: ['.github/workflows/canonical-v2-source-triage.yml', '.github/scripts/triage_canonical_v2_source.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  triage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify three observations and diagnose without contacting providers
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46396591173 | jq -e '.head_sha=="1ee79d379b82833dc5ece8f4931cefcd5564b076" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46399910217 | jq -e '.head_sha=="9fb0d9a8f49b218cabe0d00a62d12ec10bfe9293" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46399795209 | jq -e '.head_sha=="d39ffc606941b6b00d8460419df626db9299041d" and .conclusion=="success"'
+          for entry in '15367922420 46396591173 initial' '15370825393 46399910217 repeat' '15367919458 46399795209 wire'; do
+            read -r artifact run folder <<< "$entry"
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --arg run "$run" '.expired==false and (.workflow_run.id|tostring)==$run'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$folder.zip"
+            unzip -q "/tmp/$folder.zip" -d "$folder"
+          done
+          python3 .github/scripts/triage_canonical_v2_source.py --initial "$(find initial -name source.json)" --repeat "$(find repeat -name source.json)" --wire "$(find wire -name report.json)"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-mk27-source-triage
+          path: canonical-v2-triage/report.json
+          if-no-files-found: error
+          retention-days: 90
