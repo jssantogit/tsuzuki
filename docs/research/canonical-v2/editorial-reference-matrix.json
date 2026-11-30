@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "scope": "RESEARCH_PUBLISHER_REFERENCE_ONLY",
+  "observedDate": "2026-11-30",
+  "queueRun": 46418232436,
+  "queueArtifact": 15377293298,
+  "works": [
+    {
+      "caseId": "fv30b-17",
+      "nativeTitle": "ラブ★コン",
+      "englishTitle": "Love★Com",
+      "format": "MANGA",
+      "volume": 1,
+      "credits": [
+        {
+          "name": "中原アヤ",
+          "romanized": "Aya Nakahara",
+          "role": "AUTHOR_ARTIST"
+        }
+      ],
+      "references": [
+        {
+          "role": "ORIGINAL_PUBLISHER",
+          "url": "https://betsuma.shueisha.co.jp/memories/comics/nakahara/lovecom/mc/978-4-08-847487-8.html"
+        },
+        {
+          "role": "LICENSED_PUBLISHER",
+          "url": "https://www.viz.com/manga-books/manga/lovecom-volume-1/product/1189"
+        }
+      ],
+      "alternatives": [
+        {
+          "kind": "COLOR_VARIANT",
+          "title": "ラブ★コン カラー版",
+          "url": "https://www.shueisha.co.jp/books/items/contents.html?jdcn=08847532847487325501"
+        },
+        {
+          "kind": "RELATED_WORK",
+          "title": "ラブ★コンTWO",
+          "url": "https://books.shueisha.co.jp/items/contents.html?jdcn=08846831847487315501"
+        }
+      ]
+    },
+    {
+      "caseId": "fv30c-01",
+      "nativeTitle": "ノーゲーム・ノーライフ",
+      "englishTitle": "No Game, No Life (Manga)",
+      "format": "MANGA",
+      "volume": 1,
+      "credits": [
+        {
+          "name": "榎宮祐",
+          "romanized": "Yuu Kamiya",
+          "role": "AUTHOR_ARTIST"
+        },
+        {
+          "name": "柊ましろ",
+          "romanized": "Mashiro Hiiragi",
+          "role": "ARTIST"
+        }
+      ],
+      "references": [
+        {
+          "role": "ORIGINAL_PUBLISHER",
+          "url": "https://www.kadokawa.co.jp/product/301309000877/"
+        },
+        {
+          "role": "LICENSED_PUBLISHER",
+          "url": "https://sevenseasentertainment.com/books/no-game-no-life-vol-1/"
+        }
+      ],
+      "alternatives": [
+        {
+          "kind": "RELATED_WORK",
+          "title": "ノーゲーム・ノーライフ 第二章 東部連合編",
+          "url": "https://www.kadokawa.co.jp/product/322210000429/"
+        }
+      ]
+    },
+    {
+      "caseId": "fv30c-02",
+      "nativeTitle": "ログ・ホライズン",
+      "englishTitle": "Log Horizon (manga)",
+      "format": "MANGA",
+      "volume": 1,
+      "credits": [
+        {
+          "name": "橙乃ままれ",
+          "romanized": "Mamare Touno",
+          "role": "ORIGINAL_AUTHOR"
+        },
+        {
+          "name": "ハラカズヒロ",
+          "romanized": "Kazuhiro Hara",
+          "role": "MANGA_CREATOR"
+        }
+      ],
+      "references": [
+        {
+          "role": "ORIGINAL_PUBLISHER",
+          "url": "https://www.kadokawa.co.jp/product/201212000100/"
+        },
+        {
+          "role": "LICENSED_PUBLISHER",
+          "url": "https://yenpress.com/titles/9780316383066-log-horizon-vol-1-manga"
+        }
+      ],
+      "alternatives": [
+        {
+          "kind": "RELATED_WORK",
+          "title": "ログ・ホライズン 西風の旅団",
+          "url": "https://www.kadokawa.co.jp/product/201211000072/"
+        },
+        {
+          "kind": "RELATED_WORK",
+          "title": "ログ・ホライズン にゃん太班長・幸せのレシピ",
+          "url": "https://www.kadokawa.co.jp/product/301310000658/"
+        },
+        {
+          "kind": "RELATED_WORK",
+          "title": "ログ・ホライズン カナミ、ゴー! イースト!",
+          "url": "https://www.kadokawa.co.jp/product/321601000249/"
+        },
+        {
+          "kind": "DIFFERENT_FORMAT",
+          "title": "ログ・ホライズン1 異世界のはじまり",
+          "url": "https://www.kadokawa.co.jp/product/301302003207/"
+        }
+      ]
+    },
+    {
+      "caseId": "fv30c-07",
+      "nativeTitle": "文豪ストレイドッグス",
+      "englishTitle": "Bungo Stray Dogs",
+      "format": "MANGA",
+      "volume": 1,
+      "credits": [
+        {
+          "name": "朝霧カフカ",
+          "romanized": "Kafka Asagiri",
+          "role": "AUTHOR"
+        },
+        {
+          "name": "春河３５",
+          "romanized": "Sango Harukawa",
+          "role": "ARTIST"
+        }
+      ],
+      "references": [
+        {
+          "role": "ORIGINAL_PUBLISHER",
+          "url": "https://www.kadokawa.co.jp/product/321212000112/"
+        },
+        {
+          "role": "LICENSED_PUBLISHER",
+          "url": "https://yenpress.com/titles/9780316554701-bungo-stray-dogs-vol-1"
+        }
+      ],
+      "alternatives": [
+        {
+          "kind": "RELATED_WORK",
+          "title": "Bungo Stray Dogs: BEAST",
+          "url": "https://yenpress.com/titles/9781975325688-bungo-stray-dogs-beast-vol-1"
+        },
+        {
+          "kind": "RELATED_WORK",
+          "title": "Bungo Stray Dogs: Wan!",
+          "url": "https://yenpress.com/titles/9781975340278-bungo-stray-dogs-wan-vol-1"
+        },
+        {
+          "kind": "RELATED_WORK",
+          "title": "Bungo Stray Dogs: The Official Comic Anthology",
+          "url": "https://yenpress.com/titles/9781975397098-bungo-stray-dogs-the-official-comic-anthology-vol-1"
+        }
+      ]
+    }
+  ]
+}

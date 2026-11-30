@@ -1,0 +1,33 @@
+name: Canonical V2 — publisher reference matrix
+on:
+  push:
+    branches: ['research/canonical-v2-editorial-reference-*']
+    paths: ['.github/workflows/canonical-v2-editorial-references.yml', 'docs/research/canonical-v2/editorial-reference-matrix.json', '.github/scripts/validate_canonical_v2_editorial_references.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate scope against historical queue without source network
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46418232436 | jq -e '.head_sha=="6bb2ff8f913321d9533197772f7d2de38b2a042b" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298 | jq -e '.expired==false and .workflow_run.id==46418232436'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298/zip > /tmp/queue.zip
+          unzip -q /tmp/queue.zip -d queue
+          python3 .github/scripts/validate_canonical_v2_editorial_references.py --queue "$(find queue -name queue.json)" --matrix docs/research/canonical-v2/editorial-reference-matrix.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-editorial-reference
+          path: canonical-v2-editorial-reference/receipt.json
+          if-no-files-found: error
+          retention-days: 90
