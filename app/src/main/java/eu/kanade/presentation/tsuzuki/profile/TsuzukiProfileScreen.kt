@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
@@ -81,12 +82,10 @@ fun TsuzukiProfileScreen(
                 .verticalScroll(scrollState)
                 .padding(bottom = 32.dp),
         ) {
-            Row(
+            DefaultSkinContextHeader(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 DefaultSkinToolbarAction(onClick = onSettings) {
                     Icon(

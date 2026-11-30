@@ -51,6 +51,22 @@ internal fun DefaultSkinToolbarAction(
     )
 }
 
+/** Shared geometry for root headers and their contextual modes.
+ * The consumer owns focus, back handling and all navigation state.
+ */
+@Composable
+internal fun DefaultSkinContextHeader(
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
 /** Center relative to the whole toolbar, not the leftover space between unequal action groups. */
 @Composable
 internal fun DefaultSkinSecondaryHeader(

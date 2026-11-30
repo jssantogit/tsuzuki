@@ -55,10 +55,12 @@ import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
@@ -136,9 +138,12 @@ fun TsuzukiSearchScreen(
         ) {
             item(key = "search_header", contentType = "search_header") {
                 Column(Modifier.testTag("tsuzuki_search_header"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    DefaultSkinContextHeader(
+                        modifier = Modifier.padding(
+                            start = DefaultSkinSpacing.PageHorizontal,
+                            end = DefaultSkinSpacing.PageHorizontal,
+                            top = 20.dp,
+                        ),
                     ) {
                         DefaultSkinPageTitle(
                             text = stringResource(MR.strings.tsuzuki_navigation_search),
@@ -160,7 +165,7 @@ fun TsuzukiSearchScreen(
                             onQueryChange("")
                             onRetry()
                         },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                     )
                 }
             }
@@ -226,7 +231,7 @@ private fun SearchField(
     val colors = defaultSkinColors()
     Surface(
         modifier = modifier.heightIn(min = 54.dp),
-        shape = DefaultSkinShape.Control,
+        shape = DefaultSkinShape.Field,
         color = colors.surface,
         contentColor = colors.foreground,
         shadowElevation = 0.dp,

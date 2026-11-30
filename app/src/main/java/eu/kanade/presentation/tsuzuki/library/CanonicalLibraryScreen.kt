@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
@@ -240,18 +241,15 @@ private fun CanonicalLibraryHeader(
         }
         return
     }
-    Row(
+    DefaultSkinContextHeader(
         modifier = Modifier
             .statusBarsPadding()
-            .fillMaxWidth()
             .padding(
                 start = DefaultSkinSpacing.PageHorizontal,
                 end = DefaultSkinSpacing.PageHorizontal,
                 top = 14.dp,
                 bottom = 12.dp,
             ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (query != null || navigateUp != null) {
             DefaultSkinToolbarAction(onClick = { if (query != null) onQueryChange(null) else navigateUp?.invoke() }) {
@@ -277,7 +275,7 @@ private fun CanonicalLibraryHeader(
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
             Surface(
                 modifier = Modifier.weight(1f),
-                shape = DefaultSkinShape.Control,
+                shape = DefaultSkinShape.Field,
                 color = colors.surface,
                 contentColor = colors.foreground,
                 border = BorderStroke(1.dp, colors.outline),

@@ -858,6 +858,25 @@ class DefaultSkinVisualContractTest {
         navigation shouldNotContain "HorizontalDivider("
     }
 
+    @Test
+    fun `root contextual headers share geometry without owning search state`() {
+        val shared = readSource("components/DefaultSkinNavigationHeader.kt")
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val library = readSource("library/CanonicalLibraryScreen.kt")
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        shared shouldContain "fun DefaultSkinContextHeader("
+        shared shouldContain "Arrangement.spacedBy(DefaultSkinSpacing.ActionGap)"
+        shared shouldContain "heightIn(min = 48.dp)"
+        search shouldContain "DefaultSkinContextHeader("
+        search shouldContain "shape = DefaultSkinShape.Field"
+        library shouldContain "DefaultSkinContextHeader("
+        library shouldContain "shape = DefaultSkinShape.Field"
+        profile shouldContain "DefaultSkinContextHeader("
+        profile shouldContain "DefaultSkinToolbarAction(onClick = onSettings)"
+        search shouldContain "KeyboardActions(onSearch = { onSearch(query) })"
+        library shouldContain "BackHandler(enabled = query != null) { onQueryChange(null) }"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
