@@ -1,0 +1,134 @@
+name: Canonical V2 — Android focused source retry MK27
+on:
+  push:
+    branches: ['research/canonical-v2-android-source-retry-*']
+    paths:
+      - '.github/workflows/canonical-v2-android-source-retry.yml'
+      - '.github/scripts/run_canonical_v2_source_capture.py'
+      - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/CanonicalV2SourceCaptureInstrumentedTest.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reuse the exact original research package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46396591173 | jq -e '.head_sha=="1ee79d379b82833dc5ece8f4931cefcd5564b076" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15368246563 | jq -e '.expired==false and .workflow_run.id==46396591173'
+          gh api repos/$GH_REPO/actions/artifacts/15368246563/zip > /tmp/pkg.zip
+          unzip -q /tmp/pkg.zip -d source-package
+          mkdir -p app/src/androidTest/assets
+          cp "$(find source-package -name mangaall-fv30-ko-unsigned-research.zip)" app/src/androidTest/assets/
+          cp "$(find source-package -name package.sha256)" app/src/androidTest/assets/
+          echo 'd59b6ac0e23771cd58d5e42b566e825c5ab178ddcbfd4f04acd0df5464df81d7  app/src/androidTest/assets/mangaall-fv30-ko-unsigned-research.zip' | sha256sum -c -
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile capture only and verify Python runner syntax
+        run: |
+          python3 -m py_compile .github/scripts/run_canonical_v2_source_capture.py
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply :domain:spotlessKotlinApply --stacktrace
+          git diff -- app/ domain/ > "$RUNNER_TEMP/canonical-v2-capture-format.patch"
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2*Test' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2*Test*.xml'))
+          assert len(reports) == 12
+          roots = [ET.parse(p).getroot() for p in reports]
+          assert sum(int(r.attrib['tests']) for r in roots) >= 70
+          assert all(int(r.attrib.get(k, '0')) == 0 for r in roots for k in ('failures', 'errors', 'skipped'))
+          PY
+      - name: Require committed format
+        if: always()
+        run: git diff --exit-code -- app/ domain/
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-capture-format
+          path: ${{ runner.temp }}/canonical-v2-capture-format.patch
+          if-no-files-found: ignore
+      - if: success()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-capture-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+          retention-days: 7
+      - if: success()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-source-package
+          path: |
+            app/src/androidTest/assets/mangaall-fv30-ko-unsigned-research.zip
+            app/src/androidTest/assets/package.sha256
+          if-no-files-found: error
+      - name: Explicit scope
+        run: echo 'CANONICAL_V2_CAPTURE|compile=PASS|live=NOT_STARTED|production=UNCHANGED'
+  source:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: canonical-v2-capture-apks
+          path: app/build/outputs/apk/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: canonical-v2-source-package
+          path: source-package
+      - name: Verify immutable bibliographic evidence and enable KVM
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46351820741 | jq -e '.head_sha=="0902cdcec287f4a3d3d363fd56f50dc3d7be84ab" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916 | jq -e '.expired==false and .workflow_run.id==46351820741'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916/zip > /tmp/original.zip
+          unzip -q /tmp/original.zip -d original
+          gh api repos/$GH_REPO/actions/runs/46385411318 | jq -e '.head_sha=="a055eff64b556444b0ff1201e37f2ad7382f04cd" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15361595444 | jq -e '.expired==false and .workflow_run.id==46385411318'
+          gh api repos/$GH_REPO/actions/artifacts/15361595444/zip > /tmp/details.zip
+          unzip -q /tmp/details.zip -d details
+          gh api repos/$GH_REPO/actions/artifacts/15367922420 | jq -e '.expired==false and .workflow_run.id==46396591173'
+          gh api repos/$GH_REPO/actions/artifacts/15367922420/zip > /tmp/previous-source.zip
+          unzip -q /tmp/previous-source.zip -d previous-source
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture unbound source inventories
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_source_capture.py --retry
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-mk27-source-retry
+          path: canonical-v2-source-retry/
+          if-no-files-found: error
+          retention-days: 90

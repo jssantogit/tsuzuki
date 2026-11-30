@@ -51,6 +51,7 @@ class CanonicalV2SourceCaptureInstrumentedTest {
         val discovery: UnboundSourceDiscovery,
         val inventories: List<UnboundSourceInventory>,
         val overflowSources: Set<String>,
+        val previousSourceSha256: String? = null,
     )
 
     @Test(timeout = 1_800_000L)
@@ -73,6 +74,14 @@ class CanonicalV2SourceCaptureInstrumentedTest {
         val firstDigest = requireNotNull(args.getString("canonicalV2OriginalSha256"))
         val detailDigest = requireNotNull(args.getString("canonicalV2DetailsSha256"))
         val packageDigest = requireNotNull(args.getString("canonicalV2PackageSha256"))
+        val previousDigest = args.getString("canonicalV2PreviousSourceSha256")
+        val previous = previousDigest?.let {
+            Json.decodeFromString<Capture>(read("canonical-v2-previous-source.json", it).decodeToString())
+        }
+        require(previous == null || previous.previousSourceSha256 == null)
+        require(previous == null || previous.originalSha256 == firstDigest)
+        require(previous == null || previous.detailsSha256 == detailDigest)
+        require(previous == null || previous.packageSha256 == packageDigest)
         val original = Json.decodeFromString<PairedCatalogCapture>(
             read("canonical-v2-original.json", firstDigest).decodeToString(),
         )
@@ -139,7 +148,7 @@ class CanonicalV2SourceCaptureInstrumentedTest {
         )
 
         try {
-            val discovery = CaptureUnboundSourceDiscovery(actualGateway, System::currentTimeMillis)
+            val discovery = previous?.discovery ?: CaptureUnboundSourceDiscovery(actualGateway, System::currentTimeMillis)
                 .execute(id, "en", terms)
             fun key(value: String): String =
                 Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
@@ -150,13 +159,32 @@ class CanonicalV2SourceCaptureInstrumentedTest {
                     (listOf(row.title) + row.aliases).any { key(it) in keys }
             }.map { it.hid }.distinct().groupBy { it.substringBefore(':') }
             val overflow = candidates.filterValues { it.size > 3 }.keys
-            val inventories = candidates.filterKeys { it !in overflow }.values.flatten().sorted().map { hid ->
+            val eligible = candidates.filterKeys { it !in overflow }.values.flatten().sorted()
+            val targets = if (previous == null) {
+                eligible
+            } else {
+                require(previous.discovery.provider == id.value && previous.discovery.language == "en")
+                require(previous.discovery.queries == terms && previous.overflowSources == overflow)
+                require(previous.inventories.map { it.hid }.distinct().size == previous.inventories.size)
+                require(previous.inventories.all { it.hid in eligible && it.provider == id.value && it.facet == "en" })
+                previous.inventories.filter { !it.terminalObserved || it.releases.isEmpty() }.map { it.hid }.sorted()
+            }
+            require(previous == null || targets.isNotEmpty())
+            val inventories = targets.map { hid ->
                 CaptureUnboundSourceInventory(actualGateway, System::currentTimeMillis)
                     .execute(ProviderBindingRef(id, "en", hid), maxPages = 12)
             }
             val output = File(context.filesDir, "canonical-v2-source.json")
             require(!output.exists())
-            val capture = Capture(firstDigest, detailDigest, packageDigest, discovery, inventories, overflow)
+            val capture = Capture(
+                firstDigest,
+                detailDigest,
+                packageDigest,
+                discovery,
+                inventories,
+                overflow,
+                previousDigest,
+            )
             val json = Json.encodeToString(Capture.serializer(), capture)
             require(json.encodeToByteArray().size in 1..4_000_000)
             output.writeText(json)
