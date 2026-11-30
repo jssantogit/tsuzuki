@@ -676,7 +676,8 @@ class DefaultSkinVisualContractTest {
         auth shouldContain "DefaultSkinFormField("
         auth shouldContain "Modifier.align(Alignment.End).heightIn(min = 48.dp)"
         auth shouldContain "DefaultSkinSecondaryButton("
-        auth shouldNotContain "DefaultSkinTextAction("
+        auth shouldContain "DefaultSkinTextAction("
+        auth shouldContain "DefaultSkinPageTitle(text = stringResource(page.titleResource()))"
         auth shouldContain "onLogin(email, password)"
         auth shouldContain "onRegister(email, password)"
         auth shouldContain "onSendRecovery(email)"
@@ -685,8 +686,8 @@ class DefaultSkinVisualContractTest {
         auth shouldNotContain "OutlinedTextField("
         auth shouldNotContain "padding(horizontal = 24.dp)"
         auth shouldNotContain "padding(start = -"
-        backButton shouldContain "Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick)"
-        backButton shouldContain "contentAlignment = Alignment.CenterStart"
+        backButton shouldContain "DefaultSkinToolbarAction(onClick = onClick, filled = false)"
+        backButton shouldContain "MR.strings.tsuzuki_navigation_back"
         supportingFooter shouldContain "horizontalAlignment = Alignment.CenterHorizontally"
         supportingFooter shouldContain "DefaultSkinSecondaryButton("
         supportingFooter shouldContain "modifier = Modifier.fillMaxWidth()"
@@ -1469,6 +1470,24 @@ class DefaultSkinVisualContractTest {
         dialog shouldContain "onDismissRequest = onDismissRequest"
         dialog shouldContain "confirmButton = confirmButton"
         dialog shouldContain "dismissButton = dismissButton"
+    }
+
+    @Test
+    fun `entry actions share widths and recovery retains a separate accessible target`() {
+        val source = readSource("entry/TsuzukiEntryScreen.kt")
+        val welcome = sourceBlockStartingAt(source, "private fun WelcomeContent(")
+        val auth = sourceBlockStartingAt(source, "private fun AuthContent(")
+        welcome shouldContain "DefaultSkinSpacing.PageHorizontal"
+        welcome shouldContain "DefaultSkinPrimaryButton("
+        welcome shouldContain "DefaultSkinSecondaryButton("
+        welcome shouldContain "DefaultSkinTextAction("
+        welcome shouldContain "onClick = onGuest"
+        welcome shouldContain "onClick = onCreateAccount"
+        welcome shouldContain "onClick = onSignIn"
+        welcome.split("modifier = Modifier.fillMaxWidth(),").size shouldBe 4
+        auth shouldContain "Spacer(Modifier.height(8.dp))"
+        auth shouldContain "onClick = onForgotPassword"
+        auth shouldContain "enabled = !state.isWorking"
     }
 
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")

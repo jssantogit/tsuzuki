@@ -1,7 +1,6 @@
 package eu.kanade.presentation.tsuzuki.entry
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,9 +40,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinFormField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.tsuzuki.entry.TsuzukiEntryCompletion
@@ -123,7 +124,7 @@ private fun WelcomeContent(
             .widthIn(max = 440.dp)
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 32.dp),
+            .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -135,7 +136,7 @@ private fun WelcomeContent(
                 .fillMaxWidth(0.72f)
                 .height(68.dp),
         )
-        Spacer(Modifier.height(34.dp))
+        Spacer(Modifier.height(24.dp))
         Text(
             text = stringResource(MR.strings.tsuzuki_entry_welcome_message),
             style = MaterialTheme.typography.titleMedium,
@@ -143,7 +144,7 @@ private fun WelcomeContent(
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 320.dp),
         )
-        Spacer(Modifier.height(52.dp))
+        Spacer(Modifier.height(32.dp))
         DefaultSkinPrimaryButton(
             text = stringResource(MR.strings.tsuzuki_entry_create_account),
             onClick = onCreateAccount,
@@ -156,10 +157,10 @@ private fun WelcomeContent(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
-        DefaultSkinSecondaryButton(
+        DefaultSkinTextAction(
             text = stringResource(MR.strings.tsuzuki_entry_continue_as_guest),
             onClick = onGuest,
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -169,10 +170,7 @@ private fun AuthBackButton(
     colors: DefaultSkinColors,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.CenterStart,
-    ) {
+    DefaultSkinToolbarAction(onClick = onClick, filled = false) {
         Icon(
             imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
             contentDescription = stringResource(MR.strings.tsuzuki_navigation_back),
@@ -215,20 +213,15 @@ private fun AuthContent(
             .padding(top = 8.dp, bottom = 32.dp),
     ) {
         AuthBackButton(colors = colors, onClick = onBack)
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(page.titleResource()),
-            style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.foreground,
-        )
+        Spacer(Modifier.height(16.dp))
+        DefaultSkinPageTitle(text = stringResource(page.titleResource()))
         Spacer(Modifier.height(10.dp))
         Text(
             text = stringResource(page.descriptionResource()),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.secondary,
         )
-        Spacer(Modifier.height(34.dp))
+        Spacer(Modifier.height(DefaultSkinSpacing.Section))
 
         if (isCompleted) {
             Text(
@@ -269,7 +262,7 @@ private fun AuthContent(
                     null
                 },
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
         }
 
         when (page) {
@@ -295,7 +288,8 @@ private fun AuthContent(
                         null
                     },
                 )
-                DefaultSkinSecondaryButton(
+                Spacer(Modifier.height(8.dp))
+                DefaultSkinTextAction(
                     text = stringResource(MR.strings.tsuzuki_entry_forgot_password),
                     onClick = onForgotPassword,
                     modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
@@ -358,7 +352,7 @@ private fun AuthContent(
                         null
                     },
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(12.dp))
                 DefaultSkinFormField(
                     label = stringResource(MR.strings.tsuzuki_entry_confirm_new_password),
                     value = confirmation,
