@@ -49,18 +49,22 @@ def validate_capture(raw, case):
         assert all(type(n) is int and n >= 0 for n in counts.values())
         assert counts["requests"] == counts["reused"] + counts["upstream"] + counts.get("blocked", 0)
         assert counts["failed"] <= counts["upstream"]
-    doc = paired["v2"]
+    validate_normalized_capture(paired["v2"], CATALOGS, {case["title"]})
+    return paired
+
+def validate_normalized_capture(doc, providers, queries):
     assert set(doc) == {"replay", "reports"}
     replay = doc["replay"]
     assert set(replay) <= {"schemaVersion", "works", "people"}
     assert replay.get("schemaVersion", 1) == 1
     assert len(replay["works"]) <= 128 and len(replay.get("people", [])) <= 256
     reports = doc["reports"]
-    assert len(reports) == 4 and {r["provider"] for r in reports} == CATALOGS
+    assert len(reports) == len(providers) * len(queries)
+    assert {(r["provider"], r["query"]) for r in reports} == {(p, q) for p in providers for q in queries}
     for row in reports:
         assert set(row) == {"provider", "query", "state", "pages", "observed",
                             "detailCandidates", "verifiedDetails"}
-        assert row["query"] == case["title"]
+        assert row["query"] in queries
         assert row["state"] in {"COMPLETE", "PARTIAL", "UNAVAILABLE", "NOT_REGISTERED"}
         assert 0 <= row["pages"] <= 6
         for key in ("observed", "detailCandidates", "verifiedDetails"):
@@ -76,7 +80,7 @@ def validate_capture(raw, case):
         assert set(work) <= {"ref", "state", "observedAt", "titles", "nativeTitles", "format",
                              "startYear", "credits", "creditsComplete", "publishedLinks", "edition"}
         ref_ok(work["ref"], "WORK")
-        assert work["ref"]["provider"] in CATALOGS
+        assert work["ref"]["provider"] in providers
         assert work.get("edition") is None
         for link in work.get("publishedLinks", []):
             ref_ok(link, "WORK")
@@ -87,9 +91,10 @@ def validate_capture(raw, case):
     for person in replay.get("people", []):
         assert set(person) <= {"ref", "state", "observedAt", "names", "publishedLinks"}
         ref_ok(person["ref"], "PERSON")
+        assert person["ref"]["provider"] in providers
         for link in person.get("publishedLinks", []):
             ref_ok(link, "PERSON")
-    return paired
+    return doc
 
 def run(manifest_path, case_id):
     manifest_raw = manifest_path.read_bytes()
