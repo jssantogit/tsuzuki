@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
 import tachiyomi.domain.tsuzuki.provider.torrent.TorrentAcquisitionFailure
 import java.io.IOException
+import java.util.Locale
 
 class ReaderSessionPresentationTest {
     private val chapters = listOf(
@@ -61,6 +62,31 @@ class ReaderSessionPresentationTest {
             ReaderSessionTool.KEEP_SCREEN_ON,
             ReaderSessionTool.VISUAL_PROTECTION,
         )
+    }
+
+    @Test
+    fun `toolbar keeps every supported action reachable without duplicate protection`() {
+        for (canonical in listOf(false, true)) {
+            for (fit in listOf(false, true)) {
+                val toolbar = readerToolbarTools(canonical, fit)
+                val all = toolbar.primary + toolbar.secondary + ReaderSessionTool.VISUAL_PROTECTION
+                all.toSet() shouldBe availableReaderTools(canonical, fit).toSet()
+                all.distinct() shouldBe all
+                toolbar.primary.size shouldBe if (canonical) 3 else 2
+                toolbar.primary.contains(ReaderSessionTool.PREVIOUS) shouldBe true
+                toolbar.primary.contains(ReaderSessionTool.NEXT) shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun `language labels are localized without modifying source identifiers`() {
+        val locale = Locale.forLanguageTag("pt-BR")
+        readerLanguageLabel("en", locale) shouldBe "Inglês"
+        readerLanguageLabel("pt-BR", locale) shouldBe "Português (Brasil)"
+        readerLanguageLabel("es", locale) shouldBe "Espanhol"
+        readerLanguageLabel("unknown-facet", locale) shouldBe "unknown-facet"
+        readerLanguageLabel(null, locale) shouldBe null
     }
 
     @Test

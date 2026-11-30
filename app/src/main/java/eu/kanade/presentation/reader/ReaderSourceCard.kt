@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.reader.ReaderRecovery
+import eu.kanade.tachiyomi.ui.reader.readerLanguageLabel
 import eu.kanade.tachiyomi.ui.reader.shouldOfferReaderEditionPicker
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentBindingLinkState
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentOptionPresentation
@@ -38,6 +40,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.source.model.ScoredSourceCandidate
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.util.Locale
 
 /**
  * An available chapter-scoped source makes the editorial-confirmation hint
@@ -76,18 +79,23 @@ fun ColumnScope.ReaderSourceCard(
             return@Column
         }
         val colors = defaultSkinColors()
+        val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
         val activeProvider = providerOptions.firstOrNull { it.readerSourceKey == activeProviderSourceKey }
         val verifiedSourceLabel = activeProvider?.let { option ->
             listOfNotNull(
                 readerProviderSourceName(option.contentSourceId),
-                option.facetId?.takeIf(String::isNotBlank),
+                readerLanguageLabel(option.facetId, displayLocale),
                 option.scanlationGroup?.trim()?.takeIf(String::isNotBlank),
             ).joinToString(" · ").takeIf(String::isNotBlank)
         } ?: state.let { current ->
             (current as? ContentSelectorScreenState.Ready)?.options
                 ?.firstOrNull { it.option.key == activeOptionKey }
                 ?.let { option ->
-                    listOfNotNull(option.addonDisplayName, option.language, option.scanlationGroup)
+                    listOfNotNull(
+                        option.addonDisplayName,
+                        readerLanguageLabel(option.language, displayLocale),
+                        option.scanlationGroup?.trim()?.takeIf(String::isNotBlank),
+                    )
                         .joinToString(" · ")
                 }
         } ?: activeContentLabel
@@ -150,7 +158,7 @@ fun ColumnScope.ReaderSourceCard(
                         headlineContent = { Text(sourceName) },
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                option.facetId?.takeIf(String::isNotBlank)?.let { Text(it) }
+                                readerLanguageLabel(option.facetId, displayLocale)?.let { Text(it) }
                                 option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)?.let { group ->
                                     Text(
                                         text = stringResource(
@@ -230,7 +238,7 @@ fun ColumnScope.ReaderSourceCard(
                                     supportingContent = {
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             option.language?.takeIf(String::isNotBlank)?.let { language ->
-                                                Text(language)
+                                                Text(readerLanguageLabel(language, displayLocale).orEmpty())
                                             }
                                             option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)?.let { group ->
                                                 Text(
@@ -318,6 +326,7 @@ fun ColumnScope.ReaderBindingCard(
     onBack: () -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     Column(
         modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -394,7 +403,7 @@ fun ColumnScope.ReaderBindingCard(
                                 headlineContent = { Text(candidate.title) },
                                 supportingContent = {
                                     candidate.language.takeIf(String::isNotBlank)?.let { language ->
-                                        Text(language)
+                                        Text(readerLanguageLabel(language, displayLocale).orEmpty())
                                     }
                                 },
                             )

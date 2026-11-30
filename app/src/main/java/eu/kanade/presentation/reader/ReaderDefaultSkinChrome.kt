@@ -3,7 +3,6 @@ package eu.kanade.presentation.reader
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +18,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,15 +31,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -52,13 +50,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.reader.ReaderSessionTool
-import eu.kanade.tachiyomi.ui.reader.availableReaderTools
 import eu.kanade.tachiyomi.ui.reader.readerPageProgress
+import eu.kanade.tachiyomi.ui.reader.readerToolbarTools
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Newspaper
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.SkipNext
@@ -99,7 +100,7 @@ fun ReaderDefaultSkinChrome(
     val pageProgress = readerPageProgress(currentPage, totalPages)
     val pillShape = DefaultSkinShape.Pill
     val layoutDirection = LocalLayoutDirection.current
-    val scrollState = rememberScrollState()
+    var moreExpanded by remember { mutableStateOf(false) }
     val workDetailsLabel = stringResource(MR.strings.tsuzuki_reader_work_details)
 
     Box(Modifier.fillMaxSize()) {
@@ -253,9 +254,27 @@ fun ReaderDefaultSkinChrome(
                         )
                     }
                 }
-                Spacer(Modifier.size(16.dp))
+                Spacer(Modifier.size(8.dp))
             }
-            val tools = availableReaderTools(canonical = chaptersAvailable, fit = fitAvailable)
+            val tools = readerToolbarTools(canonical = chaptersAvailable, fit = fitAvailable)
+            val isEnabled: (ReaderSessionTool) -> Boolean = { tool ->
+                when (tool) {
+                    ReaderSessionTool.CHAPTERS -> chaptersAvailable
+                    ReaderSessionTool.PREVIOUS -> enabledPrevious
+                    ReaderSessionTool.NEXT -> enabledNext
+                    ReaderSessionTool.FIT -> fitAvailable
+                    ReaderSessionTool.SOURCE -> sourceAvailable
+                    else -> true
+                }
+            }
+            val isSelected: (ReaderSessionTool) -> Boolean = { tool ->
+                when (tool) {
+                    ReaderSessionTool.CROP -> cropEnabled
+                    ReaderSessionTool.KEEP_SCREEN_ON -> keepScreenOn
+                    ReaderSessionTool.VISUAL_PROTECTION -> protectionActive
+                    else -> false
+                }
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = pillShape,
@@ -266,63 +285,55 @@ fun ReaderDefaultSkinChrome(
                 border = BorderStroke(1.dp, outline),
             ) {
                 Row(
-                    modifier = Modifier
-                        .drawWithContent {
-                            drawContent()
-                            val fadeWidth = 12.dp.toPx()
-                            val leftCue = if (layoutDirection == LayoutDirection.Ltr) {
-                                scrollState.canScrollBackward
-                            } else {
-                                scrollState.canScrollForward
-                            }
-                            val rightCue = if (layoutDirection == LayoutDirection.Ltr) {
-                                scrollState.canScrollForward
-                            } else {
-                                scrollState.canScrollBackward
-                            }
-                            if (leftCue) {
-                                drawRect(
-                                    Brush.horizontalGradient(listOf(surface, Color.Transparent), 0f, fadeWidth),
-                                    size = Size(fadeWidth, size.height),
-                                )
-                            }
-                            if (rightCue) {
-                                drawRect(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.Transparent, surface),
-                                        size.width - fadeWidth,
-                                        size.width,
-                                    ),
-                                    topLeft = Offset(size.width - fadeWidth, 0f),
-                                    size = Size(fadeWidth, size.height),
-                                )
-                            }
-                        }
-                        .horizontalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    tools.forEach { tool ->
-                        val enabled = when (tool) {
-                            ReaderSessionTool.CHAPTERS -> chaptersAvailable
-                            ReaderSessionTool.PREVIOUS -> enabledPrevious
-                            ReaderSessionTool.NEXT -> enabledNext
-                            ReaderSessionTool.FIT -> fitAvailable
-                            ReaderSessionTool.SOURCE -> sourceAvailable
-                            else -> true
-                        }
+                    tools.primary.forEach { tool ->
                         ReaderToolButton(
                             tool = tool,
-                            enabled = enabled,
-                            selected = when (tool) {
-                                ReaderSessionTool.CROP -> cropEnabled
-                                ReaderSessionTool.KEEP_SCREEN_ON -> keepScreenOn
-                                ReaderSessionTool.VISUAL_PROTECTION -> protectionActive
-                                else -> false
-                            },
+                            enabled = isEnabled(tool),
+                            selected = isSelected(tool),
                             onClick = { onTool(tool) },
                         )
+                    }
+                    Box {
+                        DefaultSkinToolbarAction(onClick = { moreExpanded = true }) {
+                            val label = stringResource(MR.strings.label_more)
+                            Canvas(
+                                Modifier.size(20.dp).semantics { contentDescription = label },
+                            ) {
+                                for (fraction in listOf(0.2f, 0.5f, 0.8f)) {
+                                    drawCircle(
+                                        colors.foreground,
+                                        radius = 1.8.dp.toPx(),
+                                        center = Offset(size.width * fraction, size.height / 2),
+                                    )
+                                }
+                            }
+                        }
+                        DefaultSkinContextMenu(
+                            expanded = moreExpanded,
+                            onDismissRequest = { moreExpanded = false },
+                        ) {
+                            tools.secondary.forEach { tool ->
+                                DropdownMenuItem(
+                                    text = { Text(readerToolLabel(tool), color = colors.foreground) },
+                                    leadingIcon = { ReaderToolIcon(tool) },
+                                    trailingIcon = if (isSelected(tool)) {
+                                        { Icon(MaterialSymbols.Rounded.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    enabled = isEnabled(tool),
+                                    modifier = Modifier.semantics { selected = isSelected(tool) },
+                                    onClick = {
+                                        moreExpanded = false
+                                        onTool(tool)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -359,18 +370,20 @@ private fun ChromeIconButton(
 }
 
 @Composable
-private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected: Boolean, onClick: () -> Unit) {
-    val label = when (tool) {
-        ReaderSessionTool.CHAPTERS -> stringResource(MR.strings.tsuzuki_reader_chapters)
-        ReaderSessionTool.PREVIOUS -> stringResource(MR.strings.tsuzuki_reader_previous)
-        ReaderSessionTool.NEXT -> stringResource(MR.strings.tsuzuki_reader_next)
-        ReaderSessionTool.BRIGHTNESS -> stringResource(MR.strings.tsuzuki_reader_brightness)
-        ReaderSessionTool.FIT -> stringResource(MR.strings.tsuzuki_reader_fit)
-        ReaderSessionTool.CROP -> stringResource(MR.strings.tsuzuki_reader_crop)
-        ReaderSessionTool.SOURCE -> stringResource(MR.strings.tsuzuki_reader_source)
-        ReaderSessionTool.KEEP_SCREEN_ON -> stringResource(MR.strings.tsuzuki_reader_keep_screen_on)
-        ReaderSessionTool.VISUAL_PROTECTION -> stringResource(MR.strings.tsuzuki_reader_visual_protection)
-    }
+private fun readerToolLabel(tool: ReaderSessionTool): String = when (tool) {
+    ReaderSessionTool.CHAPTERS -> stringResource(MR.strings.tsuzuki_reader_chapters)
+    ReaderSessionTool.PREVIOUS -> stringResource(MR.strings.tsuzuki_reader_previous)
+    ReaderSessionTool.NEXT -> stringResource(MR.strings.tsuzuki_reader_next)
+    ReaderSessionTool.BRIGHTNESS -> stringResource(MR.strings.tsuzuki_reader_brightness)
+    ReaderSessionTool.FIT -> stringResource(MR.strings.tsuzuki_reader_fit)
+    ReaderSessionTool.CROP -> stringResource(MR.strings.tsuzuki_reader_crop)
+    ReaderSessionTool.SOURCE -> stringResource(MR.strings.tsuzuki_reader_source)
+    ReaderSessionTool.KEEP_SCREEN_ON -> stringResource(MR.strings.tsuzuki_reader_keep_screen_on)
+    ReaderSessionTool.VISUAL_PROTECTION -> stringResource(MR.strings.tsuzuki_reader_visual_protection)
+}
+
+@Composable
+private fun ReaderToolIcon(tool: ReaderSessionTool) {
     val icon = when (tool) {
         ReaderSessionTool.CHAPTERS -> MaterialSymbols.Rounded.Newspaper
         ReaderSessionTool.PREVIOUS -> MaterialSymbols.Rounded.SkipPrevious
@@ -380,37 +393,30 @@ private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected
         ReaderSessionTool.KEEP_SCREEN_ON -> MaterialSymbols.Rounded.StayCurrentPortrait
         ReaderSessionTool.VISUAL_PROTECTION -> MaterialSymbols.Rounded.Visibility
     }
+    if (icon == null) {
+        ReaderToolGlyph(tool)
+    } else {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val label = readerToolLabel(tool)
     val colors = defaultSkinColors()
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.heightIn(min = 48.dp).semantics {
+        modifier = Modifier.size(48.dp).semantics {
             contentDescription = label
             this.selected = selected
         },
-        shape = DefaultSkinShape.Pill,
-        color = if (selected) colors.surfaceMuted else colors.surface,
-        contentColor = colors.foreground.copy(alpha = if (enabled) 1f else 0.38f),
+        shape = DefaultSkinShape.Action,
+        color = if (selected) colors.accent else colors.surfaceMuted,
+        contentColor = (if (selected) colors.onAccent else colors.foreground).copy(alpha = if (enabled) 1f else 0.38f),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (icon == null) {
-                ReaderToolGlyph(tool)
-            } else {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            Text(label, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1)
-            if (selected) {
-                Box(
-                    Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent),
-                )
-            }
+        Box(contentAlignment = Alignment.Center) {
+            ReaderToolIcon(tool)
         }
     }
 }

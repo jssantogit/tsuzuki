@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalChapterDetailItem
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
 import tachiyomi.domain.tsuzuki.provider.torrent.TorrentAcquisitionFailure
 import java.io.IOException
+import java.util.Locale
 
 enum class ReaderSessionTool {
     CHAPTERS,
@@ -46,6 +47,30 @@ fun availableReaderTools(canonical: Boolean, fit: Boolean): List<ReaderSessionTo
         (canonical || (it != ReaderSessionTool.CHAPTERS && it != ReaderSessionTool.SOURCE)) &&
             (fit || it != ReaderSessionTool.FIT)
     }
+
+internal data class ReaderToolbarTools(
+    val primary: List<ReaderSessionTool>,
+    val secondary: List<ReaderSessionTool>,
+)
+
+/** Protection stays in the top chrome; all other supported actions remain reachable. */
+internal fun readerToolbarTools(canonical: Boolean, fit: Boolean): ReaderToolbarTools {
+    val tools = availableReaderTools(canonical, fit).filterNot { it == ReaderSessionTool.VISUAL_PROTECTION }
+    val primary = setOf(ReaderSessionTool.CHAPTERS, ReaderSessionTool.PREVIOUS, ReaderSessionTool.NEXT)
+    return ReaderToolbarTools(tools.filter { it in primary }, tools.filterNot { it in primary })
+}
+
+/** Display-only conversion: never rewrite provider language/facet keys. */
+internal fun readerLanguageLabel(raw: String?, displayLocale: Locale): String? {
+    val code = raw?.trim()?.takeIf(String::isNotBlank) ?: return null
+    val tag = code.replace('_', '-')
+    if (!tag.matches(Regex("[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*"))) return code
+    val locale = Locale.forLanguageTag(tag)
+    val name = locale.getDisplayName(displayLocale)
+    return name.takeIf { locale.language.isNotBlank() && it.isNotBlank() && !it.equals(tag, ignoreCase = true) }
+        ?.replaceFirstChar { it.uppercase(displayLocale) }
+        ?: code
+}
 
 data class ReaderPageProgress(val current: Int, val total: Int)
 

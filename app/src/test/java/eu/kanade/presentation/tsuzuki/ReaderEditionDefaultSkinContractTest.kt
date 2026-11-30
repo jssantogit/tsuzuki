@@ -23,6 +23,10 @@ class ReaderEditionDefaultSkinContractTest {
         chrome shouldContain "onPageIndexChange(it.roundToInt() - 1)"
         chrome shouldContain "onValueChangeFinished = onPageIndexChangeFinished"
         chrome shouldNotContain "MaterialTheme.colorScheme"
+        chrome shouldNotContain "horizontalScroll("
+        chrome shouldContain "readerToolbarTools("
+        chrome shouldContain "DefaultSkinContextMenu("
+        chrome shouldContain "onTool(tool)"
         val activity = source("tachiyomi/ui/reader/ReaderActivity.kt")
         activity shouldContain "readerHeaderChapterNumber("
         activity shouldContain "?.displayTitle"
@@ -102,6 +106,7 @@ class ReaderEditionDefaultSkinContractTest {
         sourceCard shouldContain "it.readerSourceKey == activeProviderSourceKey"
         sourceCard shouldContain "it.option.key == activeOptionKey"
         sourceCard shouldContain "readerProviderSourceName(option.contentSourceId)"
+        sourceCard shouldContain "readerLanguageLabel(option.facetId, displayLocale)"
         sourceCard shouldContain "option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)"
     }
 
