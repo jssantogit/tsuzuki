@@ -1,0 +1,100 @@
+name: Canonical V2 — combined real replay MK27
+on:
+  push:
+    branches: ['research/canonical-v2-combined-real-replay-*']
+    paths:
+      - '.github/workflows/canonical-v2-combined-real-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify both immutable capture artifacts
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46351820741 | jq -e '.head_sha=="0902cdcec287f4a3d3d363fd56f50dc3d7be84ab" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916 | jq -e '.expired==false and .workflow_run.id==46351820741'
+          gh api repos/$GH_REPO/actions/runs/46354961104 | jq -e '.head_sha=="f2b47822c027902a3af37dfbc2b6bef855f50b69" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15348027788 | jq -e '.expired==false and .workflow_run.id==46354961104'
+          gh api repos/$GH_REPO/actions/artifacts/15347176916/zip > /tmp/original.zip
+          gh api repos/$GH_REPO/actions/artifacts/15348027788/zip > /tmp/supplemental.zip
+          unzip -q /tmp/original.zip -d original
+          unzip -q /tmp/supplemental.zip -d supplemental
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          def one(root, name):
+              paths = list(Path(root).rglob(name))
+              assert len(paths) == 1
+              return paths[0]
+          first = one("original", "capture.json")
+          extra = one("supplemental", "supplemental.json")
+          a = json.loads(one("original", "receipt.json").read_text())
+          b = json.loads(one("supplemental", "receipt.json").read_text())
+          manifest = one("original", "manifest.json")
+          sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+          assert a["caseId"] == b["caseId"] == "mk30-27"
+          assert a["captureSha256"] == b["originalSha256"] == sha(first) == "052a92ad86220a93064da3222a51d57dff687d5380850cf644ffbaa23835cfaf"
+          assert b["supplementalSha256"] == sha(extra) == "68246a32f9242e6213c8021bc23cc5e284c2e3f7d25f048ceab5ffc28b8e71c4"
+          assert a["manifestSha256"] == sha(manifest)
+          assert a["oracleStatus"] == b["oracleStatus"] == "UNREVIEWED"
+          assert a["chapterCanonical"] == b["chapterCanonical"] == "NOT_EXECUTED"
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              for name, value in {
+                  "CANONICAL_V2_CAPTURE_FILE": first.resolve(),
+                  "CANONICAL_V2_CAPTURE_SHA256": sha(first),
+                  "CANONICAL_V2_SUPPLEMENTAL_FILE": extra.resolve(),
+                  "CANONICAL_V2_SUPPLEMENTAL_SHA256": sha(extra),
+                  "CANONICAL_V2_DIAGNOSTIC_FILE": Path("combined/report.json").resolve(),
+              }.items():
+                  print(f"{name}={value}", file=out)
+          # Inspect already recorded catalog facts, never provider traffic.
+          original = json.loads(first.read_text())
+          detail = original["v2"]["replay"]["works"]
+          rows = []
+          for call in original["v1"]["calls"]:
+              for row in call.get("rows", []):
+                  rows.append({k: row[k] for k in ("provider", "id", "title", "titles", "externalIds", "format") if k in row})
+          print("CANONICAL_V2_EXISTING_DETAILS|" + json.dumps(detail, ensure_ascii=False, separators=(",", ":")))
+          print("CANONICAL_V2_V1_SEARCH_SAMPLE|" + json.dumps(rows[:100], ensure_ascii=False, separators=(",", ":")))
+          PY
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Reconcile original and supplemental captures offline
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CombinedSnapshotDiagnosticRunner' --tests '*CanonicalV2SnapshotTest' --stacktrace
+          python3 - <<'PY'
+          import json, os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          rows = list(Path("domain/build/test-results/testDebugUnitTest").glob("*CombinedSnapshotDiagnosticRunner*.xml"))
+          assert len(rows) == 1
+          root = ET.parse(rows[0]).getroot()
+          assert int(root.attrib["tests"]) == 1
+          assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          report = json.loads(Path(os.environ["CANONICAL_V2_DIAGNOSTIC_FILE"]).read_text())
+          assert report["originalSha256"] == os.environ["CANONICAL_V2_CAPTURE_SHA256"]
+          assert report["supplementalSha256"] == os.environ["CANONICAL_V2_SUPPLEMENTAL_SHA256"]
+          assert report.get("oracleStatus", "UNREVIEWED") == "UNREVIEWED"
+          print("CANONICAL_V2_COMBINED_DIAGNOSTIC|" + json.dumps(report, ensure_ascii=False, separators=(",", ":")))
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-mk27-combined-diagnostic
+          path: combined/report.json
+          if-no-files-found: error
+          retention-days: 90
