@@ -278,7 +278,7 @@ class CaptureCanonicalCatalogEvidence(
         val rawCredits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
             item.artists.map { CreatorCreditRole.ARTIST to it }
         val titles = (listOf(item.title) + item.titles.values).toSet()
-        val nativeTitles = item.titles.filterKeys { it.lowercase(Locale.ROOT) in nativeKeys }.values.toSet()
+        val nativeTitles = item.titles.filterKeys { it.lowercase(Locale.ROOT).replace('-', '_') in nativeKeys }.values.toSet()
         val links = item.externalIds.entries.filter { (key, id) ->
             key != item.provider && key.matches(Regex("[a-z][a-z0-9.-]{0,127}")) &&
                 !key.startsWith("app.tsuzuki.mangaall") && validId(id)
