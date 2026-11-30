@@ -31,7 +31,7 @@ jobs:
       - name: New evidence contract and existing identity regressions
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
-            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
+            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
             --tests '*CreatorAliasProviderTest' --tests '*ProviderWorkSourcePortfolioTest' \
             --tests '*ReconcileChapterEvidenceTest' --tests '*ParseCanonicalChapterLabelTest' --stacktrace
       - name: Verify V2 tests actually executed
@@ -41,6 +41,11 @@ jobs:
           from pathlib import Path
           reports = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2EvidenceTest*.xml'))
           assert len(reports) == 1
+          alignment = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2AlignmentTest*.xml'))
+          assert len(alignment) == 1
+          al = ET.parse(alignment[0]).getroot()
+          assert int(al.attrib['tests']) >= 6
+          assert all(int(al.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           capture = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2CaptureTest*.xml'))
           assert len(capture) == 1
           cap = ET.parse(capture[0]).getroot()
