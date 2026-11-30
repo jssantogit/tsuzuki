@@ -1,0 +1,27 @@
+name: Canonical V2 — isolated source package contracts
+on:
+  push:
+    branches: ['research/canonical-v2-isolated-source-packages-*']
+    paths: ['.github/workflows/canonical-v2-isolated-source-packages.yml','.github/scripts/build_canonical_v2_source_views.py','.github/scripts/test_canonical_v2_source_views.mjs']
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: 89b5979fff297c2a099359258c9f9249e0089db4
+          path: future-code11-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python3 .github/scripts/build_canonical_v2_source_views.py future-code11-source
+          node .github/scripts/test_canonical_v2_source_views.mjs
