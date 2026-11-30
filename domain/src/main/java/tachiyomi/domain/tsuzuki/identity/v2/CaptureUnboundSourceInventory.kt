@@ -1,0 +1,109 @@
+package tachiyomi.domain.tsuzuki.identity.v2
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
+
+@Serializable
+enum class SourceInventoryStop {
+    TERMINAL,
+    PAGE_LIMIT,
+    TIMEOUT,
+    SOURCE_FAILURE,
+    INVALID_PAGE,
+}
+
+@Serializable
+data class UnboundSourceRelease(
+    val id: String,
+    val label: String,
+    val volume: Int?,
+    val title: String?,
+    val reportedLanguage: String?,
+)
+
+@Serializable
+data class UnboundSourceInventory(
+    val provider: String,
+    val facet: String?,
+    val hid: String,
+    val observedAt: Long,
+    val acceptedPages: Int,
+    val stop: SourceInventoryStop,
+    val releases: List<UnboundSourceRelease>,
+) {
+    val terminalObserved: Boolean
+        get() = stop == SourceInventoryStop.TERMINAL
+}
+
+/**
+ * Collect one exact source binding without canonical work/edition assignment.
+ * Never call pages(), a binding repository, or a canonical publisher. The
+ * caller supplies a candidate binding; this does not establish its identity.
+ */
+class CaptureUnboundSourceInventory(
+    private val gateway: ProviderReadingGateway,
+    private val clock: () -> Long,
+) {
+    suspend fun execute(binding: ProviderBindingRef, maxPages: Int = 32): UnboundSourceInventory {
+        require(maxPages in 1..32)
+        val time = clock()
+        require(time >= 0)
+        val rows = mutableListOf<UnboundSourceRelease>()
+        val ids = mutableSetOf<String>()
+        val cursors = mutableSetOf<String>()
+        var cursor: ProviderCursor? = null
+        var pages = 0
+        fun finish(stop: SourceInventoryStop) = UnboundSourceInventory(
+            binding.providerId.value,
+            binding.facetId,
+            binding.externalWorkId,
+            time,
+            pages,
+            stop,
+            rows.toList(),
+        )
+        repeat(maxPages) {
+            val response = try {
+                withTimeoutOrNull(20_000L) {
+                    gateway.chapters(binding.providerId, ProviderReadingChaptersRequest(binding, cursor))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                return finish(SourceInventoryStop.SOURCE_FAILURE)
+            } ?: return finish(SourceInventoryStop.TIMEOUT)
+            val page = when (response) {
+                is ProviderCallResult.Success -> response.value
+                is ProviderCallResult.Failure -> return finish(SourceInventoryStop.SOURCE_FAILURE)
+            }
+            val next = page.nextCursor
+            val pageIds = page.items.map { it.providerChapterId }
+            if (pageIds.distinct().size != pageIds.size || pageIds.any { it in ids } ||
+                next?.value in cursors || page.items.size > 10_000 - rows.size ||
+                page.items.any { item ->
+                    item.providerChapterId.length > 512 || item.rawLabel.length > 512 ||
+                        item.rawLabel.any(Char::isISOControl) || item.providerChapterId.any(Char::isISOControl) ||
+                        item.title?.let { it.length > 512 || it.any(Char::isISOControl) } == true ||
+                        item.volume?.let { it > 1_000_000 } == true
+                }
+            ) {
+                return finish(SourceInventoryStop.INVALID_PAGE)
+            }
+            ids.addAll(pageIds)
+            rows += page.items.map {
+                UnboundSourceRelease(it.providerChapterId, it.rawLabel, it.volume, it.title, it.language)
+            }
+            pages++
+            if (next == null) return finish(SourceInventoryStop.TERMINAL)
+            cursors += next.value
+            cursor = next
+        }
+        return finish(SourceInventoryStop.PAGE_LIMIT)
+    }
+}
