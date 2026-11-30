@@ -188,8 +188,18 @@ class DefaultSkinPreferenceControlsContractTest {
         val source = readSource("components/SettingsPresentation.kt")
         val preferenceScreen = readSource("PreferenceScreen.kt")
 
-        source shouldContain "internal fun SettingsGroup("
-        source shouldContain "color = colors.surface"
+        val group = source.substringAfter("internal fun SettingsGroup(")
+            .substringBefore("internal fun SettingsGroupDivider(")
+        val surface = readSource("../../tsuzuki/components/DefaultSkinSurfaces.kt")
+            .substringAfter("internal fun DefaultSkinCardSurface(")
+            .substringBefore("internal fun DefaultSkinContextMenu(")
+
+        group shouldContain "DefaultSkinCardSurface("
+        group shouldContain "outlineAlpha = null"
+        group shouldContain "Column(content = content)"
+        surface shouldContain "selected: Boolean = false"
+        surface shouldContain "color = if (selected) colors.surfaceMuted else colors.surface"
+        surface shouldContain "contentColor = colors.foreground"
         source shouldContain "SettingsGroupDivider("
         source shouldContain "defaultSkinColors()"
         preferenceScreen shouldContain "SettingsGroup("

@@ -1,6 +1,6 @@
 # Default Skin 2.0 — roteiro de homologação
 
-Estado: preparado; não equivale a aprovação visual. Baseline de referência da segunda etapa: `b92b592d`; correção de formatação pendente de revalidação.
+Estado: preparado; não equivale a aprovação visual. Baseline de referência da segunda etapa: `139ee806`; registrar o SHA exato do APK testado.
 Escopo: Android, tema claro/escuro, sem novos requisitos de catálogo ou de Reader.
 A execução em emulador da fixture de navegação não substitui o smoke no aplicativo.
 
@@ -22,9 +22,9 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 | NAV-04 | Variações | Claro/escuro, tela estreita, fonte ampliada e RTL; sem cortes, saltos de layout ou perda de alvos. Rail apenas se aplicável. |
 | HOME-01 | Carregamento | Não exibir vazio definitivo durante busca dos destaques; módulos locais continuam disponíveis. |
 | HOME-02 | Sem conteúdo | Mensagem contextual somente quando não houver módulos visíveis após a busca; sem dados fictícios. |
-| HOME-03 | Módulos | Hero preservado; pastas compactas com ícone real, checkpoint de página sem percentual inventado, navegação por ID. |
+| HOME-03 | Módulos | Hero preservado; pastas compactas com ícone real, card de checkpoint compartilhado com perfil, sem percentual inventado, navegação por ID. |
 | SEARCH-01 | Pesquisa | Abrir campo, digitar, limpar, enviar, voltar, preservar resultados e distinção de integração/provedor. No campo expandido, lupa sem fundo à esquerda, filtro com pílula à direita; filtro ativo destacado e anunciado pelo leitor de tela. |
-| SEARCH-02 | Resultados | Linhas verticais, capa, título destacado, notas reais, filtros de formato e Todos; descoberta conserva carrosséis; sem reordenar dentro de cada formato. |
+| SEARCH-02 | Resultados | Linhas verticais, capa, título destacado, notas reais, filtros de formato e Todos; descoberta conserva carrosséis; sem reordenar dentro de cada formato. Verificar seleção de formato removida quando indisponível e rótulos localizados. |
 | LIB-01 | Biblioteca | Grade canônica, capas, pesquisa e filtros; limpar visão não altera dados persistidos. |
 | COLL-01 | Coleções | Navegar pastas/listas; criar e editar; critérios, provedor, ordenação e prévia coerentes; direção segmentada somente quando houver duas direções suportadas. |
 | COLL-02 | Vazio filtrado | Mensagem diferencia ausência de correspondências nos itens carregados; cursor adicional continua acessível. |
@@ -32,7 +32,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 | COLL-04 | Subtelas | Pastas em linhas; seletor segmentado para 2–3 listas curtas e rolável nos demais casos; seleção por ID, grade e cursor preservados. |
 | DETAIL-01 | Obra | Cabeçalho, ações, seletores de fonte/edição; sem chevrons decorativos e sem telas paralelas. |
 | DETAIL-02 | Adoção | Nome legível, edição/idioma ausentes indicados sem inventar valores; procedência e consentimento mantidos. |
-| DETAIL-03 | Editorial | Hero preservado; autoria e publicação agrupadas; gêneros e tags legíveis, expansão integral e retorno à prévia. |
+| DETAIL-03 | Editorial | Hero preservado; autoria e publicação agrupadas; gêneros conhecidos localizados sem mudar valores nativos, tags legíveis, expansão integral e retorno à prévia. |
 | DETAIL-04 | Capítulos e evidências | Prévia vertical compacta, estados atual/lido/parcial, download, acesso à lista completa, fontes e evidências agrupadas; confirmar edição e fonte somente por ação explícita. |
 | READER-01 | Leitura | Título da obra truncado antes do capítulo; capítulo sempre legível; slider e navegação coerentes; contador atual/total em pílula interna neutra, inclusive capítulo de uma página. |
 | READER-02 | Controles | Gestos, modos, brilho, recorte, menu de página, seleção de capítulo/fonte e retorno sem perda de posição; abas segmentadas e valores dos sliders legíveis. |
@@ -53,6 +53,14 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 - A CI `home-hero-offline.yml` cobre regressões de domínio e contratos visuais; registrar resultado do run exato.
 - Gerenciador de downloads e catálogo legado: alcance no fluxo atual não confirmado. Não marcar como migrados ou aprovados.
 - Gates experimentais do Host são separados; não ocultar falhas nem tratá-los como aprovados.
+
+## Registro mínimo por sessão
+
+- APK/commit, aparelho, Android, tema, escala de fonte e idioma.
+- Caso, estado (PASS / FAIL / BLOCKED / NOT_RUN), evidência e observação.
+- Primeiro validar fluxos críticos: NAV-01 a NAV-03, HOME-03, SEARCH-01/02, COLL-04, DETAIL-01/03/04, PROFILE-01/02/03 e READER-01.
+- Repetir os cenários afetados em tema claro, escuro e fonte ampliada; registrar RTL separadamente.
+- Os casos da matriz permanecem NOT_RUN até existir evidência da execução correspondente.
 
 ## Saída
 
