@@ -26,6 +26,8 @@ class ReaderEditionDefaultSkinContractTest {
         chrome shouldNotContain "horizontalScroll("
         chrome shouldContain "readerToolbarTools("
         chrome shouldContain "DefaultSkinContextMenu("
+        val moreMenu = chrome.substringAfter("DefaultSkinContextMenu(").substringBefore("tools.secondary.forEach")
+        moreMenu shouldContain "compact = false"
         chrome shouldContain "onTool(tool)"
         val activity = source("tachiyomi/ui/reader/ReaderActivity.kt")
         activity shouldContain "readerHeaderChapterNumber("

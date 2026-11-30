@@ -64,18 +64,19 @@ internal fun DefaultSkinCardSurface(
 internal fun DefaultSkinContextMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    compact: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        offset = DpOffset(0.dp, 16.dp),
+        offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp),
         modifier = Modifier.widthIn(min = 176.dp, max = 280.dp),
         shape = DefaultSkinShape.Card,
         containerColor = colors.surface,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.outline),
+        border = BorderStroke(1.dp, colors.outline.copy(alpha = if (compact) 0.6f else 1f)),
         content = content,
     )
 }

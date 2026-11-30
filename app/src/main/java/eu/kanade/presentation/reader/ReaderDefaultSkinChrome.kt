@@ -320,6 +320,7 @@ fun ReaderDefaultSkinChrome(
                         DefaultSkinContextMenu(
                             expanded = moreExpanded,
                             onDismissRequest = { moreExpanded = false },
+                            compact = false,
                         ) {
                             tools.secondary.forEach { tool ->
                                 DropdownMenuItem(

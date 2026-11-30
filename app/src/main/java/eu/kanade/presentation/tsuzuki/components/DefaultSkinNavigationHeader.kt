@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import tachiyomi.i18n.MR
@@ -104,7 +105,7 @@ internal fun DefaultSkinSecondaryHeader(
 ) {
     val colors = defaultSkinColors()
     Layout(
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         content = {
             Box(contentAlignment = Alignment.CenterStart) {
                 DefaultSkinToolbarAction(onClick = onBack) {
@@ -119,7 +120,7 @@ internal fun DefaultSkinSecondaryHeader(
                 Text(
                     text = title,
                     color = colors.foreground,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
@@ -127,7 +128,7 @@ internal fun DefaultSkinSecondaryHeader(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
             )

@@ -1440,6 +1440,23 @@ class DefaultSkinVisualContractTest {
         tabs shouldContain "onClick = { onSelect(index) }"
     }
 
+    @Test
+    fun `secondary headers and anchored menus use compact geometry without changing actions`() {
+        val navigation = readSource("components/DefaultSkinNavigationHeader.kt")
+        val header = sourceBlockStartingAt(navigation, "internal fun DefaultSkinSecondaryHeader(")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val menu = sourceBlockStartingAt(surfaces, "internal fun DefaultSkinContextMenu(")
+        header shouldContain ".heightIn(min = 48.dp)"
+        header shouldContain "fontSize = 22.sp, lineHeight = 28.sp"
+        header shouldContain "centeredHeaderTitleWidth(width, side)"
+        header shouldContain "maxLines = 2"
+        header shouldContain "DefaultSkinToolbarAction(onClick = onBack)"
+        menu shouldContain "offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp)"
+        menu shouldContain "onDismissRequest = onDismissRequest"
+        menu shouldContain "content = content"
+        menu shouldContain "colors.outline.copy(alpha = if (compact) 0.6f else 1f)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
