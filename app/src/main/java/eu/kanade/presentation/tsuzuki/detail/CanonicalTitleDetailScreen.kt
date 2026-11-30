@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -65,6 +66,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalChapterDetailItem
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
@@ -75,6 +77,7 @@ import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.automirroredrounded.Sort
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Info
@@ -437,6 +440,7 @@ private fun LoadedDetails(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
+                                    .clip(DefaultSkinShape.Card)
                                     .background(
                                         if (selected) colors.surfaceMuted else colors.surface,
                                         DefaultSkinShape.Card,
@@ -472,8 +476,11 @@ private fun LoadedDetails(
                                     )
                                     Text(
                                         candidate.providerName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.secondary,
+                                        modifier = Modifier.defaultSkinValuePill(
+                                            if (selected) colors.surface else colors.surfaceMuted,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.foreground,
                                     )
                                     editionCandidateMetadata(candidate).forEach { description ->
                                         Text(
@@ -486,7 +493,7 @@ private fun LoadedDetails(
                                         if (editionPicker.inspectedRef == candidate.ref) {
                                             if (editionPicker.inspecting) {
                                                 Text(
-                                                    "Consultando os capítulos desta edição...",
+                                                    stringResource(MR.strings.tsuzuki_editorial_skin_inspecting),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = colors.secondary,
                                                 )
@@ -512,7 +519,14 @@ private fun LoadedDetails(
                                         }
                                     }
                                 }
-                                if (selected) Text("✓", color = colors.accent)
+                                if (selected) {
+                                    Icon(
+                                        MaterialSymbols.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.defaultSkinValuePill(colors.surface),
+                                        tint = colors.foreground,
+                                    )
+                                }
                             }
                         }
                         // A MangaAll work can have multiple content sources

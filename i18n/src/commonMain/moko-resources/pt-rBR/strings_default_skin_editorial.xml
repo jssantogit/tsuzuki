@@ -7,4 +7,5 @@
     <string name="tsuzuki_editorial_skin_all">Mostrar todas as tags (%1$d)</string>
     <string name="tsuzuki_editorial_skin_advanced">Informações avançadas</string>
     <string name="tsuzuki_editorial_skin_review_edition">Revisar capítulos desta edição</string>
+    <string name="tsuzuki_editorial_skin_inspecting">Consultando os capítulos desta edição…</string>
 </resources>
