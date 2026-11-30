@@ -855,19 +855,25 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
-    fun `root navigation uses a stable animated indicator and accessible tabs`() {
+    fun `root navigation shows icons and transient contextual labels with accessible tabs`() {
         val navigation = readSource("components/TsuzukiRootNavigation.kt")
-        navigation shouldContain "animateDpAsState("
         navigation shouldContain "animateColorAsState("
-        navigation shouldContain "Modifier.size(width = 56.dp, height = 32.dp)"
-        navigation shouldContain ".background(indicatorColor, DefaultSkinShape.Pill)"
         navigation shouldContain ".selectable(selected = selected, role = Role.Tab, onClick = onClick)"
+        navigation shouldContain ".semantics { contentDescription = label }"
         navigation shouldContain ".selectableGroup()"
-        navigation shouldContain "labelContent()"
-        navigation shouldContain "NavigationRailItem("
+        navigation shouldContain "if (visible)"
+        navigation shouldContain "Popup("
+        navigation shouldContain "shape = DefaultSkinShape.Pill"
+        navigation shouldContain "Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)"
+        navigation shouldContain "awaitEachGesture"
+        navigation shouldContain "preview.active = target"
+        navigation shouldContain "preview.select(target)"
+        navigation shouldContain "preview.active = null"
+        navigation shouldContain "NavigationRail("
         navigation shouldContain "NavigationSuiteScaffoldLayout("
         navigation shouldContain "consumeWindowInsets(consumedInsets)"
         navigation shouldContain "state.currentValue == NavigationSuiteScaffoldValue.Hidden"
+        navigation shouldNotContain "labelContent()"
         navigation shouldNotContain "HorizontalDivider("
     }
 

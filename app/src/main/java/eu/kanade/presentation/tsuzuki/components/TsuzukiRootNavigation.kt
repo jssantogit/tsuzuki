@@ -1,8 +1,8 @@
 package eu.kanade.presentation.tsuzuki.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
@@ -33,20 +31,34 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 
 @Composable
 fun TsuzukiRootNavigationScaffold(
@@ -59,6 +71,7 @@ fun TsuzukiRootNavigationScaffold(
     val insets = if (rail) NavigationRailDefaults.windowInsets else NavigationBarDefaults.windowInsets
     var navigationBarHeight by remember { mutableIntStateOf(0) }
     val colors = defaultSkinColors()
+    val preview = remember { RootNavigationPreview() }
 
     Surface(
         color = colors.canvas,
@@ -71,10 +84,12 @@ fun TsuzukiRootNavigationScaffold(
                 if (rail) {
                     NavigationRail(containerColor = colors.surface) {
                         Column(
-                            modifier = Modifier.weight(1f).selectableGroup(),
+                            modifier = Modifier.weight(1f).selectableGroup().rootNavigationGesture(preview),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            navigationItems(Modifier)
+                            CompositionLocalProvider(LocalRootNavigationPreview provides preview) {
+                                navigationItems(Modifier)
+                            }
                         }
                     }
                 } else {
@@ -91,10 +106,13 @@ fun TsuzukiRootNavigationScaffold(
                                     .fillMaxWidth()
                                     .windowInsetsPadding(insets)
                                     .selectableGroup()
-                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                                    .rootNavigationGesture(preview),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                navigationItems(Modifier.weight(1f))
+                                CompositionLocalProvider(LocalRootNavigationPreview provides preview) {
+                                    navigationItems(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -127,67 +145,114 @@ fun TsuzukiRootNavigationItem(
         targetValue = if (selected) colors.foreground else colors.secondary,
         label = "rootNavigationForeground",
     )
-    val iconContent: @Composable () -> Unit = {
-        Icon(painter = icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = foreground)
+    val preview = LocalRootNavigationPreview.current
+    val key = remember { Any() }
+    val visible = preview?.active == key
+    SideEffect {
+        preview?.updateAction(key, onClick)
     }
-    val labelContent: @Composable () -> Unit = {
-        Text(
-            text = label,
-            color = foreground,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    DisposableEffect(preview, key) {
+        onDispose { preview?.remove(key) }
     }
-    if (rail) {
-        NavigationRailItem(
-            modifier = modifier,
-            selected = selected,
-            onClick = onClick,
-            icon = iconContent,
-            label = labelContent,
-            colors = NavigationRailItemDefaults.colors(
-                indicatorColor = colors.surfaceMuted,
-                selectedIconColor = colors.foreground,
-                selectedTextColor = colors.foreground,
-                unselectedIconColor = colors.secondary,
-                unselectedTextColor = colors.secondary,
-            ),
-        )
-    } else {
-        // Animate inside a fixed icon slot; the tab hit target and label never move.
-        val indicatorWidth by animateDpAsState(
-            targetValue = if (selected) 56.dp else 32.dp,
-            label = "rootNavigationIndicatorWidth",
-        )
-        val indicatorColor by animateColorAsState(
-            targetValue = if (selected) colors.surfaceMuted else Color.Transparent,
-            label = "rootNavigationIndicatorColor",
-        )
-        Column(
-            modifier = modifier
-                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-                .heightIn(min = 60.dp)
-                .padding(horizontal = 2.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-        ) {
-            Box(
-                modifier = Modifier.size(width = 56.dp, height = 32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = indicatorWidth, height = 32.dp)
-                        .background(indicatorColor, DefaultSkinShape.Pill),
-                )
-                iconContent()
+
+    Box(
+        modifier = modifier
+            .then(if (rail) Modifier.size(width = 72.dp, height = 60.dp) else Modifier.heightIn(min = 60.dp))
+            .onGloballyPositioned { preview?.updateBounds(key, it.boundsInRoot()) }
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painter = icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = foreground)
+        if (visible) {
+            val offset = with(LocalDensity.current) {
+                if (rail) IntOffset(76.dp.roundToPx(), 0) else IntOffset(0, -48.dp.roundToPx())
             }
-            labelContent()
+            Popup(
+                alignment = if (rail) Alignment.CenterStart else Alignment.TopCenter,
+                offset = offset,
+                properties = PopupProperties(
+                    focusable = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false,
+                ),
+            ) {
+                Surface(
+                    shape = DefaultSkinShape.Pill,
+                    color = colors.surfaceMuted,
+                    contentColor = colors.foreground,
+                    shadowElevation = 4.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painter = icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }
+
+private val LocalRootNavigationPreview = compositionLocalOf<RootNavigationPreview?> { null }
+
+private class RootNavigationPreview {
+    var active by mutableStateOf<Any?>(null)
+    var origin = Offset.Zero
+    private val bounds = mutableMapOf<Any, Rect>()
+    private val actions = mutableMapOf<Any, () -> Unit>()
+
+    fun updateBounds(key: Any, rect: Rect) {
+        bounds[key] = rect
+    }
+
+    fun updateAction(key: Any, action: () -> Unit) {
+        actions[key] = action
+    }
+
+    fun remove(key: Any) {
+        bounds.remove(key)
+        actions.remove(key)
+        if (active == key) active = null
+    }
+
+    fun target(position: Offset): Any? = rootNavigationHitTarget(position + origin, bounds)
+
+    fun select(key: Any?) {
+        actions[key]?.invoke()
+    }
+}
+
+internal fun <T> rootNavigationHitTarget(position: Offset, bounds: Map<T, Rect>): T? =
+    bounds.entries.firstOrNull { (_, rect) -> rect.contains(position) }?.key
+
+private fun Modifier.rootNavigationGesture(preview: RootNavigationPreview): Modifier =
+    onGloballyPositioned { preview.origin = it.positionInRoot() }
+        .pointerInput(preview) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val initial = preview.target(down.position) ?: return@awaitEachGesture
+                if (down.isConsumed) return@awaitEachGesture
+                down.consume()
+                preview.active = initial
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
+                        val target = preview.target(change.position)
+                        preview.active = target
+                        change.consume()
+                        if (!change.pressed) {
+                            preview.select(target)
+                            break
+                        }
+                    }
+                } finally {
+                    preview.active = null
+                }
+            }
+        }
