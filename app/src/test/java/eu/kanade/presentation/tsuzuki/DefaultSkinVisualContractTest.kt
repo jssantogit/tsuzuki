@@ -1101,6 +1101,24 @@ class DefaultSkinVisualContractTest {
         browse shouldContain "content.items.filter { filters.matches(it, query) }"
     }
 
+    @Test
+    fun `diagnostic and database deletion require explicit canonical confirmation`() {
+        val logs = readSettingsSource("SettingsTsuzukiLogsScreen.kt")
+        val database = readSettingsSource("advanced/ClearDatabaseScreen.kt")
+        logs shouldContain "if (showClearConfirmation)"
+        logs shouldContain "DefaultSkinDialog("
+        logs shouldContain "crashLogUtil.clearLogs()"
+        logs shouldContain "MR.strings.tsuzuki_logs_clear_confirm_message"
+        logs shouldNotContain "AlertDialog("
+        database shouldContain "if (s.showConfirmation)"
+        database shouldContain "DefaultSkinDialog("
+        database shouldContain "mutableStateOf(true)"
+        database shouldContain "MR.strings.clear_database_history_warning"
+        database shouldContain "viewModel.removeMangaBySourceId(keepReadManga)"
+        database shouldContain "onClick = viewModel::hideConfirmation"
+        database shouldNotContain "AlertDialog("
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

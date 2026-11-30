@@ -4,10 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -20,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -59,17 +58,19 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
         }
 
         if (showClearConfirmation) {
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { showClearConfirmation = false },
-                title = { Text(stringResource(MR.strings.tsuzuki_logs_clear_confirm_title)) },
+                title = stringResource(MR.strings.tsuzuki_logs_clear_confirm_title),
                 text = { Text(stringResource(MR.strings.tsuzuki_logs_clear_confirm_message)) },
                 dismissButton = {
-                    TextButton(onClick = { showClearConfirmation = false }) {
-                        Text(stringResource(MR.strings.action_cancel))
-                    }
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.action_cancel),
+                        onClick = { showClearConfirmation = false },
+                    )
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.tsuzuki_action_clear),
                         onClick = {
                             showClearConfirmation = false
                             scope.launch {
@@ -84,9 +85,7 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                                 )
                             }
                         },
-                    ) {
-                        Text(stringResource(MR.strings.tsuzuki_action_clear))
-                    }
+                    )
                 },
             )
         }
