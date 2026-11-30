@@ -135,7 +135,7 @@ class MangaFireInventoryEvidenceGatewayTest {
         val foreign = request.copy(binding = request.binding.copy(externalWorkId = "mangadot:1"))
         val wrongLanguage = request.copy(binding = request.binding.copy(facetId = "es"))
         for (bad in listOf(foreign, wrongLanguage)) {
-            reader.captureMangaFireInventoryEvidence(id, bad) is ProviderCallResult.Failure shouldBe true
+            (reader.captureMangaFireInventoryEvidence(id, bad) is ProviderCallResult.Failure) shouldBe true
         }
         calls shouldBe 0
     }
