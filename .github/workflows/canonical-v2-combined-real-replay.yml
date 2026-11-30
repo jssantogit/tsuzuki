@@ -1,7 +1,7 @@
 name: Canonical V2 — combined real replay MK27
 on:
   push:
-    branches: ['research/canonical-v2-combined-real-replay-*']
+    branches: ['research/canonical-v2-combined-real-replay-*', 'research/canonical-v2-detail-investigation-*']
     paths:
       - '.github/workflows/canonical-v2-combined-real-replay.yml'
   workflow_dispatch:
@@ -95,6 +95,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: canonical-v2-mk27-combined-diagnostic
-          path: combined/report.json
+          path: combined/
           if-no-files-found: error
           retention-days: 90

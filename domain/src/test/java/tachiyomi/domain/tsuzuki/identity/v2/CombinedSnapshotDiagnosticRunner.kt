@@ -25,5 +25,15 @@ class CombinedSnapshotDiagnosticRunner {
         require(!output.exists())
         output.parentFile?.mkdirs()
         output.writeText(Json.encodeToString(CombinedCaptureDiagnostic.serializer(), report))
+        val plan = PlanDetailInvestigation().execute(
+            read("CANONICAL_V2_CAPTURE_FILE"),
+            requireNotNull(System.getenv("CANONICAL_V2_CAPTURE_SHA256")),
+            read("CANONICAL_V2_SUPPLEMENTAL_FILE"),
+            requireNotNull(System.getenv("CANONICAL_V2_SUPPLEMENTAL_SHA256")),
+        )
+        val planFile = File(output.parentFile, "detail-investigation.json")
+        require(!planFile.exists())
+        planFile.writeText(Json.encodeToString(DetailInvestigationPlan.serializer(), plan))
+        println("CANONICAL_V2_DETAIL_INVESTIGATION|" + planFile.readText())
     }
 }

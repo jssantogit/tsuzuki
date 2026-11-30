@@ -192,6 +192,32 @@ class CanonicalV2SnapshotTest {
     }
 
     @Test
+    fun `verified detail is never redundantly queued and partial singleton is not a hint`() {
+        val first = original()
+        val extra = supplemental(first)
+        val plan = PlanDetailInvestigation().execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        plan.targets shouldBe emptyList()
+    }
+
+    @Test
+    fun `quarantined detail is not automatically queued for replacement`() {
+        val first = original(candidate.copy(titles = setOf("Different")))
+        val extra = supplemental(first)
+        val plan = PlanDetailInvestigation().execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        plan.targets shouldBe emptyList()
+    }
+
+    @Test
     fun `different original artifact cannot authorize the supplemental capture`() {
         val first = original()
         val extra = supplemental(first)
