@@ -32,6 +32,10 @@ import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.download.model.CanonicalDownloadArtifact
 import tachiyomi.domain.tsuzuki.download.repository.CanonicalDownloadRepository
 import tachiyomi.domain.tsuzuki.download.service.CanonicalDownloadGateway
+import tachiyomi.domain.tsuzuki.identity.v2.CanonicalSupplementalIdentity
+import tachiyomi.domain.tsuzuki.identity.v2.EditorialSection
+import tachiyomi.domain.tsuzuki.identity.v2.EvidenceEntity
+import tachiyomi.domain.tsuzuki.identity.v2.EvidenceRef
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
@@ -388,6 +392,55 @@ class PrepareCanonicalChapterForReaderTest {
         coVerify(exactly = 0) { reader.preparedContent(any()) }
     }
 
+    @Test
+    fun `supplemental projection cannot open through cached or explicitly selected content`() = runTest {
+        val identity = CanonicalSupplementalIdentity(
+            "title-1",
+            EditorialSection(
+                EvidenceRef("publisher", EvidenceEntity.WORK, "work"),
+                EvidenceRef("publisher", EvidenceEntity.EDITION, "edition"),
+                "final",
+                17,
+                4,
+            ),
+        )
+        val chapter = CanonicalChapter(
+            id = "chapter-1",
+            canonicalTitleId = "title-1",
+            displayNumber = "4",
+            volume = 17,
+            type = CanonicalChapterType.SUPPLEMENTAL,
+            supplementalIdentity = identity,
+        )
+        val artifact = CanonicalDownloadArtifact(
+            canonicalChapterId = "chapter-1",
+            localUri = "content://downloads/chapter-1.cbz",
+            format = "CBZ",
+            originatingAddonId = null,
+            originatingOptionKey = null,
+            completedAt = 100L,
+            checksum = null,
+        )
+        val selected = mockk<ResolveMangaAllSelectedChapter>()
+        val reader = mockk<ResolveProviderChapterReading>()
+        val fixture = fixture(
+            preference = null,
+            providers = listOf(provider(option("mangadex"))),
+            downloadArtifact = artifact,
+            mangaAllSource = selected,
+            providerReader = reader,
+            chapterOverride = chapter,
+        )
+        fixture.prepare.execute("chapter-1").shouldBeInstanceOf<CanonicalReaderPreparation.Unavailable>()
+        fixture.prepare.execute("chapter-1", selectedOption = option("mangadex"))
+            .shouldBeInstanceOf<CanonicalReaderPreparation.Unavailable>()
+        fixture.prepare.execute("chapter-1", requestedMangaAllLanguage = "en")
+            .shouldBeInstanceOf<CanonicalReaderPreparation.Unavailable>()
+        fixture.preparer.calls shouldBe 0
+        coVerify(exactly = 0) { selected.execute(any(), any()) }
+        coVerify(exactly = 0) { reader.preparedContent(any()) }
+    }
+
     private fun fixture(
         preference: ContentPreference?,
         providers: List<ContentProvider>,
@@ -396,6 +449,7 @@ class PrepareCanonicalChapterForReaderTest {
         downloadArtifactAvailable: Boolean = true,
         mangaAllSource: ResolveMangaAllSelectedChapter? = null,
         providerReader: ResolveProviderChapterReading? = null,
+        chapterOverride: CanonicalChapter? = null,
     ): Fixture {
         val readerPreferences = CanonicalReaderPreferences(InMemoryPreferenceStore())
         val resolver = ResolveChapterContent(
@@ -407,7 +461,7 @@ class PrepareCanonicalChapterForReaderTest {
             inFlightContentResolution = InFlightContentResolution(),
             addonRepository = addonRepository,
         )
-        val chapters = FakeCanonicalChapterRepository()
+        val chapters = FakeCanonicalChapterRepository(chapterOverride)
         val reading = FakeCanonicalReadingRepository()
         val preparer = FakeChapterContentPreparer()
         val downloads = FakeCanonicalDownloadRepository(downloadArtifact)
@@ -486,8 +540,8 @@ class PrepareCanonicalChapterForReaderTest {
         }
     }
 
-    private class FakeCanonicalChapterRepository : CanonicalChapterRepository {
-        private val chapter = CanonicalChapter(
+    private class FakeCanonicalChapterRepository(chapterOverride: CanonicalChapter?) : CanonicalChapterRepository {
+        private val chapter = chapterOverride ?: CanonicalChapter(
             id = "chapter-1",
             canonicalTitleId = "title-1",
             displayNumber = "1",

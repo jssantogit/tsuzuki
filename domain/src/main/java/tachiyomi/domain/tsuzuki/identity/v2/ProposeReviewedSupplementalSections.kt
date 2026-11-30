@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
+import java.nio.charset.CharacterCodingException
 
 /** Editorial section identity is scoped to the exact work and edition. */
 @Serializable
@@ -76,8 +77,7 @@ class ProposeReviewedSupplementalSections {
         edition: EditionEvidence,
         reviews: List<ReviewedSectionRelease>,
     ): List<SupplementalSectionProposal> {
-        require(reviews.size <= 256)
-        require(reviews.map { it.releaseId }.distinct().size == reviews.size)
+        if (reviews.size > 256 || reviews.map { it.releaseId }.distinct().size != reviews.size) return emptyList()
         if (!inventory.terminalObserved || edition.state != ObservationState.COMPLETE ||
             edition.variant == EditionVariant.UNKNOWN || inventory.facet == null
         ) {
@@ -148,8 +148,15 @@ class ProposeCaptureBoundSupplementalSections {
         if (bytes.size !in 1..4_000_000) return emptyList()
         val snapshot = bytes.copyOf()
         if (EvaluateCatalogReplay.sha256(snapshot) != review.captureSha256) return emptyList()
-        val doc = Json.parseToJsonElement(snapshot.decodeToString(throwOnInvalidSequence = true)).jsonObject
-        val inventories = Json.decodeFromJsonElement<List<UnboundSourceInventory>>(doc.getValue("inventories"))
+        val inventories = try {
+            val doc = Json.parseToJsonElement(snapshot.decodeToString(throwOnInvalidSequence = true)).jsonObject
+            val element = doc["inventories"] ?: return emptyList()
+            Json.decodeFromJsonElement<List<UnboundSourceInventory>>(element)
+        } catch (_: CharacterCodingException) {
+            return emptyList()
+        } catch (_: IllegalArgumentException) {
+            return emptyList()
+        }
         if (inventories.size !in 1..8) return emptyList()
         val scope = review.scope
         val inventory = inventories.singleOrNull { it.hid == scope.inventory.hid && it.facet == scope.inventory.facet }

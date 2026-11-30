@@ -1,0 +1,3 @@
+# Supplemental Reader quarantine and capture robustness
+
+Research branch: block supplemental chapters at PrepareCanonicalChapterForReader before cached downloads, selected content or provider fallback, until an actual authorized reader resolver is designed. One Reader regression exercises all three entry paths. Capture-bound parser returns no proposals for malformed UTF-8/JSON/missing inventory/wrong shape; catches only expected decoding exceptions, refuses duplicate/oversized review batches. Two additional V2 regressions. Reader guard does not cover all download/backup entry points; no production wiring, no chapter promotion. Historical 99/112 unchanged.

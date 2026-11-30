@@ -120,4 +120,30 @@ class CanonicalV2SupplementalSectionTest {
         val bytes = capture(inventory, inventory)
         ProposeCaptureBoundSupplementalSections().execute(bytes, boundReview(bytes)) shouldBe emptyList()
     }
+
+    @Test
+    fun `malformed matching digest captures fail closed`() {
+        val proposer = ProposeCaptureBoundSupplementalSections()
+        val invalid = listOf(
+            byteArrayOf(0xc3.toByte(), 0x28),
+            "{".encodeToByteArray(),
+            "[]".encodeToByteArray(),
+            "{}".encodeToByteArray(),
+            """{"inventories":1}""".encodeToByteArray(),
+        )
+        invalid.forEach { bytes ->
+            proposer.execute(bytes, boundReview(bytes)) shouldBe emptyList()
+        }
+    }
+
+    @Test
+    fun `duplicate or oversized review batches fail closed`() {
+        val bytes = capture(inventory)
+        val bound = boundReview(bytes)
+        val proposer = ProposeCaptureBoundSupplementalSections()
+        proposer.execute(bytes, bound.copy(scope = bound.scope.copy(reviews = listOf(review, review)))) shouldBe
+            emptyList()
+        proposer.execute(bytes, bound.copy(scope = bound.scope.copy(reviews = List(257) { review }))) shouldBe
+            emptyList()
+    }
 }

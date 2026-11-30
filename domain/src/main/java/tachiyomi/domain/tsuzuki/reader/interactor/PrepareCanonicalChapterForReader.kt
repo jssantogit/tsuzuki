@@ -81,6 +81,15 @@ class PrepareCanonicalChapterForReader(
                     started,
                     CanonicalReaderPreparation.Unavailable(canonicalChapterId),
                 )
+            // Editorial identity alone is not an authorized reading target.
+            // Block before cache reuse, explicit options, or provider fallback.
+            if (chapter.supplementalIdentity != null) {
+                return complete(
+                    trace,
+                    started,
+                    CanonicalReaderPreparation.Unavailable(canonicalChapterId),
+                )
+            }
             // Bind subsequent Reader events to the same pseudonymous title
             // reference used by chapter discovery and reconciliation logs.
             trace = trace.copy(
