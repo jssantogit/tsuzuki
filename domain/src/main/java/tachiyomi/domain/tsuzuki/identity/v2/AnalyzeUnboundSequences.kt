@@ -7,6 +7,18 @@ import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import java.text.Normalizer
 import java.util.Locale
 
+/** Source-local evidence only; offsets are observations, never extrapolated. */
+@Serializable
+data class SeasonalSequenceDiagnostic(
+    val season: Int,
+    val volume: Int?,
+    val releases: List<SeasonalChapterObservation>,
+    val repeatedLocalNumbers: List<Int>,
+    val conflictingLocalNumbers: List<Int>,
+    val conflictingCollectionNumbers: List<Int>,
+    val observedOffsets: Set<Int>,
+)
+
 @Serializable
 data class SequenceInventoryDiagnostic(
     val hid: String,
@@ -19,6 +31,8 @@ data class SequenceInventoryDiagnostic(
     val foreignLanguage: Int,
     val unknownLanguage: Int,
     val repeatedNumbers: List<Int>,
+    val seasonalSequences: List<SeasonalSequenceDiagnostic> = emptyList(),
+    val unresolvedSeasonalLabels: Int = 0,
 )
 
 /** Candidate title correspondence is not a reviewed chapter anchor. */
@@ -56,6 +70,7 @@ data class UnboundSequenceDiagnostic(
 class AnalyzeUnboundSequences {
     private val parser = ParseCanonicalChapterLabel()
     private val volumes = ParseCanonicalChapterVolume()
+    private val seasonal = ObserveSeasonalChapterNumbering()
 
     private data class Row(
         val release: UnboundSourceRelease,
@@ -81,6 +96,10 @@ class AnalyzeUnboundSequences {
         val summaries = sorted.map { inv ->
             val all = rows.getValue(inv.hid)
             val numbered = eligible.getValue(inv.hid)
+            val seasonalRows = inv.releases.filter {
+                it.reportedLanguage == facet && seasonal.hasExplicitSeasonMarker(it)
+            }
+            val seasonalObservations = seasonalRows.mapNotNull(seasonal::execute)
             SequenceInventoryDiagnostic(
                 inv.hid,
                 inv.stop,
@@ -92,6 +111,8 @@ class AnalyzeUnboundSequences {
                 all.count { it.release.reportedLanguage != null && it.release.reportedLanguage != facet },
                 all.count { it.release.reportedLanguage == null },
                 numbered.groupBy { requireNotNull(it.number) }.filterValues { it.size > 1 }.keys.sorted(),
+                summarizeSeasons(seasonalObservations),
+                seasonalRows.size - seasonalObservations.size,
             )
         }
         val pairs = sorted.flatMapIndexed { index, left ->
@@ -129,6 +150,23 @@ class AnalyzeUnboundSequences {
         return UnboundSequenceDiagnostic(provider, facet, summaries, pairs)
     }
 
+    private fun summarizeSeasons(observations: List<SeasonalChapterObservation>): List<SeasonalSequenceDiagnostic> =
+        observations.groupBy { it.season to it.volume }.entries
+            .sortedWith(compareBy({ it.key.first }, { it.key.second ?: 0 }))
+            .map { (key, rows) ->
+                val local = rows.groupBy { it.seasonChapter }
+                val collection = rows.filter { it.collectionNumber != null }.groupBy { requireNotNull(it.collectionNumber) }
+                SeasonalSequenceDiagnostic(
+                    key.first,
+                    key.second,
+                    rows.sortedBy { it.releaseId },
+                    local.filterValues { it.size > 1 }.keys.sorted(),
+                    local.filterValues { group -> group.mapNotNull { it.collectionNumber }.distinct().size > 1 }.keys.sorted(),
+                    collection.filterValues { group -> group.map { it.seasonChapter }.distinct().size > 1 }.keys.sorted(),
+                    rows.mapNotNull { row -> row.collectionNumber?.minus(row.seasonChapter) }.toSortedSet(),
+                )
+            }
+
     private fun parse(release: UnboundSourceRelease): Row {
         val identity = parser.execute(release.label).identity
         val assessment = volumes.assessSourceVolume(release.label, release.volume)
@@ -138,7 +176,8 @@ class AnalyzeUnboundSequences {
                 identity.part == null &&
                 identity.alphaSuffix == null &&
                 identity.numberingKind == null &&
-                assessment.rejection == null
+                assessment.rejection == null &&
+                !seasonal.hasExplicitSeasonMarker(release)
         }
         return Row(
             release,

@@ -20,6 +20,14 @@ data class SeasonalChapterObservation(
  * concatenate seasons, discard variants or authorize a chapter.
  */
 class ObserveSeasonalChapterNumbering {
+    /** A recognizable marker is not necessarily a consistent observation. */
+    fun hasExplicitSeasonMarker(release: UnboundSourceRelease): Boolean {
+        val label = normalize(release.label)
+        val chapterLabel = VOLUME.matchEntire(label)?.groupValues?.get(2) ?: label
+        val localLabel = COLLECTION.matchEntire(chapterLabel)?.groupValues?.get(2) ?: chapterLabel
+        return season(localLabel) != null || season(normalize(release.title.orEmpty())) != null
+    }
+
     fun execute(release: UnboundSourceRelease): SeasonalChapterObservation? {
         val label = normalize(release.label)
         val title = normalize(release.title.orEmpty())
