@@ -151,9 +151,13 @@ class CanonicalV2PendingCaptureInstrumentedTest {
             val refused = discovery.queryReceipts.any {
                 it.httpStatus in setOf(401, 403, 429) || it.failureCode == "SKIPPED_AFTER_REFUSAL"
             }
-            val inventories = if (refused) emptyList() else candidates.filterKeys { it !in overflow }.values.flatten().sorted().map { hid ->
-                CaptureUnboundSourceInventory(actualGateway, System::currentTimeMillis)
-                    .execute(ProviderBindingRef(id, "en", hid), maxPages = 12)
+            val inventories = if (refused) {
+                emptyList()
+            } else {
+                candidates.filterKeys { it !in overflow }.values.flatten().sorted().map { hid ->
+                    CaptureUnboundSourceInventory(actualGateway, System::currentTimeMillis)
+                        .execute(ProviderBindingRef(id, "en", hid), maxPages = 12)
+                }
             }
             val capture = Capture(
                 requestSha,
