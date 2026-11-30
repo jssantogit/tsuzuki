@@ -100,9 +100,9 @@ class MangaFireInventoryEvidenceIsolationTest {
                 val body = when (page) {
                     "1" -> """
                         {"items":[
-                          {"id":"101","number":510,"name":"S7-44","type":"fan","language":"en"},
-                          {"id":"102","number":510,"name":"S7-44","type":"official","language":"en"},
-                          {"id":"103","number":510,"name":"S7-45","type":"fan","language":"en"}
+                          {"id":"101","number":510,"name":"S7-44","type":"fan","language":"en","createdAt":123},
+                          {"id":"102","number":510,"name":"S7-44","type":"official","language":"en","createdAt":456},
+                          {"id":"103","number":510,"name":"S7-45","type":"fan","language":"en","createdAt":789}
                         ],"meta":{"hasNext":true,"lastPage":2}}
                     """.trimIndent()
                     "2" -> """
@@ -154,6 +154,9 @@ class MangaFireInventoryEvidenceIsolationTest {
                 listOf("mangafire:101", "mangafire:102", "mangafire:103", "mangafire:104"),
                 inventory.releases.map { it.id },
             )
+            assertEquals(listOf(510.0, 510.0, 510.0, 511.0), inventory.releases.map { it.rawNumber })
+            assertEquals(listOf("fan", "official", "fan", null), inventory.releases.map { it.scanlationGroup })
+            assertEquals(listOf(123000L, 456000L, 789000L, null), inventory.releases.map { it.releaseDateMillis })
             val observations = inventory.releases.map { ObserveSeasonalChapterNumbering().execute(it) }
             assertEquals(listOf(44, 44, 45, 46), observations.map { it?.seasonChapter })
             assertEquals(3, calls.get())
