@@ -65,6 +65,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinSearchHighlight
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.tachiyomi.R
@@ -199,7 +200,7 @@ fun TsuzukiSearchScreen(
                             MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
                         }
                     } else {
-                        catalogItems(resultGroups, onResultClick)
+                        catalogItems(resultGroups, state.query, onResultClick)
                     }
                 }
                 is SearchState.Empty -> item(key = "empty") {
@@ -434,6 +435,7 @@ private fun DiscoverSection(
 
 private fun LazyListScope.catalogItems(
     groups: List<Pair<CatalogItemFormat, List<CatalogItem>>>,
+    query: String,
     onResultClick: (CatalogItem) -> Unit,
 ) {
     items(
@@ -456,6 +458,7 @@ private fun LazyListScope.catalogItems(
                     SearchCompactCard(
                         item = result,
                         year = metadataStartYear(result.startDate),
+                        highlightQuery = query,
                         onClick = { onResultClick(result) },
                     )
                 }
@@ -471,6 +474,7 @@ internal fun SearchCompactCard(
     year: String? = null,
     onForegroundLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
     onAtmosphereLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
+    highlightQuery: String = "",
 ) {
     val colors = defaultSkinColors()
     Column(
@@ -486,8 +490,10 @@ internal fun SearchCompactCard(
             onForegroundLoadEvent = onForegroundLoadEvent,
             onAtmosphereLoadEvent = onAtmosphereLoadEvent,
         )
+        val title = item.preferredDisplayTitle()
+        val highlightedTitle = remember(title, highlightQuery) { defaultSkinSearchHighlight(title, highlightQuery) }
         Text(
-            text = item.preferredDisplayTitle(),
+            text = highlightedTitle,
             color = colors.foreground,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
