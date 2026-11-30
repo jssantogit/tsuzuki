@@ -51,6 +51,14 @@ internal data class CatalogViewFilters(
     }
 }
 
+/** A filter can be opened only when there is a real facet or an applied filter to clear. */
+internal fun catalogViewFiltersAvailable(items: List<CatalogItem>, filters: CatalogViewFilters): Boolean =
+    filters.active || items.any {
+        it.format != CatalogItemFormat.UNKNOWN ||
+            it.status != CatalogItemStatus.UNKNOWN ||
+            it.genres.any(String::isNotBlank)
+    }
+
 private fun <T> Set<T>.toggled(value: T): Set<T> = if (value in this) this - value else this + value
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,6 +80,10 @@ internal fun CatalogViewFilterSheet(
         items.flatMap { it.genres }.map(String::trim).filter(String::isNotBlank).toSet() +
             filters.genres
         ).sorted()
+    val formats = (items.map { it.format }.toSet() + filters.formats)
+        .filter { it != CatalogItemFormat.UNKNOWN }.sortedBy { it.ordinal }
+    val statuses = (items.map { it.status }.toSet() + filters.statuses)
+        .filter { it != CatalogItemStatus.UNKNOWN }.sortedBy { it.ordinal }
     DefaultSkinSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth()
@@ -124,33 +136,35 @@ internal fun CatalogViewFilterSheet(
                         .verticalScroll(rootScroll),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_library_format))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        (items.map { it.format }.toSet() + filters.formats)
-                            .filter { it != CatalogItemFormat.UNKNOWN }.sortedBy { it.ordinal }.forEach { format ->
+                    if (formats.isNotEmpty()) {
+                        DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_library_format))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            formats.forEach { format ->
                                 DefaultSkinChoiceChip(
                                     text = catalogViewFormatLabel(format),
                                     selected = format in filters.formats,
                                     onClick = { onChange(filters.copy(formats = filters.formats.toggled(format))) },
                                 )
                             }
+                        }
                     }
-                    DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_details_publication))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        (items.map { it.status }.toSet() + filters.statuses)
-                            .filter { it != CatalogItemStatus.UNKNOWN }.sortedBy { it.ordinal }.forEach { status ->
+                    if (statuses.isNotEmpty()) {
+                        DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_details_publication))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            statuses.forEach { status ->
                                 DefaultSkinChoiceChip(
                                     text = catalogViewStatusLabel(status),
                                     selected = status in filters.statuses,
                                     onClick = { onChange(filters.copy(statuses = filters.statuses.toggled(status))) },
                                 )
                             }
+                        }
                     }
                     if (genres.isNotEmpty()) {
                         DefaultSkinNavigationRow(

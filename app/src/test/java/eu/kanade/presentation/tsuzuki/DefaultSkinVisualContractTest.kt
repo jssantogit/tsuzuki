@@ -959,7 +959,7 @@ class DefaultSkinVisualContractTest {
     fun `catalog search expands its existing field without duplicating the filter action`() {
         val search = readSource("search/TsuzukiSearchScreen.kt")
         val field = sourceBlockStartingAt(search, "private fun SearchField(")
-        search shouldContain "if (!searchFocused)"
+        search shouldContain "if (!searchFocused && filtersAvailable)"
         search shouldContain "onFocusChange = { searchFocused = it }"
         field shouldContain ".onFocusChanged { onFocusChange(it.isFocused) }"
         field shouldContain ".animateContentSize()"
@@ -1488,6 +1488,24 @@ class DefaultSkinVisualContractTest {
         auth shouldContain "Spacer(Modifier.height(8.dp))"
         auth shouldContain "onClick = onForgotPassword"
         auth shouldContain "enabled = !state.isWorking"
+    }
+
+    @Test
+    fun `catalog filters hide unavailable facets while retaining reset for active filters`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        search shouldContain "catalogViewFiltersAvailable(filterItems, filters)"
+        search shouldContain "if (!searchFocused && filtersAvailable)"
+        search shouldContain "if (showFilters && filtersAvailable)"
+        search shouldContain "if (!filtersAvailable) showFilters = false"
+        search shouldContain "if (filtersAvailable)"
+        filters shouldContain "filters.active || items.any"
+        filters shouldContain "it.format != CatalogItemFormat.UNKNOWN"
+        filters shouldContain "it.status != CatalogItemStatus.UNKNOWN"
+        filters shouldContain "if (formats.isNotEmpty())"
+        filters shouldContain "if (statuses.isNotEmpty())"
+        filters shouldContain "if (genres.isNotEmpty())"
+        filters shouldContain "onChange(CatalogViewFilters())"
     }
 
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")

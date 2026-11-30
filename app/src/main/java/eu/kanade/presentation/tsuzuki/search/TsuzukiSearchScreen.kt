@@ -74,6 +74,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
+import eu.kanade.presentation.tsuzuki.components.catalogViewFiltersAvailable
 import eu.kanade.presentation.tsuzuki.components.catalogViewFormatLabel
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
@@ -151,6 +152,11 @@ fun TsuzukiSearchScreen(
         else -> emptyList()
     }
 
+    val filtersAvailable = catalogViewFiltersAvailable(filterItems, filters)
+    LaunchedEffect(filtersAvailable) {
+        if (!filtersAvailable) showFilters = false
+    }
+
     LaunchedEffect(observedFormats, currentFormats) {
         val additions = currentFormats.filterNot(observedFormats::contains)
         if (observedFormats.isEmpty()) {
@@ -201,7 +207,7 @@ fun TsuzukiSearchScreen(
                             text = stringResource(MR.strings.tsuzuki_navigation_search),
                             modifier = Modifier.weight(1f),
                         )
-                        if (!searchFocused) {
+                        if (!searchFocused && filtersAvailable) {
                             SearchFilterAction(active = filters.active, onClick = { showFilters = true })
                         }
                     }
@@ -218,6 +224,7 @@ fun TsuzukiSearchScreen(
                         focused = searchFocused,
                         onFocusChange = { searchFocused = it },
                         filtersActive = filters.active,
+                        filtersAvailable = filtersAvailable,
                         onShowFilters = { showFilters = true },
                         onClear = {
                             cancelRecentClearFeedback()
@@ -315,7 +322,7 @@ fun TsuzukiSearchScreen(
             }
         }
     }
-    if (showFilters) {
+    if (showFilters && filtersAvailable) {
         CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
     }
 }
@@ -329,6 +336,7 @@ private fun SearchField(
     focused: Boolean,
     onFocusChange: (Boolean) -> Unit,
     filtersActive: Boolean,
+    filtersAvailable: Boolean,
     onShowFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -338,7 +346,7 @@ private fun SearchField(
         label = "searchFieldOutline",
     )
     Surface(
-        modifier = modifier.animateContentSize().heightIn(min = 54.dp),
+        modifier = modifier.animateContentSize().heightIn(min = 48.dp),
         shape = DefaultSkinShape.Field,
         color = colors.surface,
         contentColor = colors.foreground,
@@ -348,7 +356,7 @@ private fun SearchField(
     ) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 16.dp, end = 6.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -389,7 +397,7 @@ private fun SearchField(
                         )
                     }
                 } else {
-                    Spacer(Modifier.size(42.dp))
+                    Spacer(Modifier.size(48.dp))
                 }
             }
             if (focused) {
@@ -409,7 +417,9 @@ private fun SearchField(
                             tint = if (query.isNotBlank()) colors.foreground else colors.secondary,
                         )
                     }
-                    SearchFilterAction(active = filtersActive, onClick = onShowFilters)
+                    if (filtersAvailable) {
+                        SearchFilterAction(active = filtersActive, onClick = onShowFilters)
+                    }
                 }
             }
         }
@@ -448,9 +458,9 @@ private fun LazyListScope.needsIntegrationContent(
     }
     item {
         val colors = defaultSkinColors()
-        DefaultSkinCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        DefaultSkinCard(modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
@@ -467,7 +477,7 @@ private fun LazyListScope.needsIntegrationContent(
                 DefaultSkinPrimaryButton(
                     text = stringResource(MR.strings.tsuzuki_search_configure_integrations),
                     onClick = onOpenIntegrations,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
         }
