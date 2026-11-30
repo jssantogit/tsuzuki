@@ -59,7 +59,13 @@ class SupplementalCandidateSqlDelightTest {
         System.setProperty("org.sqlite.lib.path", temp.toString())
         open(create = true)
         database.tsuzuki_titlesQueries.insertTsuzukiTitle("title", "Synthetic", "SOURCE_ONLY", 1L, 1L)
-        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity("title", "synthetic", "work", true, 1L)
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title",
+            "synthetic",
+            "work",
+            true,
+            1L,
+        )
         observeSource("AUTHOR_CORROBORATED", 2L)
     }
 
