@@ -62,4 +62,21 @@ class CanonicalV2SupplementalSectionTest {
         val other = review.copy(releaseId = otherRelease.id, section = section.copy(sectionId = "different"))
         ProposeReviewedSupplementalSections().execute(expanded, edition, listOf(review, other)) shouldBe emptyList()
     }
+    @Test
+    fun `review scope rejects modified inventory even with unchanged numbering`() {
+        val proposer = ProposeReviewedSupplementalSections()
+        val scope = SupplementalSectionReviewScope(inventory, edition, listOf(review))
+        proposer.execute(inventory, edition, scope).single().section shouldBe section
+        val changed = inventory.copy(releases = listOf(release.copy(volume = null)))
+        proposer.execute(changed, edition, scope) shouldBe emptyList()
+    }
+
+    @Test
+    fun `review scope rejects changed edition snapshot and additional releases`() {
+        val proposer = ProposeReviewedSupplementalSections()
+        val scope = SupplementalSectionReviewScope(inventory, edition, listOf(review))
+        proposer.execute(inventory, edition.copy(variant = EditionVariant.UNKNOWN), scope) shouldBe emptyList()
+        val expanded = inventory.copy(releases = listOf(release, release.copy(id = "another")))
+        proposer.execute(expanded, edition, scope) shouldBe emptyList()
+    }
 }
