@@ -24,6 +24,10 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/collections/capability/**'
       - 'app/src/test/java/eu/kanade/tachiyomi/ui/tsuzuki/collections/**'
       - 'app/src/test/java/eu/kanade/presentation/tsuzuki/components/**'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/DefaultSkinVisualContractTest.kt'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/ReaderEditionDefaultSkinContractTest.kt'
+      - 'app/src/main/java/eu/kanade/presentation/reader/**'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_search.xml'
       - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/*CollectionQueryProvider.kt'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/kitsu/collections/**'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/home/GetHomeHeroTest.kt'
@@ -54,13 +58,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
         with:
           cache-read-only: true
-      - name: Compile and run Home and Collections regressions
+      - name: Compile and run Home, Collections and Default Skin regressions
         shell: bash
         run: |
           run_gate() {
             ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
             :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' --tests '*CollectionProviderSwitchPlannerTest' \
-            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' --tests '*SettingsTsuzukiAccountContractTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinVisualContractTest' --tests '*ReaderEditionDefaultSkinContractTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' --tests '*SettingsTsuzukiAccountContractTest' \
               --stacktrace
           }
           # Retry only an explicitly reported transient Maven rate limit, never a test or lint failure.
