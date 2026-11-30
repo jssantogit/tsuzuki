@@ -1193,7 +1193,7 @@ class DefaultSkinVisualContractTest {
         home shouldContain "text = folder.title"
         home shouldContain "onClick = { onFolder(folder.folderId) }"
         home shouldContain "MaterialSymbols.Rounded.Folder"
-        home shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        home shouldContain "DefaultSkinContinueReadingCard("
     }
 
     @Test
@@ -1312,6 +1312,23 @@ class DefaultSkinVisualContractTest {
         val search = readSource("search/TsuzukiSearchScreen.kt")
         search shouldContain "resultGroups.isNotEmpty() && selectedFormat != null && effectiveFormat == null"
         search shouldContain "selectedFormat = null"
+    }
+
+    @Test
+    fun `home and profile share reading checkpoint visuals without losing callbacks`() {
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val card = readSource("components/DefaultSkinContinueReadingCard.kt")
+        home shouldContain "DefaultSkinContinueReadingCard("
+        home shouldContain "onLoadEvent = { trace.recordArtworkLoad(it) }"
+        profile shouldContain "DefaultSkinContinueReadingCard("
+        profile shouldContain "stateDescription = accessibilityPosition"
+        profile shouldContain "onClick = { onContinueReading(item) }"
+        card shouldContain "onClick = onClick"
+        card shouldContain "onLoadEvent = onLoadEvent"
+        card shouldContain "fallbackData = listOf(item.sourceCover, item.sourceCover?.url)"
+        card shouldContain "if (item.lastPageRead > 0)"
+        card shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
     }
 
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")

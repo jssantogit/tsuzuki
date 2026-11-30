@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -29,16 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -162,7 +159,6 @@ fun TsuzukiProfileScreen(
                     val item = readingItems[page]
                     ContinueReadingCard(
                         item = item,
-                        colors = colors,
                         accessibilityPosition = stringResource(
                             MR.strings.tsuzuki_profile_pager_position,
                             page + 1,
@@ -345,62 +341,15 @@ private fun ProfileSectionTitle(title: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ContinueReadingCard(
     item: HomeContinueReadingItem,
-    colors: DefaultSkinColors,
     accessibilityPosition: String,
     onClick: () -> Unit,
 ) {
-    DefaultSkinCard(
+    DefaultSkinContinueReadingCard(
+        item = item,
+        chapterLabel = stringResource(MR.strings.tsuzuki_profile_reading_checkpoint, item.chapterDisplayNumber),
+        modifier = Modifier.fillMaxWidth().semantics { stateDescription = accessibilityPosition },
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 112.dp)
-            .semantics { stateDescription = accessibilityPosition },
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MangaCover.Book(
-                data = item.coverUrl ?: item.sourceCover,
-                fallbackData = listOf(item.sourceCover, item.sourceCover?.url),
-                contentDescription = item.title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.width(64.dp),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        MR.strings.tsuzuki_profile_reading_checkpoint,
-                        item.chapterDisplayNumber,
-                    ),
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.lastPageRead > 0) {
-                    Text(
-                        text = stringResource(MR.strings.tsuzuki_home_page, item.lastPageRead),
-                        modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.foreground,
-                    )
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable

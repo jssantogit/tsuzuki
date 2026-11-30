@@ -49,14 +49,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.ui.tsuzuki.home.TsuzukiHomeScreenState
 import kotlinx.coroutines.delay
@@ -402,7 +401,6 @@ private fun ContinueReadingCard(
     onClick: () -> Unit,
 ) {
     val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
-    val colors = defaultSkinColors()
     val trace = remember(item.canonicalTitleId, recorder.sessionId) {
         DiagnosticTrace.start(
             recorder = recorder,
@@ -411,51 +409,13 @@ private fun ContinueReadingCard(
             subsystem = DiagnosticSubsystem.IMAGE,
         )
     }
-    DefaultSkinCard(
-        onClick = onClick,
+    DefaultSkinContinueReadingCard(
+        item = item,
+        chapterLabel = stringResource(MR.strings.tsuzuki_details_chapter_label, item.chapterDisplayNumber),
         modifier = Modifier.width(304.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MangaCover.Book(
-                data = item.coverUrl ?: item.sourceCover,
-                fallbackData = listOf(item.sourceCover, item.sourceCover?.url),
-                contentDescription = item.title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.width(68.dp),
-                onLoadEvent = { trace.recordArtworkLoad(it) },
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.foreground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_details_chapter_label, item.chapterDisplayNumber),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondary,
-                )
-                if (item.lastPageRead > 0) {
-                    Text(
-                        text = stringResource(MR.strings.tsuzuki_home_page, item.lastPageRead),
-                        modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.foreground,
-                    )
-                }
-            }
-        }
-    }
+        onClick = onClick,
+        onLoadEvent = { trace.recordArtworkLoad(it) },
+    )
 }
 
 @Composable
