@@ -1,0 +1,5 @@
+# V1 / V2 comparison contract
+
+V1 tape records the actual unchanged resolver's exact search queries (sort, filters, offset, limit), ordered returned rows, total/continuation and detail attempts. Explicit failures are distinct from missing or cancelled calls. A replay with unmatched or unused calls is NOT_REPLAYABLE. Timing-sensitive cancellation is intentionally not reproduced. Only identity-relevant fields are retained; no artwork, scores, user data, raw HTTP or credentials.
+
+V2 capture uses a different discovery policy (e.g. sort and page size). Its normalized evidence is not sufficient to reconstruct V1 pages. Do not claim paired-input parity yet. The next adapter layer must share identical request keys in a bounded acquisition session and record distinct queries separately, then compare both engines against the same independently reviewed work/edition/release oracle. Separate acquisition coverage from decision accuracy. Current V1 tape is scoped to the default unconstrained bibliographic resolver; historical creator/edition constraints and Reader not reproduced. No live capture or production integration in this change.
