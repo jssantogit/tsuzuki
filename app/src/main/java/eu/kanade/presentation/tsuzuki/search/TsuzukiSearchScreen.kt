@@ -123,6 +123,10 @@ fun TsuzukiSearchScreen(
         else -> false
     }
     val recentClearedMessage = stringResource(MR.strings.tsuzuki_search_recent_cleared)
+    val cancelRecentClearFeedback: () -> Unit = {
+        awaitingRecentClear = false
+        feedbackHostState.currentSnackbarData?.dismiss()
+    }
     LaunchedEffect(awaitingRecentClear, recentClearConfirmed) {
         if (awaitingRecentClear && recentClearConfirmed) {
             // Keep the effect alive until the feedback completes; no success on Loading or Error.
@@ -190,13 +194,20 @@ fun TsuzukiSearchScreen(
                     }
                     SearchField(
                         query = query,
-                        onQueryChange = onQueryChange,
-                        onSearch = onSearch,
+                        onQueryChange = {
+                            cancelRecentClearFeedback()
+                            onQueryChange(it)
+                        },
+                        onSearch = {
+                            cancelRecentClearFeedback()
+                            onSearch(it)
+                        },
                         focused = searchFocused,
                         onFocusChange = { searchFocused = it },
                         filtersActive = filters.active,
                         onShowFilters = { showFilters = true },
                         onClear = {
+                            cancelRecentClearFeedback()
                             onQueryChange("")
                             onRetry()
                         },
@@ -212,7 +223,10 @@ fun TsuzukiSearchScreen(
                 }
                 is SearchState.NeedsIntegration -> needsIntegrationContent(
                     state.recentSearches,
-                    onRecentSearch,
+                    {
+                        cancelRecentClearFeedback()
+                        onRecentSearch(it)
+                    },
                     onOpenIntegrations,
                 )
                 is SearchState.Discover -> {
@@ -223,7 +237,10 @@ fun TsuzukiSearchScreen(
                     )
                     discoverContent(
                         filtered,
-                        onRecentSearch,
+                        {
+                            cancelRecentClearFeedback()
+                            onRecentSearch(it)
+                        },
                         {
                             awaitingRecentClear = true
                             onClearRecent()

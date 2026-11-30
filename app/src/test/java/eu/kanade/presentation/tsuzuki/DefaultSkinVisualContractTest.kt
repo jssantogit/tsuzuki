@@ -29,7 +29,8 @@ class DefaultSkinVisualContractTest {
             .substringBefore("@Composable\nprivate fun ChapterJumpSheet(")
 
         toolbar shouldContain "onImportEpub: (() -> Unit)? = null"
-        toolbar shouldContain "Text(stringResource(MR.strings.tsuzuki_epub_import_action)"
+        toolbar shouldContain "DefaultSkinContextMenuItem("
+        toolbar shouldContain "title = stringResource(MR.strings.tsuzuki_epub_import_action)"
         toolbar shouldContain "action()"
         inventory shouldNotContain "MR.strings.tsuzuki_epub_import_action"
         inventory shouldNotContain "onImportEpub"
@@ -125,7 +126,8 @@ class DefaultSkinVisualContractTest {
     fun `advanced filters reuse the live provider result preview instead of showing a blind form`() {
         val screen = readSource("collections/ListBuilderScreen.kt")
         screen shouldContain "item(key = \"advanced_live_preview\")"
-        screen shouldContain "ListBuilderPreviewContent(editor, previewState)"
+        screen shouldContain "ListBuilderPreviewContent(previewState)"
+        screen shouldContain "previewState is CollectionDraftPreviewState.Content && previewState.items.isNotEmpty()"
         screen shouldContain "onPreviewDraft(draft)"
     }
 
@@ -336,7 +338,7 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `settings routes keep approved destinations in their visual macrogroups`() {
         val settings = readSettingsSource("SettingsMainScreen.kt")
-        val groups = settings.substringAfter("private val settingsGroups = listOf(")
+        val groups = settings.substringAfter("internal val settingsGroups = listOf(")
         val account = groups.substringAfter("key = \"account\"").substringBefore("key = \"experience\"")
         val experience = groups.substringAfter("key = \"experience\"").substringBefore("key = \"content\"")
         listOf("account", "experience", "content", "data", "system", "about").forEach { key ->
@@ -495,7 +497,7 @@ class DefaultSkinVisualContractTest {
         header shouldContain "cursorBrush = SolidColor(colors.accent)"
         header shouldContain "val searchLabel = stringResource(MR.strings.tsuzuki_library_search)"
         header shouldContain "contentDescription = searchLabel"
-        header shouldContain "shape = DefaultSkinShape.Control"
+        header shouldContain "shape = DefaultSkinShape.Field"
         header shouldContain "colors.outline"
         header shouldContain "color = colors.surface"
         header shouldContain "color = colors.foreground"
@@ -505,7 +507,7 @@ class DefaultSkinVisualContractTest {
         header shouldContain "if (query.isNotEmpty())"
         header shouldContain "contentDescription = stringResource(MR.strings.tsuzuki_library_clear_search)"
         header shouldContain "onClick = { onQueryChange(\"\") }"
-        header shouldContain "IconButton(onClick = onShowFilters)"
+        header shouldContain "DefaultSkinToolbarAction(onClick = onShowFilters)"
         header shouldNotContain "KeyboardActions("
         header shouldNotContain "DefaultSkinTextField("
         header shouldNotContain "DefaultSkinTextAction("
@@ -540,7 +542,7 @@ class DefaultSkinVisualContractTest {
         integrations shouldNotContain "DefaultSkinPageTitle("
         providers shouldContain "SettingsPageHeader("
         detail shouldContain "SettingsPageHeader("
-        tracking shouldContain "DefaultSkinPageTitle("
+        tracking shouldContain "SettingsPageHeader("
         integrations shouldNotContain "TopAppBar("
         providers shouldNotContain "TopAppBar("
         detail shouldNotContain "TopAppBar("
@@ -660,7 +662,7 @@ class DefaultSkinVisualContractTest {
 
         auth shouldContain "DefaultSkinSpacing.PageHorizontal"
         auth shouldContain "DefaultSkinFormField("
-        auth shouldContain "Modifier.heightIn(min = 48.dp)"
+        auth shouldContain "Modifier.align(Alignment.End).heightIn(min = 48.dp)"
         auth shouldContain "DefaultSkinSecondaryButton("
         auth shouldNotContain "DefaultSkinTextAction("
         auth shouldContain "onLogin(email, password)"
@@ -719,7 +721,7 @@ class DefaultSkinVisualContractTest {
         installedRow shouldContain ".clickable(role = Role.Button, onClick = onOpen)"
         installedRow shouldContain "role = Role.Switch"
         installedRow shouldContain "contentDescription = descriptor.name"
-        installedRow shouldContain "DefaultSkinTag(text = capability.id)"
+        installedRow shouldContain "DefaultSkinTag(text = providerCapabilityDisplayName(capability.id))"
         installedRow shouldNotContain "DefaultSkinChoiceChip("
 
         detail shouldContain "SettingsCanvas {"
@@ -938,6 +940,8 @@ class DefaultSkinVisualContractTest {
         search shouldContain "is SearchState.NeedsIntegration -> state.recentSearches.isEmpty()"
         search shouldContain "if (awaitingRecentClear && recentClearConfirmed)"
         search shouldContain "feedbackHostState.showSnackbar(recentClearedMessage)"
+        search shouldContain "feedbackHostState.currentSnackbarData?.dismiss()"
+        search shouldContain "cancelRecentClearFeedback()"
         search shouldContain "awaitingRecentClear = true"
         search shouldContain "onClearRecent()"
         surfaces shouldContain "fun DefaultSkinFeedbackHost("
