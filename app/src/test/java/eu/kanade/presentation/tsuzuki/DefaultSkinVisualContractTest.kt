@@ -912,6 +912,23 @@ class DefaultSkinVisualContractTest {
         field shouldContain "IconButton(onClick = onClear)"
     }
 
+    @Test
+    fun `recent searches share one surface and retain access to every stored query`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val recent = sourceBlockStartingAt(search, "private fun RecentSearches(")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        recent shouldContain "DefaultSkinListSurface("
+        recent shouldContain "DefaultSkinListActionRow("
+        recent shouldContain "if (expanded) searches else searches.take(3)"
+        recent shouldContain "searches.size > 3"
+        recent shouldContain "onClick = { onSearch(search) }"
+        recent shouldContain "onClick = { expanded = !expanded }"
+        recent shouldContain "DefaultSkinToolbarAction(onClick = onClear)"
+        recent shouldNotContain "LazyRow("
+        surfaces shouldContain ".heightIn(min = 48.dp)"
+        surfaces shouldContain ".clickable(role = Role.Button, onClick = onClick)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

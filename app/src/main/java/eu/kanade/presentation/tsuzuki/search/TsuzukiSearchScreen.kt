@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,8 @@ import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
@@ -77,6 +80,9 @@ import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverBlock
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverKind
 import eu.kanade.tachiyomi.ui.tsuzuki.search.SearchState
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.ExpandLess
+import mihon.icons.materialsymbols.rounded.ExpandMore
 import mihon.icons.materialsymbols.rounded.FilterList
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -405,44 +411,64 @@ private fun RecentSearches(
     onClear: (() -> Unit)?,
 ) {
     val colors = defaultSkinColors()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val visibleSearches = if (expanded) searches else searches.take(3)
+    val canExpand = searches.size > 3
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        DefaultSkinContextHeader(
+            modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
         ) {
-            DefaultSkinSectionLabel(text = "Buscas recentes")
+            DefaultSkinSectionLabel(
+                text = stringResource(MR.strings.tsuzuki_search_recent),
+                modifier = Modifier.weight(1f),
+            )
             if (onClear != null) {
-                Text(
-                    text = "Limpar",
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onClear),
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                )
+                DefaultSkinToolbarAction(onClick = onClear) {
+                    Icon(
+                        MaterialSymbols.Rounded.Delete,
+                        contentDescription = stringResource(MR.strings.tsuzuki_search_clear_recent),
+                        tint = colors.secondary,
+                    )
+                }
             }
         }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        DefaultSkinListSurface(
+            modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
         ) {
-            items(items = searches, key = { it }) { search ->
-                Surface(
-                    modifier = Modifier.clickable(role = Role.Button) { onSearch(search) },
-                    shape = DefaultSkinShape.Pill,
-                    color = colors.surface,
-                    contentColor = colors.foreground,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
+            visibleSearches.forEachIndexed { index, search ->
+                DefaultSkinListActionRow(
+                    onClick = { onSearch(search) },
+                    showDivider = index < visibleSearches.lastIndex || canExpand,
                 ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search_24dp),
+                        contentDescription = null,
+                        tint = colors.secondary,
+                        modifier = Modifier.size(20.dp),
+                    )
                     Text(
                         text = search,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (canExpand) {
+                DefaultSkinListActionRow(onClick = { expanded = !expanded }) {
+                    Text(
+                        text = stringResource(
+                            if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
+                        ),
+                        modifier = Modifier.weight(1f),
+                        color = colors.secondary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Icon(
+                        if (expanded) MaterialSymbols.Rounded.ExpandLess else MaterialSymbols.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = colors.secondary,
                     )
                 }
             }
