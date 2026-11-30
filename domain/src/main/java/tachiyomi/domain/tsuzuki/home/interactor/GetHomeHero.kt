@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,7 +35,13 @@ class GetHomeHero(
     fun subscribe(
         limit: Int = DEFAULT_LIMIT,
         count: Int = DEFAULT_COUNT,
-    ): Flow<List<CatalogItem>> = channelFlow {
+    ): Flow<List<CatalogItem>> = subscribeWithLoading(limit, count).map { it.orEmpty() }
+
+    /** Null indicates discovery in flight; a non-null list is the completed result. */
+    fun subscribeWithLoading(
+        limit: Int = DEFAULT_LIMIT,
+        count: Int = DEFAULT_COUNT,
+    ): Flow<List<CatalogItem>?> = channelFlow {
         // Subscribe before the first lookup so a configuration change cannot be missed during it.
         val refreshes = Channel<Unit>(Channel.CONFLATED)
         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -45,7 +52,7 @@ class GetHomeHero(
         refreshes.trySend(Unit)
         refreshes.receiveAsFlow().collectLatest {
             // Do not retain highlights belonging to a previous provider configuration.
-            send(emptyList())
+            send(null)
             send(await(limit, count))
         }
     }

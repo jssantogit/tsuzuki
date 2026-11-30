@@ -38,6 +38,7 @@ data class TsuzukiHomeScreenState(
     val heroes: List<CatalogItem> = emptyList(),
     val continueReading: List<HomeContinueReadingItem> = emptyList(),
     val sections: List<HomeSection> = emptyList(),
+    val isLoading: Boolean = true,
 )
 
 sealed interface TsuzukiHomeEvent {
@@ -64,10 +65,10 @@ class TsuzukiHomeScreenModel(
     val events = eventChannel.receiveAsFlow()
 
     private val importedLegacyProgressTitles = mutableSetOf<String>()
-    private val heroes = getHomeHero.subscribe(
+    private val heroes = getHomeHero.subscribeWithLoading(
         limit = HOME_HERO_DISCOVERY_LIMIT,
         count = HOME_HERO_COUNT,
-    ).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    ).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val state: StateFlow<TsuzukiHomeScreenState> = combine(
         heroes,
@@ -79,9 +80,10 @@ class TsuzukiHomeScreenModel(
         getConfiguredHomeSections.subscribe(),
     ) { heroItems, continueReading, sections ->
         TsuzukiHomeScreenState(
-            heroes = heroItems,
+            heroes = heroItems.orEmpty(),
             continueReading = continueReading,
             sections = sections,
+            isLoading = heroItems == null,
         )
     }.stateIn(
         scope = viewModelScope,

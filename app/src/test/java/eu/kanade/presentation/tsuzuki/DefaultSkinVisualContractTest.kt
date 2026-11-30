@@ -1067,6 +1067,15 @@ class DefaultSkinVisualContractTest {
         source shouldNotContain "DefaultSkinChevron()"
     }
 
+    @Test
+    fun `Home shows an empty message only after discovery completes and all modules are absent`() {
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        home shouldContain "if (!state.isLoading && heroes.isEmpty() && !previousModuleExists)"
+        home shouldContain "item(key = \"home_empty\")"
+        home shouldContain "MR.strings.tsuzuki_home_empty_title"
+        home shouldContain "MR.strings.tsuzuki_home_empty_description"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

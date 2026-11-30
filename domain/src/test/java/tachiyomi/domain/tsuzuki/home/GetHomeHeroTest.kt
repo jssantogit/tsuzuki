@@ -157,6 +157,21 @@ class GetHomeHeroTest {
     }
 
     @Test
+    fun `loading signal is distinct from a completed empty discovery`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val provider = FakeDiscoveryProvider(page(), beforeTrending = { gate.await() })
+        val emissions = mutableListOf<List<CatalogItem>?>()
+        backgroundScope.launch {
+            GetHomeHero(registry(provider)).subscribeWithLoading().collect { emissions += it }
+        }
+        runCurrent()
+        emissions shouldBe listOf(null)
+        gate.complete(Unit)
+        runCurrent()
+        emissions shouldBe listOf(null, emptyList<CatalogItem>())
+    }
+
+    @Test
     fun `slow provider times out and next provider can supply artwork`() = runTest {
         val slow = FakeDiscoveryProvider(page(), beforeTrending = { delay(60_000) })
         val usable = FakeDiscoveryProvider(page(item("2", coverUrl = "https://example/2.jpg")))

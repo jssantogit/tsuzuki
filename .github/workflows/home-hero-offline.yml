@@ -23,6 +23,7 @@ on:
       - 'app/src/main/java/eu/kanade/presentation/tsuzuki/sync/**'
       - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_sync.xml'
       - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_adoption.xml'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_home_empty.xml'
       - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/detail/CanonicalTitleScreen.kt'
       - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_content_panels.xml'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/home/interactor/GetHomeHero.kt'

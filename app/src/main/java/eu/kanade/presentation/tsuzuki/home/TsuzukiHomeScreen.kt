@@ -151,6 +151,32 @@ fun TsuzukiHomeScreen(
                     }
                 }
             }
+
+            if (!state.isLoading && heroes.isEmpty() && !previousModuleExists) {
+                item(key = "home_empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_home_empty_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.foreground,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_home_empty_description),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.secondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
         }
     }
 }
