@@ -1,0 +1,12 @@
+-- Local editorial materialization receipt, never a Reader grant or chapter row.
+CREATE TABLE tsuzuki_supplemental_materialized_releases (
+    source_provider TEXT NOT NULL,
+    hid TEXT NOT NULL,
+    language TEXT NOT NULL,
+    release_id TEXT NOT NULL,
+    section_key TEXT NOT NULL REFERENCES tsuzuki_supplemental_section_candidates(section_key) ON DELETE RESTRICT,
+    capture_sha256 TEXT NOT NULL CHECK(length(capture_sha256) = 64 AND capture_sha256 NOT GLOB '*[^0-9a-f]*'),
+    PRIMARY KEY(source_provider, hid, language, release_id),
+    FOREIGN KEY(source_provider, hid, language, release_id)
+        REFERENCES tsuzuki_supplemental_release_candidates(source_provider, hid, language, release_id) ON DELETE RESTRICT
+);

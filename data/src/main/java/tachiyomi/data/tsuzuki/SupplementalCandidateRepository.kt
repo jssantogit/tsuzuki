@@ -3,6 +3,7 @@ package tachiyomi.data.tsuzuki
 import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.chapter.interactor.ChapterMutationGate
 import tachiyomi.domain.tsuzuki.identity.v2.CanonicalSupplementalIdentity
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureBoundSupplementalReview
 import tachiyomi.domain.tsuzuki.identity.v2.PreviewSupplementalMaterialization
@@ -131,6 +132,60 @@ internal class SupplementalCandidateRepository(private val database: Database) {
         if (authority.approvedScope(canonicalTitleId) != review) return@transactionWithResult emptyList()
         units
     }
+
+    /**
+     * Materialize only a local editorial receipt. The ordinary chapter and
+     * Reader models still cannot represent this identity safely.
+     */
+    suspend fun commitEditorialReceipts(
+        canonicalTitleId: String,
+        bytes: ByteArray,
+        review: CaptureBoundSupplementalReview,
+        authority: SupplementalMaterializationAuthority,
+        mutationGate: ChapterMutationGate,
+    ): List<SupplementalMaterializationUnit> = mutationGate.withLock {
+        try {
+            database.transactionWithResult {
+                val units = previewPersisted(canonicalTitleId, bytes, review, authority)
+                if (units.isEmpty()) return@transactionWithResult emptyList()
+                val queries = database.tsuzuki_supplemental_materialized_releasesQueries
+                for (unit in units) {
+                    val existing = queries.getMaterializedSupplementalRelease(
+                        unit.sourceProvider,
+                        unit.hid,
+                        unit.language,
+                        unit.releaseId,
+                    ).awaitAsOneOrNull()
+                    if (existing == null) {
+                        queries.insertMaterializedSupplementalRelease(
+                            unit.sourceProvider,
+                            unit.hid,
+                            unit.language,
+                            unit.releaseId,
+                            unit.identity.localKey,
+                            unit.captureSha256,
+                        )
+                    }
+                    val stored = queries.getMaterializedSupplementalRelease(
+                        unit.sourceProvider,
+                        unit.hid,
+                        unit.language,
+                        unit.releaseId,
+                    ).awaitAsOneOrNull()
+                    check(stored?.section_key == unit.identity.localKey && stored.capture_sha256 == unit.captureSha256) {
+                        "Conflicting editorial receipt"
+                    }
+                }
+                if (authority.approvedScope(canonicalTitleId) != review) throw ReceiptRevoked()
+                requireCurrentScope(canonicalTitleId, review, requireNotNull(review.scope.inventory.facet))
+                units
+            }
+        } catch (_: ReceiptRevoked) {
+            emptyList()
+        }
+    }
+
+    private class ReceiptRevoked : IllegalStateException("Editorial receipt authorization withdrawn")
 
     private suspend fun requireCurrentScope(
         canonicalTitleId: String,

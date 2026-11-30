@@ -20,6 +20,7 @@ import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.domain.tsuzuki.chapter.interactor.ChapterMutationGate
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureBoundSupplementalReview
 import tachiyomi.domain.tsuzuki.identity.v2.EditionEvidence
 import tachiyomi.domain.tsuzuki.identity.v2.EditionVariant
@@ -30,6 +31,7 @@ import tachiyomi.domain.tsuzuki.identity.v2.EvidenceRef
 import tachiyomi.domain.tsuzuki.identity.v2.ObservationState
 import tachiyomi.domain.tsuzuki.identity.v2.ReviewedSectionRelease
 import tachiyomi.domain.tsuzuki.identity.v2.SourceInventoryStop
+import tachiyomi.domain.tsuzuki.identity.v2.SupplementalMaterializationAuthority
 import tachiyomi.domain.tsuzuki.identity.v2.SupplementalSectionReviewScope
 import tachiyomi.domain.tsuzuki.identity.v2.UnboundSourceInventory
 import tachiyomi.domain.tsuzuki.identity.v2.UnboundSourceRelease
@@ -292,5 +294,50 @@ class SupplementalCandidateSqlDelightTest {
         runCatching {
             repository.previewPersisted("title", bytes, review) { review }
         }.isFailure shouldBe true
+    }
+
+    @Test
+    fun `receipt commit survives reopen and exact replay without creating canonical chapters`(): Unit =
+        runBlocking<Unit> {
+            val (bytes, review) = fixture()
+            val repository = SupplementalCandidateRepository(database)
+            repository.stage("title", bytes, review)
+            val authority = SupplementalMaterializationAuthority { review }
+            val gate = ChapterMutationGate()
+            val units = repository.commitEditorialReceipts("title", bytes, review, authority, gate)
+            units.size shouldBe 1
+            driver.close()
+            open(create = false)
+            val restored = SupplementalCandidateRepository(database)
+            restored.commitEditorialReceipts("title", bytes, review, authority, gate) shouldBe units
+            val row = database.tsuzuki_supplemental_materialized_releasesQueries
+                .getMaterializedSupplementalRelease("source", "hid", "en", "release").awaitAsOne()
+            row.section_key shouldBe units.single().identity.localKey
+            database.tsuzuki_canonical_chaptersQueries.getTsuzukiCanonicalChaptersByTitle("title")
+                .awaitAsList() shouldBe emptyList()
+        }
+
+    @Test
+    fun `withdrawn approval after insert rolls back receipt`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        repository.stage("title", bytes, review)
+        var calls = 0
+        val authority = SupplementalMaterializationAuthority { review.takeIf { calls++ < 3 } }
+        repository.commitEditorialReceipts("title", bytes, review, authority, ChapterMutationGate()) shouldBe emptyList()
+        database.tsuzuki_supplemental_materialized_releasesQueries
+            .getMaterializedSupplementalRelease("source", "hid", "en", "release").awaitAsList() shouldBe emptyList()
+        calls shouldBe 4
+    }
+
+    @Test
+    fun `no Host approval means no receipt despite staged candidates`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        repository.stage("title", bytes, review)
+        val denied = SupplementalMaterializationAuthority { null }
+        repository.commitEditorialReceipts("title", bytes, review, denied, ChapterMutationGate()) shouldBe emptyList()
+        database.tsuzuki_supplemental_materialized_releasesQueries
+            .getMaterializedSupplementalRelease("source", "hid", "en", "release").awaitAsList() shouldBe emptyList()
     }
 }

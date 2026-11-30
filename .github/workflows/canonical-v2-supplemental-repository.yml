@@ -29,6 +29,9 @@ jobs:
           ddl = (root/"data/tsuzuki_supplemental_candidates.sq").read_text().split("getSupplementalSectionCandidate:")[0]
           migration = (root/"migrations/57.sqm").read_text()
           assert ddl.strip() == migration.strip()
+          receipts = (root/"data/tsuzuki_supplemental_materialized_releases.sq").read_text().split("getMaterializedSupplementalRelease:")[0]
+          migration58 = (root/"migrations/58.sqm").read_text()
+          assert receipts.strip() == migration58.strip()
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys=ON")
           db.executescript((root/"data/tsuzuki_titles.sq").read_text().split("getTsuzukiTitleById:")[0])
@@ -37,6 +40,7 @@ jobs:
           db.execute("INSERT INTO tsuzuki_canonical_chapters (id,canonical_title_id,display_number,type,confidence,created_at,updated_at) VALUES ('regular','existing','63','REGULAR',1,1,1)")
           before = db.execute("SELECT * FROM tsuzuki_canonical_chapters").fetchall()
           db.executescript(migration)
+          db.executescript(migration58)
           assert db.execute("SELECT * FROM tsuzuki_canonical_chapters").fetchall() == before
           assert db.execute("PRAGMA foreign_key_check").fetchall() == []
           print("SUPPLEMENTAL_MIGRATION|additive=PASS|existing_chapters=UNCHANGED")
@@ -52,7 +56,7 @@ jobs:
           reports = list(Path("data/build/test-results/testDebugUnitTest").glob("*SupplementalCandidateSqlDelightTest*.xml"))
           assert len(reports) == 1
           root = ET.parse(reports[0]).getroot()
-          assert int(root.attrib["tests"]) == 9
+          assert int(root.attrib["tests"]) == 12
           assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
           PY
       - name: Require committed formatting
