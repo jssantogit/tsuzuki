@@ -1,15 +1,10 @@
 name: Canonical V2 — investigated details replay MK27
 on:
+  push:
+    branches: ['research/canonical-v2-investigated-replay-*']
+    paths:
+      - '.github/workflows/canonical-v2-investigated-real-replay.yml'
   workflow_dispatch:
-    inputs:
-      details_run:
-        required: true
-        type: string
-        description: Successful exact details Android run ID
-      details_artifact:
-        required: true
-        type: string
-        description: Exact details artifact ID from that run
 permissions:
   contents: read
   actions: read
@@ -20,8 +15,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      DETAILS_RUN: ${{ inputs.details_run }}
-      DETAILS_ARTIFACT: ${{ inputs.details_artifact }}
+      DETAILS_RUN: "46385411318"
+      DETAILS_ARTIFACT: "15361595444"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,7 +27,7 @@ jobs:
           [[ "$DETAILS_RUN" =~ ^[0-9]+$ && "$DETAILS_ARTIFACT" =~ ^[0-9]+$ ]]
           gh api repos/$GH_REPO/actions/runs/46351820741 | jq -e '.head_sha=="0902cdcec287f4a3d3d363fd56f50dc3d7be84ab" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/runs/46354961104 | jq -e '.head_sha=="f2b47822c027902a3af37dfbc2b6bef855f50b69" and .conclusion=="success"'
-          gh api repos/$GH_REPO/actions/runs/$DETAILS_RUN | jq -e '.path==".github/workflows/canonical-v2-android-details.yml" and .head_branch=="research/canonical-v2-android-detail-capture-20261130" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/$DETAILS_RUN | jq -e '.head_sha=="a055eff64b556444b0ff1201e37f2ad7382f04cd" and .path==".github/workflows/canonical-v2-android-details.yml" and .head_branch=="research/canonical-v2-android-detail-capture-20261130" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/artifacts/15347176916 | jq -e '.expired==false and .workflow_run.id==46351820741'
           gh api repos/$GH_REPO/actions/artifacts/15348027788 | jq -e '.expired==false and .workflow_run.id==46354961104'
           gh api repos/$GH_REPO/actions/artifacts/$DETAILS_ARTIFACT | jq -e --arg id "$DETAILS_RUN" '.expired==false and .name=="canonical-v2-mk27-exact-details" and (.workflow_run.id|tostring)==$id'
@@ -58,7 +53,7 @@ jobs:
           assert a["caseId"] == b["caseId"] == c["caseId"] == "mk30-27"
           assert sha(first) == a["captureSha256"] == b["originalSha256"] == c["originalSha256"] == "052a92ad86220a93064da3222a51d57dff687d5380850cf644ffbaa23835cfaf"
           assert sha(extra) == b["supplementalSha256"] == c["supplementalSha256"] == "68246a32f9242e6213c8021bc23cc5e284c2e3f7d25f048ceab5ffc28b8e71c4"
-          assert sha(detail) == c["detailsSha256"]
+          assert sha(detail) == c["detailsSha256"] == "4746a3efd445a97955eab56e3ab5fb897055e9c3225fe077b42705b5c91da12f"
           assert c["searches"] == "NOT_EXECUTED"
           assert all(r["oracleStatus"] == "UNREVIEWED" and r["chapterCanonical"] == "NOT_EXECUTED" for r in (a,b,c))
           assert sha(one("first","manifest.json")) == a["manifestSha256"]
