@@ -1,18 +1,19 @@
 package eu.kanade.presentation.more.settings.screen.advanced
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.ViewModel
@@ -39,6 +41,9 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.components.SourceIcon
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
+import eu.kanade.presentation.more.settings.widget.PreferenceCheckboxIndicator
+import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndicator
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -62,13 +67,11 @@ import tachiyomi.domain.source.interactor.GetSourcesWithNonLibraryManga
 import tachiyomi.domain.source.model.Source
 import tachiyomi.domain.source.model.SourceWithCount
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.LazyColumnWithAction
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
-import tachiyomi.presentation.core.util.selectedBackground
 
 class ClearDatabaseScreen : Screen() {
 
@@ -94,7 +97,13 @@ class ClearDatabaseScreen : Screen() {
                             ) {
                                 Text(text = stringResource(MR.strings.clear_database_text))
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .toggleable(
+                                            value = keepReadManga,
+                                            role = Role.Switch,
+                                            onValueChange = { keepReadManga = it },
+                                        ),
                                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -102,10 +111,7 @@ class ClearDatabaseScreen : Screen() {
                                         text = stringResource(MR.strings.clear_db_exclude_read),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Switch(
-                                        checked = keepReadManga,
-                                        onCheckedChange = { keepReadManga = it },
-                                    )
+                                    SettingsPreferenceSwitchIndicator(checked = keepReadManga, enabled = true)
                                 }
                                 if (!keepReadManga) {
                                     Text(
@@ -172,20 +178,29 @@ class ClearDatabaseScreen : Screen() {
                             modifier = Modifier.padding(contentPadding),
                         )
                     } else {
-                        LazyColumnWithAction(
-                            contentPadding = contentPadding,
-                            actionLabel = stringResource(MR.strings.action_delete),
-                            actionEnabled = s.selection.isNotEmpty(),
-                            onClickAction = viewModel::showConfirmation,
+                        Column(
+                            modifier = Modifier.padding(contentPadding).fillMaxSize(),
                         ) {
-                            items(s.items) { sourceWithCount ->
-                                ClearDatabaseItem(
-                                    source = sourceWithCount.source,
-                                    count = sourceWithCount.count,
-                                    isSelected = s.selection.contains(sourceWithCount.id),
-                                    onClickSelect = { viewModel.toggleSelection(sourceWithCount.source) },
-                                )
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(s.items, key = { it.id }) { sourceWithCount ->
+                                    ClearDatabaseItem(
+                                        source = sourceWithCount.source,
+                                        count = sourceWithCount.count,
+                                        isSelected = s.selection.contains(sourceWithCount.id),
+                                        onClickSelect = { viewModel.toggleSelection(sourceWithCount.source) },
+                                    )
+                                }
                             }
+                            DefaultSkinPrimaryButton(
+                                text = stringResource(MR.strings.action_delete),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                enabled = s.selection.isNotEmpty(),
+                                onClick = viewModel::showConfirmation,
+                            )
                         }
                     }
                 }
@@ -200,30 +215,35 @@ class ClearDatabaseScreen : Screen() {
         isSelected: Boolean,
         onClickSelect: () -> Unit,
     ) {
-        Row(
-            modifier = Modifier
-                .selectedBackground(isSelected)
-                .clickable(onClick = onClickSelect)
-                .padding(horizontal = 8.dp)
-                .height(56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SourceIcon(source = source)
-            Column(
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .weight(1f),
+        val colors = defaultSkinColors()
+        DefaultSkinCardSurface(selected = isSelected) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .toggleable(
+                        value = isSelected,
+                        role = Role.Checkbox,
+                        onValueChange = { onClickSelect() },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = source.visualName,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(text = stringResource(MR.strings.clear_database_source_item_count, count))
+                SourceIcon(source = source)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = source.visualName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.foreground,
+                    )
+                    Text(
+                        text = stringResource(MR.strings.clear_database_source_item_count, count),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondary,
+                    )
+                }
+                PreferenceCheckboxIndicator(selected = isSelected, enabled = true)
             }
-            Checkbox(
-                checked = isSelected,
-                onCheckedChange = { onClickSelect() },
-            )
         }
     }
 }

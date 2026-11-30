@@ -117,28 +117,7 @@ internal fun PreferenceOptionRow(
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             )
             if (toggleable) {
-                val checkboxShape = RoundedCornerShape(5.dp)
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(checkboxShape)
-                        .background(if (selected && enabled) colors.accent else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (selected && enabled) colors.accent else colors.outline,
-                            shape = checkboxShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Check,
-                            contentDescription = null,
-                            tint = if (enabled) colors.onAccent else colors.secondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
+                PreferenceCheckboxIndicator(selected = selected, enabled = enabled)
             } else if (selected) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.Check,
@@ -154,6 +133,33 @@ internal fun PreferenceOptionRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 16.dp),
                 color = colors.outline.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PreferenceCheckboxIndicator(selected: Boolean, enabled: Boolean) {
+    val colors = defaultSkinColors()
+    val checkboxShape = RoundedCornerShape(5.dp)
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(checkboxShape)
+            .background(if (selected && enabled) colors.accent else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (selected && enabled) colors.accent else colors.outline,
+                shape = checkboxShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.Check,
+                contentDescription = null,
+                tint = if (enabled) colors.onAccent else colors.secondary,
+                modifier = Modifier.size(16.dp),
             )
         }
     }
