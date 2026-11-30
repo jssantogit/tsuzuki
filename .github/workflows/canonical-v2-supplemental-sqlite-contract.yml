@@ -1,0 +1,17 @@
+name: Canonical V2 — supplemental SQLite candidate contract
+on:
+  push:
+    branches: ['research/supplemental-sqlite-contract-*']
+    paths: ['docs/research/canonical-v2/supplemental-*', '.github/workflows/canonical-v2-supplemental-sqlite-contract.yml']
+permissions:
+  contents: read
+jobs:
+  sqlite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify isolated candidate store and restart
+        run: python3 docs/research/canonical-v2/supplemental-candidate-store-test.py
