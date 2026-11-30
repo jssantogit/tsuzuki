@@ -1,0 +1,97 @@
+package tachiyomi.domain.tsuzuki.identity.v2
+
+import kotlinx.serialization.Serializable
+
+/** Editorial section identity is scoped to the exact work and edition. */
+@Serializable
+data class EditorialSection(
+    val work: EvidenceRef,
+    val edition: EvidenceRef,
+    val sectionId: String,
+    val volume: Int,
+    val ordinal: Int,
+) {
+    init {
+        require(work.entity == EvidenceEntity.WORK && edition.entity == EvidenceEntity.EDITION)
+        require(sectionId.isNotBlank() && sectionId.length <= 128 && sectionId.none(Char::isISOControl))
+        require(volume in 1..1_000_000 && ordinal in 1..1_000_000)
+    }
+}
+
+/**
+ * Independent review of an exact observed release. The section is not derived
+ * from the source's nested sequence name or number. Review must establish
+ * content correspondence, not merely the existence of an editorial section.
+ */
+@Serializable
+data class ReviewedSectionRelease(
+    val hid: String,
+    val releaseId: String,
+    val observedCollectionNumber: Int,
+    val observedSequence: String,
+    val observedSequenceNumber: Int,
+    val section: EditorialSection,
+)
+
+@Serializable
+data class SupplementalSectionProposal(
+    val hid: String,
+    val releaseId: String,
+    val section: EditorialSection,
+    val observedCollectionNumber: Int,
+    val observedSequence: String,
+    val observedSequenceNumber: Int,
+)
+
+/**
+ * Structural gate only. The caller must independently establish the editorial
+ * review and bind it to the immutable capture. Never manufacture a review from
+ * a title match, and never modify SQLite or grant Reader access here.
+ */
+class ProposeReviewedSupplementalSections {
+    fun execute(
+        inventory: UnboundSourceInventory,
+        edition: EditionEvidence,
+        reviews: List<ReviewedSectionRelease>,
+    ): List<SupplementalSectionProposal> {
+        require(reviews.size <= 256)
+        require(reviews.map { it.releaseId }.distinct().size == reviews.size)
+        if (!inventory.terminalObserved || edition.state != ObservationState.COMPLETE ||
+            edition.variant == EditionVariant.UNKNOWN || inventory.facet == null
+        ) {
+            return emptyList()
+        }
+        if (reviews.any { it.hid != inventory.hid || it.section.work != edition.work || it.section.edition != edition.ref }) {
+            return emptyList()
+        }
+        val observed = inventory.releases.groupBy { it.id }
+        if (observed.values.any { it.size != 1 }) return emptyList()
+        val sections = reviews.groupBy { it.section.volume to it.section.ordinal }
+        if (sections.values.any { rows -> rows.map { it.section }.distinct().size != 1 }) return emptyList()
+        if (reviews.groupBy { it.section.sectionId }.values.any { rows -> rows.map { it.section }.distinct().size != 1 }) {
+            return emptyList()
+        }
+        val observer = ObserveNestedChapterNumbering()
+        return reviews.mapNotNull { review ->
+            val row = observed[review.releaseId]?.singleOrNull() ?: return@mapNotNull null
+            if (row.reportedLanguage != inventory.facet || row.volume?.let { it != review.section.volume } == true) {
+                return@mapNotNull null
+            }
+            val numbering = observer.execute(row) ?: return@mapNotNull null
+            if (numbering.collectionNumber != review.observedCollectionNumber ||
+                numbering.namedSequence != review.observedSequence ||
+                numbering.sequenceNumber != review.observedSequenceNumber
+            ) {
+                return@mapNotNull null
+            }
+            SupplementalSectionProposal(
+                inventory.hid,
+                row.id,
+                review.section,
+                numbering.collectionNumber,
+                numbering.namedSequence,
+                numbering.sequenceNumber,
+            )
+        }
+    }
+}
