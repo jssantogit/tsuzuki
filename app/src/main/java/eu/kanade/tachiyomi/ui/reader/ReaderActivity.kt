@@ -642,12 +642,26 @@ class ReaderActivity : BaseActivity() {
         val isPager = ReadingMode.isPagerType(viewModel.getMangaReadingMode())
         val fitAvailable = state.viewer is PagerViewer || state.viewer is WebGpuViewer
         val canonical = state.activeCanonicalChapterId != null
+        val activeChapter = state.canonicalChapters.firstOrNull { it.id == state.activeCanonicalChapterId }
+        val chapterNumber = readerHeaderChapterNumber(
+            canonical = canonical,
+            canonicalChapter = activeChapter,
+            legacyNumber = state.currentChapter?.chapter?.chapter_number,
+        )
+        val chapterLabel = when {
+            chapterNumber != null -> stringResource(MR.strings.tsuzuki_details_chapter_label, chapterNumber)
+            activeChapter != null || (!canonical && state.currentChapter != null) ->
+                stringResource(MR.strings.tsuzuki_details_chapter_unnumbered)
+            else -> null
+        }
         ReaderDefaultSkinChrome(
             visible = state.menuVisible,
-            workTitle = state.manga?.title,
-            chapterTitle = state.canonicalChapters.firstOrNull { it.id == state.activeCanonicalChapterId }
-                ?.let { it.title?.takeIf(String::isNotBlank) ?: it.displayNumber }
-                ?: state.currentChapter?.chapter?.name,
+            workTitle = if (state.canonicalTitleId != null) {
+                state.canonicalTitle?.takeIf { it.id == state.canonicalTitleId }?.displayTitle
+            } else {
+                state.manga?.title
+            },
+            chapterLabel = chapterLabel,
             currentPage = state.currentPage,
             totalPages = state.totalPages,
             enabledPrevious = !state.isLoadingAdjacentChapter && if (canonical) {

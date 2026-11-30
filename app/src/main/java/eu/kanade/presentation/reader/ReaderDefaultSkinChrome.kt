@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -20,12 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.reader.ReaderSessionTool
 import eu.kanade.tachiyomi.ui.reader.availableReaderTools
 import eu.kanade.tachiyomi.ui.reader.readerPageProgress
@@ -63,11 +67,12 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderDefaultSkinChrome(
     visible: Boolean,
     workTitle: String?,
-    chapterTitle: String?,
+    chapterLabel: String?,
     currentPage: Int,
     totalPages: Int,
     enabledPrevious: Boolean,
@@ -86,10 +91,11 @@ fun ReaderDefaultSkinChrome(
 ) {
     if (!visible) return
 
-    val surface = MaterialTheme.colorScheme.surface
-    val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val colors = defaultSkinColors()
+    val surface = colors.surface
+    val outline = colors.outline
     val pageProgress = readerPageProgress(currentPage, totalPages)
-    val pillShape = RoundedCornerShape(28.dp)
+    val pillShape = DefaultSkinShape.Pill
     val layoutDirection = LocalLayoutDirection.current
     val scrollState = rememberScrollState()
     val workDetailsLabel = stringResource(MR.strings.tsuzuki_reader_work_details)
@@ -114,38 +120,39 @@ fun ReaderDefaultSkinChrome(
                 onClick = onTitle,
                 shape = pillShape,
                 color = surface,
-                tonalElevation = 4.dp,
-                shadowElevation = 4.dp,
+                contentColor = colors.foreground,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 border = BorderStroke(1.dp, outline),
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                         .semantics {
-                            contentDescription = listOfNotNull(
-                                workDetailsLabel,
-                                workTitle,
-                                chapterTitle,
-                            ).joinToString(", ")
+                            heading()
+                            contentDescription = listOfNotNull(workDetailsLabel, workTitle, chapterLabel)
+                                .joinToString(", ")
                         },
-                    verticalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    workTitle?.takeIf(String::isNotBlank)?.let {
+                    val title = workTitle?.takeIf(String::isNotBlank)
+                    title?.let {
                         Text(
-                            it,
-                            modifier = Modifier.semantics { heading() },
+                            text = it,
+                            modifier = Modifier.weight(1f, fill = false),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleSmall,
                         )
                     }
-                    chapterTitle?.takeIf(String::isNotBlank)?.let {
+                    chapterLabel?.takeIf(String::isNotBlank)?.let {
                         Text(
-                            it,
+                            text = if (title != null) ": $it" else it,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
@@ -170,8 +177,9 @@ fun ReaderDefaultSkinChrome(
                     modifier = Modifier.fillMaxWidth(),
                     shape = pillShape,
                     color = surface,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 4.dp,
+                    contentColor = colors.foreground,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                     border = BorderStroke(1.dp, outline),
                 ) {
                     Row(
@@ -185,6 +193,46 @@ fun ReaderDefaultSkinChrome(
                                 onValueChange = { onPageIndexChange(it.roundToInt() - 1) },
                                 onValueChangeFinished = onPageIndexChangeFinished,
                                 valueRange = 1f..pageProgress.total.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = colors.accent,
+                                    activeTrackColor = colors.accent,
+                                    inactiveTrackColor = colors.outline,
+                                ),
+                                thumb = {
+                                    Box(
+                                        Modifier
+                                            .size(14.dp)
+                                            .background(colors.accent, CircleShape),
+                                    )
+                                },
+                                track = { sliderState ->
+                                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                                        val fraction = ((sliderState.value - 1f) / (pageProgress.total - 1))
+                                            .coerceIn(0f, 1f)
+                                        val rtl = layoutDirection == LayoutDirection.Rtl
+                                        val left = size.height / 2f
+                                        val right = (size.width - left).coerceAtLeast(left)
+                                        val start = if (rtl) right else left
+                                        val end = if (rtl) left else right
+                                        val y = size.height / 2f
+                                        drawLine(
+                                            colors.outline,
+                                            Offset(left, y),
+                                            Offset(right, y),
+                                            strokeWidth = size.height,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        if (fraction > 0f) {
+                                            drawLine(
+                                                colors.accent,
+                                                Offset(start, y),
+                                                Offset(start + (end - start) * fraction, y),
+                                                strokeWidth = size.height,
+                                                cap = StrokeCap.Round,
+                                            )
+                                        }
+                                    }
+                                },
                             )
                             Spacer(Modifier.width(12.dp))
                         }
@@ -202,8 +250,9 @@ fun ReaderDefaultSkinChrome(
                 modifier = Modifier.fillMaxWidth(),
                 shape = pillShape,
                 color = surface,
-                tonalElevation = 4.dp,
-                shadowElevation = 4.dp,
+                contentColor = colors.foreground,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 border = BorderStroke(1.dp, outline),
             ) {
                 Row(
@@ -278,12 +327,14 @@ private fun ChromeIconButton(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = defaultSkinColors()
     Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = DefaultSkinShape.Action,
+        color = if (selected) colors.accent else colors.surfaceMuted,
+        contentColor = if (selected) colors.onAccent else colors.foreground,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, colors.outline),
     ) {
         IconButton(
             onClick = onClick,
@@ -319,6 +370,7 @@ private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected
         ReaderSessionTool.KEEP_SCREEN_ON -> MaterialSymbols.Rounded.StayCurrentPortrait
         ReaderSessionTool.VISUAL_PROTECTION -> MaterialSymbols.Rounded.Visibility
     }
+    val colors = defaultSkinColors()
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -326,13 +378,9 @@ private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected
             contentDescription = label
             this.selected = selected
         },
-        shape = RoundedCornerShape(4.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }.copy(alpha = if (enabled) 1f else 0.38f),
+        shape = DefaultSkinShape.Pill,
+        color = if (selected) colors.surfaceMuted else colors.surface,
+        contentColor = colors.foreground.copy(alpha = if (enabled) 1f else 0.38f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -350,7 +398,7 @@ private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected
                     Modifier
                         .size(4.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSecondaryContainer),
+                        .background(colors.accent),
                 )
             }
         }

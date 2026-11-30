@@ -53,6 +53,17 @@ data class ReaderPageProgress(val current: Int, val total: Int)
 fun readerPageProgress(current: Int, total: Int): ReaderPageProgress? =
     ReaderPageProgress(current, total).takeIf { total > 0 && current in 1..total }
 
+/** Only the active chapter's own identity may supply its display number. */
+internal fun readerHeaderChapterNumber(
+    canonical: Boolean,
+    canonicalChapter: CanonicalChapter?,
+    legacyNumber: Float?,
+): String? = if (canonical) {
+    canonicalChapter?.displayNumber?.trim()?.takeIf(String::isNotBlank)
+} else {
+    legacyNumber?.takeIf { it.isFinite() && it >= 0f }?.toString()?.removeSuffix(".0")
+}
+
 /** Repository structured ordering is authoritative. This adapter neither sorts nor numbers. */
 fun readerCanonicalChapters(chapters: List<CanonicalChapter>): List<CanonicalChapter> = chapters.toList()
 

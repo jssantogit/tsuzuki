@@ -113,6 +113,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.SourceMappingAvailability
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
@@ -124,6 +125,7 @@ import tachiyomi.domain.tsuzuki.reader.model.CanonicalChapterDirection
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalReaderPreparation
 import tachiyomi.domain.tsuzuki.reader.model.PreparedChapterContent
 import tachiyomi.domain.tsuzuki.reader.repository.CanonicalReadingRepository
+import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import tachiyomi.domain.tsuzuki.repository.SourceTitleMappingRepository
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
@@ -156,6 +158,7 @@ class ReaderViewModel(
     private val upsertHistory: UpsertHistory,
     private val updateChapter: UpdateChapter,
     private val canonicalChapterRepository: CanonicalChapterRepository,
+    private val canonicalTitleRepository: CanonicalTitleRepository,
     private val sourceTitleMappingRepository: SourceTitleMappingRepository,
     private val refreshCanonicalChapters: RefreshCanonicalChapters,
     private val repairZeroPlaceholderChapterSemantics: RepairZeroPlaceholderChapterSemantics,
@@ -197,6 +200,19 @@ class ReaderViewModel(
     private var canonicalPreferredLanguage = savedState.get<String>("canonical_language")
 
     init {
+        viewModelScope.launchIO {
+            state.map { it.canonicalTitleId }.distinctUntilChanged().collectLatest { titleId ->
+                if (titleId == null) {
+                    mutableState.update { it.copy(canonicalTitle = null) }
+                } else {
+                    canonicalTitleRepository.getByIdAsFlow(titleId).collect { title ->
+                        mutableState.update { current ->
+                            if (current.canonicalTitleId == titleId) current.copy(canonicalTitle = title) else current
+                        }
+                    }
+                }
+            }
+        }
         viewModelScope.launchIO {
             state.map { it.canonicalTitleId }.distinctUntilChanged().collectLatest { titleId ->
                 if (titleId != null) {
@@ -2257,6 +2273,7 @@ class ReaderViewModel(
         val manga: Manga? = null,
         val source: Source? = null,
         val canonicalTitleId: String? = null,
+        val canonicalTitle: CanonicalTitle? = null,
         val activeContentLabel: String? = null,
         val activeContentOptionKey: String? = null,
         val activeProviderSourceKey: String? = null,
