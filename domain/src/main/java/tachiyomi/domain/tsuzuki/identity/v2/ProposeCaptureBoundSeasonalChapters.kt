@@ -78,10 +78,13 @@ class ProposeCaptureBoundSeasonalChapters {
             if (local.values.any { it.mapNotNull { row -> row.collectionNumber }.distinct().size > 1 }) {
                 return emptyList()
             }
-            val collection = rows.filter { it.collectionNumber != null }.groupBy { it.collectionNumber }
-            if (collection.values.any { it.map { row -> row.seasonChapter }.distinct().size > 1 }) {
-                return emptyList()
-            }
+        }
+        // Collection numbers may restart across volumes, but not across seasons
+        // in the same observed volume namespace. Never use a collision to infer an offset.
+        val collection = observations.filter { it.collectionNumber != null }
+            .groupBy { it.volume to it.collectionNumber }
+        if (collection.values.any { it.map { row -> row.season to row.seasonChapter }.distinct().size > 1 }) {
+            return emptyList()
         }
         val byId = observations.associateBy { it.releaseId }
         val reviews = review.reviews.toList()
