@@ -78,3 +78,5 @@ jobs:
           path: pilot-diagnostic/report.json
           if-no-files-found: error
           retention-days: 90
+
+# Keep replay bound to the original immutable pilot artifact.
