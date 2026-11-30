@@ -18,8 +18,8 @@ class SupplementalCaptureReplayRunner {
         val syntheticControlProposals: Int,
         val tamperedProposals: Int,
         val changedScopeProposals: Int,
-        val oracleStatus: String = "UNREVIEWED",
-        val chapterCanonical: String = "NOT_EXECUTED",
+        val oracleStatus: String,
+        val chapterCanonical: String,
     )
 
     @Test
@@ -72,6 +72,8 @@ class SupplementalCaptureReplayRunner {
             control.size,
             tampered.size,
             changedScope.size,
+            "UNREVIEWED",
+            "NOT_EXECUTED",
         )
         val output = File(requireNotNull(System.getenv("CANONICAL_V2_SEQUENCE_OUTPUT")))
         require(!output.exists())
