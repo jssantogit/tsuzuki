@@ -148,8 +148,9 @@ class CanonicalV2SourceCaptureInstrumentedTest {
         )
 
         try {
-            val discovery = previous?.discovery ?: CaptureUnboundSourceDiscovery(actualGateway, System::currentTimeMillis)
-                .execute(id, "en", terms)
+            val discovery =
+                previous?.discovery ?: CaptureUnboundSourceDiscovery(actualGateway, System::currentTimeMillis)
+                    .execute(id, "en", terms)
             fun key(value: String): String =
                 Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
                     .filter { it.isLetterOrDigit() }
