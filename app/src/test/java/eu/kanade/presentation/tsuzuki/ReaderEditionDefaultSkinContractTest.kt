@@ -124,6 +124,24 @@ class ReaderEditionDefaultSkinContractTest {
         picker shouldNotContain "candidate.ref.externalWorkId"
     }
 
+    @Test
+    fun `reader page actions and mode confirmation use shared controls`() {
+        val actions = source("presentation/reader/ReaderPageActionsDialog.kt")
+        actions shouldContain "DefaultSkinNavigationRow("
+        actions shouldContain "DefaultSkinDialog("
+        actions shouldContain "onShare(true)"
+        actions shouldContain "onShare(false)"
+        actions shouldContain "onSave()"
+        actions shouldContain "onSetAsCover()"
+        actions shouldNotContain "TextButton("
+        val modes = source("presentation/reader/components/ModeSelectionDialog.kt")
+        modes shouldContain "DefaultSkinPrimaryButton("
+        modes shouldContain "DefaultSkinSecondaryButton("
+        modes shouldContain "onClick = onApply"
+        modes shouldContain "onUseDefault?.let"
+        modes shouldNotContain "FilledTonalButton("
+    }
+
     private fun source(relative: String): String = Files.readString(
         listOf(
             Path.of("src/main/java/eu/kanade/$relative"),
