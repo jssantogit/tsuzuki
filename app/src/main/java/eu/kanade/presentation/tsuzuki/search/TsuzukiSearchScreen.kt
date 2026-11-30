@@ -74,6 +74,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinSearchHighlight
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
@@ -379,7 +380,11 @@ private fun SearchField(
 @Composable
 private fun SearchFilterAction(active: Boolean, onClick: () -> Unit) {
     val colors = defaultSkinColors()
-    DefaultSkinToolbarAction(onClick = onClick, emphasized = active) {
+    DefaultSkinToolbarAction(
+        onClick = onClick,
+        modifier = Modifier.defaultSkinFilterState(active),
+        emphasized = active,
+    ) {
         Icon(
             MaterialSymbols.Rounded.FilterList,
             stringResource(MR.strings.tsuzuki_library_filters),

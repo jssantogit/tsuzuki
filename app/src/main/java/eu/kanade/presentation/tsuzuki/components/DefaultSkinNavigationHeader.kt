@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +64,15 @@ internal fun DefaultSkinToolbarAction(
         enabled = enabled,
         content = content,
     )
+}
+
+/** Describe applied filters independently of the action's color or shape. */
+@Composable
+internal fun Modifier.defaultSkinFilterState(active: Boolean): Modifier {
+    val description = stringResource(
+        if (active) MR.strings.tsuzuki_filter_state_active else MR.strings.tsuzuki_filter_state_inactive,
+    )
+    return semantics { stateDescription = description }
 }
 
 /** Shared geometry for root headers and their contextual modes.

@@ -6,4 +6,6 @@
     <string name="tsuzuki_search_recent">Recent searches</string>
     <string name="tsuzuki_search_clear_recent">Clear recent searches</string>
     <string name="tsuzuki_search_recent_cleared">Recent searches cleared</string>
+    <string name="tsuzuki_filter_state_active">Filters applied</string>
+    <string name="tsuzuki_filter_state_inactive">No filters applied</string>
 </resources>

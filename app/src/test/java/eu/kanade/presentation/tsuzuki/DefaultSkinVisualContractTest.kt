@@ -1164,9 +1164,17 @@ class DefaultSkinVisualContractTest {
         toolbar shouldContain "emphasized && enabled -> colors.accent"
         toolbar shouldContain "!filled -> Color.Transparent"
         toolbar shouldContain "modifier.size(48.dp)"
-        search shouldContain "DefaultSkinToolbarAction(onClick = onClick, emphasized = active)"
-        search shouldContain "tint = if (active) colors.onAccent else colors.foreground"
-        browse shouldContain "onClick = { showFilters = true }, emphasized = filters.active"
+        toolbar shouldContain "semantics { stateDescription = description }"
+        toolbar shouldContain "MR.strings.tsuzuki_filter_state_active"
+        toolbar shouldContain "MR.strings.tsuzuki_filter_state_inactive"
+        val filter = sourceBlockStartingAt(search, "private fun SearchFilterAction(")
+        filter shouldContain "onClick = onClick"
+        filter shouldContain "emphasized = active"
+        filter shouldContain "Modifier.defaultSkinFilterState(active)"
+        filter shouldContain "tint = if (active) colors.onAccent else colors.foreground"
+        browse shouldContain "onClick = { showFilters = true }"
+        browse shouldContain "emphasized = filters.active"
+        browse shouldContain "Modifier.defaultSkinFilterState(filters.active)"
         browse shouldContain "tint = if (filters.active) colors.onAccent else colors.foreground"
     }
 

@@ -47,6 +47,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
@@ -139,7 +140,11 @@ fun FolderCatalogScreen(
                 ) {
                     Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
                 }
-                DefaultSkinToolbarAction(onClick = { showFilters = true }, emphasized = filters.active) {
+                DefaultSkinToolbarAction(
+                    onClick = { showFilters = true },
+                    modifier = Modifier.defaultSkinFilterState(filters.active),
+                    emphasized = filters.active,
+                ) {
                     Icon(
                         MaterialSymbols.Rounded.FilterList,
                         stringResource(MR.strings.tsuzuki_library_filters),
