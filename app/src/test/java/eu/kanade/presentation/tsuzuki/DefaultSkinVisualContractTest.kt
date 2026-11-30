@@ -841,6 +841,23 @@ class DefaultSkinVisualContractTest {
         libraryList shouldNotContain "MangaCover.Book("
     }
 
+    @Test
+    fun `root navigation uses a stable animated indicator and accessible tabs`() {
+        val navigation = readSource("components/TsuzukiRootNavigation.kt")
+        navigation shouldContain "animateDpAsState("
+        navigation shouldContain "animateColorAsState("
+        navigation shouldContain "Modifier.size(width = 56.dp, height = 32.dp)"
+        navigation shouldContain ".background(indicatorColor, DefaultSkinShape.Pill)"
+        navigation shouldContain ".selectable(selected = selected, role = Role.Tab, onClick = onClick)"
+        navigation shouldContain ".selectableGroup()"
+        navigation shouldContain "labelContent()"
+        navigation shouldContain "NavigationRailItem("
+        navigation shouldContain "NavigationSuiteScaffoldLayout("
+        navigation shouldContain "consumeWindowInsets(consumedInsets)"
+        navigation shouldContain "state.currentValue == NavigationSuiteScaffoldValue.Hidden"
+        navigation shouldNotContain "HorizontalDivider("
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
