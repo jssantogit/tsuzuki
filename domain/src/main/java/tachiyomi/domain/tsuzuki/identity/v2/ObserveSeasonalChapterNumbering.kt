@@ -11,6 +11,7 @@ data class SeasonalChapterObservation(
     val collectionNumber: Int?,
     val season: Int,
     val seasonChapter: Int,
+    val volume: Int? = null,
 )
 
 /**
@@ -22,8 +23,14 @@ class ObserveSeasonalChapterNumbering {
     fun execute(release: UnboundSourceRelease): SeasonalChapterObservation? {
         val label = normalize(release.label)
         val title = normalize(release.title.orEmpty())
-        val outer = COLLECTION.matchEntire(label)
-        val labelSeason = season(outer?.groupValues?.get(2) ?: label)
+        val volumeLabel = VOLUME.matchEntire(label)
+        val explicitVolume = volumeLabel?.groupValues?.get(1)?.toIntOrNull()
+        if (explicitVolume != null && explicitVolume !in 1..MAX_NUMBER) return null
+        if (release.volume != null && release.volume !in 1..MAX_NUMBER) return null
+        if (explicitVolume != null && release.volume != null && explicitVolume != release.volume) return null
+        val chapterLabel = volumeLabel?.groupValues?.get(2) ?: label
+        val outer = COLLECTION.matchEntire(chapterLabel)
+        val labelSeason = season(outer?.groupValues?.get(2) ?: chapterLabel)
         val titleSeason = season(title)
         val observed = labelSeason ?: return null
         if (title.isNotEmpty() && titleSeason != observed) return null
@@ -39,6 +46,7 @@ class ObserveSeasonalChapterNumbering {
             explicitCollection ?: rawCollection,
             observed.first,
             observed.second,
+            explicitVolume ?: release.volume,
         )
     }
 
@@ -56,6 +64,7 @@ class ObserveSeasonalChapterNumbering {
 
     private companion object {
         const val MAX_NUMBER = 1_000_000
+        val VOLUME = Regex("""^vol(?:ume)?\.?\s+([1-9]\d{0,6})\s+(.+)$""")
         val COLLECTION = Regex("""^ch(?:apter)?\.?\s+([1-9]\d{0,6})\s*-\s*(.+)$""")
         val SHORT = Regex("""^s([1-9]\d{0,6})\s*-\s*([1-9]\d{0,6})$""")
         val LONG = Regex("""^season\s+([1-9]\d{0,6})\s*[-:]?\s*(?:chapter|episode|ch\.?|ep\.?)\s+([1-9]\d{0,6})$""")

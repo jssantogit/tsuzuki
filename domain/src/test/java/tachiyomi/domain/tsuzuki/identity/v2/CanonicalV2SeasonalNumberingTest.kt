@@ -21,6 +21,13 @@ class CanonicalV2SeasonalNumberingTest {
             SeasonalChapterObservation("source:release", 181, 3, 67)
         observer.execute(row("Season 2: Episode 1")) shouldBe
             SeasonalChapterObservation("source:release", null, 2, 1)
+        val volumeRow = row("Vol. 2 Ch. 181 - S3-67", "S3-67", 181.0)
+        observer.execute(volumeRow.copy(volume = 2)) shouldBe
+            SeasonalChapterObservation("source:release", 181, 3, 67, 2)
+        observer.execute(volumeRow) shouldBe
+            SeasonalChapterObservation("source:release", 181, 3, 67, 2)
+        observer.execute(row("S3-67", number = 181.0).copy(volume = 2)) shouldBe
+            SeasonalChapterObservation("source:release", 181, 3, 67, 2)
     }
 
     @Test
@@ -29,6 +36,9 @@ class CanonicalV2SeasonalNumberingTest {
         observer.execute(row("Ch. 181 - S3-67", "S3-68")) shouldBe null
         observer.execute(row("S3-67", number = 181.5)) shouldBe null
         observer.execute(row("Ch. 181 - S3-67", "Episode 1")) shouldBe null
+        observer.execute(row("Vol. 2 Ch. 181 - S3-67", "S3-67", 181.0).copy(volume = 3)) shouldBe null
+        observer.execute(row("Vol. 0 Ch. 181 - S3-67", "S3-67", 181.0)) shouldBe null
+        observer.execute(row("S3-67").copy(volume = 0)) shouldBe null
     }
 
     @Test
