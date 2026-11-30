@@ -35,8 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
