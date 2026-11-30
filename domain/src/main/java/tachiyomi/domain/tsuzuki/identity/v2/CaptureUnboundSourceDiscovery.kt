@@ -71,7 +71,10 @@ class CaptureUnboundSourceDiscovery(
         repeat(maxPages) {
             val response = try {
                 withTimeoutOrNull(40_000L) {
-                    gateway.lookup(provider, ProviderReadingLookupRequest(queries, cursor, requestedLanguage = language))
+                    gateway.lookup(
+                        provider,
+                        ProviderReadingLookupRequest(queries, cursor, requestedLanguage = language),
+                    )
                 }
             } catch (error: CancellationException) {
                 throw error

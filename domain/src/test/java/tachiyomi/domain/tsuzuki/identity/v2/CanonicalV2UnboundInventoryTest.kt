@@ -64,7 +64,10 @@ class CanonicalV2UnboundInventoryTest {
     fun `duplicate across pages does not contaminate accepted inventory`() = runTest {
         val calls = mutableListOf<ProviderReadingChaptersRequest>()
         val source = gateway(
-            listOf(ProviderPage(listOf(chapter("1")), ProviderCursor("next")), ProviderPage(listOf(chapter("1")), null)),
+            listOf(
+                ProviderPage(listOf(chapter("1")), ProviderCursor("next")),
+                ProviderPage(listOf(chapter("1")), null),
+            ),
             calls,
         )
         val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
