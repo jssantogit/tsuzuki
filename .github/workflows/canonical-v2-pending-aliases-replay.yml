@@ -74,7 +74,10 @@ jobs:
               assert discovery["queryReceipts"] == receipt["queryReceipts"]
               assert discovery["stop"] == receipt["discoveryStop"] == stop
               ids = {x["hid"] for x in discovery["candidates"]}
-              assert len(ids) == len(discovery["candidates"]) == receipt["candidates"] == count
+              # Different observations of the same HID must survive; only exact duplicates are invalid.
+              assert len({json.dumps(row, sort_keys=True) for row in discovery["candidates"]}) == len(discovery["candidates"])
+              assert len(discovery["candidates"]) == receipt["candidates"] == count
+              assert len(ids) <= count
               inventories = capture["inventories"]
               assert len({x["hid"] for x in inventories}) == len(inventories) <= 6
               assert capture["overflowSources"] == receipt["overflow"]
