@@ -1,0 +1,74 @@
+package tachiyomi.domain.tsuzuki.identity.v2
+
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkCandidate
+
+class CanonicalV2SourceDiscoveryTest {
+    private val provider = ProviderId("app.tsuzuki.mangaall")
+    private val first = ProviderWorkCandidate("mangadot:123", "Work", authors = listOf("Author"))
+    private val rival = ProviderWorkCandidate("mangadot:456", "Work Color", chapterCount = 999)
+
+    private fun gateway(
+        pages: List<ProviderPage<ProviderWorkCandidate>>,
+        calls: MutableList<ProviderReadingLookupRequest>,
+    ) = object : ProviderReadingGateway {
+        override suspend fun lookup(
+            providerId: ProviderId,
+            request: ProviderReadingLookupRequest,
+        ): ProviderCallResult<ProviderPage<ProviderWorkCandidate>> {
+            providerId shouldBe provider
+            calls += request
+            return ProviderCallResult.Success(pages[calls.lastIndex])
+        }
+
+        override suspend fun chapters(
+            providerId: ProviderId,
+            request: ProviderReadingChaptersRequest,
+        ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> = error("No inventory yet")
+
+        override suspend fun pages(
+            providerId: ProviderId,
+            request: ProviderReadingPagesRequest,
+        ): ProviderCallResult<ProviderReadingDelivery> = error("No Reader")
+    }
+
+    @Test
+    fun `lookup preserves competing editions and exact language without ranking`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val source = gateway(listOf(ProviderPage(listOf(first, rival), null)), calls)
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work"))
+        result.stop shouldBe SourceInventoryStop.TERMINAL
+        result.candidates.map { it.hid } shouldBe listOf("mangadot:123", "mangadot:456")
+        calls.single().requestedLanguage shouldBe "en"
+        calls.single().titles shouldBe listOf("Work")
+    }
+
+    @Test
+    fun `repeated cursor rejects page without merging contradictory creator claims`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val cursor = ProviderCursor("again")
+        val source = gateway(
+            listOf(
+                ProviderPage(listOf(first), cursor),
+                ProviderPage(listOf(first.copy(authors = listOf("Other"))), cursor),
+            ),
+            calls,
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work"))
+        result.stop shouldBe SourceInventoryStop.INVALID_PAGE
+        result.acceptedPages shouldBe 1
+        result.candidates.single().authors shouldBe listOf("Author")
+    }
+}

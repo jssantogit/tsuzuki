@@ -37,7 +37,7 @@ jobs:
       - name: New evidence contract and existing identity regressions
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
-            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*CanonicalV2ReplayTest' --tests '*CanonicalV2V1ReplayTest' --tests '*CanonicalV2SharedAcquisitionTest' --tests '*CanonicalV2PilotAnalysisTest' --tests '*CanonicalV2DiscoveryTest' --tests '*CanonicalV2SupplementalDiscoveryTest' --tests '*CanonicalV2SnapshotTest' --tests '*CanonicalV2UnboundInventoryTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
+            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*CanonicalV2ReplayTest' --tests '*CanonicalV2V1ReplayTest' --tests '*CanonicalV2SharedAcquisitionTest' --tests '*CanonicalV2PilotAnalysisTest' --tests '*CanonicalV2DiscoveryTest' --tests '*CanonicalV2SupplementalDiscoveryTest' --tests '*CanonicalV2SnapshotTest' --tests '*CanonicalV2UnboundInventoryTest' --tests '*CanonicalV2SourceDiscoveryTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
             --tests '*CreatorAliasProviderTest' --tests '*ProviderWorkSourcePortfolioTest' \
             --tests '*ReconcileChapterEvidenceTest' --tests '*ParseCanonicalChapterLabelTest' --stacktrace
       - name: Verify V2 tests actually executed
@@ -49,6 +49,11 @@ jobs:
           assert len(reports) == 1
           inventory = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2UnboundInventoryTest*.xml'))
           assert len(inventory) == 1
+          source = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SourceDiscoveryTest*.xml'))
+          assert len(source) == 1
+          so = ET.parse(source[0]).getroot()
+          assert int(so.attrib['tests']) >= 2
+          assert all(int(so.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           inv = ET.parse(inventory[0]).getroot()
           assert int(inv.attrib['tests']) >= 3
           assert all(int(inv.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
