@@ -17,7 +17,7 @@ def one(root,name):
     matches = list(Path(root).rglob(name))
     assert len(matches) == 1
     return matches[0]
-def main(case):
+def prepare(case):
     queue = json.loads(one("queue","queue.json").read_bytes())
     assert queue["historicalVerified"] == 99 and queue["eligible"] == 112
     assert {r["caseId"] for r in queue["pending"] if r["nextAction"] == "REVIEW_PRIOR_FAILURE_RECEIPTS"} == set(CASES)
@@ -30,13 +30,31 @@ def main(case):
                 if line.split()[-1].endswith(package.name)]
     assert expected == [digest]
     report = json.loads(one(Path("bibliography") / case, "report.json").read_bytes())
-    assert report["title"] == row["title"] and report["oracleStatus"] == "UNREVIEWED"
-    assert report["chapterCanonical"] == "NOT_EXECUTED"
+    original = Path("original-catalog") / case
+    raw = one(original, "capture.json").read_bytes()
+    assert 0 < len(raw) <= 4_000_000
+    receipt = json.loads(one(original, "receipt.json").read_bytes())
+    assert receipt["caseId"] == case and receipt["captureSha256"] == sha(raw)
+    assert receipt["oracleStatus"] == "UNREVIEWED" and receipt["chapterCanonical"] == "NOT_EXECUTED"
+    assert json.loads(raw)["title"] == report["title"] == row["title"]
+    assert report["captureSha256"] == receipt["captureSha256"]
+    # The diagnostic report has no oracle/chapter fields; only the original receipt does.
+    # If a newer report supplies them, contradictory evidence still fails closed.
+    assert report.get("oracleStatus", "UNREVIEWED") == "UNREVIEWED"
+    assert report.get("chapterCanonical", "NOT_EXECUTED") == "NOT_EXECUTED"
     queries = report["discoveryHints"]
     assert 1 <= len(queries) <= 3 and queries[0] == row["title"]
     assert len(set(queries)) == len(queries)
     assert all(isinstance(q,str) and 0 < len(q) <= 256 for q in queries)
     request = json.dumps(dict(caseId=case,queries=queries,profile=profile),ensure_ascii=False).encode()
+    return profile, digest, report, queries, request
+
+def main(case, preflight_only=False):
+    profile, digest, report, queries, request = prepare(case)
+    if preflight_only:
+        print("PENDING_PREFLIGHT|" + json.dumps(dict(caseId=case, requestSha256=sha(request),
+              captureSha256=report["captureSha256"], packageSha256=digest, queries=len(queries))))
+        return
     assert adb("shell","getprop","ro.kernel.qemu").stdout.strip() == "1"
     targets = [p for p in Path("app/build/outputs/apk/debug").rglob("*.apk") if p.name == "app-debug.apk" or "universal" in p.name]
     tests = list(Path("app/build/outputs/apk/androidTest/debug").rglob("*.apk"))
@@ -82,4 +100,6 @@ def main(case):
 if __name__ == "__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--case",choices=CASES,required=True)
-    main(p.parse_args().case)
+    p.add_argument("--preflight-only", action="store_true")
+    args = p.parse_args()
+    main(args.case, args.preflight_only)
