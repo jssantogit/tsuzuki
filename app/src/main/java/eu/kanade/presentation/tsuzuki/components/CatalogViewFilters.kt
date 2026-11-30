@@ -1,5 +1,7 @@
 package eu.kanade.presentation.tsuzuki.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,11 +12,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -57,6 +62,10 @@ internal fun CatalogViewFilterSheet(
     onDismiss: () -> Unit,
 ) {
     var showGenres by rememberSaveable { mutableStateOf(false) }
+    val panelReveal = remember(showGenres) { Animatable(0.8f) }
+    LaunchedEffect(panelReveal) {
+        panelReveal.animateTo(1f, animationSpec = tween(durationMillis = 160))
+    }
     val rootScroll = rememberScrollState()
     val genreScroll = rememberScrollState()
     val genres = (
@@ -91,7 +100,9 @@ internal fun CatalogViewFilterSheet(
 
             if (showGenres) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(genreScroll),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                        .graphicsLayer { alpha = panelReveal.value }
+                        .verticalScroll(genreScroll),
                 ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -108,7 +119,9 @@ internal fun CatalogViewFilterSheet(
                 }
             } else {
                 Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rootScroll),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                        .graphicsLayer { alpha = panelReveal.value }
+                        .verticalScroll(rootScroll),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_library_format))
