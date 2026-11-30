@@ -895,6 +895,23 @@ class DefaultSkinVisualContractTest {
         controls shouldContain "DefaultSkinSecondaryHeader(title = title, onBack = onBack, actions = actions)"
     }
 
+    @Test
+    fun `catalog search expands its existing field without duplicating the filter action`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val field = sourceBlockStartingAt(search, "private fun SearchField(")
+        search shouldContain "if (!searchFocused)"
+        search shouldContain "onFocusChange = { searchFocused = it }"
+        field shouldContain ".onFocusChanged { onFocusChange(it.isFocused) }"
+        field shouldContain ".animateContentSize()"
+        field shouldContain "if (focused)"
+        field shouldContain "SearchFilterAction(active = filtersActive, onClick = onShowFilters)"
+        field shouldContain "KeyboardActions(onSearch = { onSearch(query) })"
+        field shouldContain "enabled = query.isNotBlank()"
+        field shouldContain "onClick = { onSearch(query) }"
+        field shouldContain "onValueChange = onQueryChange"
+        field shouldContain "IconButton(onClick = onClear)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

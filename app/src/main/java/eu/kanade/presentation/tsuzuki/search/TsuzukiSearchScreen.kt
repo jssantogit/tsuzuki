@@ -1,5 +1,8 @@
 package eu.kanade.presentation.tsuzuki.search
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -102,6 +106,7 @@ fun TsuzukiSearchScreen(
     val currentFormats = resultItems.map { it.format }.distinct()
     var filters by remember { mutableStateOf(CatalogViewFilters()) }
     var showFilters by remember { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
     val filterItems = when (state) {
         is SearchState.Results -> state.items
         is SearchState.Discover -> state.blocks.flatMap { it.items }
@@ -150,18 +155,18 @@ fun TsuzukiSearchScreen(
                             text = stringResource(MR.strings.tsuzuki_navigation_search),
                             modifier = Modifier.weight(1f),
                         )
-                        DefaultSkinToolbarAction(onClick = { showFilters = true }) {
-                            Icon(
-                                MaterialSymbols.Rounded.FilterList,
-                                stringResource(MR.strings.tsuzuki_library_filters),
-                                tint = if (filters.active) colors.foreground else colors.secondary,
-                            )
+                        if (!searchFocused) {
+                            SearchFilterAction(active = filters.active, onClick = { showFilters = true })
                         }
                     }
                     SearchField(
                         query = query,
                         onQueryChange = onQueryChange,
                         onSearch = onSearch,
+                        focused = searchFocused,
+                        onFocusChange = { searchFocused = it },
+                        filtersActive = filters.active,
+                        onShowFilters = { showFilters = true },
                         onClear = {
                             onQueryChange("")
                             onRetry()
@@ -227,64 +232,107 @@ private fun SearchField(
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onClear: () -> Unit,
+    focused: Boolean,
+    onFocusChange: (Boolean) -> Unit,
+    filtersActive: Boolean,
+    onShowFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = defaultSkinColors()
+    val outline by animateColorAsState(
+        targetValue = if (focused) colors.foreground.copy(alpha = 0.5f) else colors.outline,
+        label = "searchFieldOutline",
+    )
     Surface(
-        modifier = modifier.heightIn(min = 54.dp),
+        modifier = modifier.animateContentSize().heightIn(min = 54.dp),
         shape = DefaultSkinShape.Field,
         color = colors.surface,
         contentColor = colors.foreground,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, outline),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_search_24dp),
-                contentDescription = null,
-                tint = colors.secondary,
-                modifier = Modifier.size(20.dp),
-            )
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
-                cursorBrush = SolidColor(colors.foreground),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isBlank()) {
-                            Text(
-                                text = stringResource(MR.strings.tsuzuki_search_query_label),
-                                color = colors.secondary,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search_24dp),
+                    contentDescription = null,
+                    tint = colors.secondary,
+                    modifier = Modifier.size(20.dp),
+                )
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.weight(1f).onFocusChanged { onFocusChange(it.isFocused) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
+                    cursorBrush = SolidColor(colors.foreground),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isBlank()) {
+                                Text(
+                                    text = stringResource(MR.strings.tsuzuki_search_query_label),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                            innerTextField()
                         }
-                        innerTextField()
+                    },
+                )
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = onClear) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close_24dp),
+                            contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
+                            tint = colors.secondary,
+                        )
                     }
-                },
-            )
-            if (query.isNotEmpty()) {
-                IconButton(onClick = onClear) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close_24dp),
-                        contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
-                        tint = colors.secondary,
-                    )
+                } else {
+                    Spacer(Modifier.size(42.dp))
                 }
-            } else {
-                Spacer(Modifier.size(42.dp))
+            }
+            if (focused) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SearchFilterAction(active = filtersActive, onClick = onShowFilters)
+                    DefaultSkinToolbarAction(
+                        onClick = { onSearch(query) },
+                        enabled = query.isNotBlank(),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_search_24dp),
+                            contentDescription = stringResource(MR.strings.tsuzuki_navigation_search),
+                            tint = if (query.isNotBlank()) colors.foreground else colors.secondary,
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun SearchFilterAction(active: Boolean, onClick: () -> Unit) {
+    val colors = defaultSkinColors()
+    DefaultSkinToolbarAction(onClick = onClick) {
+        Icon(
+            MaterialSymbols.Rounded.FilterList,
+            stringResource(MR.strings.tsuzuki_library_filters),
+            tint = if (active) colors.foreground else colors.secondary,
+        )
+    }
+}
+
 
 private fun LazyListScope.needsIntegrationContent(
     recentSearches: List<String>,
