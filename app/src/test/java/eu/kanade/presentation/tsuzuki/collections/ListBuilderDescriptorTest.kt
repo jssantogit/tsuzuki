@@ -122,6 +122,27 @@ class ListBuilderDescriptorTest {
         filter.validNumericDraft("7.25", "", false) shouldBe false
     }
 
+    @Test
+    fun `advanced grouping preserves every declared advanced capability including custom fields`() {
+        val fields = QueryField.Standard.entries + QueryField.Custom("test.native")
+        val capabilities = descriptor("test", fields).filters.map {
+            it.copy(placement = FilterPlacement.ADVANCED)
+        }
+        val quick = capabilities.first().copy(id = "quick", placement = FilterPlacement.QUICK)
+        val groups = groupAdvancedCapabilities(capabilities + quick)
+
+        groups.keys.toList() shouldBe AdvancedFilterGroup.entries
+        groups.values.flatten().map { it.id }.sorted() shouldBe capabilities.map { it.id }.sorted()
+        groups[AdvancedFilterGroup.PROVIDER] shouldBe listOf(capabilities.last())
+        groups[AdvancedFilterGroup.CLASSIFICATION]?.map { it.field } shouldBe listOf(
+            QueryField.GENRE,
+            QueryField.TAG,
+            QueryField.CATEGORY,
+            QueryField.DEMOGRAPHIC,
+        )
+        groupAdvancedCapabilities(emptyList()) shouldBe emptyMap()
+    }
+
     private fun descriptor(
         id: String,
         quick: List<QueryField>,

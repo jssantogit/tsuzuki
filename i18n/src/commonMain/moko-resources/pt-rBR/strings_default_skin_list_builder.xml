@@ -145,4 +145,10 @@
     <string name="tsuzuki_list_builder_value_completed">Concluído</string>
     <string name="tsuzuki_list_builder_value_hiatus">Em hiato</string>
     <string name="tsuzuki_list_builder_value_cancelled">Cancelado</string>
+    <string name="tsuzuki_list_builder_group_work">Obra</string>
+    <string name="tsuzuki_list_builder_group_classification">Classificação</string>
+    <string name="tsuzuki_list_builder_group_publication">Publicação e autoria</string>
+    <string name="tsuzuki_list_builder_group_ranking">Avaliações e popularidade</string>
+    <string name="tsuzuki_list_builder_group_library">Biblioteca e leitura</string>
+    <string name="tsuzuki_list_builder_group_provider">Filtros específicos do catálogo</string>
 </resources>

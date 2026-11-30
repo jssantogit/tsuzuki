@@ -145,4 +145,10 @@
     <string name="tsuzuki_list_builder_value_completed">Completed</string>
     <string name="tsuzuki_list_builder_value_hiatus">Hiatus</string>
     <string name="tsuzuki_list_builder_value_cancelled">Cancelled</string>
+    <string name="tsuzuki_list_builder_group_work">Work</string>
+    <string name="tsuzuki_list_builder_group_classification">Classification</string>
+    <string name="tsuzuki_list_builder_group_publication">Publication and creators</string>
+    <string name="tsuzuki_list_builder_group_ranking">Ratings and popularity</string>
+    <string name="tsuzuki_list_builder_group_library">Library and reading</string>
+    <string name="tsuzuki_list_builder_group_provider">Catalog-specific filters</string>
 </resources>

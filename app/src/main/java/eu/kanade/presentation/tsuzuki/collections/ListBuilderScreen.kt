@@ -620,15 +620,23 @@ private fun AdvancedListFilters(
             if (advancedCapabilities.isNotEmpty()) {
                 item(key = "provider_options") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        advancedCapabilities.forEachIndexed { index, capability ->
-                            DescriptorFilterControl(
-                                capability = capability,
-                                editor = editor,
-                                onEditorChange = onEditorChange,
-                                filterLookupStates = filterLookupStates,
-                                onFilterLookup = onFilterLookup,
-                                modifier = if (index == 0) Modifier else Modifier.padding(top = 12.dp),
-                            )
+                        groupAdvancedCapabilities(advancedCapabilities).forEach { (group, capabilities) ->
+                            key(group) {
+                                BuilderGroup(title = group.localizedTitle()) {
+                                    capabilities.forEach { capability ->
+                                        key(capability.id) {
+                                            DescriptorFilterControl(
+                                                capability = capability,
+                                                editor = editor,
+                                                onEditorChange = onEditorChange,
+                                                filterLookupStates = filterLookupStates,
+                                                onFilterLookup = onFilterLookup,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -640,16 +648,74 @@ private fun AdvancedListFilters(
     }
 }
 
-@Composable
-private fun AdvancedSection(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CollectionsAdminSectionHeader(title)
-        BuilderSurface(content = content)
-    }
+internal enum class AdvancedFilterGroup {
+    WORK,
+    CLASSIFICATION,
+    PUBLICATION,
+    RANKING,
+    LIBRARY,
+    PROVIDER,
 }
+
+internal fun advancedFilterGroup(field: QueryField): AdvancedFilterGroup = when (field) {
+    QueryField.Standard.WORK_TYPE,
+    QueryField.Standard.STATUS,
+    QueryField.Standard.CHAPTER_COUNT,
+    QueryField.Standard.VOLUME_COUNT,
+    -> AdvancedFilterGroup.WORK
+
+    QueryField.Standard.GENRE,
+    QueryField.Standard.TAG,
+    QueryField.Standard.CATEGORY,
+    QueryField.Standard.DEMOGRAPHIC,
+    -> AdvancedFilterGroup.CLASSIFICATION
+
+    QueryField.Standard.START_YEAR,
+    QueryField.Standard.RELEASE_YEAR,
+    QueryField.Standard.START_DATE,
+    QueryField.Standard.END_DATE,
+    QueryField.Standard.COUNTRY,
+    QueryField.Standard.AUTHOR,
+    QueryField.Standard.ARTIST,
+    QueryField.Standard.PUBLISHER,
+    QueryField.Standard.MAGAZINE,
+    -> AdvancedFilterGroup.PUBLICATION
+
+    QueryField.Standard.SCORE,
+    QueryField.Standard.RATING,
+    QueryField.Standard.POPULARITY,
+    QueryField.Standard.FAVORITES,
+    QueryField.Standard.RANK,
+    -> AdvancedFilterGroup.RANKING
+
+    QueryField.Standard.IN_LIBRARY,
+    QueryField.Standard.UNREAD_CHAPTERS,
+    QueryField.Standard.HAS_NEW_CHAPTERS,
+    QueryField.Standard.READ_STATUS,
+    QueryField.Standard.HAS_READING_SOURCE,
+    -> AdvancedFilterGroup.LIBRARY
+
+    is QueryField.Custom -> AdvancedFilterGroup.PROVIDER
+}
+
+internal fun groupAdvancedCapabilities(
+    capabilities: List<CollectionFilterCapability>,
+): Map<AdvancedFilterGroup, List<CollectionFilterCapability>> =
+    capabilities.filter { it.placement == FilterPlacement.ADVANCED }
+        .groupBy { advancedFilterGroup(it.field) }
+        .toSortedMap()
+
+@Composable
+private fun AdvancedFilterGroup.localizedTitle(): String = stringResource(
+    when (this) {
+        AdvancedFilterGroup.WORK -> MR.strings.tsuzuki_list_builder_group_work
+        AdvancedFilterGroup.CLASSIFICATION -> MR.strings.tsuzuki_list_builder_group_classification
+        AdvancedFilterGroup.PUBLICATION -> MR.strings.tsuzuki_list_builder_group_publication
+        AdvancedFilterGroup.RANKING -> MR.strings.tsuzuki_list_builder_group_ranking
+        AdvancedFilterGroup.LIBRARY -> MR.strings.tsuzuki_list_builder_group_library
+        AdvancedFilterGroup.PROVIDER -> MR.strings.tsuzuki_list_builder_group_provider
+    },
+)
 
 @Composable
 private fun ActiveFiltersCard(
