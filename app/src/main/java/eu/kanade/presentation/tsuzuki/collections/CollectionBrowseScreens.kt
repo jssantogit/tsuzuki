@@ -66,6 +66,7 @@ import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
@@ -427,6 +428,7 @@ private fun BrowseFolderRow(folder: HomeFolderTile, onClick: () -> Unit) {
 @Composable
 private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit) {
     val colors = defaultSkinColors()
+    val title = item.preferredDisplayTitle()
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
@@ -439,23 +441,25 @@ private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit) {
         ) {
             TsuzukiDefaultSkinCover(
                 data = item.coverUrl,
-                contentDescription = item.title,
+                contentDescription = title,
                 size = TsuzukiDefaultSkinCoverSize.Grid,
             )
             Text(
-                item.title,
+                title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = colors.foreground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                metadataStartYear(item.startDate).orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondary,
-                maxLines = 1,
-            )
+            metadataStartYear(item.startDate)?.let { year ->
+                Text(
+                    year,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

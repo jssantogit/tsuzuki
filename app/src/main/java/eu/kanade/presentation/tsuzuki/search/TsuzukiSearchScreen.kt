@@ -167,6 +167,12 @@ fun TsuzukiSearchScreen(
     }
 
     val effectiveFormat = selectedFormat?.takeIf { selected -> resultGroups.any { it.first == selected } }
+    LaunchedEffect(selectedFormat, effectiveFormat, resultGroups.isNotEmpty()) {
+        // Do not silently reapply a hidden format after the user changes the advanced filters.
+        if (resultGroups.isNotEmpty() && selectedFormat != null && effectiveFormat == null) {
+            selectedFormat = null
+        }
+    }
     Scaffold(
         modifier = modifier,
         containerColor = colors.canvas,

@@ -1301,6 +1301,19 @@ class DefaultSkinVisualContractTest {
         summary shouldNotContain "connectedNames"
     }
 
+    @Test
+    fun `content grids preserve display identity and do not invent publication years`() {
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        val grid = browse.substringAfter("private fun CatalogGridItem(").substringBefore("private fun BrowseLoading(")
+        grid shouldContain "val title = item.preferredDisplayTitle()"
+        grid shouldContain "contentDescription = title"
+        grid shouldContain "metadataStartYear(item.startDate)?.let"
+        grid shouldNotContain "metadataStartYear(item.startDate).orEmpty()"
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        search shouldContain "resultGroups.isNotEmpty() && selectedFormat != null && effectiveFormat == null"
+        search shouldContain "selectedFormat = null"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

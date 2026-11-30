@@ -462,8 +462,19 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(label, Modifier.weight(1f), color = colors.secondary)
-                            Text(value, Modifier.weight(1f), textAlign = TextAlign.End)
+                            Text(
+                                label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.secondary,
+                            )
+                            Text(
+                                value,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.foreground,
+                                textAlign = TextAlign.End,
+                            )
                         }
                     }
                 }
