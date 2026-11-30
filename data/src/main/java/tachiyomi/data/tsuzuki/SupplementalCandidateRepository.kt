@@ -5,7 +5,10 @@ import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import tachiyomi.data.Database
 import tachiyomi.domain.tsuzuki.identity.v2.CanonicalSupplementalIdentity
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureBoundSupplementalReview
+import tachiyomi.domain.tsuzuki.identity.v2.PreviewSupplementalMaterialization
 import tachiyomi.domain.tsuzuki.identity.v2.ProposeCaptureBoundSupplementalSections
+import tachiyomi.domain.tsuzuki.identity.v2.SupplementalMaterializationAuthority
+import tachiyomi.domain.tsuzuki.identity.v2.SupplementalMaterializationUnit
 
 /**
  * Research-only candidate storage. Not injected, and never grants reading.
@@ -25,22 +28,7 @@ internal class SupplementalCandidateRepository(private val database: Database) {
         if (proposals.isEmpty()) return emptyList()
         val queries = database.tsuzuki_supplemental_candidatesQueries
         return database.transactionWithResult {
-            // Work and source association are separate prerequisites, not edition authority.
-            val work = scope.edition.work
-            val identities = database.tsuzuki_external_identitiesQueries
-                .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId).awaitAsList()
-            check(identities.any { it.provider == work.provider && it.external_id == work.id && it.verified }) {
-                "Missing verified canonical work identity"
-            }
-            val association = database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSource(
-                scope.inventory.provider,
-                language,
-                scope.inventory.hid,
-            ).awaitAsOneOrNull()
-            check(
-                association != null && association.canonical_title_id == canonicalTitleId &&
-                    association.work_verification in setOf("AUTHOR_CORROBORATED", "CATALOG_CORROBORATED"),
-            ) { "Missing current corroborated source association" }
+            requireCurrentScope(canonicalTitleId, review, language)
             proposals.map { proposal ->
                 val section = proposal.section
                 val key = CanonicalSupplementalIdentity(canonicalTitleId, section).localKey
@@ -93,4 +81,78 @@ internal class SupplementalCandidateRepository(private val database: Database) {
         database.tsuzuki_supplemental_candidatesQueries.getSupplementalReleaseCandidatesBySection(sectionKey)
             .awaitAsList().map { it.release_id }
 
+    /**
+     * Read-only preflight over the exact persisted candidate. No chapter or
+     * release is created here; a future writer must repeat the checks in its
+     * own mutation-gated transaction and check approval again before commit.
+     */
+    suspend fun previewPersisted(
+        canonicalTitleId: String,
+        bytes: ByteArray,
+        review: CaptureBoundSupplementalReview,
+        authority: SupplementalMaterializationAuthority,
+    ): List<SupplementalMaterializationUnit> = database.transactionWithResult {
+        val units = PreviewSupplementalMaterialization(authority).execute(canonicalTitleId, bytes, review)
+        if (units.isEmpty()) return@transactionWithResult emptyList()
+        val language = requireNotNull(review.scope.inventory.facet)
+        requireCurrentScope(canonicalTitleId, review, language)
+        val queries = database.tsuzuki_supplemental_candidatesQueries
+        val reviewed = review.scope.reviews.associateBy { it.releaseId }
+        for (unit in units) {
+            val section = unit.identity.section
+            val key = unit.identity.localKey
+            val storedSection = queries.getSupplementalSectionCandidate(key).awaitAsOneOrNull()
+            val storedRelease = queries.getSupplementalReleaseCandidate(
+                unit.sourceProvider,
+                unit.hid,
+                unit.language,
+                unit.releaseId,
+            ).awaitAsOneOrNull()
+            val row = reviewed.getValue(unit.releaseId)
+            if (
+                storedSection == null || storedRelease == null ||
+                storedSection.canonical_title_id != canonicalTitleId ||
+                storedSection.work_provider != section.work.provider ||
+                storedSection.work_id != section.work.id ||
+                storedSection.edition_provider != section.edition.provider ||
+                storedSection.edition_id != section.edition.id ||
+                storedSection.section_id != section.sectionId ||
+                storedSection.volume != section.volume.toLong() ||
+                storedSection.ordinal != section.ordinal.toLong() ||
+                storedRelease.section_key != key ||
+                storedRelease.capture_sha256 != unit.captureSha256 ||
+                storedRelease.collection_number != row.observedCollectionNumber.toLong() ||
+                storedRelease.sequence_name != row.observedSequence ||
+                storedRelease.sequence_number != row.observedSequenceNumber.toLong()
+            ) {
+                return@transactionWithResult emptyList()
+            }
+        }
+        if (authority.approvedScope(canonicalTitleId) != review) return@transactionWithResult emptyList()
+        units
+    }
+
+    private suspend fun requireCurrentScope(
+        canonicalTitleId: String,
+        review: CaptureBoundSupplementalReview,
+        language: String,
+    ) {
+        val scope = review.scope
+        // Work and source association are separate prerequisites, not edition authority.
+        val work = scope.edition.work
+        val identities = database.tsuzuki_external_identitiesQueries
+            .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId).awaitAsList()
+        check(identities.any { it.provider == work.provider && it.external_id == work.id && it.verified }) {
+            "Missing verified canonical work identity"
+        }
+        val association = database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSource(
+            scope.inventory.provider,
+            language,
+            scope.inventory.hid,
+        ).awaitAsOneOrNull()
+        check(
+            association != null && association.canonical_title_id == canonicalTitleId &&
+                association.work_verification in setOf("AUTHOR_CORROBORATED", "CATALOG_CORROBORATED"),
+        ) { "Missing current corroborated source association" }
+    }
 }

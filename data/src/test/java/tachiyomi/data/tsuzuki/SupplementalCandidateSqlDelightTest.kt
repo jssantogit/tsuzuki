@@ -254,4 +254,43 @@ class SupplementalCandidateSqlDelightTest {
         database.tsuzuki_canonical_chaptersQueries.getTsuzukiCanonicalChaptersByTitle("title")
             .awaitAsList() shouldBe emptyList()
     }
+
+    @Test
+    fun `persisted preview requires ledger and fresh authority after reopen`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        repository.previewPersisted("title", bytes, review) { review } shouldBe emptyList()
+        val key = repository.stage("title", bytes, review).single()
+        driver.close()
+        open(create = false)
+        val restored = SupplementalCandidateRepository(database)
+        restored.previewPersisted("title", bytes, review) { null } shouldBe emptyList()
+        val unit = restored.previewPersisted("title", bytes, review) { review }.single()
+        unit.identity.localKey shouldBe key
+        unit.releaseId shouldBe "release"
+        database.tsuzuki_canonical_chaptersQueries.getTsuzukiCanonicalChaptersByTitle("title")
+            .awaitAsList() shouldBe emptyList()
+    }
+
+    @Test
+    fun `persisted preview rejects authority withdrawn during ledger validation`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        repository.stage("title", bytes, review)
+        var calls = 0
+        repository.previewPersisted("title", bytes, review) {
+            review.takeIf { calls++ < 2 }
+        } shouldBe emptyList()
+    }
+
+    @Test
+    fun `persisted preview rejects newer work conflict even with synthetic host approval`(): Unit = runBlocking<Unit> {
+        val (bytes, review) = fixture()
+        val repository = SupplementalCandidateRepository(database)
+        repository.stage("title", bytes, review)
+        observeSource("AUTHOR_CONFLICT", 3L)
+        runCatching {
+            repository.previewPersisted("title", bytes, review) { review }
+        }.isFailure shouldBe true
+    }
 }
