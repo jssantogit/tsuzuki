@@ -1,0 +1,54 @@
+name: Canonical V2 — MangaFire isolated Android adapter
+on:
+  push:
+    branches: ['research/canonical-v2-mangafire-host-*']
+    paths:
+      - '.github/workflows/canonical-v2-mangafire-isolated-android.yml'
+      - '.github/scripts/build_canonical_v2_fire_inventory_fixture.py'
+      - 'app/src/androidTest/**/MangaFireInventoryEvidenceIsolationTest.kt'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: eabf0f66578b8a34e863a34008d082a5a340c938
+          path: fire-provider
+          persist-credentials: false
+      - name: Build exact unsigned fixture
+        run: python3 .github/scripts/build_canonical_v2_fire_inventory_fixture.py fire-provider
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile isolated Android fixture
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Require committed formatting
+        if: always()
+        run: git diff --exit-code -- app/
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise real runtime with synthetic responses
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash .github/scripts/run_canonical_v2_fire_inventory_fixture.sh
