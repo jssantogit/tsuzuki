@@ -1,0 +1,77 @@
+name: Default Skin 2.0 — smoke APK (offline)
+
+on:
+  push:
+    branches: ['validation/default-skin-2-smoke-20261130']
+    paths:
+      - '.github/workflows/default-skin-smoke-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: default-skin-smoke-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: '9211950481cfc7986aea82a17039b98f4ec29dc4'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Verify pinned source and build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '9211950481cfc7986aea82a17039b98f4ec29dc4'
+          ./gradlew :app:spotlessKotlinCheck :app:assembleDebug --stacktrace
+      - name: Stage arm64 candidate and record provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p smoke-apk
+          mapfile -t apks < <(find app/build/outputs/apk/debug -type f -name '*arm64-v8a*.apk' | sort)
+          if [[ ${#apks[@]} -ne 1 ]]; then
+            printf 'Expected exactly one arm64-v8a APK, found %s\n' "${#apks[@]}"
+            exit 1
+          fi
+          cp "${apks[0]}" smoke-apk/
+          cp docs/default-skin/acceptance-2.0.md smoke-apk/
+          printf 'source_sha=%s\napplication_id=app.tsuzuki.dev\nabi=arm64-v8a\nphysical=NOT_RUN\n' "$(git rev-parse HEAD)" > smoke-apk/build-info.txt
+          (cd smoke-apk && sha256sum *.apk > SHA256SUMS)
+      - name: Upload isolated candidate
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: default-skin-smoke-92119504-arm64
+          path: smoke-apk/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run focused presentation regressions (no live traffic)
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests '*DefaultSkinVisualContractTest' \
+            --tests '*DefaultSkinPreferenceControlsContractTest' \
+            --tests '*DefaultSkinIntegrationProviderSeparationContractTest' \
+            --tests '*ReaderEditionDefaultSkinContractTest' \
+            --tests '*SettingsTsuzukiAccountContractTest' \
+            --tests '*CatalogViewFiltersTest' --stacktrace
+      - name: Preserve test results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: default-skin-smoke-92119504-test-results
+          path: app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 7
