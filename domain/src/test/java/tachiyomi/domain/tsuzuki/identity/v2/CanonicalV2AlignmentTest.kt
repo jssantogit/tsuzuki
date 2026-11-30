@@ -141,6 +141,24 @@ class CanonicalV2AlignmentTest {
     }
 
     @Test
+    fun `same provider release IDs retain separate HID scopes in proposals`() {
+        val left = inventory("mangadot", (1..3).map { "Chapter $it" })
+        val right = left.copy(hid = left.hid.copy(ref = left.hid.ref.copy(id = "other-hid")))
+        val input = ChapterAlignmentReplay(
+            edition = edition,
+            left = left,
+            right = right,
+            anchors = listOf(anchor(left, right, 0, 0), anchor(left, right, 2, 2)),
+        )
+        val pair = engine.execute(input).pairs.single()
+        pair.left shouldBe pair.right
+        pair.leftHid shouldBe left.hid.ref
+        pair.rightHid shouldBe right.hid.ref
+        pair.language shouldBe "en"
+        pair.edition shouldBe edition.ref
+    }
+
+    @Test
     fun `partial inventory cannot extrapolate beyond verified segment`() {
         val input = replay(
             (1..4).map { "Chapter $it" },

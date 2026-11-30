@@ -17,7 +17,19 @@ data class AlignmentPair(
     val left: EvidenceRef,
     val right: EvidenceRef,
     val numericOffset: Int,
-)
+    val leftHid: EvidenceRef,
+    val rightHid: EvidenceRef,
+    val language: String,
+    val edition: EvidenceRef,
+) {
+    init {
+        require(left.entity == EvidenceEntity.RELEASE && right.entity == EvidenceEntity.RELEASE)
+        require(leftHid.entity == EvidenceEntity.HID && rightHid.entity == EvidenceEntity.HID)
+        require(leftHid != rightHid && leftHid.provider == left.provider && rightHid.provider == right.provider)
+        require(edition.entity == EvidenceEntity.EDITION)
+        require(language.matches(Regex("[a-z]{2,3}(-[a-z0-9]{2,8})*")))
+    }
+}
 
 data class AlignmentResult(
     val state: AlignmentState,
@@ -92,7 +104,15 @@ class AlignChapterEvidence {
             // Only interior rows are inferred; independently reviewed anchors
             // remain external evidence rather than generated alignments.
             for (index in 1 until ls.lastIndex) {
-                proposals += AlignmentPair(ls[index].release, rs[index].release, offset)
+                proposals += AlignmentPair(
+                    ls[index].release,
+                    rs[index].release,
+                    offset,
+                    left.hid.ref,
+                    right.hid.ref,
+                    left.hid.language,
+                    edition.ref,
+                )
             }
         }
         val supportedLeft = ordered.size + proposals.size

@@ -85,7 +85,7 @@ jobs:
           alignment = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2AlignmentTest*.xml'))
           assert len(alignment) == 1
           al = ET.parse(alignment[0]).getroot()
-          assert int(al.attrib['tests']) >= 7
+          assert int(al.attrib['tests']) >= 8
           assert all(int(al.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           capture = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2CaptureTest*.xml'))
           assert len(capture) == 1
