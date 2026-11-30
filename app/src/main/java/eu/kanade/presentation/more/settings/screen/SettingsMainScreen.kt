@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import eu.kanade.presentation.more.settings.components.SettingsGroupDivider
 import eu.kanade.presentation.more.settings.components.SettingsNavigationRow
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -76,7 +76,10 @@ object SettingsMainScreen : Screen() {
                         title = stringResource(MR.strings.label_settings),
                         navigateUp = navigateUp,
                         actions = {
-                            IconButton(onClick = { navigator.navigate(SettingsSearchScreen(), twoPane) }) {
+                            DefaultSkinToolbarAction(
+                                onClick = { navigator.navigate(SettingsSearchScreen(), twoPane) },
+                                filled = false,
+                            ) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Search,
                                     contentDescription = stringResource(MR.strings.action_search),

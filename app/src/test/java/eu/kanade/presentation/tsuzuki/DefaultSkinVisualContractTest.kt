@@ -350,6 +350,9 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `settings routes keep approved destinations in their visual macrogroups`() {
         val settings = readSettingsSource("SettingsMainScreen.kt")
+        settings shouldContain "DefaultSkinToolbarAction("
+        settings shouldContain "navigator.navigate(SettingsSearchScreen(), twoPane)"
+        settings shouldNotContain "IconButton("
         val groups = settings.substringAfter("internal val settingsGroups = listOf(")
         val account = groups.substringAfter("key = \"account\"").substringBefore("key = \"experience\"")
         val experience = groups.substringAfter("key = \"experience\"").substringBefore("key = \"content\"")
@@ -473,6 +476,8 @@ class DefaultSkinVisualContractTest {
         searchField shouldContain ".heightIn(min = 48.dp)"
         searchField shouldContain "Modifier.size(20.dp)"
         searchField shouldContain "DefaultSkinSpacing.PageHorizontal"
+        searchField shouldContain "DefaultSkinToolbarAction(onClick = { textFieldState.clearText() }, filled = false)"
+        searchField shouldNotContain "IconButton("
         searchableResults shouldContain "filterNot { it.second is Preference.PreferenceItem.InfoPreference }"
         searchableResults shouldContain ".take(10)"
         searchableResults shouldContain "item(key = \"settings_search_results\")"

@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +52,7 @@ import eu.kanade.presentation.more.settings.components.SettingsNavigationRow
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -149,7 +149,7 @@ class SettingsSearchScreen : Screen() {
                             },
                         )
                         if (textFieldState.text.isNotEmpty()) {
-                            IconButton(onClick = { textFieldState.clearText() }) {
+                            DefaultSkinToolbarAction(onClick = { textFieldState.clearText() }, filled = false) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Close,
                                     contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
