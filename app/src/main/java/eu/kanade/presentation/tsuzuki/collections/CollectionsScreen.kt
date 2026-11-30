@@ -281,10 +281,12 @@ fun CollectionsScreen(
                 CollectionsAdminMenuAction(
                     title = stringResource(MR.strings.tsuzuki_collections_import),
                     onClick = onImportRequest,
+                    icon = CollectionImportIcon,
                 ),
                 CollectionsAdminMenuAction(
                     title = stringResource(MR.strings.export),
                     onClick = onExportRequest,
+                    icon = CollectionExportIcon,
                 ),
             ),
         ) {

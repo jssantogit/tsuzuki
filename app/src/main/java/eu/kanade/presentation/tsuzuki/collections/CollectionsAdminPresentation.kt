@@ -29,7 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -55,6 +58,51 @@ import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+
+internal val CollectionImportIcon = collectionTransferIcon(importing = true)
+internal val CollectionExportIcon = collectionTransferIcon(importing = false)
+
+private fun collectionTransferIcon(importing: Boolean): ImageVector = ImageVector.Builder(
+    name = if (importing) "CollectionImport" else "CollectionExport",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(fill = SolidColor(Color.Black)) {
+        if (importing) {
+            moveTo(11f, 3f)
+            lineTo(13f, 3f)
+            lineTo(13f, 12f)
+            lineTo(16f, 9f)
+            lineTo(17.4f, 10.4f)
+            lineTo(12f, 16f)
+            lineTo(6.6f, 10.4f)
+            lineTo(8f, 9f)
+            lineTo(11f, 12f)
+        } else {
+            moveTo(11f, 16f)
+            lineTo(13f, 16f)
+            lineTo(13f, 7f)
+            lineTo(16f, 10f)
+            lineTo(17.4f, 8.6f)
+            lineTo(12f, 3f)
+            lineTo(6.6f, 8.6f)
+            lineTo(8f, 10f)
+            lineTo(11f, 7f)
+        }
+        close()
+        moveTo(4f, 16f)
+        lineTo(6f, 16f)
+        lineTo(6f, 19f)
+        lineTo(18f, 19f)
+        lineTo(18f, 16f)
+        lineTo(20f, 16f)
+        lineTo(20f, 21f)
+        lineTo(4f, 21f)
+        close()
+    }
+}.build()
 
 internal data class CollectionsAdminMenuAction(
     val title: String,

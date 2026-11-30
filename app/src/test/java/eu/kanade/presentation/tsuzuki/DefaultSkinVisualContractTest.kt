@@ -1645,6 +1645,19 @@ class DefaultSkinVisualContractTest {
         numeric shouldNotContain "DefaultSkinPrimaryButton("
     }
 
+    @Test
+    fun `collection transfer actions expose distinct icons without changing transfer callbacks`() {
+        val collections = readSource("collections/CollectionsScreen.kt")
+        val admin = readSource("collections/CollectionsAdminPresentation.kt")
+        collections shouldContain "onClick = onImportRequest"
+        collections shouldContain "icon = CollectionImportIcon"
+        collections shouldContain "onClick = onExportRequest"
+        collections shouldContain "icon = CollectionExportIcon"
+        admin shouldContain "collectionTransferIcon(importing = true)"
+        admin shouldContain "collectionTransferIcon(importing = false)"
+        admin shouldContain "icon = action.icon"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
