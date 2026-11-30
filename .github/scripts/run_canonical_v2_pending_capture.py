@@ -49,6 +49,39 @@ def prepare(case):
     request = json.dumps(dict(caseId=case,queries=queries,profile=profile),ensure_ascii=False).encode()
     return profile, digest, report, queries, request
 
+def access_refused(row):
+    return (row.get("httpStatus") in (401, 403, 429)
+            or row.get("sourceFailureCode", row.get("sourceFailure")) == "CHALLENGE_BLOCKED"
+            or row.get("failureCode", row.get("code")) in
+            ("AUTH_REQUIRED", "PERMISSION_DENIED", "SKIPPED_AFTER_REFUSAL"))
+
+
+def verify_inventory_partition(capture):
+    """New collector only: distinguish skipped, attempted and overflow candidates."""
+    discovery = capture["discovery"]
+    ids = {r["hid"] for r in discovery["candidates"]}
+    planned = capture["plannedInventoryHids"]
+    skipped = capture.get("skippedInventoryHids", [])
+    inventories = capture["inventories"]
+    attempted = [r["hid"] for r in inventories]
+    assert isinstance(planned, list) and isinstance(skipped, list)
+    assert len(planned) == len(set(planned)) <= 6
+    assert planned == sorted(planned) and set(planned) <= ids
+    assert all(h.split(":")[0] not in capture["overflowSources"] for h in planned)
+    assert attempted + skipped == planned
+    lookup_refusal = any(access_refused(r) for r in discovery["queryReceipts"])
+    refusal_indices = [i for i, r in enumerate(inventories)
+                       if access_refused(r.get("failure") or {})]
+    if lookup_refusal:
+        assert not attempted and skipped == planned
+    elif refusal_indices:
+        assert refusal_indices == [len(attempted) - 1]
+        assert inventories[-1]["stop"] == "SOURCE_FAILURE"
+    else:
+        assert not skipped
+    return planned, skipped
+
+
 def main(case, preflight_only=False):
     profile, digest, report, queries, request = prepare(case)
     if preflight_only:
@@ -83,6 +116,7 @@ def main(case, preflight_only=False):
         inventories = capture["inventories"]
         assert len({r["hid"] for r in inventories}) == len(inventories) <= 6
         assert all(r["hid"] in ids and r["facet"] == "en" and r["provider"] == discovery["provider"] for r in inventories)
+        planned, skipped = verify_inventory_partition(capture)
     finally:
         adb("shell","am","force-stop",APP,check=False)
         adb("shell","pm","clear",APP,check=False)
@@ -93,6 +127,7 @@ def main(case, preflight_only=False):
     receipt = dict(caseId=case,captureSha256=sha(raw),packageSha256=digest,profile=profile,
         candidates=len(discovery["candidates"]),discoveryStop=discovery["stop"],overflow=capture["overflowSources"],
         bibliographySha256=report["captureSha256"],queryReceipts=discovery["queryReceipts"],
+        plannedInventoryHids=planned,skippedInventoryHids=skipped,
         inventories=[dict(hid=r["hid"],stop=r["stop"],releases=len(r["releases"]),failure=r.get("failure")) for r in inventories],
         oracleStatus="UNREVIEWED",chapterCanonical="NOT_EXECUTED",reader="NOT_EXECUTED")
     (output/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
