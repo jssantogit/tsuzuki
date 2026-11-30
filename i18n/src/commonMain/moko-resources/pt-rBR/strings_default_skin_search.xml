@@ -5,4 +5,5 @@
     <string name="tsuzuki_search_configure_integrations">Configurar integrações</string>
     <string name="tsuzuki_search_recent">Buscas recentes</string>
     <string name="tsuzuki_search_clear_recent">Limpar buscas recentes</string>
+    <string name="tsuzuki_search_recent_cleared">Buscas recentes limpas</string>
 </resources>

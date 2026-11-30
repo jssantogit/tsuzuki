@@ -17,6 +17,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -203,6 +206,30 @@ internal fun DefaultSkinListIconAction(
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
             color = colors.foreground,
+        )
+    }
+}
+
+/** Transient feedback only; the caller decides when an operation is confirmed. */
+@Composable
+internal fun DefaultSkinFeedbackHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    val colors = defaultSkinColors()
+    SnackbarHost(
+        hostState = hostState,
+        modifier = modifier,
+    ) { data ->
+        Snackbar(
+            snackbarData = data,
+            modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
+            shape = DefaultSkinShape.Card,
+            containerColor = colors.surfaceMuted,
+            contentColor = colors.foreground,
+            actionColor = colors.foreground,
+            actionContentColor = colors.foreground,
+            dismissActionContentColor = colors.secondary,
         )
     }
 }

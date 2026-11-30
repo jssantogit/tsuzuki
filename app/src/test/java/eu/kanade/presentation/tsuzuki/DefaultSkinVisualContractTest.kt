@@ -929,6 +929,22 @@ class DefaultSkinVisualContractTest {
         surfaces shouldContain ".clickable(role = Role.Button, onClick = onClick)"
     }
 
+    @Test
+    fun `recent search feedback waits for confirmed empty history`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        search shouldContain "snackbarHost = { DefaultSkinFeedbackHost(feedbackHostState) }"
+        search shouldContain "is SearchState.Discover -> state.recentSearches.isEmpty()"
+        search shouldContain "is SearchState.NeedsIntegration -> state.recentSearches.isEmpty()"
+        search shouldContain "if (awaitingRecentClear && recentClearConfirmed)"
+        search shouldContain "feedbackHostState.showSnackbar(recentClearedMessage)"
+        search shouldContain "awaitingRecentClear = true"
+        search shouldContain "onClearRecent()"
+        surfaces shouldContain "fun DefaultSkinFeedbackHost("
+        surfaces shouldContain "SnackbarHost("
+        surfaces shouldContain "snackbarData = data"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +62,7 @@ import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinFeedbackHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
@@ -113,6 +115,26 @@ fun TsuzukiSearchScreen(
     var filters by remember { mutableStateOf(CatalogViewFilters()) }
     var showFilters by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
+    val feedbackHostState = remember { SnackbarHostState() }
+    var awaitingRecentClear by remember { mutableStateOf(false) }
+    val recentClearConfirmed = when (state) {
+        is SearchState.Discover -> state.recentSearches.isEmpty()
+        is SearchState.NeedsIntegration -> state.recentSearches.isEmpty()
+        else -> false
+    }
+    val recentClearedMessage = stringResource(MR.strings.tsuzuki_search_recent_cleared)
+    LaunchedEffect(awaitingRecentClear, recentClearConfirmed) {
+        if (awaitingRecentClear && recentClearConfirmed) {
+            // Keep the effect alive until the feedback completes; no success on Loading or Error.
+            feedbackHostState.showSnackbar(recentClearedMessage)
+            awaitingRecentClear = false
+        }
+    }
+    LaunchedEffect(state) {
+        if (state is SearchState.Error || state is SearchState.Results || state is SearchState.Empty) {
+            awaitingRecentClear = false
+        }
+    }
     val filterItems = when (state) {
         is SearchState.Results -> state.items
         is SearchState.Discover -> state.blocks.flatMap { it.items }
@@ -138,6 +160,7 @@ fun TsuzukiSearchScreen(
     Scaffold(
         modifier = modifier,
         containerColor = colors.canvas,
+        snackbarHost = { DefaultSkinFeedbackHost(feedbackHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { contentPadding ->
         val listState = rememberLazyListState()
@@ -198,7 +221,15 @@ fun TsuzukiSearchScreen(
                             block.copy(items = block.items.filter { filters.matches(it) })
                         },
                     )
-                    discoverContent(filtered, onRecentSearch, onClearRecent, onResultClick)
+                    discoverContent(
+                        filtered,
+                        onRecentSearch,
+                        {
+                            awaitingRecentClear = true
+                            onClearRecent()
+                        },
+                        onResultClick,
+                    )
                     if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {
                         item(key = "filtered_empty") {
                             MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
