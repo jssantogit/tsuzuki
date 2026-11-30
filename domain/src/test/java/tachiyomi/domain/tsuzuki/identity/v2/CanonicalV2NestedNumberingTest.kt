@@ -27,7 +27,8 @@ class CanonicalV2NestedNumberingTest {
     fun `structured title must agree and cannot contain another numbering marker`() {
         val observer = ObserveNestedChapterNumbering()
         observer.execute(release("Ch. 63 - Supplement Chapter 1", "Other Chapter 1")) shouldBe null
-        observer.execute(release("Ch. 63 - Supplement Volume 2 Chapter 1", "Supplement Volume 2 Chapter 1")) shouldBe null
+        observer.execute(release("Ch. 63 - Supplement Volume 2 Chapter 1", "Supplement Volume 2 Chapter 1")) shouldBe
+            null
         observer.execute(release("Ch. 63 - Supplement Chapter 1 (Final Chapter)", null)) shouldBe null
     }
 }
