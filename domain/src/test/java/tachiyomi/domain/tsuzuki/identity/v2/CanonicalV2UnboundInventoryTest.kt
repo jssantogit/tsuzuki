@@ -8,6 +8,8 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderError
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
@@ -74,6 +76,23 @@ class CanonicalV2UnboundInventoryTest {
         result.stop shouldBe SourceInventoryStop.INVALID_PAGE
         result.acceptedPages shouldBe 1
         result.releases.size shouldBe 1
+        result.terminalObserved shouldBe false
+    }
+
+    @Test
+    fun `typed source failure survives without converting to empty terminal inventory`() = runTest {
+        val base = gateway(emptyList(), mutableListOf())
+        val failing = object : ProviderReadingGateway by base {
+            override suspend fun chapters(
+                providerId: ProviderId,
+                request: ProviderReadingChaptersRequest,
+            ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> =
+                ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, retryable = true))
+        }
+        val result = CaptureUnboundSourceInventory(failing) { 9 }.execute(binding)
+        result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
+        result.failure?.code shouldBe "TIMEOUT"
+        result.failure?.retryable shouldBe true
         result.terminalObserved shouldBe false
     }
 

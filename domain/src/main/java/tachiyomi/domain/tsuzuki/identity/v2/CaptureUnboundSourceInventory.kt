@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderError
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 
@@ -28,6 +29,15 @@ data class UnboundSourceRelease(
 )
 
 @Serializable
+data class SourceInventoryFailure(
+    val code: String,
+    val retryable: Boolean,
+    val sourceFailure: String?,
+    val httpStatus: Int?,
+    val malformedStage: String?,
+)
+
+@Serializable
 data class UnboundSourceInventory(
     val provider: String,
     val facet: String?,
@@ -36,6 +46,7 @@ data class UnboundSourceInventory(
     val acceptedPages: Int,
     val stop: SourceInventoryStop,
     val releases: List<UnboundSourceRelease>,
+    val failure: SourceInventoryFailure? = null,
 ) {
     val terminalObserved: Boolean
         get() = stop == SourceInventoryStop.TERMINAL
@@ -59,7 +70,7 @@ class CaptureUnboundSourceInventory(
         val cursors = mutableSetOf<String>()
         var cursor: ProviderCursor? = null
         var pages = 0
-        fun finish(stop: SourceInventoryStop) = UnboundSourceInventory(
+        fun finish(stop: SourceInventoryStop, error: ProviderError? = null) = UnboundSourceInventory(
             binding.providerId.value,
             binding.facetId,
             binding.externalWorkId,
@@ -67,6 +78,15 @@ class CaptureUnboundSourceInventory(
             pages,
             stop,
             rows.toList(),
+            error?.let {
+                SourceInventoryFailure(
+                    it.code.name,
+                    it.retryable,
+                    it.sourceFailureCode?.name,
+                    it.httpStatus,
+                    it.malformedStage?.name,
+                )
+            },
         )
         repeat(maxPages) {
             val response = try {
@@ -80,7 +100,7 @@ class CaptureUnboundSourceInventory(
             } ?: return finish(SourceInventoryStop.TIMEOUT)
             val page = when (response) {
                 is ProviderCallResult.Success -> response.value
-                is ProviderCallResult.Failure -> return finish(SourceInventoryStop.SOURCE_FAILURE)
+                is ProviderCallResult.Failure -> return finish(SourceInventoryStop.SOURCE_FAILURE, response.error)
             }
             val next = page.nextCursor
             val pageIds = page.items.map { it.providerChapterId }
