@@ -56,6 +56,7 @@ class CanonicalV2PendingCaptureInstrumentedTest {
         val discovery: UnboundSourceDiscovery,
         val overflowSources: Set<String>,
         val inventories: List<UnboundSourceInventory>,
+        val plannedInventoryHids: List<String>,
         val skippedInventoryHids: List<String> = emptyList(),
     )
 
@@ -166,6 +167,7 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                 discovery,
                 overflow,
                 inventories,
+                targetHids,
                 skippedHids,
             )
             val output = File(context.filesDir, "canonical-v2-pending-capture.json")
