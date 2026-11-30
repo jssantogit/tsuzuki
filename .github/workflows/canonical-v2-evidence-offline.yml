@@ -37,7 +37,7 @@ jobs:
       - name: New evidence contract and existing identity regressions
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
-            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*CanonicalV2ReplayTest' --tests '*CanonicalV2V1ReplayTest' --tests '*CanonicalV2SharedAcquisitionTest' --tests '*CanonicalV2PilotAnalysisTest' --tests '*CanonicalV2DiscoveryTest' --tests '*CanonicalV2SupplementalDiscoveryTest' --tests '*CanonicalV2SnapshotTest' --tests '*CanonicalV2UnboundInventoryTest' --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2SequenceDiagnosticTest' --tests '*CanonicalV2NestedNumberingTest' --tests '*CanonicalV2SeasonalNumberingTest' --tests '*CanonicalV2SupplementalSectionTest' --tests '*CanonicalV2SupplementalMaterializationTest' --tests '*CanonicalV2SupplementalChapterModelTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
+            --tests '*CanonicalV2EvidenceTest' --tests '*CanonicalV2CaptureTest' --tests '*CanonicalV2AlignmentTest' --tests '*CanonicalV2ReplayTest' --tests '*CanonicalV2V1ReplayTest' --tests '*CanonicalV2SharedAcquisitionTest' --tests '*CanonicalV2PilotAnalysisTest' --tests '*CanonicalV2DiscoveryTest' --tests '*CanonicalV2SupplementalDiscoveryTest' --tests '*CanonicalV2SnapshotTest' --tests '*CanonicalV2UnboundInventoryTest' --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2SequenceDiagnosticTest' --tests '*CanonicalV2NestedNumberingTest' --tests '*CanonicalV2SeasonalNumberingTest' --tests '*CanonicalV2SeasonalReviewTest' --tests '*CanonicalV2SupplementalSectionTest' --tests '*CanonicalV2SupplementalMaterializationTest' --tests '*CanonicalV2SupplementalChapterModelTest' --tests '*ResolveMangaAllIndependentCatalogIdentityTest' \
             --tests '*CreatorAliasProviderTest' --tests '*ProviderWorkSourcePortfolioTest' --tests '*CollectProviderReadingEvidenceTest' \
             --tests '*ReconcileChapterEvidenceTest' --tests '*ParseCanonicalChapterLabelTest' --tests '*PrepareCanonicalChapterForReaderTest' --stacktrace
       - name: Verify V2 tests actually executed
@@ -75,6 +75,11 @@ jobs:
           st = ET.parse(season[0]).getroot()
           assert int(st.attrib['tests']) == 5
           assert all(int(st.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
+          review = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SeasonalReviewTest*.xml'))
+          assert len(review) == 1
+          rv = ET.parse(review[0]).getroot()
+          assert int(rv.attrib['tests']) == 7
+          assert all(int(rv.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           ne = ET.parse(nested[0]).getroot()
           assert int(ne.attrib['tests']) >= 3
           assert all(int(ne.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
