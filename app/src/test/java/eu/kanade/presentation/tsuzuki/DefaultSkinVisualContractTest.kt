@@ -1088,6 +1088,19 @@ class DefaultSkinVisualContractTest {
         home shouldContain "MR.strings.tsuzuki_home_empty_description"
     }
 
+    @Test
+    fun `folder filters distinguish loaded page misses and preserve pagination`() {
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        browse shouldContain "val filtered = filters.active || query.isNotBlank()"
+        browse shouldContain "MR.strings.tsuzuki_browse_filtered_page_empty"
+        browse shouldContain "MR.strings.tsuzuki_browse_filtered_empty"
+        browse shouldContain "onClick = onClearView"
+        browse shouldContain "filters = CatalogViewFilters()"
+        browse shouldContain "if (content.nextCursor != null)"
+        browse shouldContain "onClick = onLoadMore"
+        browse shouldContain "content.items.filter { filters.matches(it, query) }"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

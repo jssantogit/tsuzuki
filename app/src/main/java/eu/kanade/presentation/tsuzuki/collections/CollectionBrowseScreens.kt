@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
@@ -159,6 +160,10 @@ fun FolderCatalogScreen(
                 showSearch,
                 filters,
                 { query = it },
+                {
+                    query = ""
+                    filters = CatalogViewFilters()
+                },
                 onChildFolder,
                 onSelectList,
                 onCatalogItem,
@@ -180,6 +185,7 @@ private fun FolderCatalogReady(
     showSearch: Boolean,
     filters: CatalogViewFilters,
     onQueryChange: (String) -> Unit,
+    onClearView: () -> Unit,
     onChildFolder: (String) -> Unit,
     onSelectList: (String) -> Unit,
     onCatalogItem: (CatalogItem) -> Unit,
@@ -286,10 +292,33 @@ private fun FolderCatalogReady(
                     val visibleItems = content.items.filter { filters.matches(it, query) }
                     if (visibleItems.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                stringResource(MR.strings.tsuzuki_catalog_empty),
-                                color = colors.secondary,
-                            )
+                            val filtered = filters.active || query.isNotBlank()
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (filtered && content.nextCursor != null) {
+                                            MR.strings.tsuzuki_browse_filtered_page_empty
+                                        } else if (filtered) {
+                                            MR.strings.tsuzuki_browse_filtered_empty
+                                        } else {
+                                            MR.strings.tsuzuki_catalog_empty
+                                        },
+                                    ),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (filtered) {
+                                    DefaultSkinSecondaryButton(
+                                        text = stringResource(MR.strings.tsuzuki_browse_clear_view),
+                                        onClick = onClearView,
+                                    )
+                                }
+                            }
                         }
                     } else {
                         items(visibleItems, key = { "${it.provider}:${it.providerId}" }) { item ->
@@ -387,6 +416,11 @@ private fun BrowseLoading(modifier: Modifier = Modifier) {
 private fun BrowseMessage(message: String, modifier: Modifier = Modifier) {
     val colors = defaultSkinColors()
     Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, style = MaterialTheme.typography.bodyLarge, color = colors.secondary)
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.secondary,
+            textAlign = TextAlign.Center,
+        )
     }
 }
