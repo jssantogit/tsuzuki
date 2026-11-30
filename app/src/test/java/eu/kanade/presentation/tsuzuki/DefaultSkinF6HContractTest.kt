@@ -57,8 +57,10 @@ class DefaultSkinF6HContractTest {
         val toolbar = details.substringAfter("private fun DetailsToolbar(")
             .substringBefore("private fun ChapterJumpSheet(")
         toolbar shouldContain "val colors = defaultSkinColors()"
-        toolbar shouldContain "shape = DefaultSkinShape.Card"
-        toolbar shouldContain "containerColor = colors.surface"
+        toolbar shouldContain "DefaultSkinContextMenu("
+        val menu = source("presentation/tsuzuki/components/DefaultSkinSurfaces.kt")
+        menu shouldContain "shape = DefaultSkinShape.Card"
+        menu shouldContain "containerColor = colors.surface"
         toolbar shouldContain "colors.surface.copy(alpha = 0.94f)"
         toolbar shouldNotContain "MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)"
     }
@@ -73,10 +75,21 @@ class DefaultSkinF6HContractTest {
         backup shouldContain "BackupCreator.getFilename()"
         val export = source("presentation/more/settings/screen/SettingsDataScreen.kt")
         val dialog = export.substringAfter("private fun ColumnSelectionDialog(")
-        dialog shouldContain "shape = DefaultSkinShape.Card"
-        dialog shouldContain "containerColor = colors.surface"
-        dialog shouldContain "CheckboxDefaults.colors("
-        dialog shouldContain "DefaultSkinTextAction("
+        dialog shouldContain "DefaultSkinDialog("
+        dialog shouldContain "PreferenceOptionRow("
+        dialog shouldContain "enabled = titleSelected"
+        dialog shouldContain "DefaultSkinPrimaryButton("
+        dialog shouldContain "DefaultSkinSecondaryButton("
+        backup shouldContain "PreferenceOptionRow("
+        val restore = source("presentation/more/settings/screen/data/RestoreBackupScreen.kt")
+        restore shouldContain "SettingsCanvas"
+        restore shouldContain "SettingsPageHeader("
+        restore shouldContain "PreferenceOptionRow("
+        restore shouldContain "enabled = state.canRestore && state.options.canRestore()"
+        restore shouldContain "backupFileValidator.validate(uri)"
+        restore shouldContain "BackupRestoreJob.start("
+        restore shouldContain "SelectionContainer"
+        restore shouldNotContain "LazyColumnWithAction("
     }
 
     @Test
@@ -106,12 +119,15 @@ class DefaultSkinF6HContractTest {
         val library = source("presentation/tsuzuki/library/CanonicalLibraryScreen.kt")
         val sheet = library.substringAfter("private fun CanonicalLibraryFilterSheet(")
             .substringBefore("private fun FilterSection(")
-        sheet shouldContain "shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)"
-        sheet shouldContain "containerColor = colors.surface"
-        sheet shouldContain "scrimColor = colors.canvas.copy(alpha = 0.55f)"
-        sheet shouldContain "tonalElevation = 0.dp"
-        sheet shouldContain "dragHandle = {"
-        sheet shouldContain "DefaultSkinShape.Pill"
+        sheet shouldContain "DefaultSkinSheet("
+        sheet shouldContain "DefaultSkinSheetHeader("
+        val shared = source("presentation/tsuzuki/components/DefaultSkinSheet.kt")
+        shared shouldContain "shape = DefaultSkinShape.Sheet"
+        shared shouldContain "containerColor = colors.surface"
+        shared shouldContain "scrimColor = Color.Black.copy(alpha = 0.48f)"
+        shared shouldContain "tonalElevation = 0.dp"
+        shared shouldContain "dragHandle = {"
+        shared shouldContain "DefaultSkinShape.Pill"
     }
 
     @Test
@@ -152,9 +168,14 @@ class DefaultSkinF6HContractTest {
         val add = providers.substringAfter("private fun DefaultSkinAddRepositoryDialog(")
             .substringBefore("private fun providerLifecycleLabelDefaultSkin(")
         listOf(remove, repositories, add).forEach { dialog ->
-            dialog shouldContain "shape = DefaultSkinShape.Card"
-            dialog shouldContain "tonalElevation = 0.dp"
+            dialog shouldContain "DefaultSkinDialog("
         }
+        val shared = source("presentation/tsuzuki/components/DefaultSkinDialog.kt")
+        shared shouldContain "shape = DefaultSkinShape.Card"
+        shared shouldContain "tonalElevation = 0.dp"
+        repositories shouldContain "titleActions = {"
+        add shouldContain "trustToken == confirmedTrustToken"
+        add shouldContain "if (candidate != null && trustConfirmed && !isResolving) onConfirm(candidate)"
         repositories shouldContain ".verticalScroll(rememberScrollState())"
         add shouldContain ".verticalScroll(rememberScrollState())"
         add shouldContain "enabled = canConfirm"

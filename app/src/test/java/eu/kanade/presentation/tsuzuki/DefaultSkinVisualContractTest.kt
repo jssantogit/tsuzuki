@@ -745,7 +745,7 @@ class DefaultSkinVisualContractTest {
     fun `secondary dialogs share the canonical surface and explicit actions`() {
         val dialog = readSource("components/DefaultSkinDialog.kt")
         dialog shouldContain "shape = DefaultSkinShape.Card"
-        dialog shouldContain "DefaultSkinSheetHeader(title)"
+        dialog shouldContain "DefaultSkinSheetHeader(title, actions = titleActions)"
         val transfer = readSettingsSource("SettingsTsuzukiHomeScreen.kt")
         transfer shouldContain "DefaultSkinDialog("
         transfer shouldContain "DefaultSkinTextField("
@@ -761,6 +761,18 @@ class DefaultSkinVisualContractTest {
         triState shouldContain "State.INVERSED -> State.UNCHECKED"
         triState shouldContain "onValueChanged(included, excluded)"
         triState shouldContain "stateDescription = stateLabel"
+    }
+
+    @Test
+    fun `network consent and backup selection retain explicit confirmation`() {
+        val security = readSettingsSource("SettingsSecurityScreen.kt")
+        security shouldContain "DefaultSkinDialog("
+        security shouldContain "tsuzuki_direct_p2p_confirm_message"
+        security shouldContain "scope.launch { directP2pPreference.set(true) }"
+        val options = readSettingsWidgetSource("PreferenceControlSheet.kt")
+        options shouldContain "enabled: Boolean = true"
+        options shouldContain "enabled = enabled"
+        options shouldContain "role = Role.Checkbox"
     }
 
     @Test
