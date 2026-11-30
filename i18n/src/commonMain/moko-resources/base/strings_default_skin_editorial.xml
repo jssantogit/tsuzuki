@@ -6,4 +6,5 @@
     <string name="tsuzuki_editorial_skin_less">Show less</string>
     <string name="tsuzuki_editorial_skin_all">Show all tags (%1$d)</string>
     <string name="tsuzuki_editorial_skin_advanced">Advanced information</string>
+    <string name="tsuzuki_editorial_skin_review_edition">Review chapters in this edition</string>
 </resources>

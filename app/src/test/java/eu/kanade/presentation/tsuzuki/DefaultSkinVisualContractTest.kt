@@ -1270,6 +1270,24 @@ class DefaultSkinVisualContractTest {
         details shouldContain "state.metadataSources.forEachIndexed"
     }
 
+    @Test
+    fun `inventory groups source evidence without changing provenance or review gating`() {
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        details shouldContain "InventorySourceCard(source, onReviewCandidates)"
+        val card = details.substringAfter("private fun InventorySourceCard(")
+            .substringBefore("@Composable")
+        card shouldContain "DefaultSkinCard("
+        card shouldContain "source.scope.externalWorkId"
+        card shouldContain "source.scope.editionIdentityVerified"
+        card shouldContain "source.latestAttemptOutcomes"
+        card shouldContain "source.numberedReleaseCandidates.forEach"
+        card shouldContain "source.declaredTotals.sorted()"
+        card shouldContain "source.candidateObservations > 0"
+        card shouldContain "!source.scope.editionKey.isNullOrBlank()"
+        card shouldContain "!source.scope.language.isNullOrBlank()"
+        card shouldContain "onClick = { onReviewCandidates(source) }"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

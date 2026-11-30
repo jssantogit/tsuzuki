@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
@@ -624,13 +625,9 @@ private fun IndependentInventoryInfo(
     val colors = defaultSkinColors()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            stringResource(MR.strings.tsuzuki_inventory_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.foreground,
-        )
+        DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_inventory_title))
         Text(
             stringResource(MR.strings.tsuzuki_inventory_offline_note),
             style = MaterialTheme.typography.bodySmall,
@@ -724,12 +721,28 @@ private fun IndependentInventoryInfo(
             color = colors.secondary,
         )
         snapshot.sources.forEach { source ->
+            InventorySourceCard(source, onReviewCandidates)
+        }
+    }
+}
+
+@Composable
+private fun InventorySourceCard(
+    source: IndependentInventorySourceSnapshot,
+    onReviewCandidates: (IndependentInventorySourceSnapshot) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             val providerName = when (source.scope.producerId) {
                 "mangadex" -> "MangaDex"
                 "mangaupdates" -> "MangaUpdates"
                 else -> source.scope.producerId
             }
-            Text(providerName, style = MaterialTheme.typography.labelMedium, color = colors.foreground)
+            Text(providerName, style = MaterialTheme.typography.titleMedium, color = colors.foreground)
             val editionKey = source.scope.editionKey?.takeIf(String::isNotBlank)
             Text(
                 stringResource(
@@ -875,7 +888,7 @@ private fun IndependentInventoryInfo(
                 !source.scope.language.isNullOrBlank()
             ) {
                 DefaultSkinSecondaryButton(
-                    text = "Revisar capítulos desta edição",
+                    text = stringResource(MR.strings.tsuzuki_editorial_skin_review_edition),
                     onClick = { onReviewCandidates(source) },
                 )
             }
