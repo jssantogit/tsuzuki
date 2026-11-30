@@ -87,7 +87,7 @@ jobs:
           assert int(sq.attrib['tests']) >= 3
           assert all(int(sq.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           so = ET.parse(source[0]).getroot()
-          assert int(so.attrib['tests']) == 7
+          assert int(so.attrib['tests']) == 9
           assert all(int(so.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           inv = ET.parse(inventory[0]).getroot()
           assert int(inv.attrib['tests']) == 8
