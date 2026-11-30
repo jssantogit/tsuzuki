@@ -1,0 +1,3 @@
+# Pending three catalog-derived alias capture
+
+Use actual offline bibliographic replay artifact 15407863820, never handcoded alias names, in the three missing-HID cases. Bring the validated multi-query collector to the previously compiled Android base with an additional refusal guard. Stop all alias searches after explicit 401/403/429 or challenge; skip inventory when refused (conservative aggregate-source handling). Keep dual-source pinned package unchanged to isolate alias effects. This is metadata only, no binding, chapter-one decision or Reader. Air Gear Unlimited is a retrieval hint, not an edition match. Full source isolation, actual production merge and remaining cases still pending.

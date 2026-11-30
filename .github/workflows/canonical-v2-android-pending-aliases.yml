@@ -1,0 +1,118 @@
+name: Canonical V2 — catalog-derived aliases for three pending works
+on:
+  push:
+    branches: ['research/canonical-v2-android-pending-aliases-*']
+    paths: ['.github/workflows/canonical-v2-android-pending-aliases.yml', '.github/scripts/run_canonical_v2_pending_capture.py', 'app/src/androidTest/**/CanonicalV2PendingCaptureInstrumentedTest.kt']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: 89b5979fff297c2a099359258c9f9249e0089db4
+          path: future-code11-source
+          persist-credentials: false
+      - name: Stage pinned source profiles
+        run: |
+          set -euo pipefail
+          test "$(git -C future-code11-source rev-parse HEAD)" = '89b5979fff297c2a099359258c9f9249e0089db4'
+          mkdir -p app/src/androidTest/assets
+          for profile in ja ko zh; do
+            python3 .github/scripts/mangaall_code11_dual_source_unsigned.py --source future-code11-source --original-language "$profile" --mangadot-creators --output "app/src/androidTest/assets/mangaall-fv30-$profile-unsigned-research.zip"
+          done
+          sha256sum app/src/androidTest/assets/mangaall-fv30-*-unsigned-research.zip > app/src/androidTest/assets/fv30-package-sha256.txt
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile isolated Android capture
+        run: |
+          python3 -m py_compile .github/scripts/run_canonical_v2_pending_capture.py
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinApply :domain:spotlessKotlinApply --stacktrace
+          git diff -- app/ domain/ > "$RUNNER_TEMP/pending-format.patch"
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Require committed formatting
+        if: always()
+        run: git diff --exit-code -- app/ domain/
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-format
+          path: ${{ runner.temp }}/pending-format.patch
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-source-packages
+          path: |
+            app/src/androidTest/assets/mangaall-fv30-*-unsigned-research.zip
+            app/src/androidTest/assets/fv30-package-sha256.txt
+          if-no-files-found: error
+  source:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [fv30a-10, fv30c-14, fv30c-29]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pending-apks
+          path: app/build/outputs/apk/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pending-source-packages
+          path: source-package
+      - name: Verify queue and enable KVM
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46418232436 | jq -e '.head_sha=="6bb2ff8f913321d9533197772f7d2de38b2a042b" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298 | jq -e '.expired==false and .workflow_run.id==46418232436'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298/zip > /tmp/queue.zip
+          unzip -q /tmp/queue.zip -d queue
+          gh api repos/$GH_REPO/actions/runs/46485104988 | jq -e '.head_sha=="2423f910d6d847db1ed287729d9afab397f72282" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15407863820 | jq -e '.expired==false and .workflow_run.id==46485104988 and .name=="pending-three-bibliographic-replay"'
+          gh api repos/$GH_REPO/actions/artifacts/15407863820/zip > /tmp/bibliography.zip
+          unzip -q /tmp/bibliography.zip -d bibliography
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture unbound source inventories
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_pending_capture.py --case ${{ matrix.case }}
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-capture-${{ matrix.case }}
+          path: canonical-v2-pending-capture/${{ matrix.case }}/
+          if-no-files-found: error
+          retention-days: 90

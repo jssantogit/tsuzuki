@@ -7,6 +7,8 @@ import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderError
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
@@ -21,8 +23,9 @@ class CanonicalV2SourceDiscoveryTest {
     private val rival = ProviderWorkCandidate("mangadot:456", "Work Color", chapterCount = 999)
 
     private fun gateway(
-        pages: List<ProviderPage<ProviderWorkCandidate>>,
+        pages: List<ProviderPage<ProviderWorkCandidate>?>,
         calls: MutableList<ProviderReadingLookupRequest>,
+        failure: ProviderError = ProviderError(ProviderErrorCode.HOST_ERROR, true),
     ) = object : ProviderReadingGateway {
         override suspend fun lookup(
             providerId: ProviderId,
@@ -30,7 +33,8 @@ class CanonicalV2SourceDiscoveryTest {
         ): ProviderCallResult<ProviderPage<ProviderWorkCandidate>> {
             providerId shouldBe provider
             calls += request
-            return ProviderCallResult.Success(pages[calls.lastIndex])
+            return pages[calls.lastIndex]?.let { ProviderCallResult.Success(it) }
+                ?: ProviderCallResult.Failure(failure)
         }
 
         override suspend fun chapters(
@@ -70,5 +74,77 @@ class CanonicalV2SourceDiscoveryTest {
         result.stop shouldBe SourceInventoryStop.INVALID_PAGE
         result.acceptedPages shouldBe 1
         result.candidates.single().authors shouldBe listOf("Author")
+    }
+
+    @Test
+    fun `every title actually reaches adapter with independent cursor`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val cursor = ProviderCursor("same")
+        val source = gateway(
+            listOf(
+                ProviderPage(listOf(first), cursor),
+                ProviderPage(emptyList(), null),
+                ProviderPage(listOf(rival), cursor),
+                ProviderPage(listOf(first), null),
+            ),
+            calls,
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        calls.map { it.titles.single() } shouldBe listOf("Work", "Work", "Alias", "Alias")
+        calls.map { it.cursor } shouldBe listOf(null, cursor, null, cursor)
+        result.stop shouldBe SourceInventoryStop.TERMINAL
+        result.candidates.map { it.hid } shouldBe listOf(first.externalWorkId, rival.externalWorkId)
+        result.queryReceipts.map { it.acceptedPages } shouldBe listOf(2, 2)
+    }
+
+    @Test
+    fun `failed primary cannot suppress alternative or claim completeness`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val source = gateway(listOf(null, ProviderPage(listOf(rival), null)), calls)
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
+        result.candidates.single().hid shouldBe rival.externalWorkId
+        result.queryReceipts.first().failureCode shouldBe "HOST_ERROR"
+        result.queryReceipts.last().stop shouldBe SourceInventoryStop.TERMINAL
+    }
+
+    @Test
+    fun `bounded first alias cannot starve remaining aliases or erase conflicts`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val source = gateway(
+            listOf(
+                ProviderPage(listOf(first), ProviderCursor("more")),
+                ProviderPage(listOf(first.copy(authors = listOf("Other"))), null),
+            ),
+            calls,
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(
+            provider,
+            "en",
+            listOf("Work", "Alias"),
+            maxPages = 1,
+        )
+        result.stop shouldBe SourceInventoryStop.PAGE_LIMIT
+        result.candidates.map { it.authors } shouldBe listOf(listOf("Author"), listOf("Other"))
+        calls.map { it.cursor } shouldBe listOf(null, null)
+    }
+
+    @Test
+    fun `explicit source refusal prevents further alias requests`() = runTest {
+        val calls = mutableListOf<ProviderReadingLookupRequest>()
+        val source = gateway(
+            listOf(null),
+            calls,
+            ProviderError(
+                ProviderErrorCode.SOURCE_READ_ERROR,
+                true,
+                tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode.HTTP_ERROR,
+                429,
+            ),
+        )
+        val result = CaptureUnboundSourceDiscovery(source) { 7 }.execute(provider, "en", listOf("Work", "Alias"))
+        calls.size shouldBe 1
+        result.queryReceipts.last().failureCode shouldBe "SKIPPED_AFTER_REFUSAL"
+        result.stop shouldBe SourceInventoryStop.SOURCE_FAILURE
     }
 }
