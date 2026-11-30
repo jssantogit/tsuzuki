@@ -108,6 +108,40 @@ class CanonicalV2SnapshotTest {
     }
 
     @Test
+    fun `coverage gain is unique and never turns incomplete acquisition into approval`() {
+        val first = original()
+        val extra = supplemental(first)
+        val report = AnalyzeCombinedCapture().execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        val mal = report.coverage.single { it.provider == "mal" }
+        mal.original shouldBe SnapshotCoverage(1, 0, 0, 1)
+        mal.combined shouldBe SnapshotCoverage(1, 1, 1, 1)
+        report.anchors shouldBe listOf(anchor)
+        report.decisions.none { it.proposed } shouldBe true
+        report.oracleStatus shouldBe "UNREVIEWED"
+    }
+
+    @Test
+    fun `quarantined details reduce verified coverage instead of silently improving it`() {
+        val first = original(candidate.copy(titles = setOf("Different")))
+        val extra = supplemental(first)
+        val report = AnalyzeCombinedCapture().execute(
+            first,
+            EvaluateCatalogReplay.sha256(first),
+            extra,
+            EvaluateCatalogReplay.sha256(extra),
+        )
+        val mal = report.coverage.single { it.provider == "mal" }
+        mal.original.verified shouldBe 1
+        mal.combined.verified shouldBe 0
+        report.quarantined shouldBe listOf(rival)
+    }
+
+    @Test
     fun `different original artifact cannot authorize the supplemental capture`() {
         val first = original()
         val extra = supplemental(first)
