@@ -23,4 +23,5 @@
     <string name="tsuzuki_adoption_skin_success_body">Os capítulos foram adicionados com recibo de origem e revisão. O conteúdo de leitura dependerá de uma fonte disponível.</string>
     <string name="tsuzuki_adoption_skin_failure_body">A seleção não passou na validação, pode conflitar com capítulos existentes ou a origem ter mudado desde a prévia. Nenhum capítulo foi gravado.</string>
     <string name="tsuzuki_adoption_skin_understood">Entendi</string>
+    <string name="tsuzuki_adoption_skin_unspecified">Não informado</string>
 </resources>

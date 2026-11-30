@@ -23,4 +23,5 @@
     <string name="tsuzuki_adoption_skin_success_body">Chapters were added with source and revision receipts. Reading content depends on an available source.</string>
     <string name="tsuzuki_adoption_skin_failure_body">The selection failed validation, may conflict with existing chapters, or the source may have changed since preview. No chapters were saved.</string>
     <string name="tsuzuki_adoption_skin_understood">Got it</string>
+    <string name="tsuzuki_adoption_skin_unspecified">Not specified</string>
 </resources>

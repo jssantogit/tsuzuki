@@ -256,8 +256,8 @@ data class CanonicalTitleScreen(
                         Text(
                             stringResource(
                                 MR.strings.tsuzuki_adoption_skin_edition,
-                                scope.editionKey,
-                                scope.language,
+                                scope.editionKey ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
+                                scope.language ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
                             ),
                         )
                         Text(stringResource(MR.strings.tsuzuki_adoption_skin_candidate_notice))
@@ -365,8 +365,8 @@ data class CanonicalTitleScreen(
                         Text(
                             stringResource(
                                 MR.strings.tsuzuki_adoption_skin_edition,
-                                ready.scope.editionKey,
-                                ready.scope.language,
+                                ready.scope.editionKey ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
+                                ready.scope.language ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
                             ),
                         )
                         Text(
