@@ -2,9 +2,12 @@ package eu.kanade.presentation.tsuzuki.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
 
 /** A panel-local tab strip; paging and selection state remain with the caller. */
 @Composable
@@ -131,5 +136,61 @@ internal fun DefaultSkinPanelHeader(
         DefaultSkinSecondaryHeader(title = title, onBack = onBack, actions = actions)
     } else {
         DefaultSkinSheetHeader(title = title, actions = actions)
+    }
+}
+
+/** Only the choice row selects; its active accessory controls own their own input. */
+@Composable
+internal fun DefaultSkinContextualChoice(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedContent: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val colors = defaultSkinColors()
+    val background by animateColorAsState(
+        targetValue = if (selected) colors.surfaceMuted else Color.Transparent,
+        label = "contextualChoiceBackground",
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(DefaultSkinShape.Card)
+            .background(background)
+            .animateContentSize(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+        ) {
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                color = colors.foreground,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                if (selected) {
+                    Icon(MaterialSymbols.Rounded.Check, contentDescription = null, tint = colors.foreground)
+                }
+            }
+        }
+        if (selected && selectedContent != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .clip(DefaultSkinShape.Control)
+                    .background(colors.canvas),
+                content = selectedContent,
+            )
+        }
     }
 }

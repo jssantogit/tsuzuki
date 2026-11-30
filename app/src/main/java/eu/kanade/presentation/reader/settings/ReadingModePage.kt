@@ -1,14 +1,22 @@
 package eu.kanade.presentation.reader.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextualChoice
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
@@ -19,6 +27,7 @@ import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.SettingsChipRow
+import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import java.text.NumberFormat
@@ -263,25 +272,36 @@ private fun ColumnScope.TapZonesItems(
     invertMode: ReaderPreferences.TappingInvertMode,
     onSelectInvertMode: (ReaderPreferences.TappingInvertMode) -> Unit,
 ) {
-    SettingsChipRow(MR.strings.pref_viewer_nav) {
-        ReaderPreferences.TapZones.mapIndexed { index, it ->
-            DefaultSkinChoiceChip(
+    HeadingItem(MR.strings.pref_viewer_nav)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsItemsPaddings.Horizontal)
+            .padding(bottom = SettingsItemsPaddings.Vertical)
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ReaderPreferences.TapZones.forEachIndexed { index, label ->
+            DefaultSkinContextualChoice(
+                title = stringResource(label),
                 selected = selected == index,
                 onClick = { onSelect(index) },
-                text = stringResource(it),
+                selectedContent = if (index != 5) {
+                    {
+                        SettingsChipRow(MR.strings.pref_read_with_tapping_inverted) {
+                            ReaderPreferences.TappingInvertMode.entries.forEach {
+                                DefaultSkinChoiceChip(
+                                    selected = it == invertMode,
+                                    onClick = { onSelectInvertMode(it) },
+                                    text = stringResource(it.titleRes),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
             )
-        }
-    }
-
-    if (selected != 5) {
-        SettingsChipRow(MR.strings.pref_read_with_tapping_inverted) {
-            ReaderPreferences.TappingInvertMode.entries.map {
-                DefaultSkinChoiceChip(
-                    selected = it == invertMode,
-                    onClick = { onSelectInvertMode(it) },
-                    text = stringResource(it.titleRes),
-                )
-            }
         }
     }
 }

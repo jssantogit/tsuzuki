@@ -213,6 +213,24 @@ class ReaderEditionDefaultSkinContractTest {
         }
     }
 
+    @Test
+    fun `tap navigation exposes inversion only within the enabled active choice`() {
+        val modes = source("presentation/reader/settings/ReadingModePage.kt")
+            .substringAfter("private fun ColumnScope.TapZonesItems(")
+            .substringBefore("private fun ColumnScope.WebGpuViewerSettings(")
+        val controls = source("presentation/tsuzuki/components/DefaultSkinPanelControls.kt")
+            .substringAfter("internal fun DefaultSkinContextualChoice(")
+        modes shouldContain "ReaderPreferences.TapZones.forEachIndexed"
+        modes shouldContain "selected = selected == index"
+        modes shouldContain "onClick = { onSelect(index) }"
+        modes shouldContain "selectedContent = if (index != 5)"
+        modes shouldContain "onClick = { onSelectInvertMode(it) }"
+        controls shouldContain "if (selected && selectedContent != null)"
+        controls shouldContain "role = Role.RadioButton"
+        controls shouldContain ".animateContentSize()"
+        controls shouldContain "content = selectedContent"
+    }
+
     private fun source(relative: String): String = Files.readString(
         listOf(
             Path.of("src/main/java/eu/kanade/$relative"),
