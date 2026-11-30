@@ -1031,6 +1031,7 @@ class CollectProviderReadingEvidence private constructor(
         var ambiguousCandidates: List<ProviderWorkCandidate>? = null
         var unresolved = false
         var incompleteResearchLookup = false
+        val mangaAll = target.registration.descriptor.id.value == "app.tsuzuki.mangaall"
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativeChapterPreview>()
         for ((queryIndex, title) in titles.withIndex()) {
@@ -1064,6 +1065,11 @@ class CollectProviderReadingEvidence private constructor(
                         errorCode = result.error.code,
                         malformedStage = result.error.malformedStage,
                     )
+                    if (mangaAll && queryIndex < titles.lastIndex && canContinueAliasLookup(result.error)) {
+                        incompleteResearchLookup = true
+                        unresolved = true
+                        continue
+                    }
                     return result
                 }
                 is ProviderCallResult.Success -> {
@@ -1127,7 +1133,10 @@ class CollectProviderReadingEvidence private constructor(
                 // published aliases in the bounded research collector. Once any
                 // query is incomplete, later aliases can contribute provisional
                 // evidence only; they cannot create an exact edition binding.
-                if (nativeMangaDotPortfolioResearch && confirmedSources.isEmpty()) {
+                if (confirmedSources.isEmpty() && queryIndex < titles.lastIndex &&
+                    (nativeMangaDotPortfolioResearch || mangaAll) &&
+                    (lookup.partialError == null || canContinueAliasLookup(lookup.partialError))
+                ) {
                     incompleteResearchLookup = true
                     unresolved = true
                     continue
@@ -2840,6 +2849,17 @@ class CollectProviderReadingEvidence private constructor(
             retryable = false,
         ),
     )
+
+    // Continue a different consented alias only after a transient failure.
+    // Do not repeat access refusals, rate limits, malformed/policy failures,
+    // or a source's explicit authorization challenge.
+    private fun canContinueAliasLookup(error: ProviderError): Boolean =
+        error.retryable && error.httpStatus !in setOf(401, 403, 429) &&
+            error.sourceFailureCode !in setOf(
+                ProviderLookupFailureCode.CHALLENGE_BLOCKED,
+                ProviderLookupFailureCode.INVALID_RESPONSE,
+            ) &&
+            error.code in RECOVERABLE_LOOKUP_ERRORS
 
     private fun canRetainProvisionalPages(error: ProviderError): Boolean =
         error.code in RECOVERABLE_LOOKUP_ERRORS &&

@@ -4972,6 +4972,118 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaAll transient primary failure or page limit allows alias without exact binding`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        for (primaryFailure in listOf(true, false)) {
+            val names = mockk<TitleNameObservationRepository>()
+            coEvery { names.getByTitle(canonicalTitle.id) } returns listOf(
+                TitleNameObservation(
+                    canonicalTitleId = canonicalTitle.id,
+                    provider = "mal",
+                    sourceKey = "english",
+                    value = "Alternative",
+                    updatedAt = 42L,
+                ),
+            )
+            val integrations = mockk<IntegrationRegistry>(relaxed = true)
+            every {
+                integrations.isGlobalCapabilityActive(IntegrationId("mal"), IntegrationCapability.METADATA_BASIC)
+            } returns true
+            val queries = mutableListOf<String>()
+            val bindings = MemoryBindingRepository()
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        val query = request.titles.single()
+                        queries += query
+                        if (query == canonicalTitle.displayTitle) {
+                            if (primaryFailure) {
+                                ProviderCallResult.Failure(ProviderError(ProviderErrorCode.NETWORK_ERROR, true))
+                            } else {
+                                val offset = request.cursor?.value?.toIntOrNull() ?: 0
+                                ProviderCallResult.Success(
+                                    ProviderPage(emptyList(), ProviderCursor((offset + 1).toString())),
+                                )
+                            }
+                        } else {
+                            ProviderCallResult.Success(
+                                ProviderPage(listOf(ProviderWorkCandidate("mangadex:alias", query)), null),
+                            )
+                        }
+                    },
+                    chaptersHandler = { error("Incomplete lookup cannot authorize an exact binding") },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                titleNameObservationRepository = names,
+                integrationRegistry = integrations,
+            )
+            val result = collector.execute(canonicalTitle.id)
+            queries.last() shouldBe "Alternative"
+            queries.size shouldBe if (primaryFailure) 2 else 9
+            result.complete shouldBe false
+            result.bindingCount shouldBe 0
+            bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        }
+    }
+
+    @Test
+    fun `MangaAll never retries alias after explicit challenge or rate limit`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        for (status in listOf(403, 429)) {
+            val names = mockk<TitleNameObservationRepository>()
+            coEvery { names.getByTitle(canonicalTitle.id) } returns listOf(
+                TitleNameObservation(
+                    canonicalTitleId = canonicalTitle.id,
+                    provider = "mal",
+                    sourceKey = "english",
+                    value = "Alternative",
+                    updatedAt = 42L,
+                ),
+            )
+            val integrations = mockk<IntegrationRegistry>(relaxed = true)
+            every {
+                integrations.isGlobalCapabilityActive(IntegrationId("mal"), IntegrationCapability.METADATA_BASIC)
+            } returns true
+            var requests = 0
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll),
+                gateway = gateway(
+                    lookupHandler = {
+                        requests++
+                        ProviderCallResult.Failure(
+                            ProviderError(
+                                ProviderErrorCode.SOURCE_READ_ERROR,
+                                retryable = true,
+                                sourceFailureCode = if (status == 403) {
+                                    ProviderLookupFailureCode.CHALLENGE_BLOCKED
+                                } else {
+                                    ProviderLookupFailureCode.HTTP_ERROR
+                                },
+                                httpStatus = status,
+                            ),
+                        )
+                    },
+                    chaptersHandler = { error("Refused source cannot authorize chapters") },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = MemoryBindingRepository(),
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                titleNameObservationRepository = names,
+                integrationRegistry = integrations,
+            )
+            collector.execute(canonicalTitle.id).complete shouldBe false
+            requests shouldBe 1
+        }
+    }
+
+    @Test
     fun `MangaAll partial lookup never promotes a lone candidate to an exact edition binding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val bindings = MemoryBindingRepository()
