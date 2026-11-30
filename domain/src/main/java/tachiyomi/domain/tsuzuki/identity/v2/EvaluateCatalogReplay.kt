@@ -26,7 +26,7 @@ data class ReplayWorkOracle(
 ) {
     init {
         require(candidate.entity == EvidenceEntity.WORK)
-        require(reference == null || reference.isNotBlank() && reference.length <= 512)
+        require(reference == null || (reference.isNotBlank() && reference.length <= 512))
         require(expected == ReplayOracleState.UNREVIEWED || reference != null)
     }
 }
