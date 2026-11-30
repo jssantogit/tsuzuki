@@ -320,7 +320,7 @@ private fun QuickListBuilder(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "basic") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_group_identity)) {
                 DefaultSkinTextField(
                     value = editor.title,
                     label = stringResource(MR.strings.tsuzuki_list_builder_name),
@@ -398,23 +398,6 @@ private fun QuickListBuilder(
             }
         }
 
-        if (quickFilters.isNotEmpty() && editor.filtersEditable) {
-            item(key = "quick_filters") {
-                BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_available_filters)) {
-                    quickFilters.forEach { capability ->
-                        DescriptorFilterControl(
-                            capability = capability,
-                            editor = editor,
-                            onEditorChange = onEditorChange,
-                            filterLookupStates = filterLookupStates,
-                            onFilterLookup = onFilterLookup,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-
         if (sortOptions.isNotEmpty()) {
             item(key = "sort") {
                 BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_sort)) {
@@ -461,13 +444,22 @@ private fun QuickListBuilder(
             }
         }
 
-        if (editor.currentQuery() != null) {
-            item(key = "active_filters") {
-                ActiveFiltersCard(
-                    editor = editor,
-                    descriptor = descriptor,
-                    onEditorChange = onEditorChange,
-                )
+        if (quickFilters.isNotEmpty() && editor.filtersEditable) {
+            item(key = "quick_filters") {
+                BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_available_filters)) {
+                    quickFilters.forEach { capability ->
+                        key(capability.id) {
+                            DescriptorFilterControl(
+                                capability = capability,
+                                editor = editor,
+                                onEditorChange = onEditorChange,
+                                filterLookupStates = filterLookupStates,
+                                onFilterLookup = onFilterLookup,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -478,10 +470,20 @@ private fun QuickListBuilder(
                     subtitle = if (!editor.filtersEditable) {
                         stringResource(MR.strings.tsuzuki_list_builder_advanced_preserved_description)
                     } else {
-                        null
+                        stringResource(MR.strings.tsuzuki_list_builder_advanced_description)
                     },
                     icon = MaterialSymbols.Rounded.FilterList,
                     onClick = onAdvanced,
+                )
+            }
+        }
+
+        if (editor.currentQuery() != null) {
+            item(key = "active_filters") {
+                ActiveFiltersCard(
+                    editor = editor,
+                    descriptor = descriptor,
+                    onEditorChange = onEditorChange,
                 )
             }
         }

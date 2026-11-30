@@ -151,4 +151,5 @@
     <string name="tsuzuki_list_builder_group_ranking">Ratings and popularity</string>
     <string name="tsuzuki_list_builder_group_library">Library and reading</string>
     <string name="tsuzuki_list_builder_group_provider">Catalog-specific filters</string>
+    <string name="tsuzuki_list_builder_group_identity">List details</string>
 </resources>

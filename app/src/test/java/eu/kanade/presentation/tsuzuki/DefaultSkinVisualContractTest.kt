@@ -1046,6 +1046,23 @@ class DefaultSkinVisualContractTest {
         conflicts shouldNotContain "OutlinedButton("
     }
 
+    @Test
+    fun `quick collection builder follows identity source sort filters and preview order`() {
+        val source = readSource("collections/ListBuilderScreen.kt")
+            .substringAfter("private fun QuickListBuilder(")
+            .substringBefore("private fun ListBuilderPreviewSection(")
+        val sections = listOf("basic", "source", "sort", "quick_filters", "advanced", "active_filters", "preview")
+            .map { source.indexOf("item(key = \"$it\")") }
+        sections.all { it >= 0 } shouldBe true
+        sections shouldBe sections.sorted()
+        source shouldContain "MR.strings.tsuzuki_list_builder_group_identity"
+        source shouldContain "key(capability.id)"
+        source shouldContain "onSelect = onProviderSelect"
+        source shouldContain "onClick = onAdvanced"
+        source shouldContain "if (!editor.filtersEditable)"
+        source shouldNotContain "DefaultSkinChevron()"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
