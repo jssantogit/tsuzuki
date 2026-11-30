@@ -78,7 +78,7 @@ internal fun DefaultSkinSheetHeader(
             text = title,
             modifier = Modifier.weight(1f),
             color = colors.foreground,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
             fontWeight = FontWeight.SemiBold,
         )
         actions()

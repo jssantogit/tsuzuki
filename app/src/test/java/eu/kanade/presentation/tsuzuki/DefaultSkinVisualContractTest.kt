@@ -1457,6 +1457,20 @@ class DefaultSkinVisualContractTest {
         menu shouldContain "colors.outline.copy(alpha = if (compact) 0.6f else 1f)"
     }
 
+    @Test
+    fun `modal and sheet titles share explicit readable typography`() {
+        val sheet = readSource("components/DefaultSkinSheet.kt")
+        val heading = sourceBlockStartingAt(sheet, "internal fun DefaultSkinSheetHeader(")
+        val dialog = readSource("components/DefaultSkinDialog.kt")
+        heading shouldContain "fontSize = 22.sp, lineHeight = 28.sp"
+        heading shouldContain "modifier = Modifier.weight(1f)"
+        heading shouldContain "actions()"
+        dialog shouldContain "DefaultSkinSheetHeader(title, actions = titleActions)"
+        dialog shouldContain "onDismissRequest = onDismissRequest"
+        dialog shouldContain "confirmButton = confirmButton"
+        dialog shouldContain "dismissButton = dismissButton"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
