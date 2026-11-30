@@ -1508,6 +1508,28 @@ class DefaultSkinVisualContractTest {
         filters shouldContain "onChange(CatalogViewFilters())"
     }
 
+    @Test
+    fun `profile identity and metrics are compact without inventing activity`() {
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val identity = sourceBlockStartingAt(profile, "private fun IdentityHeader(")
+        val statistics = sourceBlockStartingAt(profile, "private fun ProfileStatistics(")
+        val tracking = sourceBlockStartingAt(profile, "private fun TrackingSummary(")
+        identity shouldContain ".size(56.dp)"
+        identity shouldContain "Modifier.size(28.dp)"
+        identity shouldContain "Modifier.weight(1f)"
+        identity shouldContain "AccountState.EmailConfirmationRequired"
+        identity shouldContain "onClick = onAccount"
+        statistics shouldContain "BoxWithConstraints("
+        statistics shouldContain "LocalDensity.current.fontScale"
+        statistics shouldContain "metrics.size == 3"
+        statistics shouldContain "metrics.chunked(columnCount)"
+        statistics shouldContain "snapshot.reading.pagesRead?.let"
+        statistics shouldNotContain "Box(Modifier.weight(1f))"
+        statistics shouldNotContain "colors.surfaceMuted"
+        tracking shouldContain "DefaultSkinTextAction("
+        tracking shouldContain "text = statusSummary"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
