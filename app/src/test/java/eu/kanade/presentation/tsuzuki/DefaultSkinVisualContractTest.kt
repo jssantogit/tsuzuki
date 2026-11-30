@@ -1594,6 +1594,21 @@ class DefaultSkinVisualContractTest {
         admin shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
     }
 
+    @Test
+    fun `list layout choices retain three modes and accessible selection in one compact rail`() {
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val display = sourceBlockStartingAt(builder, "private fun ListBuilderDisplayCards(")
+        display shouldContain ".selectableGroup()"
+        display shouldContain ".heightIn(min = 48.dp)"
+        display shouldContain "role = Role.RadioButton"
+        display shouldContain "selected = isSelected"
+        display shouldContain "onClick = { if (!isSelected) onSelected(value) }"
+        display shouldContain "Modifier.clearAndSetSemantics {}"
+        display shouldNotContain "BorderStroke("
+        builder shouldContain "selectedValue = editor.layoutType"
+        builder shouldContain "editor.copy(layoutType = option.takeUnless"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")

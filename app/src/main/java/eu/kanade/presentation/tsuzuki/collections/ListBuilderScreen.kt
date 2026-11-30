@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -1692,43 +1693,47 @@ private fun ListBuilderDisplayCards(
 ) {
     val colors = defaultSkinColors()
     Row(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DefaultSkinShape.Pill)
+            .background(colors.surfaceMuted)
+            .selectableGroup()
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { (value, label) ->
             val isSelected = value == selectedValue
-            Surface(
-                modifier = Modifier.weight(1f).heightIn(min = 92.dp).selectable(
-                    selected = isSelected,
-                    role = Role.RadioButton,
-                    onClick = { if (!isSelected) onSelected(value) },
-                ),
-                shape = DefaultSkinShape.Card,
-                color = colors.surface,
-                border = BorderStroke(
-                    if (isSelected) 2.dp else 1.dp,
-                    if (isSelected) colors.foreground else colors.outline,
-                ),
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(DefaultSkinShape.Pill)
+                    .background(if (isSelected) colors.surface else Color.Transparent)
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { if (!isSelected) onSelected(value) },
+                    )
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = when (value) {
-                                "grid" -> "▦"
-                                "list" -> "☰"
-                                else -> "▤"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.foreground,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        if (isSelected) Icon(MaterialSymbols.Rounded.Check, contentDescription = null)
-                    }
-                    Text(label, color = colors.foreground, style = MaterialTheme.typography.labelLarge)
-                }
+                Text(
+                    text = when (value) {
+                        "grid" -> "▦"
+                        "list" -> "☰"
+                        else -> "▤"
+                    },
+                    modifier = Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.foreground,
+                )
+                Text(
+                    text = label,
+                    color = if (isSelected) colors.foreground else colors.secondary,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
     }
