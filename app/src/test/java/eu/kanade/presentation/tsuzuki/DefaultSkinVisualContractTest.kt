@@ -1558,6 +1558,25 @@ class DefaultSkinVisualContractTest {
         toggle shouldContain "onCheckedChange = onCheckedChange"
     }
 
+    @Test
+    fun `legacy tracking dialogs share skin while preserving secure fields and all service behaviors`() {
+        val tracking = readSettingsSource("SettingsTrackingScreen.kt")
+        tracking.split("DefaultSkinDialog(").size shouldBe 3
+        tracking shouldNotContain "AlertDialog("
+        tracking shouldContain "DefaultSkinPrimaryButton("
+        tracking shouldContain "DefaultSkinSecondaryButton("
+        tracking shouldContain "OutlinedSecureTextField("
+        tracking shouldContain "contentType = ContentType.Password"
+        tracking shouldContain "tokenOnly = true"
+        tracking shouldContain "trackPreferences.autoUpdateTrack"
+        tracking shouldContain "trackPreferences.autoUpdateTrackOnMarkRead"
+        tracking shouldContain "enhancedTrackers.first"
+        tracking shouldContain "tracker.login(username, password)"
+        tracking shouldContain "refreshForLegacyTracker(tracker.id)"
+        tracking shouldContain "clearForLegacyTracker(tracker.id)"
+        tracking shouldContain "containerColor = MaterialTheme.colorScheme.error"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
