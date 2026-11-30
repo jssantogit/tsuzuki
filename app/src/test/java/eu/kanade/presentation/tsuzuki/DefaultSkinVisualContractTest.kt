@@ -1006,6 +1006,10 @@ class DefaultSkinVisualContractTest {
         source shouldContain "enabled = acknowledged && !adoptionState.adopting"
         source shouldContain "adoptionModel.confirm(canonicalTitleId)"
         source shouldContain "unit.provenance.exactRevision"
+        source shouldContain "loaded?.title?.displayTitle ?: canonicalTitleId"
+        source shouldContain "MR.strings.tsuzuki_adoption_skin_notice"
+        source shouldContain "MR.strings.tsuzuki_adoption_skin_ack"
+        source shouldContain "MR.strings.tsuzuki_adoption_skin_failure_body"
         source shouldContain "page.nextCursor != null"
     }
 
