@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkCandidate
@@ -30,7 +32,17 @@ data class UnboundSourceQueryReceipt(
     val stop: SourceInventoryStop,
     val failureCode: String? = null,
     val httpStatus: Int? = null,
-)
+    val sourceFailureCode: String? = null,
+) {
+    val accessRefused: Boolean
+        get() = httpStatus in setOf(401, 403, 429) ||
+            sourceFailureCode == ProviderLookupFailureCode.CHALLENGE_BLOCKED.name ||
+            failureCode in setOf(
+                ProviderErrorCode.AUTH_REQUIRED.name,
+                ProviderErrorCode.PERMISSION_DENIED.name,
+                "SKIPPED_AFTER_REFUSAL",
+            )
+}
 
 @Serializable
 data class UnboundSourceDiscovery(
@@ -42,7 +54,10 @@ data class UnboundSourceDiscovery(
     val stop: SourceInventoryStop,
     val candidates: List<UnboundSourceCandidate>,
     val queryReceipts: List<UnboundSourceQueryReceipt> = emptyList(),
-)
+) {
+    val accessRefused: Boolean
+        get() = queryReceipts.any { it.accessRefused }
+}
 
 /**
  * Read-only lookup through the existing gateway. Keep all candidate HIDs,
@@ -65,7 +80,7 @@ class CaptureUnboundSourceDiscovery(
         require(maxPages in 1..8)
         val observedAt = clock()
         require(observedAt >= 0)
-        val rows = mutableListOf<UnboundSourceCandidate>()
+        val rows = linkedSetOf<UnboundSourceCandidate>()
         val receipts = mutableListOf<UnboundSourceQueryReceipt>()
         // Each alias receives its own cursor and a bounded share of the budget.
         // Never send a list to a legacy adapter which only searches titles[0].
@@ -87,6 +102,7 @@ class CaptureUnboundSourceDiscovery(
             var stop = SourceInventoryStop.PAGE_LIMIT
             var failureCode: String? = null
             var httpStatus: Int? = null
+            var sourceFailureCode: String? = null
             for (attempt in 0 until perQuery) {
                 val response = try {
                     withTimeoutOrNull(40_000L) {
@@ -111,17 +127,19 @@ class CaptureUnboundSourceDiscovery(
                         stop = SourceInventoryStop.SOURCE_FAILURE
                         failureCode = response.error.code.name
                         httpStatus = response.error.httpStatus
+                        sourceFailureCode = response.error.sourceFailureCode?.name
                         refused = httpStatus in setOf(401, 403, 429) ||
-                            response.error.sourceFailureCode?.name == "CHALLENGE_BLOCKED"
+                            response.error.sourceFailureCode == ProviderLookupFailureCode.CHALLENGE_BLOCKED ||
+                            response.error.code in setOf(ProviderErrorCode.AUTH_REQUIRED, ProviderErrorCode.PERMISSION_DENIED)
                         break
                     }
                 }
                 val next = page.nextCursor
-                if (next?.value in cursors || page.items.size > 256 - rows.size || page.items.any { !valid(it) }) {
+                if (next?.value in cursors || page.items.size > 256 || page.items.any { !valid(it) }) {
                     stop = SourceInventoryStop.INVALID_PAGE
                     break
                 }
-                rows += page.items.map {
+                val observed = page.items.map {
                     UnboundSourceCandidate(
                         it.externalWorkId,
                         it.title,
@@ -134,6 +152,12 @@ class CaptureUnboundSourceDiscovery(
                         it.mangaUpdatesReferenceIds.toList(),
                     )
                 }
+                val newRows = observed.toSet() - rows
+                if (newRows.size > 256 - rows.size) {
+                    stop = SourceInventoryStop.INVALID_PAGE
+                    break
+                }
+                rows += newRows
                 pages++
                 if (next == null) {
                     stop = SourceInventoryStop.TERMINAL
@@ -142,7 +166,7 @@ class CaptureUnboundSourceDiscovery(
                 cursors += next.value
                 cursor = next
             }
-            receipts += UnboundSourceQueryReceipt(query, pages, stop, failureCode, httpStatus)
+            receipts += UnboundSourceQueryReceipt(query, pages, stop, failureCode, httpStatus, sourceFailureCode)
         }
         // Never turn an incomplete alias into a complete lookup; preserve
         // contradictory source observations, deduplicating only identical rows.
@@ -159,7 +183,7 @@ class CaptureUnboundSourceDiscovery(
             observedAt,
             receipts.sumOf { it.acceptedPages },
             stop,
-            rows.distinct(),
+            rows.toList(),
             receipts,
         )
     }
