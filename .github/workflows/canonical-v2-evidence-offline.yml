@@ -52,7 +52,7 @@ jobs:
           source = list(Path('domain/build/test-results/testDebugUnitTest').glob('*CanonicalV2SourceDiscoveryTest*.xml'))
           assert len(source) == 1
           so = ET.parse(source[0]).getroot()
-          assert int(so.attrib['tests']) >= 2
+          assert int(so.attrib['tests']) == 10
           assert all(int(so.attrib.get(key, '0')) == 0 for key in ('failures', 'errors', 'skipped'))
           inv = ET.parse(inventory[0]).getroot()
           assert int(inv.attrib['tests']) >= 4
