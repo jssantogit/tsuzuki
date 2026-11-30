@@ -82,11 +82,13 @@ fun ColumnScope.ReaderSourceCard(
         val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
         val activeProvider = providerOptions.firstOrNull { it.readerSourceKey == activeProviderSourceKey }
         val verifiedSourceLabel = activeProvider?.let { option ->
-            listOfNotNull(
-                readerProviderSourceName(option.contentSourceId),
-                readerLanguageLabel(option.facetId, displayLocale),
-                option.scanlationGroup?.trim()?.takeIf(String::isNotBlank),
-            ).joinToString(" · ").takeIf(String::isNotBlank)
+            readerProviderSourceName(option.contentSourceId)?.let { name ->
+                listOfNotNull(
+                    name,
+                    readerLanguageLabel(option.facetId, displayLocale),
+                    option.scanlationGroup?.trim()?.takeIf(String::isNotBlank),
+                ).joinToString(" · ")
+            }
         } ?: state.let { current ->
             (current as? ContentSelectorScreenState.Ready)?.options
                 ?.firstOrNull { it.option.key == activeOptionKey }
@@ -453,7 +455,7 @@ fun ColumnScope.ReaderBindingCard(
     }
 }
 
-private fun readerProviderSourceName(id: String): String? = when (id) {
+private fun readerProviderSourceName(id: String?): String? = when (id) {
     "mangadex" -> "MangaDex"
     "mangadot" -> "MangaDot"
     "mangafire" -> "MangaFire"
