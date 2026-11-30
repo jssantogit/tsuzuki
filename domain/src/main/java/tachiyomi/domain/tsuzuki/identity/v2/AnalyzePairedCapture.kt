@@ -46,6 +46,7 @@ data class PairedCaptureDiagnostic(
     val anchors: List<EvidenceRef>,
     val decisions: List<AnchorDiagnostic>,
     val diagnostics: Set<CaptureDiagnostic>,
+    val discoveryHints: List<String> = emptyList(),
     val oracleStatus: String = "UNREVIEWED",
     val chapterCanonical: String = "NOT_EXECUTED",
 )
@@ -114,6 +115,7 @@ class AnalyzePairedCapture {
             anchors = anchors,
             decisions = decisions,
             diagnostics = flags,
+            discoveryHints = PlanCatalogDiscovery().execute(paired.title, capture),
         )
     }
 }

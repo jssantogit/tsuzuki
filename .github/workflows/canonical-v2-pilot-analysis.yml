@@ -1,7 +1,7 @@
 name: Canonical V2 — offline pilot analysis
 on:
   push:
-    branches: ['research/canonical-v2-pilot-analysis-*']
+    branches: ['research/canonical-v2-pilot-analysis-*', 'research/canonical-v2-adaptive-discovery-*']
     paths:
       - '.github/workflows/canonical-v2-pilot-analysis.yml'
   workflow_dispatch:
@@ -58,7 +58,7 @@ jobs:
           cache-read-only: true
       - name: Reproduce actual pilot offline
         run: |
-          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CapturedPairDiagnosticRunner' --tests '*CanonicalV2PilotAnalysisTest' --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CapturedPairDiagnosticRunner' --tests '*CanonicalV2PilotAnalysisTest' --tests '*CanonicalV2DiscoveryTest' --stacktrace
           python3 - <<'PY'
           import json, os, xml.etree.ElementTree as ET
           from pathlib import Path
