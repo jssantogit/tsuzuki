@@ -7,6 +7,8 @@ on:
       - 'domain/src/**/identity/v2/**'
       - 'app/src/androidTest/**/CanonicalV2PendingCaptureInstrumentedTest.kt'
       - '.github/scripts/*canonical_v2_pending*'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/model/Catalog*.kt'
+      - 'app/src/**/KitsuIntegrationProvider*.kt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c161273ba90b1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -50,6 +52,8 @@ jobs:
           assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
           print("REFUSAL_CONSUMER|contracts=20|android=COMPILED|live=NOT_RUN")
           PY
+      - name: Kitsu adapter contract
+        run: bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest --tests '*KitsuIntegrationProviderTest' --stacktrace
       - name: Require committed formatting
         if: always()
         run: git diff --exit-code -- app/ domain/
