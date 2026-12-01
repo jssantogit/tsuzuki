@@ -10,6 +10,9 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinPalette
 import eu.kanade.presentation.tsuzuki.home.homeHeroHeight
 import eu.kanade.presentation.tsuzuki.home.homeModuleTopSpacing
+import eu.kanade.presentation.tsuzuki.integration.integrationBrandDrawable
+import eu.kanade.presentation.tsuzuki.integration.integrationDisplayName
+import eu.kanade.tachiyomi.R
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -19,6 +22,14 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class DefaultSkinVisualContractTest {
+
+    @Test
+    fun `MangaDex uses its own brand resource and display name`() {
+        integrationBrandDrawable("mangadex") shouldBe R.drawable.brand_mangadex
+        integrationBrandDrawable("MangaDex") shouldBe R.drawable.brand_mangadex
+        integrationDisplayName("mangadex") shouldBe "MangaDex"
+        integrationBrandDrawable("unknown-provider") shouldBe null
+    }
 
     @Test
     fun `EPUB import belongs to the work details overflow and not to the inventory panel`() {
