@@ -44,7 +44,7 @@ jobs:
           editorial/fv30c-07 46423188740 15379929242 canonical-v2-editorial-fv30c-07 593b691310a602663981be950f7024a9738246285e631490d7959ea415973a7a
           air-gear 46648855594 15490072455 native-host-air-gear-capture 2cb31cfe8ba526c32a264a03c29b68038768626bfd0579085af51ca402b3e35e
           reader/fv30b 46164646793 15271935229 fv30-canonical-live-fv30b-1-ja 2630f6e5de88ef4186cc2b1a1da5141a8679d444e938a6276639e8cf76856aad
-          reader/fv30c 46164646793 15270899455 fv30-canonical-live-fv30c-0-ja 4a027a1c7fd8df74c74178a1c0e95fd2c9d26bb1121f08c72e6640398f049f4
+          reader/fv30c 46164646793 15270899455 fv30-canonical-live-fv30c-0-ja 4a027a1c7fd8df74c74178a1ce0f95fd2c9d26bb1121f08c72e6640398f049f4
           EOF
       - name: Reconcile all thirteen without source access
         run: python3 .github/scripts/audit_mangaall_pending_matrix.py
