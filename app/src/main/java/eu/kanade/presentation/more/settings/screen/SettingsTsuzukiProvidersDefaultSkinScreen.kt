@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -567,16 +566,12 @@ private fun InstalledProviderRow(
             }
         }
         if (descriptor.capabilities.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = descriptor.capabilities.joinToString(" · ") { providerCapabilityDisplayName(it.id) },
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+            val capabilityLabels = descriptor.capabilities.map { providerCapabilityDisplayName(it.id) }
+            Text(
+                text = capabilityLabels.joinToString(" · "),
+                color = colors.secondary,
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (update != null) {

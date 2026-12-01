@@ -457,7 +457,7 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `settings search uses promoted grouped controls and preserves search behavior`() {
         val search = readSettingsSource("SettingsSearchScreen.kt")
-        val searchField = sourceBlockStartingAt(search, "Surface(")
+        val searchField = search.substringAfter("Surface(").substringBefore("SearchResult(")
         val searchableResults = sourceBlockStartingAt(search, "private fun SearchResult(")
 
         search shouldContain "SettingsCanvas {"
@@ -482,7 +482,7 @@ class DefaultSkinVisualContractTest {
         searchField shouldContain "textFieldState.text.isEmpty()"
         searchField shouldContain ".heightIn(min = 48.dp)"
         searchField shouldContain "Modifier.size(20.dp)"
-        searchField shouldContain "DefaultSkinSpacing.PageHorizontal"
+        searchField shouldContain "padding(horizontal = DefaultSkinSpacing.PageHorizontal)"
         searchField shouldContain "DefaultSkinToolbarAction(onClick = { textFieldState.clearText() }, filled = false)"
         searchField shouldNotContain "IconButton("
         searchableResults shouldContain "filterNot { it.second is Preference.PreferenceItem.InfoPreference }"
@@ -753,7 +753,8 @@ class DefaultSkinVisualContractTest {
         installedRow shouldContain ".clickable(role = Role.Button, onClick = onOpen)"
         installedRow shouldContain "role = Role.Switch"
         installedRow shouldContain "contentDescription = descriptor.name"
-        installedRow shouldContain "descriptor.capabilities.joinToString"
+        installedRow shouldContain "descriptor.capabilities.map { providerCapabilityDisplayName(it.id) }"
+        installedRow shouldContain "capabilityLabels.joinToString"
         installedRow shouldNotContain "DefaultSkinTag("
         root shouldContain "MR.plurals.tsuzuki_providers_repository_entry_count"
         installedRow shouldNotContain "DefaultSkinChoiceChip("
@@ -1767,10 +1768,36 @@ class DefaultSkinVisualContractTest {
 
     private fun trackingService(): String = readSettingsSource("SettingsTsuzukiTrackingServiceScreen.kt")
 
+    @Test
+    fun `source contract extraction skips default callback bodies`() {
+        val source = "fun sample(action: () -> Unit = {}) { action(); val proof = 42 } fun next() { error(\"next\") }"
+        val body = sourceBlockStartingAt(source, "fun sample(")
+        body shouldContain "val proof = 42"
+        body shouldNotContain "fun next"
+    }
+
     private fun sourceBlockStartingAt(source: String, marker: String): String {
         val markerStart = source.indexOf(marker)
         require(markerStart >= 0) { "Source block marker was not found: $marker" }
-        val openingBrace = source.indexOf('{', markerStart + marker.length)
+        // Function parameters may contain default lambdas. Find the end of the
+        // parameter list before looking for the body, rather than taking the
+        // first brace (which could be an empty default lambda).
+        val signatureEnd = if (marker.endsWith("(") && marker.contains("fun ")) {
+            var parens = 1
+            var index = markerStart + marker.length
+            while (index < source.length && parens > 0) {
+                when (source[index]) {
+                    '(' -> parens++
+                    ')' -> parens--
+                }
+                index++
+            }
+            require(parens == 0) { "Unclosed function parameter list: $marker" }
+            index
+        } else {
+            markerStart + marker.length
+        }
+        val openingBrace = source.indexOf('{', signatureEnd)
         require(openingBrace >= 0) { "Source block opening brace was not found: $marker" }
         var depth = 0
         for (index in openingBrace until source.length) {

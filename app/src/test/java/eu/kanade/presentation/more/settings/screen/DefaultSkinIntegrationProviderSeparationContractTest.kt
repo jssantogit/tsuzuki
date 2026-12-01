@@ -26,7 +26,13 @@ class DefaultSkinIntegrationProviderSeparationContractTest {
             "src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/profile/TsuzukiProfileTab.kt",
         )
 
-        source shouldContain "navigator.push(SettingsTsuzukiIntegrationsScreen(trackingOnly = true))"
+        source shouldContain "navigator.push(SettingsTsuzukiMonitoringScreen)"
+        val integrations = readSource(
+            "app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+        )
+        integrations shouldContain "object SettingsTsuzukiMonitoringScreen : Screen()"
+        integrations shouldContain "SettingsTsuzukiIntegrationsScreen(trackingOnly = true).Content()"
         source shouldNotContain "SettingsTrackingScreen"
     }
 
