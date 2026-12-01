@@ -1,0 +1,33 @@
+name: Canonical V2 — reconcile eight historical pending cases
+on:
+  push:
+    branches: ['research/canonical-v2-host-diagnostics-*']
+    paths:
+      - '.github/workflows/canonical-v2-pending-eight-evidence-reconciliation.yml'
+      - '.github/scripts/audit_mangaall_eight_historical_evidence.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconcile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: \${{ github.token }}
+      GH_REPO: \${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reconcile pinned historical receipts and source-wire artifacts offline
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/audit_mangaall_eight_historical_evidence.py
+          python3 .github/scripts/audit_mangaall_eight_historical_evidence.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-pending-eight-reconciliation
+          path: pending-eight-reconciliation/
+          if-no-files-found: error
+          retention-days: 90
