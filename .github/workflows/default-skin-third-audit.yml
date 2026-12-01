@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 'd84939c6ffa82ed488fee873554270126747088b'
+          ref: '5ac1855cfd3145365da2d12ab0c2658d02c9460a'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'd84939c6ffa82ed488fee873554270126747088b'
+          test "$(git rev-parse HEAD)" = '5ac1855cfd3145365da2d12ab0c2658d02c9460a'
           ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck --stacktrace
       - name: Run focused presentation regressions (no live traffic)
         if: always()
@@ -75,7 +75,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: default-skin-d84939c6-fourth-audit-tests
+          name: default-skin-5ac1855c-fourth-audit-tests
           path: |
             app/build/test-results/testDebugUnitTest/**
             domain/build/test-results/testDebugUnitTest/**
