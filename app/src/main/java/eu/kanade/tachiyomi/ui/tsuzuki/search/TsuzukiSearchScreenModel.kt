@@ -160,7 +160,10 @@ class TsuzukiSearchScreenModel(
                         return@enrichRatingsProgressively
                     }
                     candidates[index] = item
-                    _state.value = SearchState.Results(normalized, mergeCatalogItemsByVerifiedIdentity(candidates))
+                    _state.value = SearchState.Results(
+                        normalized,
+                        collapseCorroboratedSearchDuplicates(searchIntegrations.consolidateEnrichedResults(candidates)),
+                    )
                 }
                 if (generation == operationGeneration) {
                     _state.value = SearchState.Results(
