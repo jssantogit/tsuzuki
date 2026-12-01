@@ -82,6 +82,7 @@ jobs:
               assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
               print("HOST_CONTRACT|" + name + "|tests=" + root.attrib["tests"])
           PY
+          git diff --unified=2 -- core/common/src/test/kotlin/tachiyomi/core/provider/runtime/ProviderHttpDiagnosticsTest.kt
       - name: Export Spotless-formatted Host diagnostic contract
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
