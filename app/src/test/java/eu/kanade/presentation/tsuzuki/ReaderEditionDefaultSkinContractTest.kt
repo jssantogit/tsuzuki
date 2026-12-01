@@ -114,11 +114,17 @@ class ReaderEditionDefaultSkinContractTest {
     @Test
     fun `reader reading source options show attested scanlation groups without inventing them`() {
         val readerSources = source("presentation/reader/ReaderSourceCard.kt")
-            .substringAfter("items(state.options, key = { it.option.key })")
-            .substringBefore("trailingContent = {")
-        readerSources shouldContain "option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)"
-        readerSources shouldContain "MR.strings.tsuzuki_reader_scanlation_group"
-        readerSources shouldContain "option.language?.takeIf(String::isNotBlank)"
+        val options = readerSources.substringAfter("items(state.options, key = { it.option.key })")
+            .substringBefore("private fun ReaderSourceOptionRow(")
+        val row = readerSources.substringAfter("private fun ReaderSourceOptionRow(")
+            .substringBefore("fun ColumnScope.ReaderBindingCard(")
+        options shouldContain "group = option.scanlationGroup"
+        options shouldContain "language = option.language?.let"
+        row shouldContain "group?.trim()?.takeIf(String::isNotBlank)"
+        row shouldContain "MR.strings.tsuzuki_reader_scanlation_group"
+        row shouldContain ".heightIn(min = 48.dp)"
+        row shouldContain "selected = active"
+        readerSources shouldContain "it.isNotBlank() && !activeSourceListed"
         // This is the Reader's chapter-source list, NOT the work/edition candidate picker.
         readerSources shouldNotContain "ProviderWorkCandidate"
     }
