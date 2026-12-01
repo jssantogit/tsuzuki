@@ -301,12 +301,17 @@ class DefaultProviderHttpHostService(
         error: Exception,
         call: Call,
     ): ProviderHttpFailureFamily {
-        if (call.isCanceled()) return ProviderHttpFailureFamily.CANCELLED
-
         val causes = generateSequence<Throwable>(error) { it.cause }.take(MAX_CAUSE_DEPTH).toList()
+        // OkHttp cancels its own call when the invocation deadline expires.
+        // An explicit broker close remains a cancellation, not a timeout.
+        if (call.isCanceled() && closed.get()) return ProviderHttpFailureFamily.CANCELLED
+
         return when {
-            error.message == "Provider HTTP invocation deadline exceeded" ->
+            error.message == "Provider HTTP invocation deadline exceeded" ||
+                (call.isCanceled() && invocationDeadlineNanos - System.nanoTime() <= 0L) ||
+                causes.any { it is InterruptedIOException && it !is SocketTimeoutException && it.message == "timeout" } ->
                 ProviderHttpFailureFamily.HOST_DEADLINE
+            call.isCanceled() -> ProviderHttpFailureFamily.CANCELLED
             causes.any { it is UnknownHostException } -> ProviderHttpFailureFamily.DNS
             causes.any { it is SSLException } -> ProviderHttpFailureFamily.TLS
             causes.any { it is NoRouteToHostException || it is ConnectException } ->

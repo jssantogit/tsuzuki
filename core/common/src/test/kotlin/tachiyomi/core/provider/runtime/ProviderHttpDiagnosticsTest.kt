@@ -17,7 +17,7 @@ class ProviderHttpDiagnosticsTest {
         server.enqueue(
             MockResponse.Builder()
                 .body("late")
-                .bodyDelay(2, TimeUnit.SECONDS)
+                .bodyDelay(3, TimeUnit.SECONDS)
                 .build(),
         )
         server.start()
@@ -34,7 +34,7 @@ class ProviderHttpDiagnosticsTest {
                     allowLocalNetwork = true,
                 ),
                 cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
-                invocationTimeoutMs = 250,
+                invocationTimeoutMs = 1000,
                 diagnosticSink = diagnostics::add,
             )
 
@@ -46,7 +46,7 @@ class ProviderHttpDiagnosticsTest {
             diagnostics.first().let { started ->
                 started.phase shouldBe ProviderHttpDiagnosticPhase.STARTED
                 started.host shouldBe server.url("/").host
-                started.timeoutMs shouldBe 250L
+                started.timeoutMs shouldBe 1000L
                 started.statusCode shouldBe null
                 started.failureFamily shouldBe null
                 (started.operationId?.matches(Regex("[0-9a-f-]{36}")) == true) shouldBe true
@@ -54,7 +54,7 @@ class ProviderHttpDiagnosticsTest {
             diagnostics.last().let { failed ->
                 failed.phase shouldBe ProviderHttpDiagnosticPhase.FAILED
                 failed.host shouldBe server.url("/").host
-                failed.timeoutMs shouldBe 250L
+                failed.timeoutMs shouldBe 1000L
                 (failed.elapsedMs >= 0L) shouldBe true
                 failed.statusCode shouldBe 200
                 failed.failureFamily shouldBe ProviderHttpFailureFamily.HOST_DEADLINE
