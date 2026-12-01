@@ -9,7 +9,7 @@ from pathlib import Path
 from run_mangaall_frozen30_independent_catalog import DIGEST, locked_works
 from run_mangaall_frozen30_catalog_plan import plan as load_plan
 from mangaall_research_cohort import load_cohort
-from mangaall_reader_release_evidence import collect_release_evidence
+from mangaall_reader_release_evidence import collect_inventory_evidence, collect_release_evidence
 
 APP = "app.tsuzuki.dev"
 RUNNER = APP + ".test/androidx.test.runner.AndroidJUnitRunner"
@@ -130,7 +130,7 @@ READER_STATUS = {
 }
 
 
-def parse_reader(log, shard, restored, process_ok, catalog, owners, focused=False):
+def parse_reader(log, shard, restored, process_ok, catalog, owners, focused=False, reader_inventory=None):
     indices = expected_indices(shard, focused)
     rows = {}
     invalid = 0
@@ -147,11 +147,12 @@ def parse_reader(log, shard, restored, process_ok, catalog, owners, focused=Fals
             invalid += 1
             continue
         rows[index] = status
-    release_evidence = collect_release_evidence(log, indices, rows, restored_by_index)
+    release_evidence = collect_release_evidence(log, indices, rows, restored_by_index, reader_inventory)
     return {"processOk": process_ok, "invalid": invalid,
             "releaseEvidence": release_evidence,
             "complete": process_ok and invalid == 0 and set(rows) == indices
-                and all(s == "FIRST_PAGE_DECODED" for s in rows.values()),
+                and all(s == "FIRST_PAGE_DECODED" for s in rows.values())
+                and release_evidence["status"] == "CORRELATED",
             "works": [{"index": i, "catalog": owners.get(i) if owners is not None else catalog,
                        "status": rows.get(i, "NOT_OBSERVED")} for i in sorted(indices)]}
 
@@ -439,7 +440,7 @@ def scope(catalog, cohort=None):
     return {r["index"]:r["catalog"] for r in rows}, digest
 
 
-def invoke(shard, phase, catalog, reader=False, focused=False, cohort=None):
+def invoke(shard, phase, catalog, reader=False, focused=False, cohort=None, reader_inventory=None):
     owners, plan_digest=scope(catalog, cohort)
     args=["shell", "am", "instrument", "-w", "-r",
           "-e", "mangaAllCanonicalOptIn", "I_ACCEPT_FROZEN30_CANONICAL_RESEARCH",
@@ -458,6 +459,7 @@ def invoke(shard, phase, catalog, reader=False, focused=False, cohort=None):
         args.extend(["-e", "mangaAllCanonicalRemaining6", "1"])
     if plan_digest:
         args.extend(["-e","mangaAllCanonicalPlanSha256",plan_digest])
+    args.extend(["-e","mangaAllCanonicalInventoryProbe","1" if reader and phase == "COLLECT" else "0"])
     args.extend(["-e","mangaAllCanonicalReaderProbe","1" if reader and phase == "RESTORE" else "0"])
     args.extend(["-e","class",TEST,RUNNER])
     try:
@@ -469,6 +471,8 @@ def invoke(shard, phase, catalog, reader=False, focused=False, cohort=None):
         log, ok = "", False
     parsed = parse_phase(log,shard,phase,ok,catalog,owners,focused)
     if phase == "COLLECT":
+        if reader:
+            parsed["readerInventory"] = collect_inventory_evidence(log, expected_indices(shard, focused))
         parsed["catalogSearchFailures"] = collect_catalog_search_failures(log, shard, focused)
         parsed["lookupFailures"] = collect_lookup_failures(log, shard, focused)
         parsed["chapterFailures"] = collect_lookup_failures(log, shard, focused, chapter=True)
@@ -480,7 +484,7 @@ def invoke(shard, phase, catalog, reader=False, focused=False, cohort=None):
         parsed["acquisition"] = collect_acquisition(log, shard, focused)
         parsed["optionRejections"] = collect_option_rejections(log, shard, focused)
     if reader and phase == "RESTORE":
-        parsed["reader"] = parse_reader(log, shard, parsed, ok, catalog, owners, focused)
+        parsed["reader"] = parse_reader(log, shard, parsed, ok, catalog, owners, focused, reader_inventory)
         parsed["readerFailures"] = collect_reader_failures(log, shard, parsed["reader"], focused)
     return parsed
 
@@ -520,11 +524,14 @@ def run(shard, catalog, reader=False, focused=False, cohort=None):
         adb("shell", "cmd", "connectivity", "airplane-mode", "disable")
         if adb("shell", "settings", "get", "global", "airplane_mode_on").stdout.strip() != "0":
             raise SystemExit("NETWORK_UNAVAILABLE")
-        collect = invoke(shard, "COLLECT", catalog, focused=focused, cohort=cohort)
+        collect = invoke(shard, "COLLECT", catalog, reader=reader, focused=focused, cohort=cohort)
         adb("shell", "am", "force-stop", APP)
         force_stopped = not adb("shell", "pidof", APP, check=False).stdout.strip()
         # Do not clear application data between the two instrumentation runs.
-        restore = invoke(shard, "RESTORE", catalog, reader, focused, cohort)
+        restore = invoke(
+            shard, "RESTORE", catalog, reader=reader, focused=focused, cohort=cohort,
+            reader_inventory=collect.get("readerInventory"),
+        )
         report = evaluate(shard, collect, restore, force_stopped, catalog, reader, focused, cohort)
         (output / "verdict.json").write_text(json.dumps(report, indent=2) + "\n")
         for phase in ("collect", "restore"):

@@ -1238,6 +1238,13 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                         storedByKey.keys != observedKeys || mapped != observedKeys.size -> "MAPPING_INCOMPLETE"
                         else -> "TERMINAL_MAPPED"
                     }
+                    val chapterOneReleaseDigests = stored.mapNotNull { row ->
+                        if (one != null && row.mappedCanonicalChapterId == one.id) {
+                            hash(row.evidence.externalChapterKey)
+                        } else {
+                            null
+                        }
+                    }.distinct().sorted()
                     instrument.sendStatus(
                         1,
                         Bundle().apply {
@@ -1245,7 +1252,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                                 "stream",
                                 "MANGAALL_HID_INVENTORY|index=$index|source=$sourceId" +
                                     "|hid=${hash(producer)}|outcome=$outcome|pages=${inventory.pages}" +
-                                    "|observations=${inventory.observations.size}|mapped=$mapped",
+                                    "|observations=${inventory.observations.size}|mapped=$mapped" +
+                                    "|chapterOneReleaseDigests=${chapterOneReleaseDigests.joinToString(",")}",
                             )
                         },
                     )

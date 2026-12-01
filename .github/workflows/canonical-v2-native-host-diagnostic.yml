@@ -1,7 +1,7 @@
 name: Canonical V2 — native Host correlation contracts
 on:
   push:
-    branches: ['research/canonical-v2-host-diagnostics-*']
+    branches: ['research/canonical-v2-host-diagnostics-*', 'research/canonical-v2-reader-release-correlation-*']
     paths:
       - '.github/workflows/canonical-v2-native-host-diagnostic.yml'
       - 'core/common/src/**/MangaAll*Snapshot*.kt'
@@ -95,6 +95,7 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/test_canonical_v2_pending_partition.py
           python3 .github/scripts/mangaall_reader_release_evidence.py
+          python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
           python3 -m py_compile .github/scripts/run_mangaall_frozen30_canonical_persistence.py
           bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2UnboundInventoryTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
           python3 - <<'PY'
