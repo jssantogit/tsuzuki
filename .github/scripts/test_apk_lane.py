@@ -136,6 +136,17 @@ class AppVersionPolicyTest(unittest.TestCase):
             re.findall(r'^\s*applicationId\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
         )
 
+    def test_release_apk_workflow_pins_signer_and_checks_manifest_and_abi(self):
+        workflow = (ROOT / ".github/workflows/apk.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "578c48213dc08e54761444eb581bb586cec6a3c9c0760149c5831e795fb18f92",
+            workflow,
+        )
+        self.assertIn("apksigner verify --verbose --print-certs", workflow)
+        self.assertIn("aapt dump badging", workflow)
+        self.assertIn("assert actual.groups() == expected", workflow)
+        self.assertIn('assert abis == ["arm64-v8a"]', workflow)
+
     def test_about_does_not_declare_stability_from_the_release_variant(self):
         about = (
             ROOT / "app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt"
