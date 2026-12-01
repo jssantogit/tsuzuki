@@ -1,0 +1,28 @@
+name: Canonical V2 — standalone receipt contracts
+on:
+  push:
+    branches: ['research/canonical-v2-host-diagnostics-*']
+    paths: ['.github/workflows/canonical-v2-receipt-contracts.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Execute exact committed receipt suite without Gradle or provider requests
+        run: |
+          cd .github/scripts
+          python3 - <<'PY'
+          import unittest
+          import test_canonical_v2_pending_partition
+          suite = unittest.defaultTestLoader.loadTestsFromModule(test_canonical_v2_pending_partition)
+          assert suite.countTestCases() == 18
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.wasSuccessful() and result.testsRun == 18 and not result.skipped
+          print("RECEIPT_CONTRACTS|tests=18|result=PASS|provider_requests=0")
+          PY
