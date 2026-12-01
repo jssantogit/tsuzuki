@@ -306,10 +306,13 @@ class DefaultProviderHttpHostService(
         // An explicit broker close remains a cancellation, not a timeout.
         if (call.isCanceled() && closed.get()) return ProviderHttpFailureFamily.CANCELLED
 
+        val callTimedOut = causes.any {
+            it is InterruptedIOException && it !is SocketTimeoutException && it.message == "timeout"
+        }
         return when {
             error.message == "Provider HTTP invocation deadline exceeded" ||
                 (call.isCanceled() && invocationDeadlineNanos - System.nanoTime() <= 0L) ||
-                causes.any { it is InterruptedIOException && it !is SocketTimeoutException && it.message == "timeout" } ->
+                callTimedOut ->
                 ProviderHttpFailureFamily.HOST_DEADLINE
             call.isCanceled() -> ProviderHttpFailureFamily.CANCELLED
             causes.any { it is UnknownHostException } -> ProviderHttpFailureFamily.DNS
