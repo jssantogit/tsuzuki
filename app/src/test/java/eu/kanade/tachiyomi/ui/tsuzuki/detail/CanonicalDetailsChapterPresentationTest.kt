@@ -97,8 +97,14 @@ class CanonicalDetailsChapterPresentationTest {
             chapters = emptyList(),
         )
         empty.hasRenderableEditorialDetails() shouldBe false
-        empty.copy(description = "Hero synopsis", editorialStatus = "ONGOING").hasRenderableEditorialDetails() shouldBe false
-        empty.copy(editorialFormat = "UNKNOWN", tags = listOf(" "), genres = listOf(" ")).hasRenderableEditorialDetails() shouldBe false
+        empty.copy(description = "Hero synopsis", editorialStatus = "ONGOING").hasRenderableEditorialDetails() shouldBe
+            false
+        empty.copy(
+            editorialFormat = "UNKNOWN",
+            tags = listOf(" "),
+            genres = listOf(" "),
+        ).hasRenderableEditorialDetails() shouldBe
+            false
         empty.copy(author = "Author").hasRenderableEditorialDetails() shouldBe true
         empty.copy(artists = listOf("Artist")).hasRenderableEditorialDetails() shouldBe true
         empty.copy(genres = listOf("Action")).hasRenderableEditorialDetails() shouldBe true
@@ -107,7 +113,8 @@ class CanonicalDetailsChapterPresentationTest {
         empty.copy(endDate = "2024").hasRenderableEditorialDetails() shouldBe true
         empty.copy(editorialFormat = "MANGA").hasRenderableEditorialDetails() shouldBe true
         empty.copy(editorialVolumeCount = 2).hasRenderableEditorialDetails() shouldBe true
-        empty.copy(chapters = chapters("1").map { it.copy(inferredFromCount = true) }).hasReadableChapters shouldBe false
+        empty.copy(chapters = chapters("1").map { it.copy(inferredFromCount = true) }).hasReadableChapters shouldBe
+            false
         empty.copy(chapters = chapters("1")).hasReadableChapters shouldBe true
     }
 

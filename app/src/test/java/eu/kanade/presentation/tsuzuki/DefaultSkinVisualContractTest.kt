@@ -1321,7 +1321,9 @@ class DefaultSkinVisualContractTest {
         results shouldContain "defaultSkinSearchHighlight(title, highlightQuery)"
         results shouldContain "SearchCompactRatings("
         results shouldNotContain "LazyRow("
-        search shouldContain "resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }"
+        search.replace(Regex("\\s+"), " ") shouldContain
+            "resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }"
+        search shouldContain "secondaryNumberedSearchResults(state.query, visibleGroups.flatMap { it.second })"
         search shouldContain "onClick = { selectedFormat = null }"
         search shouldContain "SearchCompactCard(item = item, onClick = { onResultClick(item) })"
         search shouldContain "filters.matches(it)"

@@ -446,7 +446,9 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
     val tags = state.tags.map(String::trim).filter(String::isNotBlank).distinct()
     var tagsExpanded by rememberSaveable(state.title.id) { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().testTag("canonical-details-editorial-panel").padding(horizontal = 16.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().testTag(
+            "canonical-details-editorial-panel",
+        ).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         state.author?.takeIf(String::isNotBlank)?.let {
