@@ -222,6 +222,41 @@ def audit_mk27():
                 authorization="NOT_ESTABLISHED")
 
 
+
+def correlate_delivery(rows, air):
+    raw = one("inputs/delivery", "delivery-report.json")
+    report = json.loads(raw)
+    assert report["pageRequests"] == report["externalUrlRequests"] == report["canonicalPromotions"] == 0
+    assert report["reader"] == "NOT_EXECUTED"
+    lovely = next(r for r in rows if r["caseId"] == "fv30b-17")
+    air_row = next(r for r in rows if r["caseId"] == "fv30c-14")
+    expected = {
+        "fv30b-17": (CASES["fv30b-17"], lovely["inventories"][0]["chapterOneReleaseEvidence"]),
+        "fv30c-14": (air["captureSha256"], air["chapterOneCandidates"]),
+    }
+    observations = report["rows"]
+    assert len(observations) == 3
+    assert len({(x["case"], x["releaseIdDigest"]) for x in observations}) == 3
+    for record in (lovely, air_row):
+        case = record["caseId"]
+        digest, candidates = expected[case]
+        matches = [x for x in observations if x["case"] == case]
+        assert {x["releaseIdDigest"] for x in matches} == {x["releaseIdDigest"] for x in candidates}
+        assert all(x["captureSha256"] == digest and x["httpStatus"] == 200 for x in matches)
+        assert all(x["state"] in {"NO_EXTERNAL_URL_OBSERVED", "EXTERNAL_DELIVERY_ONLY"} for x in matches)
+        record["exactDeliveryEvidence"] = dict(
+            reportSha256=sha(raw), run=46740465177, rows=matches,
+            reader="NOT_EXECUTED", historicalReaderOrdinalCorrelation="NOT_PROVEN",
+        )
+        external = sum(x["state"] == "EXTERNAL_DELIVERY_ONLY" for x in matches)
+        assert external == 1
+        record["nextDiagnosticAction"] = (
+            "REVIEW_REMAINING_DIRECT_DELIVERY_CANDIDATE" if len(matches) > external
+            else "ALTERNATE_AUTHORIZED_SOURCE_OR_NEW_EVIDENCE"
+        )
+    return rows
+
+
 def main():
     raw_queue = one("inputs/queue", "queue.json")
     assert sha(raw_queue) == QUEUE_SHA
@@ -310,6 +345,8 @@ def main():
                           interpretation="MangaDex terminal empty under allowed filters; MangaDot wire refusal and uncorrelated Android Host error.",
                           alternateSourceEvidence=mk27)
         rows.append(record)
+    correlate_delivery(rows, air)
+    for record in rows:
         print("PENDING_MATRIX|" + json.dumps(record, ensure_ascii=False, separators=(",", ":")))
     lovely = next(r for r in rows if r["caseId"] == "fv30b-17")
     lovely_candidates = lovely["inventories"][0]["chapterOneReleaseEvidence"]
