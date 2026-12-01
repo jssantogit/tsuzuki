@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
@@ -143,7 +144,21 @@ class CaptureCanonicalCatalogEvidence(
         queries: List<String>,
         requiredProviders: Set<String>,
         format: CatalogItemFormat? = null,
-    ): CatalogEvidenceCapture = coroutineScope {
+    ): CatalogEvidenceCapture = executeInternal(queries, requiredProviders, format, false).capture
+
+    /** Explicit diagnostic opt-in; the legacy capture serialization remains untouched. */
+    suspend fun executeWithEditorialCredits(
+        queries: List<String>,
+        requiredProviders: Set<String>,
+        format: CatalogItemFormat? = null,
+    ): CatalogEditorialCapture = executeInternal(queries, requiredProviders, format, true)
+
+    private suspend fun executeInternal(
+        queries: List<String>,
+        requiredProviders: Set<String>,
+        format: CatalogItemFormat?,
+        includeEditorialCredits: Boolean,
+    ): CatalogEditorialCapture = coroutineScope {
         require(queries.size in 1..3 && queries.distinct().size == queries.size)
         require(queries.all { it.isNotBlank() && it.length <= 256 && it.none(Char::isISOControl) })
         require(requiredProviders.size in 1..10)
@@ -165,6 +180,7 @@ class CaptureCanonicalCatalogEvidence(
                         queries,
                         format,
                         observedAt,
+                        includeEditorialCredits,
                     )
                 }
             }
@@ -180,13 +196,24 @@ class CaptureCanonicalCatalogEvidence(
         }
         // Overflow cannot silently omit people needed for composite proof.
         require(people.size <= 256)
-        CatalogEvidenceCapture(EvidenceReplay(works = works, people = people), captures.flatMap { it.reports })
+        val capture = CatalogEvidenceCapture(
+            EvidenceReplay(works = works, people = people),
+            captures.flatMap { it.reports },
+        )
+        val rich = captures.flatMap { it.editorialCredits }.associateBy { it.record }
+        val presentations = if (includeEditorialCredits) {
+            capture.editorialCreditPresentations().map { rich[it.record] ?: it }
+        } else {
+            emptyList()
+        }
+        CatalogEditorialCapture(capture, presentations)
     }
 
     private data class ProviderCapture(
         val works: List<WorkEvidence>,
         val people: List<PersonEvidence>,
         val reports: List<CatalogCaptureReport>,
+        val editorialCredits: List<EditorialCreditPresentation> = emptyList(),
     )
 
     private data class SearchCapture(
@@ -203,6 +230,7 @@ class CaptureCanonicalCatalogEvidence(
         queries: List<String>,
         format: CatalogItemFormat?,
         observedAt: Long,
+        includeEditorialCredits: Boolean,
     ): ProviderCapture {
         fun ref(id: String) = EvidenceRef(provider, EvidenceEntity.WORK, id)
         if (search == null || metadata == null) {
@@ -230,6 +258,7 @@ class CaptureCanonicalCatalogEvidence(
             .map { it.providerId }.distinct().sorted()
         val works = mutableListOf<WorkEvidence>()
         val people = mutableListOf<PersonEvidence>()
+        val editorial = mutableListOf<EditorialCreditPresentation>()
         for (id in allCandidates.take(12)) {
             val detail = request { metadata.getDetails(id) }
                 ?.takeIf { it.provider == provider && it.providerId == id }
@@ -240,6 +269,11 @@ class CaptureCanonicalCatalogEvidence(
             val evidence = normalizeDetail(detail, metadata, observedAt)
             works += evidence.first
             people += evidence.second
+            if (includeEditorialCredits && evidence.first.state == ObservationState.COMPLETE) {
+                detail.publishedCreditRecord?.let { published ->
+                    presentPublishedCredits(evidence.first, published)?.let { editorial += it }
+                }
+            }
         }
         val verified = works.filter { it.state == ObservationState.COMPLETE }.map { it.ref }.toSet()
         val reports = searches.map { result ->
@@ -253,7 +287,37 @@ class CaptureCanonicalCatalogEvidence(
             }
             CatalogCaptureReport(provider, result.query, state, result.pages, observed, candidates, confirmed)
         }
-        return ProviderCapture(works, people, reports)
+        return ProviderCapture(works, people, reports, editorial)
+    }
+
+    private fun presentPublishedCredits(
+        work: WorkEvidence,
+        published: CatalogPublishedCreditRecord,
+    ): EditorialCreditPresentation? {
+        if (published.provider != work.ref.provider || published.workExternalId != work.ref.id) return null
+        // Only Kitsu's explicitly recognized staff labels are mapped today.
+        // Preserve every other label verbatim without inferring its role.
+        val claims = published.credits.flatMap { row ->
+            val roles = if (published.provider == "kitsu") {
+                when (row.role.trim().lowercase(Locale.ROOT)) {
+                    "story" -> listOf(EditorialCreditRole.SCRIPT)
+                    "art" -> listOf(EditorialCreditRole.ARTIST)
+                    "story & art" -> listOf(EditorialCreditRole.SCRIPT, EditorialCreditRole.ARTIST)
+                    else -> listOf(EditorialCreditRole.UNSPECIFIED)
+                }
+            } else {
+                listOf(EditorialCreditRole.UNSPECIFIED)
+            }
+            roles.map { EditorialCreditClaim(it, row.name, publishedRole = row.role) }
+        }.distinct()
+        if (claims.size > 32) return null
+        return EditorialCreditPresentation(
+            record = work.ref,
+            observedAt = work.observedAt,
+            scope = EditorialCreditScope.UNKNOWN,
+            coverage = EditorialCreditCoverage.UNKNOWN,
+            claims = claims,
+        )
     }
 
     private suspend fun search(

@@ -18,6 +18,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -120,9 +122,17 @@ class KitsuIntegrationProvider private constructor(
             .map { it.person.name.trim() }
             .filter { it.isNotBlank() && it.length <= 128 }
             .distinct()
+        val published = runCatching {
+            CatalogPublishedCreditRecord(
+                provider = item.provider,
+                workExternalId = externalId,
+                credits = nodes.map { CatalogPublishedCredit(it.role, it.person.name) }.distinct(),
+            )
+        }.getOrNull()
         item.copy(
             authors = names("story", "story & art"),
             artists = names("art", "story & art"),
+            publishedCreditRecord = published,
         )
     }
 

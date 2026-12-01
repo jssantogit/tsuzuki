@@ -36,6 +36,7 @@ data class CatalogItem(
     val endDate: String? = null,
     val chapterCount: Int? = null,
     val volumeCount: Int? = null,
+    val publishedCreditRecord: CatalogPublishedCreditRecord? = null,
 )
 
 /**
