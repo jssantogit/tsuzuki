@@ -102,11 +102,6 @@ fun CollectionBrowseScreen(
                         Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
                     }
                 }
-                onEditCollection?.let { edit ->
-                    DefaultSkinToolbarAction(onClick = edit) {
-                        Icon(MaterialSymbols.Rounded.Edit, stringResource(MR.strings.tsuzuki_collections_edit))
-                    }
-                }
             }
         },
     ) { contentModifier ->
