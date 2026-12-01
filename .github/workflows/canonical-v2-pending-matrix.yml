@@ -1,0 +1,48 @@
+name: Canonical V2 — all thirteen pending evidence matrix
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-*']
+    paths: ['.github/workflows/canonical-v2-pending-matrix.yml', '.github/scripts/audit_mangaall_pending_matrix.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Retrieve pinned historical metadata
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46418232436 | jq -e '.head_sha=="6bb2ff8f913321d9533197772f7d2de38b2a042b" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46651935421 | jq -e '.head_sha=="26e4780f32bf96963f09283d0651bb3e8f46783a" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46423188740 | jq -e '.head_sha=="5a128444e6d70aa5e0f7b7f95d4ec4247bed62b2" and .conclusion=="success"'
+          while read -r dir run artifact name digest; do
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          queue 46418232436 15377293298 canonical-v2-pending-editorial-queue 61f34a862d9dc90b12485798d98dbdc456554423e9f8356477886e5127b22d28
+          eight 46651935421 15489849470 canonical-v2-pending-eight-reconciliation ca230502ed59d9de02d17a4cef1a428bfac4b5a1559a5de048954b032d25ce55
+          editorial/fv30b-17 46423188740 15380785749 canonical-v2-editorial-fv30b-17 2d7bbd5c503de3752e2c8b4c82df4618cf0967dcdc6ec42593157268cd0bf895
+          editorial/fv30c-01 46423188740 15380620964 canonical-v2-editorial-fv30c-01 9b9f417c7e87b2c5a611f2cef08480d2bb88f0aac4a75fc97100d91db2606faa
+          editorial/fv30c-02 46423188740 15380616070 canonical-v2-editorial-fv30c-02 e135a37883ec4ce167248474d71fce70f186a40ae85a33b083f33749d4879a04
+          editorial/fv30c-07 46423188740 15379929242 canonical-v2-editorial-fv30c-07 593b691310a602663981be950f7024a9738246285e631490d7959ea415973a7a
+          EOF
+      - name: Reconcile all thirteen without source access
+        run: python3 .github/scripts/audit_mangaall_pending_matrix.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-pending-matrix
+          path: report.json
+          if-no-files-found: error
+          retention-days: 90
