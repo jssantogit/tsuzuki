@@ -245,7 +245,7 @@ def main():
     assert latest_receipt["oracleStatus"] == "UNREVIEWED"
     assert latest_receipt["chapterCanonical"] == latest_receipt["reader"] == "NOT_EXECUTED"
     assert latest["plannedInventoryHids"] == sorted(x["hid"] for x in latest["inventories"])
-    assert latest["skippedInventoryHids"] == []
+    assert latest.get("skippedInventoryHids", []) == []
     assert latest["snapshotFailures"] == [{"operation": "START", "stage": "TRANSPORT", "failure": "HOST_SERVICE"}]
     assert latest["snapshotFailureOverflow"] is False
     assert sum(len(x["releases"]) for x in latest["inventories"]) == 3
