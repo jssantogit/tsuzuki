@@ -9,6 +9,14 @@ interface ProviderHttpHostService {
     suspend fun getResource(url: String): ProviderResourceHandle
 }
 
+/**
+ * Host-internal HTTP diagnostic context propagation for the private MangaALL
+ * snapshot path. This is not exposed as a Provider module or permission.
+ */
+interface ProviderDiagnosticContextHttpHostService : ProviderHttpHostService {
+    suspend fun getResource(url: String, requestContextId: String): ProviderResourceHandle
+}
+
 interface ProviderDomHostService {
     suspend fun selectText(
         resourceHandle: ProviderResourceHandle,

@@ -67,4 +67,43 @@ class ProviderHttpDiagnosticsTest {
             server.close()
         }
     }
+
+    @Test
+    fun `http resource diagnostics preserve the snapshot request context for a refused response`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse.Builder().code(403).body("refused").build())
+        server.start()
+        try {
+            val owner = ProviderResourceOwner("org.example.diagnostics", "snapshot-http-context")
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val contextId = java.util.UUID.randomUUID().toString()
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf(origin),
+                    allowLocalNetwork = true,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                diagnosticSink = diagnostics::add,
+            )
+            val error = runCatching {
+                http.getResource(server.url("/api/manga/131/chapters/list?lang=en").toString(), contextId)
+            }.exceptionOrNull()
+            (error is ProviderHostServiceException) shouldBe true
+            diagnostics.shouldHaveSize(2)
+            diagnostics.first().phase shouldBe ProviderHttpDiagnosticPhase.STARTED
+            diagnostics.last().phase shouldBe ProviderHttpDiagnosticPhase.FAILED
+            diagnostics.all { it.requestContextId == contextId } shouldBe true
+            diagnostics.first().operationId shouldBe diagnostics.last().operationId
+            diagnostics.last().statusCode shouldBe 403
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.HTTP_STATUS
+            diagnostics.joinToString().shouldNotContain("api/manga")
+            diagnostics.joinToString().shouldNotContain("lang=en")
+            diagnostics.joinToString().shouldNotContain("refused")
+        } finally {
+            server.close()
+        }
+    }
 }

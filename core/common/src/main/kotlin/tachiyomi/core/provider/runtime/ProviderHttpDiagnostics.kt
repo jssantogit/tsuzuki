@@ -28,4 +28,6 @@ data class ProviderHttpDiagnostic(
     val failureFamily: ProviderHttpFailureFamily? = null,
     /** Per-network-hop correlation ID, generated exclusively by the Host. No URL or source metadata. */
     val operationId: String? = null,
+    /** Host-generated parent operation ID; never supplied by Provider code. */
+    val requestContextId: String? = null,
 )

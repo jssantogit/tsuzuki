@@ -52,14 +52,18 @@ internal class MangaAllFutureHostChapterSnapshot(
     }
 
     suspend fun start(workId: String, language: String): MangaAllFutureChapterPage =
-        observeMangaAllSnapshot(MangaAllSnapshotOperation.START, diagnosticSink) { mark ->
+        observeMangaAllSnapshot(MangaAllSnapshotOperation.START, diagnosticSink) { operationId, mark ->
             lock.withLock {
                 val id = requireScope(workId, language)
                 val url = "https://mangadot.net/api/manga/" + id + "/chapters/list?lang=" + language
                 // getResource uses the normal origin/DNS/redirect/cookie policy; its
                 // bytes never cross the 192 KiB HTTP text or 256 KiB JS IPC boundary.
                 mark(MangaAllSnapshotStage.TRANSPORT)
-                val handle = http.getResource(url)
+                val handle = if (http is ProviderDiagnosticContextHttpHostService) {
+                    http.getResource(url, operationId)
+                } else {
+                    http.getResource(url)
+                }
                 mark(MangaAllSnapshotStage.RESOURCE)
                 val bytes = try {
                     resources.read(owner, handle, ProviderResourceKind.HTML)
@@ -146,7 +150,7 @@ internal class MangaAllFutureHostChapterSnapshot(
         language: String,
         cursor: String,
     ): MangaAllFutureChapterPage =
-        observeMangaAllSnapshot(MangaAllSnapshotOperation.NEXT, diagnosticSink) { mark ->
+        observeMangaAllSnapshot(MangaAllSnapshotOperation.NEXT, diagnosticSink) { _, mark ->
             lock.withLock {
                 requireScope(workId, language)
                 mark(MangaAllSnapshotStage.INDEX)

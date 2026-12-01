@@ -35,6 +35,7 @@ class ProviderHttpSessionStore {
 
     private companion object {
         val PROVIDER_ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+        val REQUEST_CONTEXT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }
 
@@ -49,7 +50,7 @@ class DefaultProviderHttpHostService(
     private val maxResponseBytes: Int = 16 * 1024 * 1024,
     private val invocationTimeoutMs: Long = ProviderRuntimeLimits().wallClockTimeoutMs,
     private val diagnosticSink: (ProviderHttpDiagnostic) -> Unit = {},
-) : ProviderHttpHostService, AutoCloseable {
+) : ProviderDiagnosticContextHttpHostService, AutoCloseable {
 
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
     private val closed = AtomicBoolean(false)
@@ -97,13 +98,30 @@ class DefaultProviderHttpHostService(
         }
     }
 
-    override suspend fun getResource(url: String): ProviderResourceHandle = withContext(Dispatchers.IO) {
+    override suspend fun getResource(url: String): ProviderResourceHandle =
+        getResourceInternal(url, requestContextId = null)
+
+    override suspend fun getResource(
+        url: String,
+        requestContextId: String,
+    ): ProviderResourceHandle {
+        require(REQUEST_CONTEXT_ID.matches(requestContextId)) {
+            "Provider HTTP request context ID is invalid"
+        }
+        return getResourceInternal(url, requestContextId)
+    }
+
+    private suspend fun getResourceInternal(
+        url: String,
+        requestContextId: String?,
+    ): ProviderResourceHandle = withContext(Dispatchers.IO) {
         val bytes = execute(
             request = ProviderHttpRequest(
                 method = ProviderHttpMethod.GET,
                 url = url,
             ),
             requireSuccessful = true,
+            requestContextId = requestContextId,
         ) { _, body ->
             body?.readBoundedBytes(maxResponseBytes) ?: ByteArray(0)
         }
@@ -129,6 +147,7 @@ class DefaultProviderHttpHostService(
     private fun <T> execute(
         request: ProviderHttpRequest,
         requireSuccessful: Boolean,
+        requestContextId: String? = null,
         consume: (Int, ResponseBody?) -> T,
     ): T {
         if (closed.get()) {
@@ -159,6 +178,7 @@ class DefaultProviderHttpHostService(
                     elapsedMs = 0,
                     timeoutMs = invocationTimeoutMs,
                     operationId = operationId,
+                    requestContextId = requestContextId,
                 ),
             )
 
@@ -208,6 +228,7 @@ class DefaultProviderHttpHostService(
                         startedNanos = startedNanos,
                         statusCode = received.code,
                         operationId = operationId,
+                        requestContextId = requestContextId,
                     )
                     continue
                 }
@@ -231,6 +252,7 @@ class DefaultProviderHttpHostService(
                     startedNanos = startedNanos,
                     statusCode = statusCode,
                     operationId = operationId,
+                    requestContextId = requestContextId,
                     failureFamily = classifyFailure(error, call),
                 )
                 when (error) {
@@ -252,6 +274,7 @@ class DefaultProviderHttpHostService(
         startedNanos: Long,
         statusCode: Int?,
         operationId: String,
+        requestContextId: String?,
         failureFamily: ProviderHttpFailureFamily? = null,
     ) {
         emitDiagnostic(
@@ -265,6 +288,7 @@ class DefaultProviderHttpHostService(
                 statusCode = statusCode,
                 failureFamily = failureFamily,
                 operationId = operationId,
+                requestContextId = requestContextId,
             ),
         )
     }

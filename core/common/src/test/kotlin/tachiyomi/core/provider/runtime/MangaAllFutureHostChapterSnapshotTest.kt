@@ -54,17 +54,25 @@ class MangaAllFutureHostChapterSnapshotTest {
         existingStorage: FileProviderStorageHostService? = null,
         expectedUrl: String = "https://mangadot.net/api/manga/131/chapters/list?lang=en",
         diagnosticSink: (MangaAllSnapshotDiagnostic) -> Unit = {},
+        requestContextIds: MutableList<String>? = null,
         rawSource: () -> String,
     ): Pair<MangaAllFutureHostChapterSnapshot, () -> Int> {
         val owner = ProviderResourceOwner(providerId, "test-invocation")
         val resources = ProviderResourceStore()
         var calls = 0
-        val http = object : ProviderHttpHostService {
+        val http = object : ProviderDiagnosticContextHttpHostService {
             override suspend fun getText(url: String): String =
                 error("Large chapter lists must never use the 192KiB text interface")
 
-            override suspend fun getResource(url: String): ProviderResourceHandle {
+            override suspend fun getResource(url: String): ProviderResourceHandle =
+                getResource(url, "00000000-0000-0000-0000-000000000000")
+
+            override suspend fun getResource(
+                url: String,
+                requestContextId: String,
+            ): ProviderResourceHandle {
                 url shouldBe expectedUrl
+                requestContextIds?.add(requestContextId)
                 calls++
                 return resources.put(
                     owner,
@@ -698,16 +706,20 @@ class MangaAllFutureHostChapterSnapshotTest {
     @Test
     fun snapshot_diagnostics_distinguish_transport_parse_and_cursor_without_exposing_messages(): Unit = runBlocking {
         val events = mutableListOf<MangaAllSnapshotDiagnostic>()
-        val (transport, _) = fixture(diagnosticSink = { events += it }) {
+        val requestContextIds = mutableListOf<String>()
+        val (transport, _) = fixture(
+            diagnosticSink = { events += it },
+            requestContextIds = requestContextIds,
+        ) {
             throw ProviderHostServiceException("opaque fixture detail")
         }
         val transportError = runCatching { transport.start("mangadot:131", "en") }.exceptionOrNull()
         (transportError is ProviderHostServiceException) shouldBe true
-        events.single() shouldBe MangaAllSnapshotDiagnostic(
-            MangaAllSnapshotOperation.START,
-            MangaAllSnapshotStage.TRANSPORT,
-            MangaAllSnapshotFailure.HOST_SERVICE,
-        )
+        events.single().operation shouldBe MangaAllSnapshotOperation.START
+        events.single().stage shouldBe MangaAllSnapshotStage.TRANSPORT
+        events.single().failure shouldBe MangaAllSnapshotFailure.HOST_SERVICE
+        events.single().operationId shouldBe requestContextIds.single()
+        events.single().operationId.matches(Regex("[0-9a-f-]{36}")) shouldBe true
         events.clear()
         val (invalid, _) = fixture(diagnosticSink = { events += it }) { "{}" }
         (
@@ -736,5 +748,20 @@ class MangaAllFutureHostChapterSnapshotTest {
         val (cancelledService, _) = fixture(diagnosticSink = { events += it }) { throw cancelled }
         runCatching { cancelledService.start("mangadot:131", "en") }.exceptionOrNull() shouldBe cancelled
         events shouldBe emptyList()
+    }
+
+    @Test
+    fun snapshot_transport_context_is_host_generated_and_scoped_to_the_http_request(): Unit = runBlocking {
+        val requestContextIds = mutableListOf<String>()
+        val events = mutableListOf<MangaAllSnapshotDiagnostic>()
+        val (service, _) = fixture(
+            diagnosticSink = { events += it },
+            requestContextIds = requestContextIds,
+        ) { throw ProviderHostServiceException("private transport detail") }
+        runCatching { service.start("mangadot:131", "en") }.isFailure shouldBe true
+        requestContextIds.size shouldBe 1
+        events.size shouldBe 1
+        events.single().operationId shouldBe requestContextIds.single()
+        events.single().operationId.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) shouldBe true
     }
 }
