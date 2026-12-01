@@ -25,6 +25,7 @@ import tachiyomi.domain.tsuzuki.chapter.model.ChapterVariant
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterInventory
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterSnapshot
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
+import tachiyomi.domain.tsuzuki.identity.v2.ObserveNestedChapterNumbering
 import tachiyomi.domain.tsuzuki.identity.v2.SourceInventoryStop
 import tachiyomi.domain.tsuzuki.identity.v2.UnboundSourceInventory
 import tachiyomi.domain.tsuzuki.provider.ProviderId
@@ -98,7 +99,26 @@ class ReconcileChapterEvidenceTest {
                 "CHAPTER_REPLAY|case=$case|observed=${observations.size}|mapped=$mapped" +
                     "|canonical=${canonical.size}|chapterOneReleases=$options|promotion=NONE",
             )
-            for (row in persisted.filter { it.mappedCanonicalChapterId == null }) {
+            val nested = inventory.releases.mapNotNull(ObserveNestedChapterNumbering()::execute)
+            val unmapped = persisted.filter { it.mappedCanonicalChapterId == null }
+            if (index == 0) {
+                nested.size shouldBe 4
+                nested.map { it.collectionNumber }.sorted() shouldBe (63..66).toList()
+                nested.map { it.sequenceNumber }.sorted() shouldBe (1..4).toList()
+                nested.map { it.namedSequence }.distinct() shouldBe listOf("lovely complex plus")
+                nested.map { it.releaseId }.toSet() shouldBe unmapped.map {
+                    it.evidence.externalChapterKey
+                }.toSet()
+                nested.sortedBy { it.collectionNumber }.map { it.sequenceNumber } shouldBe (1..4).toList()
+            } else {
+                nested shouldBe emptyList()
+                unmapped shouldBe emptyList()
+            }
+            println(
+                "CHAPTER_REPLAY_NESTED|case=$case|candidates=${nested.size}" +
+                    "|unmapped=${unmapped.size}|editorialReview=UNREVIEWED|promotion=NONE",
+            )
+            for (row in unmapped) {
                 val parsed = ParseCanonicalChapterLabel().execute(row.evidence.rawLabel, row.evidence.rawNumber)
                 println(
                     "CHAPTER_REPLAY_UNMAPPED|case=$case|type=${parsed.type}" +
