@@ -1,0 +1,153 @@
+name: Canonical V2 — candidate-level historical diagnostics
+on:
+  push:
+    branches: ['research/canonical-v2-historical-diagnostics-*']
+    paths: ['.github/workflows/canonical-v2-historical-diagnostics.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch exact historical captures
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46494905178 | jq -e '.head_sha=="efe17158b1877bf027b5dc4197e6ff7d84ffecea" and .conclusion=="success" and .run_attempt==1'
+          gh api repos/$GH_REPO/actions/runs/46482413397 | jq -e '.head_sha=="63c6caf63424d702ce0a0da8af2c4c92f2363677" and .conclusion=="success"'
+          for entry in 'fv30a-10 15413432962 15408377934' 'fv30c-14 15413089934 15407972782' 'fv30c-29 15413747196 15408091579'; do
+            read -r case source catalog <<< "$entry"
+            for kind in source catalog; do
+              if [[ "$kind" == source ]]; then
+                artifact=$source; run=46494905178; name=pending-capture-$case
+              else
+                artifact=$catalog; run=46482413397; name=pending-catalog-$case
+              fi
+              gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --arg name "$name" --argjson run "$run" '.expired==false and .name==$name and .workflow_run.id==$run'
+              gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+              mkdir -p "evidence/$case/$kind"
+              unzip -q "/tmp/$artifact.zip" -d "evidence/$case/$kind"
+            done
+          done
+      - name: Replay receipts without provider requests
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          def one(root, name):
+              matches = list(root.rglob(name))
+              assert len(matches) == 1, (root, name)
+              return matches[0].read_bytes()
+          def sha(raw):
+              return hashlib.sha256(raw).hexdigest()
+          expected = {
+              "fv30a-10": ("78700a39f653a15b1b663cd2dbcaaf595a1fd6dd52fcd159ff04ec6ab4db2173", "SOURCE_FAILURE", 2, 0),
+              "fv30c-14": ("0427eabb88363c4af953d96f8b01d5022b208749d081f71802c2971d9a77f6ea", "PAGE_LIMIT", 2, 3),
+              "fv30c-29": ("eb25f5856ade89be508c3c02f1421c9092d0e2566ebeedd68838d815703d2436", "TERMINAL", 0, 0),
+          }
+          import re, unicodedata
+          def key(value):
+              normalized = unicodedata.normalize("NFKC", value).lower()
+              return "".join(ch for ch in normalized if ord(ch) <= 0xffff and
+                  (unicodedata.category(ch).startswith("L") or unicodedata.category(ch) == "Nd"))
+          def audit(discovery, inventories):
+              hints = {key(q) for q in discovery["queries"]} - {""}
+              inventory_by_hid = {r["hid"]: r for r in inventories}
+              groups = {}
+              reviewed = []
+              for row in discovery["candidates"]:
+                  hid = row["hid"]
+                  valid = bool(re.fullmatch(r"mangadot:[1-9][0-9]{0,15}|mangadex:[a-fA-F0-9-]{36}", hid))
+                  matches = [name for name in [row["title"], *row["aliases"]] if key(name) in hints]
+                  if valid and matches:
+                      groups.setdefault(hid.split(":")[0], set()).add(hid)
+                  reviewed.append(dict(hid=hid,title=row["title"],aliases=row["aliases"],
+                      authors=row["authors"],reportedLanguage=row.get("reportedLanguage"),
+                      detailOutcome=row.get("detailOutcome"),coverageOutcome=row.get("coverageOutcome"),
+                      chapterCount=row.get("chapterCount"),catalogReferences=row.get("catalogReferences", []),
+                      exactMatchingNames=matches,validHid=valid))
+              overflow = {source for source, hids in groups.items() if len(hids)>3}
+              for row in reviewed:
+                  hid = row["hid"]
+                  inv = inventory_by_hid.get(hid)
+                  if not row["validHid"]:
+                      reason = "HID_INVALID"
+                  elif not row["exactMatchingNames"]:
+                      reason = "TITLE_NOT_EXACT"
+                  elif hid.split(":")[0] in overflow:
+                      reason = "SOURCE_LIMIT"
+                  elif inv is None:
+                      reason = "NO_INVENTORY_OBSERVED"
+                  else:
+                      reason = "INVENTORY_OBSERVED"
+                  row["selectionDiagnostic"] = reason
+                  row["inventoryStop"] = inv["stop"] if inv else None
+                  row["inventoryFailure"] = inv.get("failure") if inv else None
+                  # Raw labels are not canonical chapter numbers; keep them for review only.
+                  row["observedReleases"] = inv["releases"] if inv else []
+              return reviewed
+          rows = []
+          for case, (digest, stop, count, total) in expected.items():
+              folder = Path("evidence") / case
+              raw = one(folder / "source", "capture.json")
+              reqraw = one(folder / "source", "request.json")
+              receipt = json.loads(one(folder / "source", "receipt.json"))
+              bibraw = one(folder / "catalog", "capture.json")
+              bib = json.loads(one(folder / "catalog", "receipt.json"))
+              assert 0 < len(raw) <= 4_000_000 and 0 < len(bibraw) <= 4_000_000
+              capture, req = json.loads(raw), json.loads(reqraw)
+              assert capture["caseId"] == receipt["caseId"] == req["caseId"] == bib["caseId"] == case
+              assert sha(raw) == digest == receipt["captureSha256"]
+              assert sha(bibraw) == bib["captureSha256"] == receipt["bibliographySha256"]
+              assert sha(reqraw) == capture["requestSha256"]
+              assert capture["packageSha256"] == receipt["packageSha256"]
+              assert req["profile"] == receipt["profile"]
+              assert bib["oracleStatus"] == receipt["oracleStatus"] == "UNREVIEWED"
+              assert bib["chapterCanonical"] == receipt["chapterCanonical"] == receipt["reader"] == "NOT_EXECUTED"
+              discovery = capture["discovery"]
+              assert discovery["provider"] == "app.tsuzuki.mangaall" and discovery["language"] == "en"
+              assert req["queries"] == discovery["queries"] == [q["query"] for q in discovery["queryReceipts"]]
+              assert discovery["queryReceipts"] == receipt["queryReceipts"]
+              assert discovery["stop"] == receipt["discoveryStop"] == stop
+              ids = {x["hid"] for x in discovery["candidates"]}
+              # Different observations of the same HID must survive; only exact duplicates are invalid.
+              assert len({json.dumps(row, sort_keys=True) for row in discovery["candidates"]}) == len(discovery["candidates"])
+              assert len(discovery["candidates"]) == receipt["candidates"] == count
+              assert len(ids) <= count
+              inventories = capture["inventories"]
+              assert len({x["hid"] for x in inventories}) == len(inventories) <= 6
+              assert capture["overflowSources"] == receipt["overflow"]
+              actual = []
+              for inv in inventories:
+                  hid = inv["hid"]
+                  assert hid in ids and hid.split(":")[0] in {"mangadex", "mangadot"}
+                  assert inv["provider"] == discovery["provider"] and inv["facet"] == "en"
+                  releases = inv["releases"]
+                  assert len(releases) == len({r["id"] for r in releases}) <= 10_000
+                  actual.append(dict(hid=hid, stop=inv["stop"], releases=len(releases), failure=inv.get("failure")))
+              assert actual == receipt["inventories"]
+              assert sum(x["releases"] for x in actual) == total
+              rows.append(dict(caseId=case, captureSha256=digest, discoveryStop=stop,
+                  candidates=count, inventories=actual, queryReceipts=receipt["queryReceipts"],
+                  candidateDiagnostics=audit(discovery, inventories),
+                  oracleStatus="UNREVIEWED", chapterCanonical="NOT_EXECUTED", reader="NOT_EXECUTED"))
+          assert len(rows) == 3 and sum(r["candidates"] for r in rows) == 4
+          out = Path("replay-report")
+          out.mkdir()
+          (out/"report.json").write_text(json.dumps(dict(cases=rows, baseline=99, eligible=112,
+              promotions=0, providerRequests=0), indent=2)+"\n")
+          for row in rows:
+              print("HISTORICAL_DIAGNOSTIC|" + json.dumps(dict(caseId=row["caseId"], candidates=row["candidateDiagnostics"]), ensure_ascii=False))
+          print("ALIASES_REPLAY|cases=3|candidates=4|releases=3|promotions=0|network=NOT_RUN")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-aliases-candidate-diagnostics
+          path: replay-report/
+          if-no-files-found: error
+          retention-days: 90
