@@ -31,6 +31,93 @@ def producer_digest(hid):
     return sha(("provider-binding:" + sha(("app.tsuzuki.mangaall\0en\0" + hid).encode())).encode())
 
 
+# Independent publisher references: corroborate the work, not a provider HID or release.
+BIBLIOGRAPHY = {
+    "fv30b-17": {
+        "nativeTitle": "ラブ★コン", "nativeCreator": "中原アヤ",
+        "englishTitle": "Love★Com", "englishCreator": "Aya Nakahara",
+        "sources": [
+            "https://betsuma.shueisha.co.jp/memories/series/author/nakahara/lovecom.html",
+            "https://www.viz.com/love-com",
+            "https://www.viz.com/vizmanga/chapters/love-com",
+        ],
+    },
+    "fv30c-14": {
+        "nativeTitle": "エア・ギア", "nativeCreator": "大暮維人",
+        "englishTitle": "Air Gear", "englishCreator": "Oh!Great",
+        "sources": [
+            "https://www.kodansha.co.jp/comic/products/0000011641",
+            "https://kodansha.us/series/air-gear/",
+        ],
+    },
+    "mk30-27": {
+        "nativeTitle": "내 ID는 강남미인!", "nativeCreator": "기맹기",
+        "englishTitle": "My ID is Gangnam Beauty!", "englishCreator": "Maenggi Ki",
+        "sources": [
+            "https://series.naver.com/comic/detail.series?productNo=2250367",
+            "https://www.kmas.or.kr/archive/comics/2017024535",
+            "https://www.webtoons.com/en/drama/my-id-is-gangnam-beauty/list?title_no=3064",
+        ],
+    },
+}
+AIR_CAPTURE_SHA = "1cbdd8218cb3b38110cf35dc39da2cc3637a9e2fbe9ebbd419aeaa2ccc1929ec"
+
+
+def release_evidence(release):
+    # Old captures did not serialize rawNumber, scanlationGroup or releaseDateMillis.
+    # Missing fields are not zeros, inferred ordinals, or proof of identical releases.
+    return dict(
+        releaseIdDigest=sha(release["id"].encode()),
+        label=release["label"],
+        title=release.get("title"),
+        volume=release.get("volume"),
+        reportedLanguage=release.get("reportedLanguage"),
+        rawNumber=release.get("rawNumber"),
+        scanlationGroup=release.get("scanlationGroup"),
+        releaseDateMillis=release.get("releaseDateMillis"),
+        canonicalAssignment="NOT_EXECUTED",
+    )
+
+
+def audit_air_gear():
+    root = Path("inputs/air-gear")
+    raw = one(root, "capture.json")
+    request_raw = one(root, "request.json")
+    capture = json.loads(raw)
+    request = json.loads(request_raw)
+    receipt = json.loads(one(root, "receipt.json"))
+    assert sha(raw) == AIR_CAPTURE_SHA == receipt["captureSha256"]
+    assert capture["requestSha256"] == sha(request_raw)
+    assert capture["caseId"] == request["caseId"] == receipt["caseId"] == "fv30c-14"
+    assert capture["packageSha256"] == receipt["packageSha256"]
+    assert receipt["oracleStatus"] == "UNREVIEWED"
+    assert receipt["chapterCanonical"] == receipt["reader"] == "NOT_EXECUTED"
+    inventories = capture["inventories"]
+    assert len(inventories) == 2
+    dex = next(x for x in inventories if x["hid"] == "mangadex:15b458ec-71fc-40b0-af60-656d0904490e")
+    dot = next(x for x in inventories if x["hid"] == "mangadot:727")
+    assert all(x["facet"] == "en" and x["provider"] == "app.tsuzuki.mangaall" for x in inventories)
+    assert dex["stop"] == "TERMINAL" and len(dex["releases"]) == 3
+    assert len({x["id"] for x in dex["releases"]}) == 3
+    assert sorted(x["rawNumber"] for x in dex["releases"]) == [1, 2, 3]
+    assert dot["stop"] == "SOURCE_FAILURE" and not dot["releases"]
+    assert receipt["snapshotFailures"] == [dict(operation="START", stage="TRANSPORT", failure="HOST_SERVICE")]
+    assert not receipt["snapshotFailureOverflow"]
+    chapter_one = [release_evidence(x) for x in dex["releases"] if x["rawNumber"] == 1]
+    assert len(chapter_one) == 1
+    return dict(
+        captureSha256=AIR_CAPTURE_SHA,
+        source="MANGADEX",
+        hid=dex["hid"],
+        inventoryStop=dex["stop"],
+        releaseCount=len(dex["releases"]),
+        chapterOneCandidates=chapter_one,
+        mangaDotFailure=dot["failure"],
+        snapshotFailures=receipt["snapshotFailures"],
+        nextAction="REVIEW_EXACT_WORK_AND_CHAPTER_BEFORE_READER",
+    )
+
+
 def main():
     raw_queue = one("inputs/queue", "queue.json")
     assert sha(raw_queue) == QUEUE_SHA
@@ -51,16 +138,22 @@ def main():
     assert set(eight) == {k for k, r in pending.items() if r["nextAction"] == "REVIEW_PRIOR_FAILURE_RECEIPTS"}
     assert not set(CASES) & set(eight)
     assert set(pending) - set(CASES) - set(eight) == {"mk30-27"}
+    air = audit_air_gear()
     rows = []
     for case, row in sorted(pending.items()):
         record = dict(caseId=case, title=row["title"], historicalNextAction=row["nextAction"],
                       oracleStatus="UNREVIEWED", canonicalPromotion=False)
+        if case in BIBLIOGRAPHY:
+            record["externalBibliography"] = BIBLIOGRAPHY[case]
+            record["bibliographyScope"] = "WORK_ONLY_NOT_PROVIDER_BINDING"
         if case in eight:
             prior = eight[case]
             assert prior["title"] == row["title"] and prior["promotion"] is False
             record.update(evidenceClass="EIGHT_CASE_RECONCILIATION",
                           interpretation=prior["interpretation"], sourceWire=prior["sourceWire"],
                           historicalReaderGateVerified=prior["historicalReceipt"]["readerGateVerified"])
+            if case == "fv30c-14":
+                record["exactChapterCandidateEvidence"] = air
         elif case in CASES:
             root = Path("inputs/editorial") / case
             raw = one(root, "capture.json")
@@ -96,9 +189,12 @@ def main():
                 releases = inv["releases"]
                 assert len({x["id"] for x in releases}) == len(releases)
                 # Only literal label candidates, not normalized/canonical chapter assignment.
-                labels = [x["label"] for x in releases if re.match(r"^Ch\. 1(?:\s|$)", x["label"])]
+                chapter_one = [x for x in releases if re.match(r"^Ch\. 1(?:\s|$)", x["label"])]
+                labels = [x["label"] for x in chapter_one]
                 summaries.append(dict(hid=inv["hid"], stop=inv["stop"], releases=len(releases),
-                                      chapterOneLabelCandidates=labels, failure=inv.get("failure")))
+                                      chapterOneLabelCandidates=labels,
+                                      chapterOneReleaseEvidence=[release_evidence(x) for x in chapter_one],
+                                      failure=inv.get("failure")))
             record.update(evidenceClass="EDITORIAL_CAPTURE", expectedHistoricalHids=len(expected),
                           recoveredHistoricalHids=len(recovered), missingHistoricalHids=len(missing),
                           discoveryStop=discovery["stop"], inventories=summaries)
@@ -107,6 +203,11 @@ def main():
                           interpretation="Alternate-source case; detailed capture not included in this audit.")
         rows.append(record)
         print("PENDING_MATRIX|" + json.dumps(record, ensure_ascii=False, separators=(",", ":")))
+    lovely = next(r for r in rows if r["caseId"] == "fv30b-17")
+    lovely_candidates = lovely["inventories"][0]["chapterOneReleaseEvidence"]
+    assert len(lovely_candidates) == 2
+    assert len({x["releaseIdDigest"] for x in lovely_candidates}) == 2
+    assert all(x["canonicalAssignment"] == "NOT_EXECUTED" for x in lovely_candidates)
     assert len(rows) == 13 and all(not r["canonicalPromotion"] for r in rows)
     assert sum(r.get("expectedHistoricalHids", 0) for r in rows) == 10
     assert sum(r.get("recoveredHistoricalHids", 0) for r in rows) == 4

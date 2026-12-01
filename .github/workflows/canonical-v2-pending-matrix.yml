@@ -24,6 +24,7 @@ jobs:
           gh api repos/$GH_REPO/actions/runs/46418232436 | jq -e '.head_sha=="6bb2ff8f913321d9533197772f7d2de38b2a042b" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/runs/46651935421 | jq -e '.head_sha=="26e4780f32bf96963f09283d0651bb3e8f46783a" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/runs/46423188740 | jq -e '.head_sha=="5a128444e6d70aa5e0f7b7f95d4ec4247bed62b2" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46648855594 | jq -e '.head_sha=="83cf99dec1e4f418081674e67072d60851e1b619" and .conclusion=="success"'
           while read -r dir run artifact name digest; do
             gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
             gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
@@ -37,6 +38,7 @@ jobs:
           editorial/fv30c-01 46423188740 15380620964 canonical-v2-editorial-fv30c-01 9b9f417c7e87b2c5a611f2cef08480d2bb88f0aac4a75fc97100d91db2606faa
           editorial/fv30c-02 46423188740 15380616070 canonical-v2-editorial-fv30c-02 e135a37883ec4ce167248474d71fce70f186a40ae85a33b083f33749d4879a04
           editorial/fv30c-07 46423188740 15379929242 canonical-v2-editorial-fv30c-07 593b691310a602663981be950f7024a9738246285e631490d7959ea415973a7a
+          air-gear 46648855594 15490072455 native-host-air-gear-capture 2cb31cfe8ba526c32a264a03c29b68038768626bfd0579085af51ca402b3e35e
           EOF
       - name: Reconcile all thirteen without source access
         run: python3 .github/scripts/audit_mangaall_pending_matrix.py
