@@ -277,6 +277,73 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
+    fun `search merges identities discovered after initial results without corrupting indices`() = runTest(dispatcher) {
+        val mappingRelease = CompletableDeferred<Unit>()
+        fun source(id: String, vararg rows: CatalogItem): SearchProvider = object : SearchProvider {
+            override val integrationId = IntegrationId(id)
+
+            override suspend fun search(query: tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery) =
+                Result.success(CatalogPage(items = rows.toList(), hasNextPage = false))
+        }
+
+        val first = source("kitsu", CatalogItem("kitsu", "fixture-k", "Naruto"))
+        val second = source("bangumi", CatalogItem("bangumi", "fixture-b", "NARUTO"))
+        val third = source(
+            "mal",
+            CatalogItem("mal", "fixture-m", "Naruto"),
+            CatalogItem("mal", "fixture-sequel", "Naruto Gaiden"),
+        )
+        val mapper = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> {
+                mappingRelease.await()
+                return Result.success(
+                    if (item.provider == "kitsu" || item.provider == "bangumi") {
+                        mapOf("mal" to "fixture-m")
+                    } else {
+                        emptyMap()
+                    },
+                )
+            }
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val registry = object : IntegrationRegistry {
+            override fun searchProviders(): List<SearchProvider> = listOf(first, second, third)
+            override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+            override fun metadataProviders(): List<MetadataProvider> = emptyList()
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = listOf(mapper)
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            registry = registry,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+        )
+        dispatcher.scheduler.runCurrent()
+        val operation = model.search("Naruto")
+        dispatcher.scheduler.runCurrent()
+        model.state.value.shouldBeInstanceOf<SearchState.Results>().items.size shouldBe 4
+
+        mappingRelease.complete(Unit)
+        advanceUntilIdle()
+        operation.isCompleted shouldBe true
+        val results = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
+        results.map(CatalogItem::title) shouldBe listOf("Naruto", "Naruto Gaiden")
+        results.first().externalIds["mal"] shouldBe "fixture-m"
+        results.first().externalIds["kitsu"] shouldBe "fixture-k"
+        results.first().externalIds["bangumi"] shouldBe "fixture-b"
+        results.last().providerId shouldBe "fixture-sequel"
+    }
+
+    @Test
     fun `discover publishes fast blocks before a slow block completes`() = runTest(dispatcher) {
         val popularRelease = CompletableDeferred<Unit>()
         val registry = object : IntegrationRegistry {
