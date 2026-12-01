@@ -300,6 +300,9 @@ class DefaultSkinVisualContractTest {
         screen shouldNotContain "CHAPTER_SCRUBBER_LANE_WIDTH"
         screen shouldContain "FULL_CHAPTER_FIRST_ITEM = 1"
         full shouldContain "DetailsChapterRow("
+        full shouldContain "itemsIndexed(chapters"
+        full shouldContain "first = index == 0"
+        full shouldContain "last = index == chapters.lastIndex"
         full shouldContain "Modifier.padding(horizontal = 16.dp)"
         screen shouldContain "if (mode != CanonicalDetailsLowerMode.FULL)"
         screen shouldContain "if (mode == CanonicalDetailsLowerMode.FULL)"
@@ -1294,6 +1297,8 @@ class DefaultSkinVisualContractTest {
         editorial shouldContain "FlowRow("
         val modes = details.substringAfter("private fun DetailsModes(").substringBefore("private fun DetailsToolbar(")
         modes shouldContain "DefaultSkinPanelTabs("
+        modes shouldContain "refreshing = refreshing"
+        hero shouldNotContain "LinearProgressIndicator("
         modes shouldContain "CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS"
         modes shouldNotContain "HorizontalDivider("
     }

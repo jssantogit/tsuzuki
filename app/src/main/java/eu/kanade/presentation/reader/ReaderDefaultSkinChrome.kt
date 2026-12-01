@@ -283,31 +283,37 @@ fun ReaderDefaultSkinChrome(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        val previous = ReaderSessionTool.PREVIOUS
-                        val next = ReaderSessionTool.NEXT
-                        ReaderToolButton(
-                            tool = previous,
-                            enabled = isEnabled(previous),
-                            selected = false,
-                            onClick = { onTool(previous) },
-                        )
-                        pageProgress?.let {
-                            Text(
-                                text = "${it.current}/${it.total}",
-                                modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
-                                color = colors.foreground,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
+                        Row(
+                            modifier = Modifier.background(colors.surfaceMuted, DefaultSkinShape.Pill),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            val previous = ReaderSessionTool.PREVIOUS
+                            val next = ReaderSessionTool.NEXT
+                            ReaderToolButton(
+                                tool = previous,
+                                enabled = isEnabled(previous),
+                                selected = false,
+                                onClick = { onTool(previous) },
+                            )
+                            pageProgress?.let {
+                                Text(
+                                    text = "${it.current}/${it.total}",
+                                    modifier = Modifier.defaultSkinValuePill(colors.surface),
+                                    color = colors.foreground,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            ReaderToolButton(
+                                tool = next,
+                                enabled = isEnabled(next),
+                                selected = false,
+                                onClick = { onTool(next) },
                             )
                         }
-                        ReaderToolButton(
-                            tool = next,
-                            enabled = isEnabled(next),
-                            selected = false,
-                            onClick = { onTool(next) },
-                        )
                     }
                     Box {
                         DefaultSkinToolbarAction(onClick = { moreExpanded = true }, filled = false, compact = false) {

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -251,7 +252,7 @@ private fun LoadedDetails(
                         onVisualHeightChanged = { heroVisualHeight = it },
                     )
                 }
-                item(key = "modes") { DetailsModes(mode, moveMode) }
+                item(key = "modes") { DetailsModes(mode, moveMode, refreshing = state.isRefreshing) }
             }
             when (mode) {
                 CanonicalDetailsLowerMode.COMPACT -> {
@@ -283,7 +284,7 @@ private fun LoadedDetails(
                                     stringResource(MR.strings.tsuzuki_details_sort),
                                 )
                             }
-                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }, filled = false) {
+                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }) {
                                 Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_details_jump))
                             }
                         }
@@ -298,7 +299,7 @@ private fun LoadedDetails(
                             )
                         }
                     }
-                    items(chapters, key = { it.chapter.id }) { item ->
+                    itemsIndexed(chapters, key = { _, item -> item.chapter.id }) { index, item ->
                         DetailsChapterRow(
                             item,
                             state.activeChapterId == item.chapter.id,
@@ -306,6 +307,8 @@ private fun LoadedDetails(
                             onOpenChapter,
                             onDownload,
                             modifier = Modifier.padding(horizontal = 16.dp),
+                            first = index == 0,
+                            last = index == chapters.lastIndex,
                         )
                     }
                 }
@@ -945,13 +948,18 @@ private fun InventoryFailureReasonText(reason: InventoryFetchFailureReason) {
 }
 
 @Composable
-private fun DetailsModes(mode: CanonicalDetailsLowerMode, onAction: (CanonicalDetailsLowerAction) -> Unit) {
+private fun DetailsModes(
+    mode: CanonicalDetailsLowerMode,
+    onAction: (CanonicalDetailsLowerAction) -> Unit,
+    refreshing: Boolean,
+) {
     DefaultSkinPanelTabs(
         labels = listOf(
             stringResource(MR.strings.tsuzuki_details_chapters),
             stringResource(MR.strings.tsuzuki_details_editorial),
         ),
         selectedIndex = if (mode == CanonicalDetailsLowerMode.EDITORIAL) 1 else 0,
+        refreshing = refreshing,
         onSelect = { index ->
             onAction(if (index == 1) CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS)
         },

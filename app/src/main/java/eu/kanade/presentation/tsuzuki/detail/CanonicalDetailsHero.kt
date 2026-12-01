@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -272,13 +271,6 @@ internal fun CanonicalDetailsHero(
                             tint = skinColors.foreground,
                         )
                     }
-                }
-                if (state.isRefreshing) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(2.dp),
-                        color = skinColors.accent,
-                        trackColor = skinColors.surfaceMuted,
-                    )
                 }
                 if (state.refreshError != null) {
                     HorizontalDivider(color = skinColors.outline)

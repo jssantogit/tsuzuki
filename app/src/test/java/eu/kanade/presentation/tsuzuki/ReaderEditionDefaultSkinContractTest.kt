@@ -59,7 +59,8 @@ class ReaderEditionDefaultSkinContractTest {
             .substringBefore("onClick = { onTool(next) }")
         counter shouldContain "pageProgress?.let"
         counter shouldContain "text = \"\${it.current}/\${it.total}\""
-        counter shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        counter shouldContain "Modifier.defaultSkinValuePill(colors.surface)"
+        bottomChrome shouldContain "Modifier.background(colors.surfaceMuted, DefaultSkinShape.Pill)"
         counter shouldNotContain "chapterLabel"
         progress shouldNotContain "defaultSkinValuePill("
         bottomChrome shouldNotContain "chapterLabel"

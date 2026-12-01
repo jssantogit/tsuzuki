@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -137,17 +138,24 @@ internal fun DetailsChapterRow(
     onOpen: (String) -> Unit,
     onDownload: (String) -> Unit,
     modifier: Modifier = Modifier,
+    first: Boolean = false,
+    last: Boolean = false,
 ) {
     val progress = chapterProgressState(item)
     val current = activeChapter && progress != CanonicalChapterProgressState.READ
     val description = chapterStateDescription(item, current)
     val downloadingLabel = stringResource(MR.strings.tsuzuki_details_downloading)
     val colors = defaultSkinColors()
-    Column(modifier) {
+    val groupShape = RoundedCornerShape(
+        topStart = if (first) 18.dp else 0.dp,
+        topEnd = if (first) 18.dp else 0.dp,
+        bottomStart = if (last) 18.dp else 0.dp,
+        bottomEnd = if (last) 18.dp else 0.dp,
+    )
+    Column(modifier.clip(groupShape).background(colors.surface)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .clip(DefaultSkinShape.Control)
-                .background(if (current) colors.surfaceMuted else Color.Transparent),
+                .background(if (current) colors.surfaceMuted else colors.surface),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
@@ -166,7 +174,7 @@ internal fun DetailsChapterRow(
                     } else {
                         defaultSkinColors().foreground
                     },
-                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
                 )
                 item.chapter.title?.takeIf { it.isNotBlank() && it != item.chapter.displayNumber }?.let {
                     Text(
@@ -216,7 +224,7 @@ internal fun DetailsChapterRow(
                 }
             }
         }
-        HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
+        if (!last) HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
     }
 }
 

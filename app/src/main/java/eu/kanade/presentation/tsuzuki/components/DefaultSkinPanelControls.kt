@@ -44,6 +44,7 @@ internal fun DefaultSkinPanelTabs(
     enabled: Boolean = true,
     selectionRole: Role = Role.Tab,
     compact: Boolean = true,
+    refreshing: Boolean = false,
 ) {
     val colors = defaultSkinColors()
     Row(
@@ -52,6 +53,7 @@ internal fun DefaultSkinPanelTabs(
             .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 8.dp)
             .clip(DefaultSkinShape.Pill)
             .background(colors.surfaceMuted)
+            .then(if (refreshing) Modifier.defaultSkinLoadingPillBorder(colors.foreground) else Modifier)
             .selectableGroup()
             .padding(if (compact) 2.dp else 4.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
