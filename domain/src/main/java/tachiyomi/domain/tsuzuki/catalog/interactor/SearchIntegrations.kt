@@ -18,6 +18,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.TSUZUKI_INTEGRATION_ID
 import tachiyomi.domain.tsuzuki.integration.interactor.ComputeTsuzukiRating
@@ -101,6 +102,7 @@ class SearchIntegrations(
                 // Exact provider ids and provider-published cross-provider mappings are safe.
                 // Title similarity alone remains intentionally insufficient.
                 .let(::mergeCatalogItemsByVerifiedIdentity)
+                .let { prioritizeCatalogSearchResults(query.query, it) }
             onItems(merged)
         }
         BaseCatalogSearchCache.LoadResult(

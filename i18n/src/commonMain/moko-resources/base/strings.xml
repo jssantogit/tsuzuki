@@ -1655,4 +1655,5 @@
     <string name="tsuzuki_catalog_genre_shounen">Shounen</string>
     <string name="tsuzuki_reader_chapter_number_hint">Chapter number</string>
     <string name="tsuzuki_reader_unidentified_source">Source not identified</string>
+    <string name="tsuzuki_search_numbered_results">Other numbered results (%1$d)</string>
 </resources>

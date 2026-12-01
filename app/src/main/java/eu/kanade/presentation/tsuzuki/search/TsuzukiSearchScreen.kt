@@ -92,6 +92,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.secondaryNumberedSearchResults
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
@@ -116,6 +117,7 @@ fun TsuzukiSearchScreen(
     var selectedFormat by rememberSaveable((state as? SearchState.Results)?.query) {
         mutableStateOf<CatalogItemFormat?>(null)
     }
+    var numberedExpanded by rememberSaveable((state as? SearchState.Results)?.query) { mutableStateOf(false) }
     val currentFormats = resultItems.map { it.format }.distinct()
     var filters by remember { mutableStateOf(CatalogViewFilters()) }
     var showFilters by remember { mutableStateOf(false) }
@@ -300,11 +302,50 @@ fun TsuzukiSearchScreen(
                                 }
                             }
                         }
+                        val visibleGroups = resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }
+                        val secondary = secondaryNumberedSearchResults(state.query, visibleGroups.flatMap { it.second })
+                        val secondaryIds = secondary.map { it.provider to it.providerId }.toSet()
                         catalogItems(
-                            resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat },
+                            visibleGroups.mapNotNull { (format, rows) ->
+                                rows.filterNot { (it.provider to it.providerId) in secondaryIds }
+                                    .takeIf { it.isNotEmpty() }
+                                    ?.let { format to it }
+                            },
                             state.query,
                             onResultClick,
                         )
+                        if (secondary.isNotEmpty()) {
+                            item(key = "numbered_results_toggle") {
+                                DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                    DefaultSkinListActionRow(onClick = { numberedExpanded = !numberedExpanded }) {
+                                        Text(
+                                            stringResource(MR.strings.tsuzuki_search_numbered_results, secondary.size),
+                                            modifier = Modifier.weight(1f),
+                                            color = colors.foreground,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Icon(
+                                            if (numberedExpanded) {
+                                                MaterialSymbols.Rounded.ExpandLess
+                                            } else {
+                                                MaterialSymbols.Rounded.ExpandMore
+                                            },
+                                            contentDescription = null,
+                                        )
+                                    }
+                                }
+                            }
+                            if (numberedExpanded) {
+                                items(secondary, key = { "numbered:${it.provider}:${it.providerId}" }) { result ->
+                                    SearchResultRow(
+                                        item = result,
+                                        highlightQuery = state.query,
+                                        onClick = { onResultClick(result) },
+                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 is SearchState.Empty -> item(key = "empty") {
