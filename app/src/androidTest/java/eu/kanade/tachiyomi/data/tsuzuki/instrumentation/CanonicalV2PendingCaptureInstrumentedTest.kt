@@ -167,12 +167,13 @@ class CanonicalV2PendingCaptureInstrumentedTest {
         val snapshotHttpDiagnostics = mutableListOf<SnapshotHttpDiagnostic>()
         var snapshotHttpDiagnosticOverflow = false
         val httpSink: (String, ProviderHttpDiagnostic) -> Unit = { providerId, detail ->
-            if (providerId == manifest.id && detail.requestContextId != null) {
+            val requestContextId = detail.requestContextId
+            if (providerId == manifest.id && requestContextId != null) {
                 synchronized(snapshotHttpDiagnostics) {
                     if (snapshotHttpDiagnostics.size < 64) {
                         snapshotHttpDiagnostics += SnapshotHttpDiagnostic(
                             operationId = detail.operationId.orEmpty(),
-                            requestContextId = detail.requestContextId,
+                            requestContextId = requestContextId,
                             phase = detail.phase.name,
                             statusCode = detail.statusCode?.takeIf { it in 100..599 },
                             failureFamily = detail.failureFamily?.name,
