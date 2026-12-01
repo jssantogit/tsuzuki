@@ -7,6 +7,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 ## Pré-condições
 
 - Registrar SHA do APK, versão Android, aparelho, densidade, tema e escala de fonte.
+- Na transição para 1.0, conferir o manifesto e certificado do APK anterior e do candidato; o nome público é independente do versionCode. Não desinstalar o pacote comum para efetuar o teste de upgrade.
 - Usar biblioteca e coleções de teste; não apagar dados pessoais para preparar o cenário.
 - Registrar cada caso como PASS, FAIL, BLOCKED ou NOT_RUN. Anexar captura/vídeo e log de falha.
 - Executar offline quando possível; não repetir corpus live inteiro por uma mudança visual.
@@ -16,6 +17,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 
 | ID | Fluxo | Critério de aceitação |
 | --- | --- | --- |
+| APK-01 | Atualização sobre instalação | APK ARM64 Release com package `app.tsuzuki`, versão pública `1.0`, versionCode maior que o baseline 29, mesmo certificado de assinatura; instalar por cima sem apagar dados. Conferir biblioteca, coleções, configurações e progresso em dados de teste antes/depois do reinício; página Sobre exibe v1.0 sem rótulo Stable. Não confundir flag legada `-Penable-updater` com atualizador de aplicativo ativo. |
 | NAV-01 | Barra em repouso | Quatro ícones centralizados, margens livres, pílula apenas no ícone ativo, sem textos fixos. |
 | NAV-02 | Toque e arraste | Uma única pílula compartilhada acompanha continuamente a coordenada horizontal do dedo, inclusive entre destinos; tooltip acompanha gesto, nenhum callback antes de soltar; uma seleção ao soltar. |
 | NAV-03 | Cancelamento | Soltar fora, cancelar gesto ou interromper interação não troca aba; pílula desaparece. |
@@ -64,7 +66,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 
 - APK/commit, aparelho, Android, tema, escala de fonte e idioma.
 - Caso, estado (PASS / FAIL / BLOCKED / NOT_RUN), evidência e observação.
-- Primeiro validar fluxos críticos: NAV-01 a NAV-03, HOME-03, SEARCH-01/02, COLL-04, DETAIL-01/03/04, PROFILE-01/02/03 e READER-01.
+- Primeiro validar fluxos críticos: APK-01, NAV-01 a NAV-03, HOME-03, SEARCH-01/02, COLL-04, DETAIL-01/03/04, PROFILE-01/02/03 e READER-01.
 - Repetir os cenários afetados em tema claro, escuro e fonte ampliada; registrar RTL separadamente.
 - Os casos da matriz permanecem NOT_RUN até existir evidência da execução correspondente.
 
