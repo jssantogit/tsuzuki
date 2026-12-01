@@ -50,6 +50,20 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 | SETTINGS-04 | Limpeza | Seleção por fonte, selecionar/inverter, ação desativada sem seleção; preservar lidos por padrão; cancelar sem excluir. |
 | SETTINGS-05 | Backup | Criar/restaurar em ambiente descartável; esquema técnico legível, cópia integral. |
 
+## Terceira auditoria — cabeçalhos e ações contextuais
+
+| ID | Fluxo | Critério de aceitação |
+| --- | --- | --- |
+| HEADER-01 | Cabeçalho com várias ações | Título centralizado quando a largura real cabe na faixa simétrica; caso contrário, segunda linha alinhada ao início, sem compressão indevida. Botão grade/lista com o mesmo fundo circular dos demais. Testar fonte ampliada, tela estreita e RTL. |
+| HELD-01 | Coleções e pastas | Toque abre o item; pressionamento longo abre menu ancorado ao item, sem abrir simultaneamente o editor. Ausência de três pontos por item. Fundo sólido, scrim neutro, pixels efetivamente pintados do item permanecem visíveis na posição original. |
+| HELD-02 | Ações e ordenação | Preservar ações permitidas por entidade, confirmação de exclusão/ocultação, duplicação e rotas existentes. Controle de arraste separado quando há múltiplos itens; gesto contextual não inicia reordenação. |
+| HELD-03 | Geometria e cancelamento | Menu acima/abaixo conforme espaço, rolagem interna quando necessário, sem cortar ações nas bordas ou atrás de barras. Voltar/toque externo fecha; nova ação não executa duas vezes durante animação. Testar gestos, TalkBack e animação reduzida. |
+| MENU-01 | Overflow geral | Popups compartilhados seguem a geometria, animações e linha label-first/icon-trailing portadas do Aria; placa opaca, sem blur. Preservar os menus de ações globais, como importar/exportar e ações da obra. |
+| DETAIL-06 | Hero compacto | Reduzir lacunas entre título, gêneros, metadados, avaliação, status e sinopse; preservar imagem, gradiente, informação, ações e expansão de avaliações. |
+| COLL-08 | Identidade de editores | Pastas e listas identificadas visualmente por seus respectivos ícones; linhas compactas e ações por toque longo; não alterar o editor principal de listas. |
+
+Portagem de Aria MAIN `35e7a07e`: HeldContextMenu, LongPressOrigin, HeldContextMenuGeometry e NativeCompactOverflowMenu. Adaptações específicas do Tsuzuki: cor sólida, sem Haze, tema Default Skin, limites de chrome do host, rótulos localizados e controle independente de reordenação. Não declarar fidelidade visual homologada sem smoke.
+
 ## Evidência e limites
 
 - Gate de compilação Android e gates MangaALL validam seus próprios contratos; não certificam a aparência.
