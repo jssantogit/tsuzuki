@@ -143,4 +143,8 @@
         <item quantity="one">%d cadastrado</item>
         <item quantity="other">%d cadastrados</item>
     </plurals>
+    <plurals name="tsuzuki_providers_repository_entry_count">
+        <item quantity="one">%d provedor</item>
+        <item quantity="other">%d provedores</item>
+    </plurals>
 </resources>

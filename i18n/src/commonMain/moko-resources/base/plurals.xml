@@ -143,4 +143,8 @@
         <item quantity="one">%d registered</item>
         <item quantity="other">%d registered</item>
     </plurals>
+    <plurals name="tsuzuki_providers_repository_entry_count">
+        <item quantity="one">%d provider</item>
+        <item quantity="other">%d providers</item>
+    </plurals>
 </resources>

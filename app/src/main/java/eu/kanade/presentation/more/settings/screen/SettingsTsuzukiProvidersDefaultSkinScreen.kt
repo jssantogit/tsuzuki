@@ -8,24 +8,19 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,12 +52,12 @@ import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndic
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinExpandableSection
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTag
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -89,6 +84,7 @@ import tachiyomi.domain.tsuzuki.provider.ProviderLifecycleStatus
 import tachiyomi.domain.tsuzuki.provider.ProviderOrigin
 import tachiyomi.domain.tsuzuki.provider.ProviderRegistration
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -419,44 +415,14 @@ private fun ProviderTabs(
     selectedTab: Int,
     onSelectedTab: (Int) -> Unit,
 ) {
-    val colors = defaultSkinColors()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = DefaultSkinSpacing.PageHorizontal)
-            .selectableGroup(),
-    ) {
-        listOf(
+    DefaultSkinPanelTabs(
+        labels = listOf(
             stringResource(MR.strings.tsuzuki_providers_installed),
             stringResource(MR.strings.tsuzuki_providers_discover),
-        ).forEachIndexed { index, label ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .selectable(
-                        selected = selectedTab == index,
-                        role = Role.Tab,
-                        onClick = { onSelectedTab(index) },
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                Text(
-                    text = label,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selectedTab == index) FontWeight.SemiBold else FontWeight.Medium,
-                )
-                if (selectedTab == index) {
-                    HorizontalDivider(color = colors.foreground, thickness = 2.dp)
-                } else {
-                    Spacer(Modifier.height(2.dp))
-                }
-            }
-        }
-    }
+        ),
+        selectedIndex = selectedTab,
+        onSelect = onSelectedTab,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -605,9 +571,11 @@ private fun InstalledProviderRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                descriptor.capabilities.take(4).forEach { capability ->
-                    DefaultSkinTag(text = providerCapabilityDisplayName(capability.id))
-                }
+                Text(
+                    text = descriptor.capabilities.joinToString(" · ") { providerCapabilityDisplayName(it.id) },
+                    color = colors.secondary,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -670,8 +638,8 @@ private fun DiscoverProviderCards(
                         .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = entry.descriptor.providerId,
@@ -704,8 +672,8 @@ private fun DiscoverProviderCards(
                                     },
                                 ),
                                 enabled = operationKey !in operationKeys,
-                                modifier = Modifier.padding(top = 4.dp).heightIn(min = 40.dp),
-                                minimumHeight = 40.dp,
+                                modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp),
+                                minimumHeight = 48.dp,
                                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                 onClick = { onInstall(entry) },
                             )
@@ -791,17 +759,28 @@ private fun DefaultSkinRepositoriesDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
-                            snapshots[id]?.let { snapshot ->
-                                Text(
-                                    "${snapshot.entries.size} Providers",
-                                    color = colors.secondary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    snapshots[id]?.let { snapshot ->
+                                        Text(
+                                            pluralStringResource(
+                                                MR.plurals.tsuzuki_providers_repository_entry_count,
+                                                snapshot.entries.size,
+                                                snapshot.entries.size,
+                                            ),
+                                            color = colors.secondary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
                                 DefaultSkinToolbarAction(
                                     onClick = { onRefresh(id) },
                                     enabled = !refreshing,
+                                    filled = false,
                                 ) {
                                     Icon(
                                         MaterialSymbols.Rounded.Refresh,
@@ -809,7 +788,7 @@ private fun DefaultSkinRepositoriesDialog(
                                         tint = if (refreshing) colors.secondary else colors.foreground,
                                     )
                                 }
-                                DefaultSkinToolbarAction(onClick = { onRemove(repository) }) {
+                                DefaultSkinToolbarAction(onClick = { onRemove(repository) }, filled = false) {
                                     Icon(
                                         MaterialSymbols.Rounded.Delete,
                                         stringResource(MR.strings.action_remove),
