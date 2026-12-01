@@ -710,8 +710,10 @@ class MangaAllFutureHostChapterSnapshotTest {
         )
         events.clear()
         val (invalid, _) = fixture(diagnosticSink = { events += it }) { "{}" }
-        (runCatching { invalid.start("mangadot:131", "en") }.exceptionOrNull() is
-            ProviderHostServiceException) shouldBe true
+        (
+            runCatching { invalid.start("mangadot:131", "en") }.exceptionOrNull() is
+                ProviderHostServiceException
+            ) shouldBe true
         events.single().stage shouldBe MangaAllSnapshotStage.PARSE
         events.clear()
         val (valid, _) = fixture(diagnosticSink = { events += it }) { source(400, 0) }
