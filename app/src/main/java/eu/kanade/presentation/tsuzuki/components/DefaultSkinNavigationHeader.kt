@@ -122,7 +122,7 @@ internal fun DefaultSkinSecondaryHeader(
                     color = colors.foreground,
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
                     fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
+                    textAlign = TextAlign.Start,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -139,15 +139,34 @@ internal fun DefaultSkinSecondaryHeader(
         val back = measurables[0].measure(loose)
         val actionsPlaceable = measurables[2].measure(loose.copy(maxWidth = (width - back.width).coerceAtLeast(0)))
         val side = maxOf(back.width, actionsPlaceable.width)
-        val heading = measurables[1].measure(loose.copy(maxWidth = centeredHeaderTitleWidth(width, side)))
-        val height = maxOf(back.height, heading.height, actionsPlaceable.height, constraints.minHeight)
+        val titleWidth = centeredHeaderTitleWidth(width, side)
+        val stacked = secondaryHeaderNeedsTitleRow(
+            availableCenteredWidth = titleWidth,
+            naturalTitleWidth = measurables[1].maxIntrinsicWidth(loose.maxHeight),
+        )
+        val heading = measurables[1].measure(loose.copy(maxWidth = if (stacked) width else titleWidth))
+        val controlsHeight = maxOf(back.height, actionsPlaceable.height, 48.dp.roundToPx())
+        val titleGap = 4.dp.roundToPx()
+        val height = if (stacked) {
+            controlsHeight + titleGap + heading.height
+        } else {
+            maxOf(controlsHeight, heading.height, constraints.minHeight)
+        }
         layout(width, height) {
-            back.placeRelative(0, (height - back.height) / 2)
-            heading.placeRelative((width - heading.width) / 2, (height - heading.height) / 2)
-            actionsPlaceable.placeRelative(width - actionsPlaceable.width, (height - actionsPlaceable.height) / 2)
+            val rowHeight = if (stacked) controlsHeight else height
+            back.placeRelative(0, (rowHeight - back.height) / 2)
+            actionsPlaceable.placeRelative(width - actionsPlaceable.width, (rowHeight - actionsPlaceable.height) / 2)
+            if (stacked) {
+                heading.placeRelative(0, controlsHeight + titleGap)
+            } else {
+                heading.placeRelative((width - heading.width) / 2, (height - heading.height) / 2)
+            }
         }
     }
 }
+
+internal fun secondaryHeaderNeedsTitleRow(availableCenteredWidth: Int, naturalTitleWidth: Int): Boolean =
+    naturalTitleWidth > availableCenteredWidth
 
 internal fun centeredHeaderTitleWidth(width: Int, sideWidth: Int): Int =
     (width - sideWidth * 2).coerceAtLeast(0)

@@ -221,7 +221,7 @@ internal fun CollectionsAdminRootHeader(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         if (onLayoutChange != null) {
-            DefaultSkinToolbarAction(onClick = onLayoutChange, filled = false) {
+            DefaultSkinToolbarAction(onClick = onLayoutChange) {
                 Icon(
                     imageVector = if (showGrid) CollectionListIcon else CollectionGridIcon,
                     contentDescription = stringResource(

@@ -118,7 +118,7 @@ internal fun CanonicalDetailsHero(
     }
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("canonical_details_hero_content")) {
         val artworkLead = canonicalDetailsArtworkLead(usefulViewportHeight, configuration.fontScale)
-        Column(Modifier.fillMaxWidth().background(background).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().background(background).padding(bottom = 12.dp)) {
             Box(
                 Modifier.fillMaxWidth().background(background)
                     .onSizeChanged { onVisualHeightChanged(it.height) }
@@ -159,9 +159,9 @@ internal fun CanonicalDetailsHero(
                 }
                 Column(
                     Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                        .padding(start = 16.dp, end = 16.dp, top = toolbarLeadHeight, bottom = 12.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = toolbarLeadHeight, bottom = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         state.title.displayTitle,
@@ -190,7 +190,7 @@ internal fun CanonicalDetailsHero(
             if (year != null || format != null) {
                 FlowRow(
                     Modifier.fillMaxWidth().testTag("canonical_details_editorial_metadata"),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     year?.let {
@@ -207,14 +207,14 @@ internal fun CanonicalDetailsHero(
             editorialStatusLabel(state.editorialStatus)?.let {
                 Text(
                     it,
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
                     color = skinColors.secondary,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
             }
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 InlineSynopsis(state.title.id, state.description)
@@ -362,7 +362,7 @@ private fun CompactDetailsRatings(state: CanonicalTitleScreenState.Loaded) {
     val additional = entries.drop(1)
     var expanded by rememberSaveable(state.title.id) { mutableStateOf(false) }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
