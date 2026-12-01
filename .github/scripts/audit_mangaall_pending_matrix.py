@@ -185,6 +185,43 @@ def audit_historical_reader(case, row, inventories):
                 releaseCorrelation="NOT_PROVEN", editorialIdentity="UNREVIEWED")
 
 
+
+def audit_mk27():
+    # This independently pinned report joins the initial/repeated Android
+    # inventory and wire observations. A 403 is not a zero chapter count.
+    raw = one("inputs/mk27", "report.json")
+    report = json.loads(raw)
+    assert report["caseId"] == "mk30-27"
+    assert report["initialSha256"] == "57f37d1d6750d6001f2a784e06315d0845e6e93d95321e49e09c29282d39bcde"
+    assert report["repeatSha256"] == "c5f02fc194bb85a5ab1d5a703d13047e0a9535cc316b27904a7dbe200bc1b654"
+    assert report["wireSha256"] == "75c58ecdbf8ce7e1fbe220abd9c1ef16c839d0396807798567229a4677d01ad7"
+    assert report["chapterCanonical"] == report["reader"] == "NOT_EXECUTED"
+    assert report["oracleStatus"] == "UNREVIEWED"
+    assert report["nextAction"] == "ALTERNATE_SOURCE_OR_NEW_EVIDENCE"
+    sources = {x["hid"].split(":", 1)[0]: x for x in report["sources"]}
+    assert len(report["sources"]) == len(sources) == 2
+    dex, dot = sources["mangadex"], sources["mangadot"]
+    assert dex["hid"] == "mangadex:eb22200f-2167-4dbe-8e4e-3f2966437771"
+    assert dex["diagnosis"] == "EMPTY_UNDER_ALLOWED_RATINGS_CONFIRMED"
+    assert dex["firstStop"] == dex["repeatStop"] == "TERMINAL"
+    assert dex["androidFailure"] is None
+    assert dex["wire"] == [
+        dict(endpoint="WORK_DETAIL", status="HTTP200", total=None),
+        dict(endpoint="EXACT_EN_FILTER", status="HTTP200", total=0),
+        dict(endpoint="LANGUAGE_SAMPLE", status="HTTP200", total=0),
+    ]
+    assert dot["hid"] == "mangadot:5839"
+    assert dot["diagnosis"] == "ACQUISITION_BLOCKED_IN_WIRE_ENVIRONMENT"
+    assert dot["firstStop"] == dot["repeatStop"] == "SOURCE_FAILURE"
+    assert dot["androidFailure"]["code"] == "HOST_ERROR"
+    assert dot["androidFailure"]["httpStatus"] is None
+    assert dot["wire"] == [dict(endpoint="CHAPTER_LIST_EN", status="HTTP403", total=None)]
+    return dict(reportSha256=sha(raw), historicalRun=46417723219,
+                sources=report["sources"], chapterCanonical="NOT_EXECUTED",
+                reader="NOT_EXECUTED", nextAction=report["nextAction"],
+                authorization="NOT_ESTABLISHED")
+
+
 def main():
     raw_queue = one("inputs/queue", "queue.json")
     assert sha(raw_queue) == QUEUE_SHA
@@ -206,6 +243,7 @@ def main():
     assert not set(CASES) & set(eight)
     assert set(pending) - set(CASES) - set(eight) == {"mk30-27"}
     air = audit_air_gear()
+    mk27 = audit_mk27()
     rows = []
     for case, row in sorted(pending.items()):
         record = dict(caseId=case, title=row["title"], historicalNextAction=row["nextAction"],
@@ -268,8 +306,9 @@ def main():
                           discoveryStop=discovery["stop"], inventories=summaries,
                           historicalReaderEvidence=historical_reader)
         else:
-            record.update(evidenceClass="QUEUE_ONLY",
-                          interpretation="Alternate-source case; detailed capture not included in this audit.")
+            record.update(evidenceClass="ALTERNATE_SOURCE_TRIAGE",
+                          interpretation="MangaDex terminal empty under allowed filters; MangaDot wire refusal and uncorrelated Android Host error.",
+                          alternateSourceEvidence=mk27)
         rows.append(record)
         print("PENDING_MATRIX|" + json.dumps(record, ensure_ascii=False, separators=(",", ":")))
     lovely = next(r for r in rows if r["caseId"] == "fv30b-17")
@@ -289,7 +328,7 @@ def main():
     print("HISTORICAL_READER_SUMMARY|works=4|options=16|decoded=15|hids=10|release_correlations=0")
     Path("report.json").write_text(json.dumps(dict(baseline=99, eligible=112, cases=rows,
         auditNetworkRequests=0, newCanonicalPromotions=0), indent=2, ensure_ascii=False)+"\n")
-    print("PENDING_MATRIX_SUMMARY|cases=13|eight=8|editorial=4|queue_only=1|promotions=0")
+    print("PENDING_MATRIX_SUMMARY|cases=13|eight=8|editorial=4|alternate_source=1|promotions=0")
 
 
 if __name__ == "__main__":
