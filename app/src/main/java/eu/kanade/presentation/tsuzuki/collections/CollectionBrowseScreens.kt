@@ -499,7 +499,6 @@ private fun BrowseFolderRow(
             fontWeight = FontWeight.Medium,
             color = colors.foreground,
         )
-
     }
 }
 

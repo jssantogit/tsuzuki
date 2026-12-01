@@ -299,7 +299,8 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation shouldContain "DefaultSkinTextField("
         presentation shouldContain "DefaultSkinSheet("
         presentation shouldContain ".background(colors.canvas)"
-        readAppSource("components/DefaultSkinCompactMenu.kt") shouldContain "color = colors.surfaceMuted.copy(alpha = 1f)"
+        readAppSource("components/DefaultSkinCompactMenu.kt") shouldContain
+            "color = colors.surfaceMuted.copy(alpha = 1f)"
         readAppSource("components/DefaultSkinSheet.kt") shouldContain "scrimColor = Color.Black.copy"
         presentation shouldNotContain "AlertDialog("
         presentation shouldNotContain "MaterialTheme.colorScheme"

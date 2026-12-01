@@ -205,11 +205,17 @@ internal fun <T : Any> HeldContextMenu(
     val dark = colors.canvas.luminance() < 0.5f
     // Keep the actions neutral and legible regardless of cover colors.
     val plate = colors.surfaceMuted.copy(alpha = 1f)
-    val hairline = if (plate.luminance() < 0.5f)
-        Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+    val hairline = if (plate.luminance() < 0.5f) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        Color.Black.copy(alpha = 0.07f)
+    }
     // Preserve the existing dimming strength; only exclude the source item.
-    val scrimColor = if (dark) Color.Black.copy(alpha = 0.30f)
-        else Color.Black.copy(alpha = 0.18f)
+    val scrimColor = if (dark) {
+        Color.Black.copy(alpha = 0.30f)
+    } else {
+        Color.Black.copy(alpha = 0.18f)
+    }
     val menuShape = RoundedCornerShape(16.dp)
     // The source card does not move or get a highlight surface. A spotlight
     // in the backdrop leaves its actual artwork and typography undimmed.
@@ -290,7 +296,8 @@ internal fun <T : Any> HeldContextMenu(
                                 if (cutout != null) {
                                     addRoundRect(
                                         androidx.compose.ui.geometry.RoundRect(
-                                            cutout, CornerRadius(12.dp.toPx()),
+                                            cutout,
+                                            CornerRadius(12.dp.toPx()),
                                         ),
                                     )
                                 }
@@ -322,7 +329,9 @@ internal fun <T : Any> HeldContextMenu(
                                 enabled = open,
                                 onClick = { onPreviewClick(menuItem) },
                             )
-                        } else Modifier
+                        } else {
+                            Modifier
+                        },
                     )
                     .testTag("held-context-preview"),
             )
@@ -373,12 +382,15 @@ internal fun <T : Any> HeldContextMenu(
             viewportBottom = bottom,
             gap = gap,
             requestedMenuHeight = heldMenuMaxHeight(
-                availableHeight = availableHeight, minPreview = 0, gap = gap,
+                availableHeight = availableHeight,
+                minPreview = 0,
+                gap = gap,
             ),
         )
         val menu = measurables[2].measure(
             Constraints(
-                minWidth = menuWidth, maxWidth = menuWidth,
+                minWidth = menuWidth,
+                maxWidth = menuWidth,
                 maxHeight = placement.menuMaxHeight,
             ),
         )
@@ -421,7 +433,10 @@ internal fun <T : Any> HeldContextMenu(
 
 /** Transparent click-target geometry; never scale or copy the actual source item. */
 internal data class HeldPreviewFixedFrame(
-    val x: Int, val y: Int, val width: Int, val height: Int,
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
     val scale: Float = 1f,
 )
 
@@ -457,8 +472,11 @@ internal fun heldMenuAnchoredVerticalPlacement(
         (belowSpace >= aboveSpace && belowSpace > 0)
     val available = if (below) belowSpace else aboveSpace
     val menuHeight = requestedMenuHeight.coerceAtLeast(1).coerceAtMost(available.coerceAtLeast(1))
-    val y = if (below) (sourceTop + sourceHeight + gap).roundToInt()
-        else (sourceTop - gap - menuHeight).roundToInt()
+    val y = if (below) {
+        (sourceTop + sourceHeight + gap).roundToInt()
+    } else {
+        (sourceTop - gap - menuHeight).roundToInt()
+    }
     return HeldAnchoredVerticalPlacement(
         previewTop = sourceTop,
         menuTop = y.coerceIn(viewportTop, (viewportBottom - menuHeight).coerceAtLeast(viewportTop)),
@@ -474,4 +492,3 @@ private suspend fun PointerInputScope.swallowAll() {
         }
     }
 }
-

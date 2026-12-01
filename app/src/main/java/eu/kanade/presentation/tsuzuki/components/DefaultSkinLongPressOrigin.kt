@@ -139,18 +139,23 @@ internal fun Modifier.longPressMenuClickable(
             onLongClick = null,
         )
         onClick != null -> Modifier.combinedClickable(
-            enabled = enabled, onClick = onClick, onLongClick = null,
+            enabled = enabled,
+            onClick = onClick,
+            onLongClick = null,
         )
-        longClick != null -> Modifier
-            .pointerInput(enabled, longClick) {
-                if (enabled) detectTapGestures(onLongPress = { longClick() })
-            }
-            .semantics {
-                if (enabled) onLongClick(label = longClickLabel) {
-                    longClick()
-                    true
+        longClick != null ->
+            Modifier
+                .pointerInput(enabled, longClick) {
+                    if (enabled) detectTapGestures(onLongPress = { longClick() })
                 }
-            }
+                .semantics {
+                    if (enabled) {
+                        onLongClick(label = longClickLabel) {
+                            longClick()
+                            true
+                        }
+                    }
+                }
         else -> Modifier
     }
     return this

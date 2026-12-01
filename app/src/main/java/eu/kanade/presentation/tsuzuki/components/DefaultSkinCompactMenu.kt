@@ -94,8 +94,12 @@ private class NativeCompactMenuActionGate {
         return true
     }
 
-    fun close() { consumed = true }
-    fun reset() { consumed = false }
+    fun close() {
+        consumed = true
+    }
+    fun reset() {
+        consumed = false
+    }
 }
 
 private val LocalNativeCompactMenuActionGate =
