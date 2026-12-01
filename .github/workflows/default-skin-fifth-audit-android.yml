@@ -1,0 +1,72 @@
+name: Default Skin fifth audit — Android acceptance
+
+on:
+  push:
+    branches: ['validation/default-skin-fifth-audit-20261201']
+    paths:
+      - '.github/workflows/default-skin-fifth-audit-android.yml'
+      - 'app/src/androidTest/java/eu/kanade/presentation/tsuzuki/components/DefaultSkinFifthAuditInstrumentedTest.kt'
+      - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/DefaultSkinSearchLiveInstrumentedTest.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: default-skin-fifth-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: offline-ui
+            test: eu.kanade.presentation.tsuzuki.components.DefaultSkinFifthAuditInstrumentedTest
+            live: 'false'
+          - lane: live-search
+            test: eu.kanade.tachiyomi.data.tsuzuki.instrumentation.DefaultSkinSearchLiveInstrumentedTest
+            live: 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run focused Android acceptance
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            result=0
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=${{ matrix.test }} -Pandroid.testInstrumentationRunnerArguments.fifthAuditLiveOptIn=${{ matrix.live }} --stacktrace || result=$?
+            adb logcat -d -s FifthAuditSearch:I > fifth-audit-search.log || true
+            exit "$result"
+      - name: Preserve focused Android evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: fifth-audit-${{ matrix.lane }}
+          path: |
+            app/build/outputs/androidTest-results/connected/**
+            app/build/reports/androidTests/connected/**
+            fifth-audit-search.log
+          if-no-files-found: ignore
+          retention-days: 3
