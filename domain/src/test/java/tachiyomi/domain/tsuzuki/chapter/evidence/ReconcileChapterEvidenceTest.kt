@@ -113,7 +113,6 @@ class ReconcileChapterEvidenceTest {
         }
     }
 
-
     @Test
     fun `stale legacy label cannot fork a previously mapped exact decimal chapter`() = runTest {
         val fixture = fixture()
