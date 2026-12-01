@@ -1417,6 +1417,19 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
             }.singleOrNull() ?: return "CHAPTER_MISSING"
             val option = selected.execute(chapter.id, "en") ?: return "SELECTED_OPTION_MISSING"
+            // The evidence is scoped to this exact restored binding and release.
+            // Never export raw IDs, page URLs or authorization data.
+            instrument.sendStatus(
+                1,
+                Bundle().apply {
+                    putString(
+                        "stream",
+                        "MANGAALL_READER_RELEASE|index=$index|source=${option.contentSourceId}" +
+                            "|hid=${hash(option.bindingRef().evidenceProducerId())}" +
+                            "|release=${hash(option.providerChapterId)}",
+                    )
+                },
+            )
             val prepared = when (val result = resolver.preparedContent(option)) {
                 is ProviderCallResult.Failure -> {
                     val error = result.error

@@ -12,6 +12,9 @@ on:
       - 'app/src/**/ProviderHostInvocation.kt'
       - 'app/src/**/ProviderHttpDiagnosticTrace.kt'
       - 'app/src/**/CanonicalV2PendingCaptureInstrumentedTest.kt'
+      - 'app/src/**/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt'
+      - '.github/scripts/mangaall_reader_release_evidence.py'
+      - '.github/scripts/run_mangaall_frozen30_canonical_persistence.py'
       - '.github/scripts/*canonical_v2_pending*'
   workflow_dispatch:
     inputs:
@@ -83,6 +86,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/test_canonical_v2_pending_partition.py
+          python3 .github/scripts/mangaall_reader_release_evidence.py
+          python3 -m py_compile .github/scripts/run_mangaall_frozen30_canonical_persistence.py
           bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2UnboundInventoryTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
           python3 - <<'PY'
           import xml.etree.ElementTree as ET

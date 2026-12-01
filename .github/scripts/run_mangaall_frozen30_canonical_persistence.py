@@ -9,6 +9,7 @@ from pathlib import Path
 from run_mangaall_frozen30_independent_catalog import DIGEST, locked_works
 from run_mangaall_frozen30_catalog_plan import plan as load_plan
 from mangaall_research_cohort import load_cohort
+from mangaall_reader_release_evidence import collect_release_evidence
 
 APP = "app.tsuzuki.dev"
 RUNNER = APP + ".test/androidx.test.runner.AndroidJUnitRunner"
@@ -146,7 +147,9 @@ def parse_reader(log, shard, restored, process_ok, catalog, owners, focused=Fals
             invalid += 1
             continue
         rows[index] = status
+    release_evidence = collect_release_evidence(log, indices, rows, restored_by_index)
     return {"processOk": process_ok, "invalid": invalid,
+            "releaseEvidence": release_evidence,
             "complete": process_ok and invalid == 0 and set(rows) == indices
                 and all(s == "FIRST_PAGE_DECODED" for s in rows.values()),
             "works": [{"index": i, "catalog": owners.get(i) if owners is not None else catalog,
