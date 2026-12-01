@@ -326,6 +326,9 @@ class DefaultProviderHttpHostService(
                 ProviderHttpFailureFamily.CONNECT
             error is ProviderNetworkPolicyException -> ProviderHttpFailureFamily.NETWORK_POLICY
             call?.isCanceled() == true -> ProviderHttpFailureFamily.CANCELLED
+            causes.any {
+                it is SocketTimeoutException && it.message?.contains("connect", ignoreCase = true) == true
+            } -> ProviderHttpFailureFamily.CONNECT
             causes.any { it is SocketTimeoutException } -> ProviderHttpFailureFamily.READ_TIMEOUT
             causes.any { it is InterruptedIOException } -> ProviderHttpFailureFamily.HOST_DEADLINE
             error.message == "Provider HTTP response was not successful" ->

@@ -9,10 +9,15 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.file.Path
 import java.util.UUID
+import javax.net.SocketFactory
 import java.util.concurrent.TimeUnit
 
 class ProviderHttpDiagnosticsTest {
@@ -372,6 +377,66 @@ class ProviderHttpDiagnosticsTest {
         } finally {
             http.close()
             server.close()
+        }
+    }
+
+
+    @Test
+    fun socket_connect_timeout_is_not_misclassified_as_read_timeout(): Unit = runBlocking {
+        val owner = ProviderResourceOwner("org.example.diagnostics", "connect-timeout")
+        val contextId = UUID.randomUUID().toString()
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+        val socketFactory = object : SocketFactory() {
+            private fun timedOutSocket(): Socket = object : Socket() {
+                override fun connect(endpoint: SocketAddress, timeout: Int) {
+                    throw SocketTimeoutException("connect timed out")
+                }
+            }
+
+            override fun createSocket(): Socket = timedOutSocket()
+
+            override fun createSocket(host: String, port: Int): Socket = timedOutSocket()
+
+            override fun createSocket(
+                host: String,
+                port: Int,
+                localHost: InetAddress,
+                localPort: Int,
+            ): Socket = timedOutSocket()
+
+            override fun createSocket(host: InetAddress, port: Int): Socket = timedOutSocket()
+
+            override fun createSocket(
+                address: InetAddress,
+                port: Int,
+                localAddress: InetAddress,
+                localPort: Int,
+            ): Socket = timedOutSocket()
+        }
+        val http = DefaultProviderHttpHostService(
+            owner = owner,
+            resources = ProviderResourceStore(),
+            policy = ProviderNetworkPolicy(
+                allowedOrigins = setOf("http://127.0.0.1:1"),
+                allowLocalNetwork = true,
+            ),
+            cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+            baseClient = OkHttpClient.Builder()
+                .socketFactory(socketFactory)
+                .build(),
+            invocationTimeoutMs = 5_000,
+            diagnosticSink = diagnostics::add,
+        )
+        try {
+            runCatching {
+                http.getResource("http://127.0.0.1:1/api/chapters", contextId)
+            }.isFailure shouldBe true
+            diagnostics.shouldHaveSize(2)
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.CONNECT
+            diagnostics.last().statusCode shouldBe null
+            diagnostics.all { it.requestContextId == contextId } shouldBe true
+        } finally {
+            http.close()
         }
     }
 

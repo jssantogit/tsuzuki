@@ -74,7 +74,7 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
-          for name, minimum in (("MangaAllFutureHostChapterSnapshotTest", 20), ("ProviderStateHostServicesTest", 9), ("ProviderHttpDiagnosticsTest", 8)):
+          for name, minimum in (("MangaAllFutureHostChapterSnapshotTest", 20), ("ProviderStateHostServicesTest", 9), ("ProviderHttpDiagnosticsTest", 9)):
               reports = list(Path("core/common/build/test-results/testDebugUnitTest").glob(f"*{name}*.xml"))
               assert len(reports) == 1
               root = ET.parse(reports[0]).getroot()
