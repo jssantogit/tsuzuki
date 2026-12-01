@@ -1517,6 +1517,8 @@ class DefaultSkinVisualContractTest {
         formField shouldContain "modifier = Modifier.size(48.dp)"
         formField shouldContain "onFocusChanged"
         hero shouldContain "minimumHeight = 52.dp"
+        hero shouldContain "enabled = state.hasReadableChapters && !state.readingStartInProgress"
+        hero shouldNotContain "if (state.hasReadableChapters) {"
         hero shouldContain "compact = false"
     }
 
@@ -1574,6 +1576,10 @@ class DefaultSkinVisualContractTest {
         menu shouldContain "border = null"
         menu shouldContain "AnimatedVisibility("
         menuItem shouldContain "gate?.consumeOnce()"
+        menuItem shouldContain ".heightIn(min = 48.dp)"
+        menuItem shouldContain ".padding(horizontal = 16.dp, vertical = 9.dp)"
+        menuItem shouldContain "Modifier.size(20.dp)"
+        menuItem shouldNotContain ".heightIn(min = 62.dp)"
         (menuItem.indexOf("Text(") < menuItem.indexOf("Icon(")) shouldBe true
         menus shouldNotContain "DropdownMenu("
         menus shouldNotContain "HazeState"
