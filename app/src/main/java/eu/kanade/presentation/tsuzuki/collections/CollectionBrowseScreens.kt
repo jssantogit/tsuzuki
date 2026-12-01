@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
@@ -68,7 +69,6 @@ import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Folder
-import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
@@ -103,25 +103,8 @@ fun CollectionBrowseScreen(
                     }
                 }
                 onEditCollection?.let { edit ->
-                    var menuExpanded by remember { mutableStateOf(false) }
-                    Box {
-                        DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
-                            Icon(
-                                MaterialSymbols.Rounded.MoreVert,
-                                stringResource(MR.strings.tsuzuki_collections_actions),
-                            )
-                        }
-                        CollectionsAdminOverflowMenu(
-                            expanded = menuExpanded,
-                            onDismiss = { menuExpanded = false },
-                            actions = listOf(
-                                CollectionsAdminMenuAction(
-                                    title = stringResource(MR.strings.tsuzuki_collections_edit),
-                                    icon = MaterialSymbols.Rounded.Edit,
-                                    onClick = edit,
-                                ),
-                            ),
-                        )
+                    DefaultSkinToolbarAction(onClick = edit) {
+                        Icon(MaterialSymbols.Rounded.Edit, stringResource(MR.strings.tsuzuki_collections_edit))
                     }
                 }
             }
@@ -427,21 +410,23 @@ private fun BrowseScaffold(
     content: @Composable (Modifier) -> Unit,
 ) {
     val colors = defaultSkinColors()
-    Scaffold(
-        modifier = modifier,
-        containerColor = colors.canvas,
-        contentColor = colors.foreground,
-        topBar = {
-            DefaultSkinSecondaryHeader(
-                title = statusTitle,
-                onBack = navigateUp,
-                modifier = Modifier.background(colors.canvas).statusBarsPadding().padding(horizontal = 16.dp),
-                actions = actions,
-            )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).background(colors.canvas)) {
-            content(Modifier.fillMaxSize())
+    DefaultSkinHeldMenuHost {
+        Scaffold(
+            modifier = modifier,
+            containerColor = colors.canvas,
+            contentColor = colors.foreground,
+            topBar = {
+                DefaultSkinSecondaryHeader(
+                    title = statusTitle,
+                    onBack = navigateUp,
+                    modifier = Modifier.background(colors.canvas).statusBarsPadding().padding(horizontal = 16.dp),
+                    actions = actions,
+                )
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).background(colors.canvas)) {
+                content(Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -481,11 +466,22 @@ private fun BrowseFolderRow(
     onEdit: (() -> Unit)?,
 ) {
     val colors = defaultSkinColors()
+    val actions = if (onEdit == null) {
+        emptyList()
+    } else {
+        listOf(
+            CollectionsAdminMenuAction(
+                title = stringResource(MR.strings.tsuzuki_collections_edit),
+                icon = MaterialSymbols.Rounded.Edit,
+                onClick = onEdit,
+            ),
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .collectionsHeldMenuClickable(onClick, stringResource(MR.strings.tsuzuki_collections_actions), actions)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -503,28 +499,7 @@ private fun BrowseFolderRow(
             fontWeight = FontWeight.Medium,
             color = colors.foreground,
         )
-        if (onEdit != null) {
-            var menuExpanded by remember { mutableStateOf(false) }
-            Box {
-                DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
-                    Icon(
-                        MaterialSymbols.Rounded.MoreVert,
-                        stringResource(MR.strings.tsuzuki_collections_actions),
-                    )
-                }
-                CollectionsAdminOverflowMenu(
-                    expanded = menuExpanded,
-                    onDismiss = { menuExpanded = false },
-                    actions = listOf(
-                        CollectionsAdminMenuAction(
-                            title = stringResource(MR.strings.tsuzuki_collections_edit),
-                            icon = MaterialSymbols.Rounded.Edit,
-                            onClick = onEdit,
-                        ),
-                    ),
-                )
-            }
-        }
+
     }
 }
 

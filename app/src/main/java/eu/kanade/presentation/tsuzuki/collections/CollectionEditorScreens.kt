@@ -2,13 +2,13 @@ package eu.kanade.presentation.tsuzuki.collections
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,9 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
@@ -39,12 +39,13 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFolderUiModel
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionUiModel
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsAction
+import java.util.UUID
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
-import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Folder
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -54,7 +55,6 @@ import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import java.util.UUID
 
 @Composable
 internal fun CollectionEditorScreen(
@@ -716,6 +716,7 @@ private fun EditorFolderCard(
             if (listCount == 0) 2 else listCount,
             listCount,
         ),
+        leadingIcon = MaterialSymbols.Rounded.Folder,
         menuLabel = stringResource(MR.strings.tsuzuki_collections_admin_folder_actions),
         isDragging = isDragging,
         reorderHandleModifier = reorderHandleModifier,
@@ -747,6 +748,7 @@ private fun EditorListCard(
 ) {
     EditorCompactCard(
         title = title,
+        leadingIcon = CollectionListIcon,
         menuLabel = stringResource(MR.strings.tsuzuki_collections_admin_list_actions),
         isDragging = isDragging,
         reorderHandleModifier = reorderHandleModifier,
@@ -774,6 +776,7 @@ private fun EditorListCard(
 @Composable
 private fun EditorCompactCard(
     title: String,
+    leadingIcon: ImageVector,
     menuLabel: String,
     isDragging: Boolean,
     reorderHandleModifier: Modifier,
@@ -781,18 +784,24 @@ private fun EditorCompactCard(
     actions: List<CollectionsAdminMenuAction>,
     subtitle: String? = null,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
     val colors = defaultSkinColors()
     CollectionsAdminSurface(
-        modifier = reorderHandleModifier,
         isDragging = isDragging,
         onClick = onEdit,
+        menuLabel = menuLabel,
+        actions = actions,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                leadingIcon,
+                contentDescription = null,
+                tint = colors.secondary,
+                modifier = Modifier.size(24.dp),
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -811,27 +820,7 @@ private fun EditorCompactCard(
                     )
                 }
             }
-            Box {
-                DefaultSkinToolbarAction(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.MoreVert,
-                        contentDescription = menuLabel,
-                        tint = colors.foreground,
-                    )
-                }
-                CollectionsAdminOverflowMenu(
-                    expanded = menuExpanded,
-                    onDismiss = { menuExpanded = false },
-                    actions = actions.map { action ->
-                        action.copy(
-                            onClick = {
-                                menuExpanded = false
-                                action.onClick()
-                            },
-                        )
-                    },
-                )
-            }
+            CollectionsAdminReorderHandle(reorderHandleModifier)
         }
     }
 }

@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionCardAction
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
@@ -51,7 +50,6 @@ import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
-import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.VisibilityOff
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
@@ -626,7 +624,6 @@ private fun CollectionCard(
     onOpen: () -> Unit,
 ) {
     val collection = graph.collection
-    var menuExpanded by remember(collection.id) { mutableStateOf(false) }
     val colors = defaultSkinColors()
     val newFolderAction = if (collection.origin == CollectionOrigin.USER) {
         listOf(
@@ -693,31 +690,7 @@ private fun CollectionCard(
             },
         ),
     )
-    val menuActions = (newFolderAction + editAction + commonActions).map { action ->
-        action.copy(
-            onClick = {
-                menuExpanded = false
-                action.onClick()
-            },
-        )
-    }
-
-    val menu: @Composable () -> Unit = {
-        Box {
-            DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.MoreVert,
-                    contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
-                    tint = colors.foreground,
-                )
-            }
-            CollectionsAdminOverflowMenu(
-                expanded = menuExpanded,
-                onDismiss = { menuExpanded = false },
-                actions = menuActions,
-            )
-        }
-    }
+    val menuActions = newFolderAction + editAction + commonActions
     val identity: @Composable () -> Unit = {
         Text(
             text = collection.title,
@@ -738,9 +711,10 @@ private fun CollectionCard(
         )
     }
     CollectionsAdminSurface(
-        modifier = reorderHandleModifier,
         isDragging = isDragging,
         onClick = onOpen,
+        menuLabel = stringResource(MR.strings.tsuzuki_collections_actions),
+        actions = menuActions,
     ) {
         if (grid) {
             Column(
@@ -757,7 +731,7 @@ private fun CollectionCard(
                         modifier = Modifier.size(48.dp),
                         tint = colors.secondary,
                     )
-                    Box(Modifier.align(Alignment.TopEnd)) { menu() }
+                    Box(Modifier.align(Alignment.TopEnd)) { CollectionsAdminReorderHandle(reorderHandleModifier) }
                 }
                 identity()
             }
@@ -779,7 +753,7 @@ private fun CollectionCard(
                 ) {
                     identity()
                 }
-                menu()
+                CollectionsAdminReorderHandle(reorderHandleModifier)
             }
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
@@ -52,8 +55,10 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.DragHandle
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
@@ -186,22 +191,24 @@ internal fun CollectionsAdminRootPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        CollectionsAdminRootHeader(
-            title = title,
-            onBack = onBack,
-            actions = actions,
-            onCreate = onCreate,
-            showGrid = showGrid,
-            onLayoutChange = onLayoutChange,
-        )
-        content()
+    DefaultSkinHeldMenuHost {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.canvas)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            CollectionsAdminRootHeader(
+                title = title,
+                onBack = onBack,
+                actions = actions,
+                onCreate = onCreate,
+                showGrid = showGrid,
+                onLayoutChange = onLayoutChange,
+            )
+            content()
+        }
     }
 }
 
@@ -274,25 +281,27 @@ internal fun CollectionsAdminEditorPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
-    ) {
-        DefaultSkinSecondaryHeader(
-            title = title,
-            onBack = onBack,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-        content()
-        CollectionsAdminEditorFooter(
-            label = footerLabel,
-            enabled = footerEnabled,
-            onClick = onFooterClick,
-        )
+    DefaultSkinHeldMenuHost {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.canvas)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            DefaultSkinSecondaryHeader(
+                title = title,
+                onBack = onBack,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            content()
+            CollectionsAdminEditorFooter(
+                label = footerLabel,
+                enabled = footerEnabled,
+                onClick = onFooterClick,
+            )
+        }
     }
 }
 
@@ -387,12 +396,14 @@ internal fun CollectionsAdminSurface(
     modifier: Modifier = Modifier,
     isDragging: Boolean = false,
     onClick: (() -> Unit)? = null,
+    menuLabel: String? = null,
+    actions: List<CollectionsAdminMenuAction> = emptyList(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val clickableModifier = if (onClick == null) {
         modifier
     } else {
-        modifier.clickable(role = Role.Button, onClick = onClick)
+        modifier.collectionsHeldMenuClickable(onClick, menuLabel, actions)
     }
     DefaultSkinCardSurface(
         modifier = clickableModifier.fillMaxWidth(),
@@ -400,6 +411,33 @@ internal fun CollectionsAdminSurface(
         shadowElevation = if (isDragging) 5.dp else 0.dp,
     ) {
         Column(content = content)
+    }
+}
+
+@Composable
+internal fun Modifier.collectionsHeldMenuClickable(
+    onClick: () -> Unit,
+    menuLabel: String?,
+    actions: List<CollectionsAdminMenuAction>,
+): Modifier = defaultSkinHeldMenuClickable(
+    onClick = onClick,
+    longClickLabel = menuLabel,
+    actions = actions.map { DefaultSkinHeldAction(it.title, it.icon, it.onClick) },
+)
+
+@Composable
+internal fun CollectionsAdminReorderHandle(modifier: Modifier) {
+    if (modifier == Modifier) return
+    Box(
+        modifier = modifier.size(40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            MaterialSymbols.Rounded.DragHandle,
+            contentDescription = stringResource(MR.strings.tsuzuki_collections_reorder),
+            tint = defaultSkinColors().secondary,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
