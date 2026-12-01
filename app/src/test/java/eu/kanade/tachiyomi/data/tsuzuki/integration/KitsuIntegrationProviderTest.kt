@@ -327,11 +327,25 @@ class KitsuIntegrationProviderTest {
         val accepted = detailWith(verified)
         accepted.authors shouldBe listOf("Author")
         accepted.artists shouldBe listOf("Artist")
-        detailWith(verified.copy(id = "43")).authors shouldBe emptyList()
-        detailWith(verified.copy(subtype = "NOVEL")).artists shouldBe emptyList()
-        detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
-            .authors shouldBe emptyList()
-        detailWith(null).authors shouldBe emptyList()
+        accepted.publishedCreditRecord?.provider shouldBe "kitsu"
+        accepted.publishedCreditRecord?.workExternalId shouldBe "42"
+        accepted.publishedCreditRecord?.credits?.map { it.role to it.name } shouldBe listOf(
+            "Story" to "Author",
+            "Art" to "Artist",
+            "Cover Art" to "Cover contributor",
+        )
+        val wrongId = detailWith(verified.copy(id = "43"))
+        wrongId.authors shouldBe emptyList()
+        wrongId.publishedCreditRecord shouldBe null
+        val wrongFormat = detailWith(verified.copy(subtype = "NOVEL"))
+        wrongFormat.artists shouldBe emptyList()
+        wrongFormat.publishedCreditRecord shouldBe null
+        val partial = detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
+        partial.authors shouldBe emptyList()
+        partial.publishedCreditRecord shouldBe null
+        val unavailable = detailWith(null)
+        unavailable.authors shouldBe emptyList()
+        unavailable.publishedCreditRecord shouldBe null
     }
 
     @Test

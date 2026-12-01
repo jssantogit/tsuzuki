@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -140,6 +142,55 @@ class CanonicalV2CaptureTest {
             emptyList(),
         )
         detached.editorialCreditPresentations() shouldBe emptyList()
+    }
+
+    @Test
+    fun `opt in captures published roles without replacing legacy identity evidence`() = runTest {
+        val item = row("kitsu", "1").copy(
+            publishedCreditRecord = CatalogPublishedCreditRecord(
+                "kitsu", "1",
+                listOf(
+                    CatalogPublishedCredit("Story & Art", "Creator"),
+                    CatalogPublishedCredit("Cover Art", "Cover contributor"),
+                ),
+            ),
+        )
+        var searches = 0
+        val sources = listOf(provider("kitsu", {
+            searches++
+            Result.success(CatalogPage(listOf(item), false))
+        }, item))
+        val collector = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }
+        val result = collector.executeWithEditorialCredits(listOf("Work"), setOf("kitsu"))
+        searches shouldBe 1
+        val presentation = result.presentations.single()
+        presentation.claims.map { it.role to it.publishedRole } shouldBe listOf(
+            EditorialCreditRole.SCRIPT to "Story & Art",
+            EditorialCreditRole.ARTIST to "Story & Art",
+            EditorialCreditRole.UNSPECIFIED to "Cover Art",
+        )
+        presentation.scope shouldBe EditorialCreditScope.UNKNOWN
+        presentation.coverage shouldBe EditorialCreditCoverage.UNKNOWN
+        presentation.claims.all { it.person == null } shouldBe true
+        ProjectEditorialCredits().execute(presentation).compositeEligible shouldBe false
+        val legacy = collector.execute(listOf("Work"), setOf("kitsu"))
+        result.capture shouldBe legacy
+        Json.decodeFromString<CatalogEditorialCapture>(Json.encodeToString(result)) shouldBe result
+    }
+
+    @Test
+    fun `mismatched rich credit record cannot replace verified legacy detail`() = runTest {
+        val item = row("kitsu", "1").copy(
+            publishedCreditRecord = CatalogPublishedCreditRecord(
+                "kitsu", "2", listOf(CatalogPublishedCredit("Story", "Wrong person")),
+            ),
+        )
+        val sources = listOf(provider("kitsu", { Result.success(CatalogPage(listOf(item), false)) }, item))
+        val result = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }
+            .executeWithEditorialCredits(listOf("Work"), setOf("kitsu"))
+        val presentation = result.presentations.single()
+        presentation.claims.map { it.name } shouldBe listOf("Writer")
+        presentation.claims.single().publishedRole shouldBe null
     }
 
     private fun row(provider: String, id: String) = CatalogItem(
