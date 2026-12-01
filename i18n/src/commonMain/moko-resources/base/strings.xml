@@ -1654,4 +1654,5 @@
     <string name="tsuzuki_catalog_genre_martial_arts">Martial arts</string>
     <string name="tsuzuki_catalog_genre_shounen">Shounen</string>
     <string name="tsuzuki_reader_chapter_number_hint">Chapter number</string>
+    <string name="tsuzuki_reader_unidentified_source">Source not identified</string>
 </resources>

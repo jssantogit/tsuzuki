@@ -78,6 +78,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import logcat.LogPriority
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
@@ -127,6 +128,7 @@ import tachiyomi.domain.tsuzuki.reader.model.PreparedChapterContent
 import tachiyomi.domain.tsuzuki.reader.repository.CanonicalReadingRepository
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import tachiyomi.domain.tsuzuki.repository.SourceTitleMappingRepository
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
 import java.util.Date
@@ -860,7 +862,11 @@ class ReaderViewModel(
                             it.copy(
                                 manga = nextManga,
                                 source = nextSource,
-                                activeContentLabel = canonicalContentLabel(nextSource?.name, selectedOption),
+                                activeContentLabel = canonicalContentLabel(
+                                    nextSource?.name,
+                                    selectedOption,
+                                    fallbackLabel = stringResource(MR.strings.tsuzuki_reader_unidentified_source),
+                                ),
                                 activeContentOptionKey = selectedOption?.key,
                                 activeProviderSourceKey = null,
                                 activeCanonicalChapterId = session.canonicalChapterId,
