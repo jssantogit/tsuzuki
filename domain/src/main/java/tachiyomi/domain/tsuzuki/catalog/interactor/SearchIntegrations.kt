@@ -39,7 +39,15 @@ class SearchIntegrations(
     private val itemEnrichmentGate = Semaphore(ITEM_ENRICHMENT_CONCURRENCY)
 
     suspend fun execute(query: CatalogQuery): List<CatalogItem> =
-        enrichRatings(executeBase(query))
+        consolidateEnrichedResults(enrichRatings(executeBase(query)))
+
+    /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
+    fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> {
+        val activeProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
+        return mergeCatalogItemsByVerifiedIdentity(items).map { item ->
+            item.withRatingScores(item.activeScores(activeProviderIds))
+        }
+    }
 
     suspend fun executeBase(query: CatalogQuery): List<CatalogItem> {
         val providers = registry.searchProviders()
