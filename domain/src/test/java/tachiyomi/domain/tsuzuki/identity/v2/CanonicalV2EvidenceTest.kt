@@ -171,4 +171,43 @@ class CanonicalV2EvidenceTest {
         result.corroborated shouldBe setOf(b, shikimori)
         result.decisions.single { it.candidate == mu }.relation shouldBe WorkRelation.INCOMPLETE
     }
+
+    @Test
+    fun `different credit presentations do not synthesize creator crosswalks`() {
+        // Publisher-style single creator vs separate writing and art fields.
+        // Names and IDs here are synthetic; no real person crosswalk is asserted.
+        val left = work(a).copy(
+            credits = listOf(
+                CreditEvidence(CreditRole.AUTHOR, "Creator", p),
+                CreditEvidence(CreditRole.ARTIST, "Creator", p),
+            ),
+        )
+        val right = work(b).copy(credits = listOf(CreditEvidence(CreditRole.AUTHOR, "Creator", p)))
+        val unresolved = engine.execute(EvidenceReplay(works = listOf(left, right)), a)
+        unresolved.corroborated shouldBe emptySet()
+        unresolved.decisions.single().relation shouldBe WorkRelation.UNRESOLVED
+        val linked = left.copy(publishedLinks = setOf(b))
+        engine.execute(EvidenceReplay(works = listOf(linked, right)), a)
+            .decisions.single().relation shouldBe WorkRelation.PUBLISHED_LINK
+    }
+
+    @Test
+    fun `flattening distinct contributors into author claims is not safe identity evidence`() {
+        val original = work(a).copy(publishedLinks = setOf(b))
+        val flattened = work(b).copy(
+            credits = listOf(
+                CreditEvidence(CreditRole.AUTHOR, "Writer", p),
+                CreditEvidence(CreditRole.AUTHOR, "Additional contributor", p.copy(id = "4")),
+            ),
+        )
+        val result = engine.execute(EvidenceReplay(works = listOf(original, flattened)), a)
+        result.corroborated shouldBe emptySet()
+        result.decisions.single().reason shouldBe WorkReason.PERSON_CONFLICT
+        // Unknown scope cannot donate composite evidence. This is not permission
+        // to remove a genuine contradictory author from a complete source record.
+        val unknown = flattened.copy(creditsComplete = false)
+        val withoutLink = original.copy(publishedLinks = emptySet())
+        engine.execute(EvidenceReplay(works = listOf(withoutLink, unknown)), a)
+            .corroborated shouldBe emptySet()
+    }
 }
