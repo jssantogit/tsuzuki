@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline regression tests for the new Android inventory receipt contract."""
 import unittest
-from run_canonical_v2_pending_capture import verify_inventory_partition
+from run_canonical_v2_pending_capture import verify_inventory_partition, verify_snapshot_diagnostics
 
 A, B, C = "mangadex:00000000-0000-0000-0000-000000000001", "mangadot:2", "mangadot:3"
 
@@ -76,6 +76,25 @@ class InventoryPartitionTest(unittest.TestCase):
         case["overflowSources"] = ["mangadot"]
         self.assertEqual(verify_inventory_partition(case), ([A], []))
 
+
+
+class SnapshotDiagnosticTest(unittest.TestCase):
+    def test_stage_and_category_are_closed_enums(self):
+        event = dict(operation="START", stage="TRANSPORT", failure="HOST_SERVICE")
+        self.assertEqual(verify_snapshot_diagnostics(dict(
+            snapshotFailures=[event], snapshotFailureOverflow=False)), ([event], False))
+        for invalid in (dict(event, stage="unknown"), dict(event, failure="secret"),
+                        dict(event, message="untrusted detail")):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                verify_snapshot_diagnostics(dict(snapshotFailures=[invalid], snapshotFailureOverflow=False))
+
+    def test_overflow_is_explicit_and_bounded(self):
+        event = dict(operation="NEXT", stage="PAGE", failure="RESOURCE_LIMIT")
+        self.assertEqual(verify_snapshot_diagnostics(dict(
+            snapshotFailures=[event] * 24, snapshotFailureOverflow=True)), ([event] * 24, True))
+        for events, overflow in (([event], True), ([event] * 25, True), ([], "false")):
+            with self.subTest(overflow=overflow), self.assertRaises(AssertionError):
+                verify_snapshot_diagnostics(dict(snapshotFailures=events, snapshotFailureOverflow=overflow))
 
 if __name__ == "__main__":
     unittest.main()

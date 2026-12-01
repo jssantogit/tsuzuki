@@ -1,0 +1,159 @@
+name: Canonical V2 — native Host diagnostic and Air Gear
+on:
+  push:
+    branches: ['research/canonical-v2-host-diagnostics-*']
+    paths: ['.github/workflows/canonical-v2-native-host-diagnostic.yml', 'core/common/src/**/MangaAll*Snapshot*.kt', 'app/src/**/ProviderHostInvocation.kt', 'app/src/**/CanonicalV2PendingCaptureInstrumentedTest.kt', '.github/scripts/*canonical_v2_pending*']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: canonical-v2-native-host-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Stage only the historically pinned dual-source package
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46491646272 | jq -e '.head_sha=="02e8193b7aba1b52cb0a9ff15655d1efa4a32df0"'
+          gh api repos/$GH_REPO/actions/jobs/142105515323 | jq -e '.run_id==46491646272 and .name=="compile" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15413281379 | jq -e '.expired==false and .workflow_run.id==46491646272 and .name=="pending-source-packages" and .digest=="sha256:af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4"'
+          gh api repos/$GH_REPO/actions/artifacts/15413281379/zip > /tmp/pinned-source.zip
+          echo 'af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4  /tmp/pinned-source.zip' | sha256sum -c -
+          mkdir -p source-package app/src/androidTest/assets
+          unzip -q /tmp/pinned-source.zip -d source-package
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import shutil
+          root = Path("source-package")
+          matches = list(root.rglob("mangaall-fv30-ja-unsigned-research.zip"))
+          assert len(matches) == 1
+          raw = matches[0].read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+          shutil.copyfile(matches[0], Path("app/src/androidTest/assets") / matches[0].name)
+          PY
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Synthetic Host snapshot failure and capacity contracts
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :core:common:spotlessKotlinCheck :core:common:testDebugUnitTest --tests '*MangaAllFutureHostChapterSnapshotTest' --tests '*ProviderStateHostServicesTest' --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for name, minimum in (("MangaAllFutureHostChapterSnapshotTest", 18), ("ProviderStateHostServicesTest", 9)):
+              reports = list(Path("core/common/build/test-results/testDebugUnitTest").glob(f"*{name}*.xml"))
+              assert len(reports) == 1
+              root = ET.parse(reports[0]).getroot()
+              assert int(root.attrib["tests"]) >= minimum
+              assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+              print("HOST_CONTRACT|" + name + "|tests=" + root.attrib["tests"])
+          PY
+      - name: Validate and compile new APKs, without provider requests
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/test_canonical_v2_pending_partition.py
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2UnboundInventoryTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for name in ("CanonicalV2SourceDiscoveryTest", "CanonicalV2UnboundInventoryTest"):
+              reports = list(Path("domain/build/test-results/testDebugUnitTest").glob(f"*{name}*.xml"))
+              assert len(reports) == 1
+              root = ET.parse(reports[0]).getroot()
+              assert int(root.attrib["tests"]) == 10
+              assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          PY
+          printf '%s\n' "$GITHUB_SHA" > app/build/outputs/apk/capture-head.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: native-host-air-gear-compile-reports
+          path: |
+            domain/build/test-results/testDebugUnitTest/
+            core/common/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-host-air-gear-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-host-air-gear-package
+          path: source-package/
+          if-no-files-found: error
+  capture:
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-host-air-gear-apks
+          path: app/build/outputs/apk/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-host-air-gear-package
+          path: source-package/
+      - name: Verify same-run APK provenance and historical editorial inputs
+        run: |
+          set -euo pipefail
+          test "$(cat app/build/outputs/apk/capture-head.txt)" = "$GITHUB_SHA"
+          gh api repos/$GH_REPO/actions/runs/46521822485 | jq -e '.head_sha=="4913603d72ae909452e8412aec754562a6a710ba" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46418232436 | jq -e '.head_sha=="6bb2ff8f913321d9533197772f7d2de38b2a042b" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298 | jq -e '.expired==false and .workflow_run.id==46418232436'
+          gh api repos/$GH_REPO/actions/artifacts/15377293298/zip > /tmp/queue.zip
+          unzip -q /tmp/queue.zip -d queue
+          gh api repos/$GH_REPO/actions/runs/46485104988 | jq -e '.head_sha=="2423f910d6d847db1ed287729d9afab397f72282" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15407863820 | jq -e '.expired==false and .workflow_run.id==46485104988 and .name=="pending-three-bibliographic-replay"'
+          gh api repos/$GH_REPO/actions/artifacts/15407863820/zip > /tmp/bibliography.zip
+          unzip -q /tmp/bibliography.zip -d bibliography
+          gh api repos/$GH_REPO/actions/runs/46482413397 | jq -e '.head_sha=="63c6caf63424d702ce0a0da8af2c4c92f2363677" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15407972782 | jq -e '.expired==false and .workflow_run.id==46482413397 and .name=="pending-catalog-fv30c-14"'
+          gh api repos/$GH_REPO/actions/artifacts/15407972782/zip > /tmp/original-catalog.zip
+          mkdir -p original-catalog/fv30c-14
+          unzip -q /tmp/original-catalog.zip -d original-catalog/fv30c-14
+          python3 .github/scripts/run_canonical_v2_pending_capture.py --case fv30c-14 --preflight-only
+      - name: Enable KVM
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Air Gear metadata-only diagnostic, no Reader or automatic promotion
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_pending_capture.py --case fv30c-14
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-host-air-gear-capture
+          path: canonical-v2-pending-capture/fv30c-14/
+          if-no-files-found: error
+          retention-days: 90
