@@ -457,6 +457,7 @@ class ReaderViewModel(
                                 target = preparation.target,
                                 resetPage = false,
                                 selectedOption = preparation.selectedOption,
+                                selectedProviderOption = preparation.selectedProviderOption,
                             )
                         }
                         is CanonicalReaderPreparation.SelectionRequired -> {
@@ -604,6 +605,7 @@ class ReaderViewModel(
         target: PreparedChapterContent,
         resetPage: Boolean,
         selectedOption: ContentOption? = null,
+        selectedProviderOption: ProviderChapterReadingOption? = null,
         recordPreviousHistory: Boolean = false,
     ) {
         canonicalChapterRepository.getById(canonicalChapterId)
@@ -670,6 +672,7 @@ class ReaderViewModel(
                             nextInitialChapterId = plan.chapterId,
                             nextIncognitoMode = nextIncognitoMode,
                             selectedOption = selectedOption,
+                            selectedProviderOption = selectedProviderOption,
                             previous = navigation.first,
                             next = navigation.second,
                             recordPreviousHistory = recordPreviousHistory,
@@ -734,6 +737,7 @@ class ReaderViewModel(
                             nextInitialChapterId = -1L,
                             nextIncognitoMode = nextIncognitoMode,
                             selectedOption = selectedOption,
+                            selectedProviderOption = selectedProviderOption,
                             previous = navigation.first,
                             next = navigation.second,
                             recordPreviousHistory = recordPreviousHistory,
@@ -798,6 +802,7 @@ class ReaderViewModel(
                             nextInitialChapterId = -1L,
                             nextIncognitoMode = nextIncognitoMode,
                             selectedOption = selectedOption,
+                            selectedProviderOption = selectedProviderOption,
                             previous = navigation.first,
                             next = navigation.second,
                             recordPreviousHistory = recordPreviousHistory,
@@ -807,6 +812,17 @@ class ReaderViewModel(
             }
         }
     }
+
+    private fun providerReaderSourceLabel(option: ProviderChapterReadingOption): String = listOfNotNull(
+        when (option.contentSourceId) {
+            "mangadex" -> "MangaDex"
+            "mangadot" -> "MangaDot"
+            "mangafire" -> "MangaFire"
+            else -> option.contentSourceId
+        },
+        option.facetId,
+        option.scanlationGroup,
+    ).joinToString(" · ")
 
     private suspend fun publishCanonicalReaderChapter(
         session: CanonicalReaderSession,
@@ -818,6 +834,7 @@ class ReaderViewModel(
         nextInitialChapterId: Long,
         nextIncognitoMode: Boolean,
         selectedOption: ContentOption?,
+        selectedProviderOption: ProviderChapterReadingOption?,
         previous: CanonicalChapter?,
         next: CanonicalChapter?,
         recordPreviousHistory: Boolean,
@@ -862,7 +879,7 @@ class ReaderViewModel(
                             it.copy(
                                 manga = nextManga,
                                 source = nextSource,
-                                activeContentLabel = canonicalContentLabel(
+                                activeContentLabel = selectedProviderOption?.let(::providerReaderSourceLabel) ?: canonicalContentLabel(
                                     nextSource?.name,
                                     selectedOption,
                                     fallbackLabel = context.stringResource(
@@ -870,7 +887,7 @@ class ReaderViewModel(
                                     ),
                                 ),
                                 activeContentOptionKey = selectedOption?.key,
-                                activeProviderSourceKey = null,
+                                activeProviderSourceKey = selectedProviderOption?.readerSourceKey,
                                 activeCanonicalChapterId = session.canonicalChapterId,
                                 recovery = null,
                                 sessionPresentation = it.sessionPresentation.dismiss(),
@@ -1135,6 +1152,7 @@ class ReaderViewModel(
                     canonicalChapterId = option.canonicalChapterId,
                     target = prepared,
                     resetPage = false,
+                    selectedProviderOption = option,
                     recordPreviousHistory = hadActiveSession,
                 )
                 // Preserve a release chosen within the saved work. A chapter-specific
@@ -1159,12 +1177,7 @@ class ReaderViewModel(
                 withUIContext {
                     mutableState.update { state ->
                         state.copy(
-                            activeContentLabel = listOfNotNull(
-                                "MangaAll",
-                                option.contentSourceId,
-                                option.facetId,
-                                option.scanlationGroup,
-                            ).joinToString(" · "),
+                            activeContentLabel = providerReaderSourceLabel(option),
                             activeContentOptionKey = null,
                             activeProviderSourceKey = option.readerSourceKey,
                             recovery = null,
@@ -1830,6 +1843,7 @@ class ReaderViewModel(
                         target = preparation.target,
                         resetPage = true,
                         selectedOption = preparation.selectedOption,
+                        selectedProviderOption = preparation.selectedProviderOption,
                         recordPreviousHistory = true,
                     )
                     true
