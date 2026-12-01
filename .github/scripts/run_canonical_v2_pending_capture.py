@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import re
+import unicodedata
 import subprocess
 from pathlib import Path
 from run_canonical_v2_capture import APP, RUNNER, adb
@@ -56,6 +58,29 @@ def access_refused(row):
             ("AUTH_REQUIRED", "PERMISSION_DENIED", "SKIPPED_AFTER_REFUSAL"))
 
 
+def discovery_key(value):
+    # Match the Android NFKC + Locale.ROOT + Char.isLetterOrDigit policy.
+    # Kotlin Char is a UTF-16 code unit; supplementary code points are excluded.
+    normalized = unicodedata.normalize("NFKC", value).lower()
+    return "".join(ch for ch in normalized if ord(ch) <= 0xffff
+                   and (unicodedata.category(ch).startswith("L") or unicodedata.category(ch) == "Nd"))
+
+
+def expected_inventory_plan(discovery):
+    keys = {discovery_key(q) for q in discovery["queries"]} - {""}
+    groups = {}
+    for row in discovery["candidates"]:
+        hid = row["hid"]
+        if not re.fullmatch(r"mangadot:[1-9][0-9]{0,15}|mangadex:[a-fA-F0-9-]{36}", hid):
+            continue
+        if not any(discovery_key(t) in keys for t in [row["title"], *row["aliases"]]):
+            continue
+        groups.setdefault(hid.split(":")[0], set()).add(hid)
+    overflow = sorted(source for source, hids in groups.items() if len(hids) > 3)
+    planned = sorted(hid for source, hids in groups.items() if source not in overflow for hid in hids)
+    return planned, overflow
+
+
 def verify_inventory_partition(capture):
     """New collector only: distinguish skipped, attempted and overflow candidates."""
     discovery = capture["discovery"]
@@ -67,7 +92,8 @@ def verify_inventory_partition(capture):
     assert isinstance(planned, list) and isinstance(skipped, list)
     assert len(planned) == len(set(planned)) <= 6
     assert planned == sorted(planned) and set(planned) <= ids
-    assert all(h.split(":")[0] not in capture["overflowSources"] for h in planned)
+    expected, overflow = expected_inventory_plan(discovery)
+    assert planned == expected and sorted(capture["overflowSources"]) == overflow
     assert attempted + skipped == planned
     lookup_refusal = any(access_refused(r) for r in discovery["queryReceipts"])
     refusal_indices = [i for i, r in enumerate(inventories)
