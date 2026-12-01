@@ -42,7 +42,7 @@ class ReaderEditionDefaultSkinContractTest {
     @Test
     fun `reader page counter has a nested neutral pill without changing scrubber behavior`() {
         val chrome = source("presentation/reader/ReaderDefaultSkinChrome.kt")
-        val progress = chrome.substringAfter("if (pageProgress != null)")
+        val progress = chrome.substringAfter("if (pageProgress != null && pageProgress.total > 1)")
             .substringBefore("val tools = readerToolbarTools(")
         val bottomChrome = chrome.substringAfter(".align(Alignment.BottomCenter)")
         bottomChrome shouldContain "RoundedCornerShape(24.dp)"
@@ -50,15 +50,22 @@ class ReaderEditionDefaultSkinContractTest {
         progress shouldNotContain "Surface("
         progress shouldContain "pageProgress.current"
         progress shouldContain "pageProgress.total"
-        progress shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        val counter = bottomChrome.substringAfter("onClick = { onTool(previous) }")
+            .substringBefore("onClick = { onTool(next) }")
+        counter shouldContain "pageProgress?.let"
+        counter shouldContain "text = \"\${it.current}/\${it.total}\""
+        counter shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        counter shouldNotContain "chapterLabel"
+        progress shouldNotContain "defaultSkinValuePill("
+        bottomChrome shouldNotContain "chapterLabel"
         val shared = source("presentation/tsuzuki/components/DefaultSkinPrimitives.kt")
             .substringAfter("internal fun Modifier.defaultSkinValuePill(")
             .substringBefore("@Composable")
         shared shouldContain "background(color, DefaultSkinShape.Pill)"
         shared shouldContain ".padding(horizontal = 12.dp, vertical = 6.dp)"
         shared shouldNotContain "clickable("
-        progress shouldContain "color = colors.foreground"
-        progress shouldContain "if (pageProgress.total > 1)"
+        counter shouldContain "color = colors.foreground"
+        bottomChrome shouldContain "if (pageProgress != null && pageProgress.total > 1)"
         progress shouldContain "onPageIndexChange(it.roundToInt() - 1)"
         progress shouldContain "onValueChangeFinished = onPageIndexChangeFinished"
     }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuItem
@@ -184,77 +183,65 @@ fun ReaderDefaultSkinChrome(
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                if (pageProgress != null) {
+                if (pageProgress != null && pageProgress.total > 1) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (pageProgress.total > 1) {
-                            val state = key(pageProgress.total) {
-                                rememberSliderState(
-                                    value = pageProgress.current.toFloat(),
-                                    steps = pageProgress.total - 2,
-                                    trackRange = 1f..pageProgress.total.toFloat(),
+                        val state = key(pageProgress.total) {
+                            rememberSliderState(
+                                value = pageProgress.current.toFloat(),
+                                steps = pageProgress.total - 2,
+                                trackRange = 1f..pageProgress.total.toFloat(),
+                            )
+                        }.also {
+                            it.value = pageProgress.current.toFloat()
+                        }
+                        Slider(
+                            state = state,
+                            modifier = Modifier.weight(1f),
+                            onValueChange = { onPageIndexChange(it.roundToInt() - 1) },
+                            onValueChangeFinished = onPageIndexChangeFinished,
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.accent,
+                                activeTrackColor = colors.accent,
+                                inactiveTrackColor = colors.outline,
+                            ),
+                            thumb = {
+                                Box(
+                                    Modifier
+                                        .size(14.dp)
+                                        .background(colors.accent, CircleShape),
                                 )
-                            }.also {
-                                it.value = pageProgress.current.toFloat()
-                            }
-                            Slider(
-                                state = state,
-                                modifier = Modifier.weight(1f),
-                                onValueChange = { onPageIndexChange(it.roundToInt() - 1) },
-                                onValueChangeFinished = onPageIndexChangeFinished,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = colors.accent,
-                                    activeTrackColor = colors.accent,
-                                    inactiveTrackColor = colors.outline,
-                                ),
-                                thumb = {
-                                    Box(
-                                        Modifier
-                                            .size(14.dp)
-                                            .background(colors.accent, CircleShape),
+                            },
+                            track = { sliderState ->
+                                Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                                    val fraction = ((sliderState.value - 1f) / (pageProgress.total - 1))
+                                        .coerceIn(0f, 1f)
+                                    val rtl = layoutDirection == LayoutDirection.Rtl
+                                    val left = size.height / 2f
+                                    val right = (size.width - left).coerceAtLeast(left)
+                                    val start = if (rtl) right else left
+                                    val end = if (rtl) left else right
+                                    val y = size.height / 2f
+                                    drawLine(
+                                        colors.outline,
+                                        Offset(left, y),
+                                        Offset(right, y),
+                                        strokeWidth = size.height,
+                                        cap = StrokeCap.Round,
                                     )
-                                },
-                                track = { sliderState ->
-                                    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                                        val fraction = ((sliderState.value - 1f) / (pageProgress.total - 1))
-                                            .coerceIn(0f, 1f)
-                                        val rtl = layoutDirection == LayoutDirection.Rtl
-                                        val left = size.height / 2f
-                                        val right = (size.width - left).coerceAtLeast(left)
-                                        val start = if (rtl) right else left
-                                        val end = if (rtl) left else right
-                                        val y = size.height / 2f
+                                    if (fraction > 0f) {
                                         drawLine(
-                                            colors.outline,
-                                            Offset(left, y),
-                                            Offset(right, y),
+                                            colors.accent,
+                                            Offset(start, y),
+                                            Offset(start + (end - start) * fraction, y),
                                             strokeWidth = size.height,
                                             cap = StrokeCap.Round,
                                         )
-                                        if (fraction > 0f) {
-                                            drawLine(
-                                                colors.accent,
-                                                Offset(start, y),
-                                                Offset(start + (end - start) * fraction, y),
-                                                strokeWidth = size.height,
-                                                cap = StrokeCap.Round,
-                                            )
-                                        }
                                     }
-                                },
-                            )
-                            Spacer(Modifier.width(12.dp))
-                        }
-                        Text(
-                            "${pageProgress.current}/${pageProgress.total}",
-                            modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
-                            color = colors.foreground,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false,
+                                }
+                            },
                         )
                     }
                 }
@@ -305,14 +292,15 @@ fun ReaderDefaultSkinChrome(
                             selected = false,
                             onClick = { onTool(previous) },
                         )
-                        chapterLabel?.takeIf(String::isNotBlank)?.let {
+                        pageProgress?.let {
                             Text(
-                                text = it,
-                                modifier = Modifier.weight(1f, fill = false),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "${it.current}/${it.total}",
+                                modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                                color = colors.foreground,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                         ReaderToolButton(
