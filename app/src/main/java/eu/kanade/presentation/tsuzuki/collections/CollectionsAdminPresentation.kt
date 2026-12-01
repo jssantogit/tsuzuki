@@ -62,6 +62,70 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal val CollectionImportIcon = collectionTransferIcon(importing = true)
 internal val CollectionExportIcon = collectionTransferIcon(importing = false)
 
+internal val CollectionStackIcon = ImageVector.Builder(
+    name = "CollectionStack",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(4f, 3f)
+        lineTo(20f, 3f)
+        lineTo(20f, 5f)
+        lineTo(4f, 5f)
+        close()
+        moveTo(3f, 7f)
+        lineTo(21f, 7f)
+        lineTo(21f, 9f)
+        lineTo(3f, 9f)
+        close()
+        moveTo(2f, 11f)
+        lineTo(22f, 11f)
+        lineTo(22f, 21f)
+        lineTo(2f, 21f)
+        close()
+    }
+}.build()
+
+internal val CollectionGridIcon = collectionLayoutIcon(grid = true)
+internal val CollectionListIcon = collectionLayoutIcon(grid = false)
+
+private fun collectionLayoutIcon(grid: Boolean): ImageVector = ImageVector.Builder(
+    name = if (grid) "CollectionGrid" else "CollectionList",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(fill = SolidColor(Color.Black)) {
+        if (grid) {
+            for (x in listOf(3f, 13f)) {
+                for (y in listOf(3f, 13f)) {
+                    moveTo(x, y)
+                    lineTo(x + 8f, y)
+                    lineTo(x + 8f, y + 8f)
+                    lineTo(x, y + 8f)
+                    close()
+                }
+            }
+        } else {
+            for (y in listOf(5f, 11f, 17f)) {
+                moveTo(3f, y)
+                lineTo(5f, y)
+                lineTo(5f, y + 2f)
+                lineTo(3f, y + 2f)
+                close()
+                moveTo(8f, y)
+                lineTo(21f, y)
+                lineTo(21f, y + 2f)
+                lineTo(8f, y + 2f)
+                close()
+            }
+        }
+    }
+}.build()
+
 private fun collectionTransferIcon(importing: Boolean): ImageVector = ImageVector.Builder(
     name = if (importing) "CollectionImport" else "CollectionExport",
     defaultWidth = 24.dp,
@@ -117,6 +181,8 @@ internal fun CollectionsAdminRootPage(
     modifier: Modifier = Modifier,
     actions: List<CollectionsAdminMenuAction>,
     onCreate: (() -> Unit)? = null,
+    showGrid: Boolean = true,
+    onLayoutChange: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -132,6 +198,8 @@ internal fun CollectionsAdminRootPage(
             onBack = onBack,
             actions = actions,
             onCreate = onCreate,
+            showGrid = showGrid,
+            onLayoutChange = onLayoutChange,
         )
         content()
     }
@@ -143,6 +211,8 @@ internal fun CollectionsAdminRootHeader(
     onBack: () -> Unit,
     actions: List<CollectionsAdminMenuAction>,
     onCreate: (() -> Unit)? = null,
+    showGrid: Boolean = true,
+    onLayoutChange: (() -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
     DefaultSkinSecondaryHeader(
@@ -150,6 +220,16 @@ internal fun CollectionsAdminRootHeader(
         onBack = onBack,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
+        if (onLayoutChange != null) {
+            DefaultSkinToolbarAction(onClick = onLayoutChange, filled = false) {
+                Icon(
+                    imageVector = if (showGrid) CollectionListIcon else CollectionGridIcon,
+                    contentDescription = stringResource(
+                        if (showGrid) MR.strings.action_display_list else MR.strings.action_display_grid,
+                    ),
+                )
+            }
+        }
         if (onCreate != null) {
             DefaultSkinToolbarAction(onClick = onCreate) {
                 Icon(
