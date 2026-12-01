@@ -221,21 +221,19 @@ internal fun CanonicalDetailsHero(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Row),
                 ) {
-                    if (state.hasReadableChapters) {
-                        DefaultSkinPrimaryButton(
-                            text = stringResource(
-                                if (state.hasReadingProgress) {
-                                    MR.strings.tsuzuki_details_continue_reading
-                                } else {
-                                    MR.strings.tsuzuki_details_start_reading
-                                },
-                            ),
-                            onClick = onReadTitle,
-                            enabled = !state.readingStartInProgress,
-                            modifier = Modifier.weight(1f),
-                            minimumHeight = 52.dp,
-                        )
-                    }
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(
+                            if (state.hasReadingProgress) {
+                                MR.strings.tsuzuki_details_continue_reading
+                            } else {
+                                MR.strings.tsuzuki_details_start_reading
+                            },
+                        ),
+                        onClick = onReadTitle,
+                        enabled = state.hasReadableChapters && !state.readingStartInProgress,
+                        modifier = Modifier.weight(1f),
+                        minimumHeight = 52.dp,
+                    )
                     IconButton(
                         onClick = if (state.libraryEntry == null) onAddToLibrary else onRemoveFromLibrary,
                         enabled = !state.libraryMutationInProgress,
