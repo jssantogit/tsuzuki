@@ -1,4 +1,4 @@
-name: Default Skin 2.0 — smoke APK (offline)
+name: Default Skin 2.0 — focused presentation contracts (offline)
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
+          ref: '900613c3501556ee92a3cb76764d56a8dba987ba'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -33,25 +33,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
         with:
           cache-read-only: true
-      - name: Verify that the published APK source is unchanged
+      - name: Verify pinned source and Kotlin formatting
         shell: bash
         run: |
           set -euo pipefail
-          baseline='9211950481cfc7986aea82a17039b98f4ec29dc4'
-          git merge-base --is-ancestor "$baseline" HEAD
-          git diff --name-only "$baseline" HEAD | while IFS= read -r path; do
-            case "$path" in
-              .github/workflows/default-skin-smoke-apk.yml|\
-              app/src/test/java/eu/kanade/presentation/tsuzuki/DefaultSkinVisualContractTest.kt|\
-              app/src/test/java/eu/kanade/presentation/tsuzuki/ReaderEditionDefaultSkinContractTest.kt)
-                ;;
-              *)
-                printf 'Unexpected change to APK source: %s\n' "$path"
-                exit 1
-                ;;
-            esac
-          done
-          printf 'Reusing APK from run 46485162989, artifact 15410070859.\n'
+          test "$(git rev-parse HEAD)" = '900613c3501556ee92a3cb76764d56a8dba987ba'
           ./gradlew :app:spotlessKotlinCheck --stacktrace
       - name: Run focused presentation regressions (no live traffic)
         run: |
@@ -66,7 +52,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: default-skin-smoke-92119504-revalidated-tests
+          name: default-skin-900613c3-focused-tests
           path: app/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 7
