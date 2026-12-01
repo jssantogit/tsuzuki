@@ -576,6 +576,8 @@ def aggregate(catalog, reader=False, focused=False, cohort=None):
     owners, plan_digest=scope(catalog, cohort)
     complete = True
     decoded = 0
+    release_correlated = 0
+    release_expected = 0
     source_rows = []
     for shard in range(3):
         if not expected_indices(shard, focused):
@@ -598,6 +600,9 @@ def aggregate(catalog, reader=False, focused=False, cohort=None):
             stage = report.get("restore", {}).get("reader", {})
             rows = stage.get("works", [])
             decoded += sum(r.get("status") == "FIRST_PAGE_DECODED" for r in rows)
+            release_rows = stage.get("releaseEvidence", {}).get("rows", [])
+            release_correlated += sum(row.get("inventoryMatch") == "EXACT" for row in release_rows)
+            release_expected += len(expected)
             if (report.get("readerProbe") != "RESTORED_FIRST_PAGE" or stage.get("complete") is not True
                     or stage.get("processOk") is not True or stage.get("invalid") != 0
                     or [r.get("index") for r in rows] != expected
@@ -622,6 +627,11 @@ def aggregate(catalog, reader=False, focused=False, cohort=None):
                 print(f"MANGAALL_SOURCE_SUMMARY|source={source}|status={status}|count={count}|inventory=NOT_PROVEN")
     if reader:
         print(f"MANGAALL_CANONICAL_READER|decoded={decoded}|expected={total}|ui=NOT_TESTED")
+        release_status = "CORRELATED" if release_correlated == release_expected else "NOT_CORRELATED"
+        print(
+            f"MANGAALL_READER_RELEASE_SUMMARY|status={release_status}"
+            f"|correlated={release_correlated}|expected={release_expected}"
+        )
     print(f"MANGAALL_CANONICAL_PERSISTENCE|outcome={'PASS' if complete else 'RED'}"
           f"|expected={total}|readerUI=NOT_TESTED|editorialEditionEquivalence=NOT_PROVEN|signed=NO")
     return complete
@@ -714,13 +724,41 @@ def selftest():
     assert not parse_phase(second.replace("index=10", "index=11"), 0, "RESTORE", True)["complete"]
     assert not parse_phase(second.replace("RESTORED", "NO_COLLECTED_RECEIPT"), 0, "RESTORE", True)["complete"]
     assert not parse_phase(first.replace("catalog=mangaupdates","catalog=shikimori"), 0, "COLLECT", True)["complete"]
-    reader_log = "\n".join(f"MANGAALL_CANONICAL_READER|index={i}|outcome=FIRST_PAGE_DECODED|catalog=mangaupdates|ui=NOT_TESTED" for i in range(1, 11))
-    r["reader"] = parse_reader(reader_log, 0, r, True, "mangaupdates", None)
+    release_hid = "a" * 64
+    release_digest = "b" * 64
+    inventory_log = "\n".join(
+        f"MANGAALL_HID_INVENTORY|index={i}|source=mangadex|hid={release_hid}"
+        f"|outcome=TERMINAL_MAPPED|pages=1|observations=1|mapped=1"
+        f"|chapterOneReleaseDigests={release_digest}"
+        for i in range(1, 11)
+    )
+    reader_inventory = collect_inventory_evidence(inventory_log, set(range(1, 11)))
+    assert reader_inventory["status"] == "VALID"
+    reader_log = "\n".join(
+        f"MANGAALL_CANONICAL_READER|index={i}|outcome=FIRST_PAGE_DECODED|catalog=mangaupdates|ui=NOT_TESTED\n"
+        f"MANGAALL_READER_RELEASE|index={i}|source=mangadex|hid={release_hid}|release={release_digest}"
+        for i in range(1, 11)
+    )
+    r["reader"] = parse_reader(
+        reader_log, 0, r, True, "mangaupdates", None, reader_inventory=reader_inventory
+    )
     assert evaluate(0, c, r, True, reader=True)["outcome"] == "PASS"
-    assert not parse_reader(reader_log+"\n"+reader_log, 0, r, True, "mangaupdates", None)["complete"]
-    assert not parse_reader(reader_log.replace("index=10", "index=11"), 0, r, True, "mangaupdates", None)["complete"]
-    assert not parse_reader(reader_log, 0, parse_phase(second.replace("RESTORED", "NO_COLLECTED_RECEIPT"), 0, "RESTORE", True), True, "mangaupdates", None)["complete"]
-    assert not parse_reader(reader_log.replace("FIRST_PAGE_DECODED", "LOADER_FAILED"), 0, r, True, "mangaupdates", None)["complete"]
+    assert not parse_reader(
+        reader_log + "\n" + reader_log, 0, r, True, "mangaupdates", None,
+        reader_inventory=reader_inventory,
+    )["complete"]
+    assert not parse_reader(
+        reader_log.replace("index=10", "index=11"), 0, r, True, "mangaupdates", None,
+        reader_inventory=reader_inventory,
+    )["complete"]
+    assert not parse_reader(
+        reader_log, 0, parse_phase(second.replace("RESTORED", "NO_COLLECTED_RECEIPT"), 0, "RESTORE", True),
+        True, "mangaupdates", None, reader_inventory=reader_inventory,
+    )["complete"]
+    assert not parse_reader(
+        reader_log.replace("FIRST_PAGE_DECODED", "LOADER_FAILED"), 0, r, True, "mangaupdates", None,
+        reader_inventory=reader_inventory,
+    )["complete"]
     diagnostic = "MANGAALL_CANONICAL_DIAGNOSTIC|index=1|chapters=10|chapterOne=1|evidence=20|associations=2|verified=2|dexOptions=1|dotOptions=2|rivalReleaseRefs=1"
     assert collect_diagnostics(diagnostic, 0)[0]["rivalReleaseRefs"] == 1
     assert collect_diagnostics(diagnostic+"\n"+diagnostic, 0) == []
@@ -756,9 +794,17 @@ def selftest():
     fr = parse_phase(subset.replace("COLLECT", "RESTORE").replace("RESTOREED", "RESTORED").replace("pid=123", "pid=456"),
                      0, "RESTORE", True, focused=True)
     assert fr["complete"]
+    focused_indices = expected_indices(0, True)
     focused_reader = "\n".join(line for line in reader_log.splitlines()
-                               if any(f"|index={i}|" in line for i in expected_indices(0, True)))
-    fr["reader"] = parse_reader(focused_reader, 0, fr, True, "mangaupdates", None, focused=True)
+                               if any(f"|index={i}|" in line for i in focused_indices))
+    focused_inventory = dict(
+        status="VALID",
+        rows=[row for row in reader_inventory["rows"] if row["index"] in focused_indices],
+    )
+    fr["reader"] = parse_reader(
+        focused_reader, 0, fr, True, "mangaupdates", None,
+        focused=True, reader_inventory=focused_inventory,
+    )
     assert evaluate(0, fc, fr, True, reader=True, focused=True)["outcome"] == "PASS"
     assert evaluate(0, fc, fr, True, reader=True, focused=True)["scope"] != receipt_scope(False)
     assert not parse_reader(reader_log, 0, fr, True, "mangaupdates", None, focused=True)["complete"]
@@ -784,10 +830,13 @@ def selftest():
     jc = parse_phase(japanese_sample("COLLECT", "COLLECTED", 321), 0, "COLLECT", True, "explicit_plan", owners)
     jr = parse_phase(japanese_sample("RESTORE", "RESTORED", 654), 0, "RESTORE", True, "explicit_plan", owners)
     japanese_reader = "\n".join(
-        f"MANGAALL_CANONICAL_READER|index={i}|outcome=FIRST_PAGE_DECODED|catalog={owners[i]}|ui=NOT_TESTED"
+        f"MANGAALL_CANONICAL_READER|index={i}|outcome=FIRST_PAGE_DECODED|catalog={owners[i]}|ui=NOT_TESTED\n"
+        f"MANGAALL_READER_RELEASE|index={i}|source=mangadex|hid={release_hid}|release={release_digest}"
         for i in range(1, 11)
     )
-    jr["reader"] = parse_reader(japanese_reader, 0, jr, True, "explicit_plan", owners)
+    jr["reader"] = parse_reader(
+        japanese_reader, 0, jr, True, "explicit_plan", owners, reader_inventory=reader_inventory
+    )
     jp = evaluate(0, jc, jr, True, "explicit_plan", True, cohort=new)
     assert jp["outcome"] == "PASS" and jp["corpusSha256"] == new.digest
     assert jp["scope"] == receipt_scope(False, new) and jp["planSha256"] == plan_digest
