@@ -98,8 +98,9 @@ class SnapshotDiagnosticTest(unittest.TestCase):
         event = dict(operationId="11111111-1111-1111-1111-111111111111",
                      operation="NEXT", stage="PAGE", failure="RESOURCE_LIMIT")
         self.assertEqual(verify_snapshot_diagnostics(dict(
-            snapshotFailures=[event] * 24, snapshotFailureOverflow=True)), ([event] * 24, True))
-        for events, overflow in (([event], True), ([event] * 25, True), ([], "false")):
+            snapshotFailures=[dict(event, operationId=f"{i:08x}-1111-1111-1111-111111111111")
+                              for i in range(24)], snapshotFailureOverflow=True))[1], True)
+        for events, overflow in (([event], True), ([event] * 25, True), ([], "false"), ([event, event], False)):
             with self.subTest(overflow=overflow), self.assertRaises(AssertionError):
                 verify_snapshot_diagnostics(dict(snapshotFailures=events, snapshotFailureOverflow=overflow))
 
@@ -145,6 +146,39 @@ class SnapshotHttpDiagnosticTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify_snapshot_http_diagnostics(dict(
                 snapshotHttpDiagnostics=events[:2], snapshotHttpDiagnosticOverflow=True))
+
+    def test_truncated_trace_does_not_invent_final_outcome(self):
+        redirect = self.event("SUCCEEDED", 302)
+        snapshot = [dict(operationId=redirect["requestContextId"], stage="TRANSPORT", failure="HOST_SERVICE")]
+        result = correlate_snapshot_http(snapshot, [self.event("STARTED"), redirect], True)[0]
+        self.assertFalse(result["httpTraceComplete"])
+        self.assertIsNone(result["httpStatus"])
+        self.assertIsNone(result["httpOutcome"])
+        refusal = self.event("FAILED", 403, "HTTP_STATUS")
+        result = correlate_snapshot_http(snapshot, [self.event("STARTED"), refusal], True)[0]
+        self.assertEqual(result["observedRefusalStatuses"], [403])
+        self.assertIsNone(result["httpStatus"])
+
+    def test_overflow_does_not_excuse_corrupt_hop(self):
+        events = []
+        for i in range(31):
+            operation = f"{i:08x}-2222-2222-2222-222222222222"
+            events.extend([self.event("STARTED", operation=operation),
+                           self.event("SUCCEEDED", 200, operation=operation)])
+        for tail in ([self.event("FAILED", 403, "HTTP_STATUS"), self.event("STARTED")],
+                     [self.event("STARTED"), self.event("FAILED", 403, "HTTP_STATUS",
+                                                       context="99999999-1111-1111-1111-111111111111")]):
+            with self.assertRaises(AssertionError):
+                verify_snapshot_http_diagnostics(dict(snapshotHttpDiagnostics=events + tail,
+                                                       snapshotHttpDiagnosticOverflow=True))
+
+    def test_successful_transport_hop_cannot_explain_transport_failure(self):
+        success = self.event("SUCCEEDED", 302)
+        snapshot = [dict(operationId=success["requestContextId"], stage="TRANSPORT", failure="HOST_SERVICE")]
+        result = correlate_snapshot_http(snapshot, [self.event("STARTED"), success])[0]
+        self.assertFalse(result["httpTraceComplete"])
+        self.assertIsNone(result["httpStatus"])
+
 
 if __name__ == "__main__":
     unittest.main()

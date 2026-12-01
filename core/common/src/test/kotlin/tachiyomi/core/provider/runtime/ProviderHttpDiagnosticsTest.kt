@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 class ProviderHttpDiagnosticsTest {
 
     @Test
-    fun `http diagnostics classify response body deadline without leaking path or query`() = runBlocking {
+    fun `http diagnostics classify response body deadline without leaking path or query`(): Unit = runBlocking {
         val server = MockWebServer()
         server.enqueue(
             MockResponse.Builder()
@@ -69,7 +69,7 @@ class ProviderHttpDiagnosticsTest {
     }
 
     @Test
-    fun `http resource diagnostics preserve the snapshot request context for a refused response`() = runBlocking {
+    fun `http resource diagnostics preserve the snapshot request context for a refused response`(): Unit = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse.Builder().code(403).body("refused").build())
         server.start()

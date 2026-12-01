@@ -128,6 +128,7 @@ def verify_snapshot_diagnostics(capture):
         assert event["operation"] in {"START", "NEXT"}
         assert event["stage"] in SNAPSHOT_STAGES
         assert event["failure"] in SNAPSHOT_FAILURES
+    assert len({event["operationId"] for event in events}) == len(events)
     return events, overflow
 
 
@@ -154,30 +155,45 @@ def verify_snapshot_http_diagnostics(capture):
         else:
             assert event["failureFamily"] is not None
         groups.setdefault(event["operationId"], []).append(event)
-    if not overflow:
-        for group in groups.values():
-            assert len(group) == 2
-            assert group[0]["phase"] == "STARTED"
+    # Even a truncated stream is a prefix, never permission to accept
+    # duplicate terminal events, mismatched contexts or terminal-only hops.
+    for group in groups.values():
+        assert 1 <= len(group) <= 2
+        assert group[0]["phase"] == "STARTED"
+        if len(group) == 1:
+            assert overflow
+        else:
             assert group[1]["phase"] in {"SUCCEEDED", "FAILED"}
             assert group[0]["requestContextId"] == group[1]["requestContextId"]
+            assert group[0]["timeoutMs"] == group[1]["timeoutMs"]
     return events, overflow
 
 
-def correlate_snapshot_http(snapshot_failures, http_events):
+def correlate_snapshot_http(snapshot_failures, http_events, http_overflow=False):
     correlations = []
     for failure in snapshot_failures:
         matched = [event for event in http_events
                    if event["requestContextId"] == failure["operationId"]]
         terminal = [event for event in matched if event["phase"] in {"SUCCEEDED", "FAILED"}]
+        # A successful redirect is not the final outcome; an overflowed
+        # trace can hide the decisive hop. Report observed refusal separately.
         last = terminal[-1] if terminal else None
+        complete = bool(matched) and not http_overflow and matched[-1]["phase"] in {"SUCCEEDED", "FAILED"}
+        if complete and last["phase"] == "SUCCEEDED" and failure["stage"] == "TRANSPORT":
+            complete = False
+        final = last if complete else None
+        refusals = sorted({event["statusCode"] for event in terminal
+                           if event["statusCode"] in (401, 403, 429)})
         correlations.append(dict(
             operationId=failure["operationId"],
             stage=failure["stage"],
             hostFailure=failure["failure"],
             httpDiagnosticObserved=bool(matched),
-            httpOutcome=last["phase"] if last else None,
-            httpFailureFamily=last["failureFamily"] if last and last["phase"] == "FAILED" else None,
-            httpStatus=last["statusCode"] if last else None,
+            httpTraceComplete=complete,
+            observedRefusalStatuses=refusals,
+            httpOutcome=final["phase"] if final else None,
+            httpFailureFamily=final["failureFamily"] if final and final["phase"] == "FAILED" else None,
+            httpStatus=final["statusCode"] if final else None,
         ))
     return correlations
 
@@ -219,7 +235,7 @@ def main(case, preflight_only=False):
         planned, skipped = verify_inventory_partition(capture)
         snapshot_failures, snapshot_overflow = verify_snapshot_diagnostics(capture)
         snapshot_http, snapshot_http_overflow = verify_snapshot_http_diagnostics(capture)
-        snapshot_correlations = correlate_snapshot_http(snapshot_failures, snapshot_http)
+        snapshot_correlations = correlate_snapshot_http(snapshot_failures, snapshot_http, snapshot_http_overflow)
     finally:
         adb("shell","am","force-stop",APP,check=False)
         adb("shell","pm","clear",APP,check=False)
