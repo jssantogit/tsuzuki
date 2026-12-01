@@ -625,24 +625,6 @@ private fun CollectionCard(
 ) {
     val collection = graph.collection
     val colors = defaultSkinColors()
-    val newFolderAction = if (collection.origin == CollectionOrigin.USER) {
-        listOf(
-            CollectionsAdminMenuAction(
-                title = stringResource(MR.strings.tsuzuki_collections_new_folder),
-                icon = MaterialSymbols.Rounded.Add,
-                onClick = {
-                    onEdit(
-                        EditorDialog.CreateFolder(
-                            collectionId = collection.id,
-                            parentFolderId = null,
-                        ),
-                    )
-                },
-            ),
-        )
-    } else {
-        emptyList()
-    }
     val editAction = if (collection.origin == CollectionOrigin.USER) {
         listOf(
             CollectionsAdminMenuAction(
@@ -690,7 +672,7 @@ private fun CollectionCard(
             },
         ),
     )
-    val menuActions = newFolderAction + editAction + commonActions
+    val menuActions = editAction + commonActions
     val identity: @Composable () -> Unit = {
         Text(
             text = collection.title,
