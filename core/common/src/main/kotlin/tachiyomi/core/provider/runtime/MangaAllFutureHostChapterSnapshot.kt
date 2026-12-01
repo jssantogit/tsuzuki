@@ -38,6 +38,7 @@ internal class MangaAllFutureHostChapterSnapshot(
     private val generation: () -> String = {
         UUID.randomUUID().toString().replace("-", "").take(16)
     },
+    private val diagnosticSink: (MangaAllSnapshotDiagnostic) -> Unit = {},
 ) {
     init {
         require(owner.providerId == "app.tsuzuki.mangaall") {
@@ -50,109 +51,126 @@ internal class MangaAllFutureHostChapterSnapshot(
         ignoreUnknownKeys = false
     }
 
-    suspend fun start(workId: String, language: String): MangaAllFutureChapterPage = lock.withLock {
-        val id = requireScope(workId, language)
-        val url = "https://mangadot.net/api/manga/" + id + "/chapters/list?lang=" + language
-        // getResource uses the normal origin/DNS/redirect/cookie policy; its
-        // bytes never cross the 192 KiB HTTP text or 256 KiB JS IPC boundary.
-        val handle = http.getResource(url)
-        val bytes = try {
-            resources.read(owner, handle, ProviderResourceKind.HTML)
-        } finally {
-            resources.release(owner, handle)
-        }
-        if (bytes.size > MAX_SOURCE_BYTES) fail("SOURCE_SNAPSHOT_TOO_LARGE")
-        val sourceText = try {
-            bytes.decodeToString(throwOnInvalidSequence = true)
-        } catch (_: Exception) {
-            fail("INVALID_SOURCE_JSON_ARRAY")
-        }
-        val source = try {
-            json.parseToJsonElement(sourceText) as? JsonArray
-                ?: fail("INVALID_SOURCE_JSON_ARRAY")
-        } catch (_: Exception) {
-            fail("INVALID_SOURCE_JSON_ARRAY")
-        }
-        if (source.size > MAX_ROWS) fail("SOURCE_TOO_MANY_ROWS")
-        val tuples = compact(source, language)
-        val nonce = generation()
-        if (!NONCE.matches(nonce)) fail("INVALID_SNAPSHOT_GENERATION")
-        val now = clock()
-        if (now < 0 || now > Long.MAX_VALUE - TTL_MS) fail("INVALID_SNAPSHOT_CLOCK")
+    suspend fun start(workId: String, language: String): MangaAllFutureChapterPage =
+        observeMangaAllSnapshot(MangaAllSnapshotOperation.START, diagnosticSink) { mark ->
+            lock.withLock {
+                val id = requireScope(workId, language)
+                val url = "https://mangadot.net/api/manga/" + id + "/chapters/list?lang=" + language
+                // getResource uses the normal origin/DNS/redirect/cookie policy; its
+                // bytes never cross the 192 KiB HTTP text or 256 KiB JS IPC boundary.
+                mark(MangaAllSnapshotStage.TRANSPORT)
+                val handle = http.getResource(url)
+                mark(MangaAllSnapshotStage.RESOURCE)
+                val bytes = try {
+                    resources.read(owner, handle, ProviderResourceKind.HTML)
+                } finally {
+                    resources.release(owner, handle)
+                }
+                if (bytes.size > MAX_SOURCE_BYTES) fail("SOURCE_SNAPSHOT_TOO_LARGE")
+                mark(MangaAllSnapshotStage.PARSE)
+                val sourceText = try {
+                    bytes.decodeToString(throwOnInvalidSequence = true)
+                } catch (_: Exception) {
+                    fail("INVALID_SOURCE_JSON_ARRAY")
+                }
+                val source = try {
+                    json.parseToJsonElement(sourceText) as? JsonArray
+                        ?: fail("INVALID_SOURCE_JSON_ARRAY")
+                } catch (_: Exception) {
+                    fail("INVALID_SOURCE_JSON_ARRAY")
+                }
+                if (source.size > MAX_ROWS) fail("SOURCE_TOO_MANY_ROWS")
+                mark(MangaAllSnapshotStage.COMPACT)
+                val tuples = compact(source, language)
+                mark(MangaAllSnapshotStage.STORAGE_PREPARE)
+                val nonce = generation()
+                if (!NONCE.matches(nonce)) fail("INVALID_SNAPSHOT_GENERATION")
+                val now = clock()
+                if (now < 0 || now > Long.MAX_VALUE - TTL_MS) fail("INVALID_SNAPSHOT_CLOCK")
 
-        val parts = makeParts(tuples)
-        val ranges = parts.map { it.size }
-        val index = JsonObject(
-            mapOf(
-                "v" to JsonPrimitive(1),
-                "workId" to JsonPrimitive(workId),
-                "language" to JsonPrimitive(language),
-                "generation" to JsonPrimitive(nonce),
-                "expiresAt" to JsonPrimitive(now + TTL_MS),
-                "count" to JsonPrimitive(tuples.size),
-                "completed" to JsonPrimitive(false),
-                "ranges" to JsonArray(ranges.map(::JsonPrimitive)),
-            ),
-        ).toString()
-        val values = parts.map { p ->
-            JsonObject(
-                mapOf(
-                    "generation" to JsonPrimitive(nonce),
-                    "rows" to JsonArray(p),
-                ),
-            ).toString()
-        }
-        val allValues = values + index
-        if (allValues.any { it.length > MAX_STORAGE_VALUE || byteSize(it) > MAX_STORAGE_VALUE } ||
-            allValues.sumOf(String::length) > MAX_STORAGE_TOTAL ||
-            allValues.sumOf(::byteSize) > MAX_STORAGE_TOTAL
-        ) {
-            fail("SNAPSHOT_EXCEEDS_PROVIDER_STORAGE_QUOTA")
-        }
+                val parts = makeParts(tuples)
+                val ranges = parts.map { it.size }
+                val index = JsonObject(
+                    mapOf(
+                        "v" to JsonPrimitive(1),
+                        "workId" to JsonPrimitive(workId),
+                        "language" to JsonPrimitive(language),
+                        "generation" to JsonPrimitive(nonce),
+                        "expiresAt" to JsonPrimitive(now + TTL_MS),
+                        "count" to JsonPrimitive(tuples.size),
+                        "completed" to JsonPrimitive(false),
+                        "ranges" to JsonArray(ranges.map(::JsonPrimitive)),
+                    ),
+                ).toString()
+                val values = parts.map { p ->
+                    JsonObject(
+                        mapOf(
+                            "generation" to JsonPrimitive(nonce),
+                            "rows" to JsonArray(p),
+                        ),
+                    ).toString()
+                }
+                val allValues = values + index
+                if (allValues.any { it.length > MAX_STORAGE_VALUE || byteSize(it) > MAX_STORAGE_VALUE } ||
+                    allValues.sumOf(String::length) > MAX_STORAGE_TOTAL ||
+                    allValues.sumOf(::byteSize) > MAX_STORAGE_TOTAL
+                ) {
+                    fail("SNAPSHOT_EXCEEDS_PROVIDER_STORAGE_QUOTA")
+                }
 
-        // Atomically replace only this scope; prune expired snapshots without
-        // evicting active foreign scopes or unrelated Provider storage.
-        try {
-            storage.replaceFutureMangaAllChapterSnapshot(workId, language, now, index, values)
-        } catch (_: ProviderHostServiceException) {
-            fail("SNAPSHOT_STORAGE_WRITE_FAILED")
+                // Atomically replace only this scope; prune expired snapshots without
+                // evicting active foreign scopes or unrelated Provider storage.
+                mark(MangaAllSnapshotStage.STORAGE_WRITE)
+                try {
+                    storage.replaceFutureMangaAllChapterSnapshot(workId, language, now, index, values)
+                } catch (_: ProviderHostServiceException) {
+                    fail("SNAPSHOT_STORAGE_WRITE_FAILED")
+                }
+                // Another Android process could replace this exact scope between
+                // index/part reads. Never return rows from a different generation.
+                mark(MangaAllSnapshotStage.INDEX)
+                val committed = readIndex(workId, language)
+                if (committed.workId != workId ||
+                    committed.language != language ||
+                    committed.generation != nonce
+                ) {
+                    fail("STALE_CHAPTER_SNAPSHOT")
+                }
+                mark(MangaAllSnapshotStage.PAGE)
+                page(workId, language, 0, committed)
+            }
         }
-        // Another Android process could replace this exact scope between
-        // index/part reads. Never return rows from a different generation.
-        val committed = readIndex(workId, language)
-        if (committed.workId != workId ||
-            committed.language != language ||
-            committed.generation != nonce
-        ) {
-            fail("STALE_CHAPTER_SNAPSHOT")
-        }
-        page(workId, language, 0, committed)
-    }
 
     suspend fun next(
         workId: String,
         language: String,
         cursor: String,
-    ): MangaAllFutureChapterPage = lock.withLock {
-        requireScope(workId, language)
-        val index = readIndex(workId, language)
-        if (index.workId != workId || index.language != language) {
-            fail("STALE_OR_FOREIGN_CHAPTER_CURSOR")
+    ): MangaAllFutureChapterPage =
+        observeMangaAllSnapshot(MangaAllSnapshotOperation.NEXT, diagnosticSink) { mark ->
+            lock.withLock {
+                requireScope(workId, language)
+                mark(MangaAllSnapshotStage.INDEX)
+                val index = readIndex(workId, language)
+                mark(MangaAllSnapshotStage.CURSOR)
+                if (index.workId != workId || index.language != language) {
+                    fail("STALE_OR_FOREIGN_CHAPTER_CURSOR")
+                }
+                if (clock() > index.expiresAt) fail("EXPIRED_CHAPTER_SNAPSHOT")
+                val match = CURSOR.matchEntire(cursor)
+                    ?: fail("STALE_OR_FOREIGN_CHAPTER_CURSOR")
+                val position = match.groupValues[4].toIntOrNull()
+                    ?: fail("INVALID_CHAPTER_CURSOR")
+                if (match.groupValues[1] != workId.removePrefix("mangadot:") ||
+                    match.groupValues[2] != language ||
+                    match.groupValues[3] != index.generation
+                ) {
+                    fail("STALE_OR_FOREIGN_CHAPTER_CURSOR")
+                }
+                if (position !in 0 until index.count) fail("CHAPTER_CURSOR_OUT_OF_BOUNDS")
+                mark(MangaAllSnapshotStage.PAGE)
+                page(workId, language, position, index)
+            }
         }
-        if (clock() > index.expiresAt) fail("EXPIRED_CHAPTER_SNAPSHOT")
-        val match = CURSOR.matchEntire(cursor)
-            ?: fail("STALE_OR_FOREIGN_CHAPTER_CURSOR")
-        val position = match.groupValues[4].toIntOrNull()
-            ?: fail("INVALID_CHAPTER_CURSOR")
-        if (match.groupValues[1] != workId.removePrefix("mangadot:") ||
-            match.groupValues[2] != language ||
-            match.groupValues[3] != index.generation
-        ) {
-            fail("STALE_OR_FOREIGN_CHAPTER_CURSOR")
-        }
-        if (position !in 0 until index.count) fail("CHAPTER_CURSOR_OUT_OF_BOUNDS")
-        page(workId, language, position, index)
-    }
 
     private suspend fun page(
         workId: String,

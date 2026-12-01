@@ -12,6 +12,7 @@ import tachiyomi.core.provider.runtime.DefaultProviderDomHostService
 import tachiyomi.core.provider.runtime.DefaultProviderHttpHostService
 import tachiyomi.core.provider.runtime.FileProviderStorageHostService
 import tachiyomi.core.provider.runtime.MangaAllFutureSnapshotServiceFactory
+import tachiyomi.core.provider.runtime.MangaAllSnapshotDiagnostic
 import tachiyomi.core.provider.runtime.ProviderBrowserHostService
 import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderHostServices
@@ -137,6 +138,7 @@ class ProviderHostInvocationFactory(
     private val p2pServiceFactory: (String) -> ProviderP2pHostService? = { null },
     private val approvedP2pServiceFactory: ((String, ProviderP2pAcquireRequest?) -> ProviderP2pHostService?)? = null,
     val managedFiles: ProviderManagedFileStore = ProviderManagedFileStore(context.applicationContext),
+    private val snapshotDiagnosticSink: (MangaAllSnapshotDiagnostic) -> Unit = {},
 ) {
 
     private val context = context.applicationContext
@@ -228,6 +230,7 @@ class ProviderHostInvocationFactory(
                 http = http ?: throw SecurityException("Future MangaALL snapshot requires permitted HTTP origin"),
                 resources = resources,
                 storage = FileProviderStorageHostService(storageRoot, policy.providerId),
+                diagnosticSink = snapshotDiagnosticSink,
             )
         } else {
             null

@@ -53,6 +53,7 @@ class MangaAllFutureHostChapterSnapshotTest {
     private fun fixture(
         existingStorage: FileProviderStorageHostService? = null,
         expectedUrl: String = "https://mangadot.net/api/manga/131/chapters/list?lang=en",
+        diagnosticSink: (MangaAllSnapshotDiagnostic) -> Unit = {},
         rawSource: () -> String,
     ): Pair<MangaAllFutureHostChapterSnapshot, () -> Int> {
         val owner = ProviderResourceOwner(providerId, "test-invocation")
@@ -82,6 +83,7 @@ class MangaAllFutureHostChapterSnapshotTest {
             ),
             clock = { now },
             generation = nextNonce,
+            diagnosticSink = diagnosticSink,
         )
         return service to { calls }
     }
@@ -691,5 +693,46 @@ class MangaAllFutureHostChapterSnapshotTest {
             }
         }
         calls() shouldBe 1
+    }
+
+    @Test
+    fun snapshot_diagnostics_distinguish_transport_parse_and_cursor_without_exposing_messages(): Unit = runBlocking {
+        val events = mutableListOf<MangaAllSnapshotDiagnostic>()
+        val (transport, _) = fixture(diagnosticSink = { events += it }) {
+            throw ProviderHostServiceException("opaque fixture detail")
+        }
+        val transportError = runCatching { transport.start("mangadot:131", "en") }.exceptionOrNull()
+        (transportError is ProviderHostServiceException) shouldBe true
+        events.single() shouldBe MangaAllSnapshotDiagnostic(
+            MangaAllSnapshotOperation.START,
+            MangaAllSnapshotStage.TRANSPORT,
+            MangaAllSnapshotFailure.HOST_SERVICE,
+        )
+        events.clear()
+        val (invalid, _) = fixture(diagnosticSink = { events += it }) { "{}" }
+        (runCatching { invalid.start("mangadot:131", "en") }.exceptionOrNull() is
+            ProviderHostServiceException) shouldBe true
+        events.single().stage shouldBe MangaAllSnapshotStage.PARSE
+        events.clear()
+        val (valid, _) = fixture(diagnosticSink = { events += it }) { source(400, 0) }
+        val first = valid.start("mangadot:131", "en")
+        events shouldBe emptyList()
+        runCatching { valid.next("mangadot:131", "en", "bad-cursor") }.isFailure shouldBe true
+        events.single().operation shouldBe MangaAllSnapshotOperation.NEXT
+        events.single().stage shouldBe MangaAllSnapshotStage.CURSOR
+        valid.next("mangadot:131", "en", first.nextCursor!!).items.isNotEmpty() shouldBe true
+        events.size shouldBe 1
+    }
+
+    @Test
+    fun snapshot_observer_cannot_replace_original_failure_or_report_cancellation(): Unit = runBlocking {
+        val original = ProviderHostServiceException("original fixture error")
+        val (service, _) = fixture(diagnosticSink = { error("observer failed") }) { throw original }
+        runCatching { service.start("mangadot:131", "en") }.exceptionOrNull() shouldBe original
+        val events = mutableListOf<MangaAllSnapshotDiagnostic>()
+        val cancelled = kotlinx.coroutines.CancellationException("fixture")
+        val (cancelledService, _) = fixture(diagnosticSink = { events += it }) { throw cancelled }
+        runCatching { cancelledService.start("mangadot:131", "en") }.exceptionOrNull() shouldBe cancelled
+        events shouldBe emptyList()
     }
 }
