@@ -3,12 +3,13 @@
 import unittest
 from run_canonical_v2_pending_capture import verify_inventory_partition
 
-A, B, C = "mangadex:a", "mangadot:2", "mangadot:3"
+A, B, C = "mangadex:00000000-0000-0000-0000-000000000001", "mangadot:2", "mangadot:3"
 
 
 def capture(attempted=(), skipped=(), receipts=(), planned=(A, B, C)):
     return dict(
-        discovery=dict(candidates=[dict(hid=h) for h in (A, B, C)], queryReceipts=list(receipts)),
+        discovery=dict(candidates=[dict(hid=h, title="Work", aliases=[]) for h in (A, B, C)],
+                       queries=["Work"], queryReceipts=list(receipts)),
         overflowSources=[],
         plannedInventoryHids=list(planned),
         skippedInventoryHids=list(skipped),
@@ -54,6 +55,26 @@ class InventoryPartitionTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify_inventory_partition(capture([inventory(A)], [B, C],
                                                [dict(failureCode="AUTH_REQUIRED")]))
+
+    def test_silent_omission_from_plan_rejected(self):
+        with self.assertRaises(AssertionError):
+            verify_inventory_partition(capture([inventory(A)], planned=(A,)))
+
+    def test_fabricated_overflow_rejected(self):
+        case = capture([inventory(A)], planned=(A,))
+        case["overflowSources"] = ["mangadot"]
+        with self.assertRaises(AssertionError):
+            verify_inventory_partition(case)
+
+    def test_actual_overflow_and_unrelated_title_excluded(self):
+        case = capture([inventory(A)], planned=(A,))
+        case["discovery"]["candidates"] += [
+            dict(hid="mangadot:4", title="ＷＯＲＫ", aliases=[]),
+            dict(hid="mangadot:5", title="Other", aliases=["Work!"]),
+            dict(hid="mangadex:00000000-0000-0000-0000-000000000002", title="Unrelated", aliases=[]),
+        ]
+        case["overflowSources"] = ["mangadot"]
+        self.assertEqual(verify_inventory_partition(case), ([A], []))
 
 
 if __name__ == "__main__":
