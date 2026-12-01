@@ -171,6 +171,8 @@ data class ProviderChapterObservation(
     val language: String? = null,
     val scanlationGroup: String? = null,
     val releaseDateMillis: Long? = null,
+    /** Negative source delivery evidence; false means no exclusion was reported, not proof of readability. */
+    val externalDeliveryOnly: Boolean = false,
 ) {
     init {
         require(providerChapterId.isNotBlank()) { "Provider chapter ID must not be blank" }

@@ -31,6 +31,7 @@ data class UnboundSourceRelease(
     val rawNumber: Double? = null,
     val scanlationGroup: String? = null,
     val releaseDateMillis: Long? = null,
+    val externalDeliveryOnly: Boolean = false,
 ) {
     init {
         require(rawNumber == null || rawNumber.isFinite())
@@ -160,6 +161,7 @@ class CaptureUnboundSourceInventory(
                     it.rawNumber,
                     it.scanlationGroup,
                     it.releaseDateMillis,
+                    it.externalDeliveryOnly,
                 )
             }
             pages++

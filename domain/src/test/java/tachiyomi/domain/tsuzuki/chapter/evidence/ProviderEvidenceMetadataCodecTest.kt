@@ -37,6 +37,25 @@ class ProviderEvidenceMetadataCodecTest {
     }
 
     @Test
+    fun `negative delivery evidence round trips with or without local proof`() {
+        val old = ProviderEvidenceMetadata(language = "en", scanlationGroup = "Group")
+        val oldBytes = ProviderEvidenceMetadataCodec.encode(old)
+        val proof = "catalog-work-v1:" + "a".repeat(64)
+        for (value in listOf(
+            ProviderEvidenceMetadata(externalDeliveryOnly = true),
+            old.copy(externalDeliveryOnly = true),
+            old.copy(externalDeliveryOnly = true, catalogWorkFingerprint = proof),
+        )) {
+            val encoded = ProviderEvidenceMetadataCodec.encode(value)
+            ProviderEvidenceMetadataCodec.decode(encoded) shouldBe value
+            ProviderEvidenceMetadataCodec.decode(encoded + byteArrayOf(0)) shouldBe null
+            ProviderEvidenceMetadataCodec.decode(encoded.copyOf(encoded.size - 1)) shouldBe null
+        }
+        ProviderEvidenceMetadataCodec.decode(oldBytes) shouldBe old
+        ProviderEvidenceMetadataCodec.encode(old.copy(externalDeliveryOnly = false)) shouldBe oldBytes
+    }
+
+    @Test
     fun `opaque or malformed metadata is not interpreted or declared portable`() {
         val unknown = listOf(
             byteArrayOf(1, 2, 3),
@@ -66,6 +85,7 @@ class ProviderEvidenceMetadataCodecTest {
                     language = "pt-BR",
                     scanlationGroup = "Grupo Ñ",
                     releaseDateMillis = 1_702_345_678_901L,
+                    externalDeliveryOnly = true,
                 ),
             ),
         )
@@ -73,6 +93,7 @@ class ProviderEvidenceMetadataCodecTest {
             language = "pt-BR",
             scanlationGroup = "Grupo Ñ",
             releaseDateMillis = 1_702_345_678_901L,
+            externalDeliveryOnly = true,
         )
         values.single().authority shouldBe ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
     }

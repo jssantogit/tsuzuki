@@ -541,10 +541,13 @@ data class BackupCoreChapterEvidence(
     val providerLanguage: String? = null,
     val providerScanlationGroup: String? = null,
     val providerReleaseDateMillis: Long? = null,
+    val providerExternalDeliveryOnly: Boolean = false,
 )
 
 private fun BackupCoreChapterEvidence.hasPortableProviderMetadata(): Boolean {
-    if (providerLanguage == null && providerScanlationGroup == null && providerReleaseDateMillis == null) {
+    if (providerLanguage == null && providerScanlationGroup == null &&
+        providerReleaseDateMillis == null && !providerExternalDeliveryOnly
+    ) {
         return true
     }
     return producerKind == "PROVIDER" &&

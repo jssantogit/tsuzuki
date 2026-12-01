@@ -1,0 +1,36 @@
+name: Canonical V2 — external release exclusion contracts
+on:
+  push:
+    branches: ['research/canonical-v2-external-delivery-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Verify metadata codec and Reader exact release exclusion
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :app:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*ProviderEvidenceMetadataCodecTest' --tests '*ResolveProviderChapterReadingTest' --tests '*CanonicalV2UnboundInventoryTest' --stacktrace
+      - name: Verify gateway and portable backup contracts
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest --tests '*ScriptProviderReadingGatewayTest' --tests '*BackupCanonicalCoreTest' --stacktrace
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: canonical-v2-external-release-contracts
+          path: |
+            domain/build/test-results/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore

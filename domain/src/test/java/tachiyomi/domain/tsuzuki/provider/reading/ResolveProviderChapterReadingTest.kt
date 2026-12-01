@@ -99,6 +99,29 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `external delivery evidence excludes only that release and blocks stale selection`(): Unit = runBlocking {
+        val ordinary = evidence(binding, "ordinary-release", mappedChapterId = chapter.id)
+        val external = evidence(binding, "external-release", mappedChapterId = chapter.id).let {
+            it.copy(evidence = it.evidence.copy(
+                providerMetadata = ProviderEvidenceMetadata(language = "en", externalDeliveryOnly = true),
+            ))
+        }
+        val reader = resolver(
+            bindings = listOf(binding),
+            evidence = listOf(ordinary, external),
+        )
+        val available = reader.options(chapter.id).single()
+        available.providerChapterId shouldBe "ordinary-release"
+        reader.delivery(available.copy(providerChapterId = "external-release")) shouldBe ProviderCallResult.Failure(
+            ProviderError(ProviderErrorCode.UNAVAILABLE, retryable = false),
+        )
+        resolver(
+            bindings = listOf(binding),
+            evidence = listOf(external),
+        ).options(chapter.id) shouldBe emptyList()
+    }
+
+    @Test
     fun `explicitly confirmed edition uniquely outranks unresolved alternative Reader sources`(): Unit = runBlocking {
         val confirmed = binding.copy(verification = ProviderBindingVerification.USER_CONFIRMED)
         val alternateRef = ProviderBindingRef(providerId, "en", "work-other")

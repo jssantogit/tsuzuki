@@ -155,6 +155,7 @@ enum class ProviderReadingOptionRejectionReason {
     SOURCE_LANGUAGE_MISSING,
     SOURCE_LANGUAGE_MISMATCH,
     SOURCE_KEY_OR_FACET_REJECTED,
+    EXTERNAL_DELIVERY_ONLY,
 }
 
 data class ProviderReadingOptionRejection(
@@ -335,6 +336,9 @@ class ResolveProviderChapterReading(
                         else -> ProviderReadingOptionRejectionReason.SOURCE_KEY_OR_FACET_REJECTED
                     }
                     return@mapNotNull reject(persisted, reason)
+                }
+                if (persisted.evidence.providerMetadata?.externalDeliveryOnly == true) {
+                    return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.EXTERNAL_DELIVERY_ONLY)
                 }
                 ProviderChapterReadingOption(
                     canonicalChapterId = canonicalChapterId,

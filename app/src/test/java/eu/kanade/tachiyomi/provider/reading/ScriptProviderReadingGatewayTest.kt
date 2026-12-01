@@ -284,7 +284,8 @@ class ScriptProviderReadingGatewayTest {
                       "title": "Bonus",
                       "language": "en",
                       "scanlationGroup": "Group",
-                      "releaseDateMillis": 1234
+                      "releaseDateMillis": 1234,
+                      "externalDeliveryOnly": true
                     }
                   ],
                   "nextCursor": null
@@ -301,6 +302,7 @@ class ScriptProviderReadingGatewayTest {
 
         success.value.items.single().providerChapterId shouldBe "chapter-12"
         success.value.items.single().rawNumber shouldBe 12.5
+        success.value.items.single().externalDeliveryOnly shouldBe true
         invocations shouldBe 1
 
         val mismatch = gateway.chapters(

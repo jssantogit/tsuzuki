@@ -41,6 +41,7 @@ class BackupCanonicalCoreTest {
             providerLanguage = "pt-BR",
             providerScanlationGroup = "Grupo Ñ",
             providerReleaseDateMillis = 1_700_000_000_000L,
+            providerExternalDeliveryOnly = true,
         )
         val snapshot = core().copy(chapterEvidence = listOf(evidence))
         snapshot.validate()
@@ -55,6 +56,7 @@ class BackupCanonicalCoreTest {
             providerLanguage = null,
             providerScanlationGroup = null,
             providerReleaseDateMillis = null,
+            providerExternalDeliveryOnly = false,
         )
         val olderJson = Json.encodeToString(
             BackupCanonicalCore.serializer(),

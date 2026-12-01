@@ -289,6 +289,7 @@ class CanonicalCoreBackupImporter(
                     language = it.providerLanguage,
                     scanlationGroup = it.providerScanlationGroup,
                     releaseDateMillis = it.providerReleaseDateMillis,
+                    externalDeliveryOnly = it.providerExternalDeliveryOnly,
                 )
                 val portableRawMetadata = if (safeMetadata.hasValues) {
                     ProviderEvidenceMetadataCodec.encode(safeMetadata)

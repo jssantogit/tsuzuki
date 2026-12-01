@@ -337,6 +337,7 @@ class CanonicalCoreBackupExporter(
                     providerLanguage = providerMetadata?.language,
                     providerScanlationGroup = providerMetadata?.scanlationGroup,
                     providerReleaseDateMillis = providerMetadata?.releaseDateMillis,
+                    providerExternalDeliveryOnly = providerMetadata?.externalDeliveryOnly == true,
                 )
             },
             progress = progress.map {

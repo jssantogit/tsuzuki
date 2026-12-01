@@ -466,6 +466,7 @@ class ScriptProviderReadingGateway internal constructor(
                         language = item.language,
                         scanlationGroup = item.scanlationGroup,
                         releaseDateMillis = item.releaseDateMillis,
+                        externalDeliveryOnly = item.externalDeliveryOnly,
                     )
                 },
                 nextCursor = decoded.nextCursor?.let(::ProviderCursor),
@@ -897,6 +898,7 @@ class ScriptProviderReadingGateway internal constructor(
         val language: String? = null,
         val scanlationGroup: String? = null,
         val releaseDateMillis: Long? = null,
+        val externalDeliveryOnly: Boolean = false,
     )
 
     @Serializable

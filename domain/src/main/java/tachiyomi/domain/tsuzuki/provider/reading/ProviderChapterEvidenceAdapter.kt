@@ -43,6 +43,7 @@ class ProviderChapterEvidenceAdapter(
                     scanlationGroup = observation.scanlationGroup,
                     releaseDateMillis = observation.releaseDateMillis,
                     catalogWorkFingerprint = catalogWorkFingerprint,
+                    externalDeliveryOnly = observation.externalDeliveryOnly,
                 ).takeIf { it.hasValues },
             )
         }
