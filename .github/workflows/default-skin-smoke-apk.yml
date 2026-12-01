@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '3b4af61bac3925555cc1b5af2505e76d38e2185d'
+          ref: '885b07a7236418ef7e4e35962a02422c551d32b1'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '3b4af61bac3925555cc1b5af2505e76d38e2185d'
+          test "$(git rev-parse HEAD)" = '885b07a7236418ef7e4e35962a02422c551d32b1'
           ./gradlew :app:spotlessKotlinCheck --stacktrace
       - name: Run focused presentation regressions (no live traffic)
         run: |
@@ -57,7 +57,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: default-skin-3b4af61b-focused-tests
+          name: default-skin-885b07a7-focused-tests
           path: app/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 7
