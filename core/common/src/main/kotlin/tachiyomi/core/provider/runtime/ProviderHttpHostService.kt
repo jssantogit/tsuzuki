@@ -35,7 +35,6 @@ class ProviderHttpSessionStore {
 
     private companion object {
         val PROVIDER_ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
-        val REQUEST_CONTEXT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }
 
@@ -243,6 +242,7 @@ class DefaultProviderHttpHostService(
                     startedNanos = startedNanos,
                     statusCode = received.code,
                     operationId = operationId,
+                    requestContextId = requestContextId,
                 )
                 return result
             } catch (error: Exception) {
@@ -373,6 +373,7 @@ class DefaultProviderHttpHostService(
 
     private companion object {
         const val MAX_CAUSE_DEPTH = 8
+        val REQUEST_CONTEXT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         val REDIRECT_CODES = setOf(300, 301, 302, 303, 307, 308)
         val REDIRECT_TO_GET_CODES = setOf(301, 302, 303)
 
