@@ -42,6 +42,21 @@ BIBLIOGRAPHY = {
             "https://www.viz.com/vizmanga/chapters/love-com",
         ],
     },
+    "fv30c-01": {
+        "englishTitle": "No Game No Life",
+        "englishCreator": "Yuu Kamiya / Mashiro Hiiragi",
+        "sources": ["https://sevenseasentertainment.com/series/no-game-no-life/"],
+    },
+    "fv30c-02": {
+        "englishTitle": "Log Horizon",
+        "englishCreator": "Mamare Touno / Kazuhiro Hara",
+        "sources": ["https://yenpress.com/series/log-horizon-manga"],
+    },
+    "fv30c-07": {
+        "englishTitle": "Bungo Stray Dogs",
+        "englishCreator": "Kafka Asagiri / Sango Harukawa",
+        "sources": ["https://yenpress.com/series/bungo-stray-dogs"],
+    },
     "fv30c-14": {
         "nativeTitle": "エア・ギア", "nativeCreator": "大暮維人",
         "englishTitle": "Air Gear", "englishCreator": "Oh!Great",
@@ -61,6 +76,7 @@ BIBLIOGRAPHY = {
     },
 }
 AIR_CAPTURE_SHA = "1cbdd8218cb3b38110cf35dc39da2cc3637a9e2fbe9ebbd419aeaa2ccc1929ec"
+assert {"fv30b-17", "fv30c-01", "fv30c-02", "fv30c-07"} <= BIBLIOGRAPHY.keys()
 
 
 def release_evidence(release):
