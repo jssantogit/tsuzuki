@@ -6,6 +6,7 @@ import okhttp3.Call
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -149,31 +150,20 @@ class DefaultProviderHttpHostService(
         requestContextId: String? = null,
         consume: (Int, ResponseBody?) -> T,
     ): T {
-        if (closed.get()) {
-            throw ProviderHostServiceException("Provider HTTP broker is closed")
-        }
-
-        var currentUrl = policy.validate(request.url, resolveAddress = false)
+        var currentUrl: HttpUrl? = null
         var currentMethod = request.method
         var currentHeaders = request.headers
         var currentBody = request.body
         var redirects = 0
 
         while (true) {
-            val call = client.newCall(
-                buildRequest(
-                    url = currentUrl,
-                    method = currentMethod,
-                    headers = currentHeaders,
-                    body = currentBody,
-                ),
-            )
             val startedNanos = System.nanoTime()
             val operationId = UUID.randomUUID().toString()
+            var diagnosticHost = currentUrl?.host ?: request.url.toHttpUrlOrNull()?.host ?: "unknown"
             emitDiagnostic(
                 ProviderHttpDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.STARTED,
-                    host = currentUrl.host,
+                    host = diagnosticHost,
                     elapsedMs = 0,
                     timeoutMs = invocationTimeoutMs,
                     operationId = operationId,
@@ -181,17 +171,34 @@ class DefaultProviderHttpHostService(
                 ),
             )
 
+            var call: Call? = null
             var response: Response? = null
             var statusCode: Int? = null
             try {
-                applyInvocationDeadline(call)
-                activeCalls += call
                 if (closed.get()) {
-                    call.cancel()
                     throw ProviderHostServiceException("Provider HTTP broker is closed")
                 }
 
-                val received = call.execute()
+                val url = currentUrl ?: policy.validate(request.url, resolveAddress = false)
+                    .also { currentUrl = it }
+                diagnosticHost = url.host
+                val activeCall = client.newCall(
+                    buildRequest(
+                        url = url,
+                        method = currentMethod,
+                        headers = currentHeaders,
+                        body = currentBody,
+                    ),
+                )
+                call = activeCall
+                applyInvocationDeadline(activeCall)
+                activeCalls += activeCall
+                if (closed.get()) {
+                    activeCall.cancel()
+                    throw ProviderHostServiceException("Provider HTTP broker is closed")
+                }
+
+                val received = activeCall.execute()
                 response = received
                 statusCode = received.code
 
@@ -203,11 +210,11 @@ class DefaultProviderHttpHostService(
 
                     val location = received.header("Location")
                         ?: throw ProviderHostServiceException("Provider HTTP redirect is missing Location")
-                    val redirected = currentUrl.resolve(location)
+                    val redirected = url.resolve(location)
                         ?: throw ProviderHostServiceException("Provider HTTP redirect URL is invalid")
                     val validated = policy.validate(redirected.toString(), resolveAddress = false)
 
-                    if (!sameOrigin(currentUrl, validated)) {
+                    if (!sameOrigin(url, validated)) {
                         currentHeaders = emptyMap()
                     }
                     if (
@@ -248,7 +255,7 @@ class DefaultProviderHttpHostService(
             } catch (error: Exception) {
                 emitTerminalDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.FAILED,
-                    host = currentUrl.host,
+                    host = diagnosticHost,
                     startedNanos = startedNanos,
                     statusCode = statusCode,
                     operationId = operationId,
@@ -262,7 +269,7 @@ class DefaultProviderHttpHostService(
                     else -> throw ProviderHostServiceException("Provider HTTP request failed", error)
                 }
             } finally {
-                activeCalls -= call
+                call?.let { activeCalls -= it }
                 response?.close()
             }
         }
@@ -299,27 +306,26 @@ class DefaultProviderHttpHostService(
 
     private fun classifyFailure(
         error: Exception,
-        call: Call,
+        call: Call?,
     ): ProviderHttpFailureFamily {
         val causes = generateSequence<Throwable>(error) { it.cause }.take(MAX_CAUSE_DEPTH).toList()
-        // OkHttp cancels its own call when the invocation deadline expires.
-        // An explicit broker close remains a cancellation, not a timeout.
-        if (call.isCanceled() && closed.get()) return ProviderHttpFailureFamily.CANCELLED
+        // A broker closed before a Call exists is still an observable Host cancellation.
+        if (closed.get() && (call == null || call.isCanceled())) return ProviderHttpFailureFamily.CANCELLED
 
         val callTimedOut = causes.any {
             it is InterruptedIOException && it !is SocketTimeoutException && it.message == "timeout"
         }
         return when {
             error.message == "Provider HTTP invocation deadline exceeded" ||
-                (call.isCanceled() && invocationDeadlineNanos - System.nanoTime() <= 0L) ||
+                (call?.isCanceled() == true && invocationDeadlineNanos - System.nanoTime() <= 0L) ||
                 callTimedOut ->
                 ProviderHttpFailureFamily.HOST_DEADLINE
-            call.isCanceled() -> ProviderHttpFailureFamily.CANCELLED
             causes.any { it is UnknownHostException } -> ProviderHttpFailureFamily.DNS
             causes.any { it is SSLException } -> ProviderHttpFailureFamily.TLS
             causes.any { it is NoRouteToHostException || it is ConnectException } ->
                 ProviderHttpFailureFamily.CONNECT
             error is ProviderNetworkPolicyException -> ProviderHttpFailureFamily.NETWORK_POLICY
+            call?.isCanceled() == true -> ProviderHttpFailureFamily.CANCELLED
             causes.any { it is SocketTimeoutException } -> ProviderHttpFailureFamily.READ_TIMEOUT
             causes.any { it is InterruptedIOException } -> ProviderHttpFailureFamily.HOST_DEADLINE
             error.message == "Provider HTTP response was not successful" ->
