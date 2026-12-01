@@ -63,7 +63,7 @@ internal fun DefaultSkinPanelTabs(
     ) {
         labels.forEachIndexed { index, label ->
             val tabEnabled = enabled && index !in disabledIndices
-            val selected = index == selectedIndex && tabEnabled
+            val selected = index == selectedIndex && index !in disabledIndices
             val background by animateColorAsState(
                 targetValue = if (selected) colors.surface else Color.Transparent,
                 label = "panelTabBackground",
@@ -87,8 +87,8 @@ internal fun DefaultSkinPanelTabs(
                 Text(
                     text = label,
                     color = when {
-                        !tabEnabled -> colors.secondary.copy(alpha = 0.45f)
-                        selected -> colors.foreground
+                        index in disabledIndices -> colors.secondary.copy(alpha = 0.45f)
+                        selected && enabled -> colors.foreground
                         else -> colors.secondary
                     },
                     style = MaterialTheme.typography.labelLarge,

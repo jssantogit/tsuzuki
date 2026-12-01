@@ -1545,7 +1545,7 @@ class DefaultSkinVisualContractTest {
         tabs shouldContain "role = selectionRole"
         tabs shouldContain "enabled = tabEnabled"
         tabs shouldContain "index !in disabledIndices"
-        tabs shouldContain "index == selectedIndex && tabEnabled"
+        tabs shouldContain "index == selectedIndex && index !in disabledIndices"
         tabs shouldContain "onClick = { onSelect(index) }"
     }
 
