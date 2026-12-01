@@ -31,6 +31,7 @@ jobs:
           gh api repos/$GH_REPO/actions/jobs/141041449186 | jq -e '.run_id==46164646793 and .name=="canonical (fv30c, 0, ja)" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/runs/46417723219 | jq -e '.head_sha=="eb7651d66a010d9f6222a9d6ceca379092353b34" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/runs/46740465177 | jq -e '.head_sha=="850a4264dfca047dcb77ea69eb42ac7d69b68e4a" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46774002920 | jq -e '.head_sha=="0071d1f3afd989f312f59903524af692a12fbe7b" and .conclusion=="success"'
           while read -r dir run artifact name digest; do
             gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
             gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
@@ -49,6 +50,7 @@ jobs:
           reader/fv30c 46164646793 15270899455 fv30-canonical-live-fv30c-0-ja 4a027a1c7fd8df74c74178a1ce0f95fd2c9d26bb1121f08c72e6640398f049f4
           mk27 46417723219 15378076331 canonical-v2-mk27-source-triage d4ab4c590be2bf20acb175a4123d144870442e4e1f03ecdd59a601e1469d820b
           delivery 46740465177 15537033106 canonical-v2-dex-release-delivery a615386a280f711806bb0202ade2b6302bcea00e0026649b76a910168b095b5d
+          facets 46774002920 15552479430 canonical-v2-mangadex-facet-coverage 786864e4d8e85b7870a7f2004fe830997798636442336839a3ee2a4db77866b4
           EOF
       - name: Reconcile all thirteen without source access
         run: |

@@ -326,6 +326,63 @@ def correlate_delivery(rows, air):
     return rows
 
 
+def reconcile_language_facets(rows):
+    # The report was independently captured from the official MangaDex API.
+    # Its artifact and run are pinned by CI. No fresh source requests here.
+    raw = one("inputs/facets", "facet-report.json")
+    doc = json.loads(raw)
+    assert doc["source"] == "MANGADEX_OFFICIAL_API" and doc["ratings"] == ["safe"]
+    assert doc["facets"] == ["pt-br", "pt", "es"]
+    assert doc["mangaDotRequests"] == doc["imageRequests"] == doc["externalUrlRequests"] == doc["canonicalPromotions"] == 0
+    assert doc["requests"] == 21 and doc["stopReason"] is None
+    expected = {
+        "fv30a-10": "mangadex:23b51846-bec4-41e4-a9a2-a034064d01eb",
+        "fv30a-28": "mangadex:e499ff53-68d3-4c1a-8dbf-3cea42fca501",
+        "fv30c-26": "mangadex:52ed62f8-2baf-4d7d-8948-dad4041fbab6",
+        "mk30-25": "mangadex:06393a20-e247-4e4d-9f12-2a160f464f87",
+        "mk30-26": "mangadex:b2df3b97-06b4-4544-8ec3-79bc41dfa03b",
+        "mk30-27": "mangadex:eb22200f-2167-4dbe-8e4e-3f2966437771",
+        "mk30-28": "mangadex:922d3987-3cb9-4c42-a510-db10795cafc0",
+    }
+    by_pair = {(x["caseId"], x["facet"]): x for x in doc["rows"]}
+    assert len(doc["rows"]) == len(by_pair) == 21
+    assert set(by_pair) == {(case, facet) for case in expected for facet in doc["facets"]}
+    positive = []
+    for row in rows:
+        case = row["caseId"]
+        if case not in expected:
+            continue
+        facets = [by_pair[case, facet] for facet in doc["facets"]]
+        for item in facets:
+            assert item["hid"] == expected[case]
+            assert item["state"] == "TERMINAL"
+            assert item["observed"] == item["reportedTotal"]
+            assert 0 <= item["chapterOne"] <= item["numbered"] <= item["observed"]
+            assert item["oracleStatus"] == "UNREVIEWED"
+            assert item["reader"] == "NOT_EXECUTED" and item["canonicalPromotion"] is False
+            assert len(set(item["chapterOneReleaseDigests"])) == item["chapterOne"]
+            assert all(re.fullmatch(r"[0-9a-f]{64}", d) for d in item["chapterOneReleaseDigests"])
+            assert sum(item["chapterOneDelivery"].values()) == item["chapterOne"]
+            if item["chapterOne"]:
+                positive.append((case, item["facet"]))
+                assert item["finding"] == "CHAPTER_ONE_METADATA_OBSERVED"
+            else:
+                assert item["observed"] == 0 and item["finding"] == "NO_ROWS_FOR_EXACT_FACET"
+        row["mangaDexAdditionalFacetEvidence"] = dict(
+            provenanceRun=46774002920, reportSha256=sha(raw),
+            ratingFilter=["safe"], inventoryScope="EXACT_HID_AND_FACET",
+            facets=facets, reader="NOT_EXECUTED",
+            nextAction=("EXACT_ANDROID_FACET_CAPTURE" if any(x["chapterOne"] for x in facets)
+                        else "ALTERNATE_AUTHORIZED_SOURCE_OR_NEW_EVIDENCE"))
+    assert positive == [("fv30a-10", "pt-br")]
+    recovered = by_pair["fv30a-10", "pt-br"]
+    assert recovered["chapterOneReleaseDigests"] == [
+        "bb9f149b05def04d672cb08e7b4aeec661a754079d78b688b90cb5513f58fe83"]
+    assert recovered["chapterOneDelivery"] == {"NO_EXTERNAL_URL_OBSERVED": 1}
+    print("PENDING_FACET_REPLAY|works=7|facets=21|terminal=21|chapter_one_pairs=1|promotions=0")
+    return rows
+
+
 def main():
     raw_queue = one("inputs/queue", "queue.json")
     assert sha(raw_queue) == QUEUE_SHA
@@ -422,6 +479,7 @@ def main():
                           alternateSourceAvailability=ALTERNATE_SOURCE_AVAILABILITY[case])
         rows.append(record)
     correlate_delivery(rows, air)
+    reconcile_language_facets(rows)
     for record in rows:
         print("PENDING_MATRIX|" + json.dumps(record, ensure_ascii=False, separators=(",", ":")))
     lovely = next(r for r in rows if r["caseId"] == "fv30b-17")
