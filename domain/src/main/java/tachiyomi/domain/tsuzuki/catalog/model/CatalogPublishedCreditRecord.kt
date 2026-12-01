@@ -11,7 +11,8 @@ data class CatalogPublishedCredit(
         require(name.isNotBlank() && name.length <= 128 && name.none(Char::isISOControl))
         require(
             personExternalId == null || (
-                personExternalId.isNotBlank() && personExternalId.length <= 512 && personExternalId.none(Char::isISOControl)
+                personExternalId.isNotBlank() && personExternalId.length <= 512 &&
+                    personExternalId.none(Char::isISOControl)
                 ),
         )
     }

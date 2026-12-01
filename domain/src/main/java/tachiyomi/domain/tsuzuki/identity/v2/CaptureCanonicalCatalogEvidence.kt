@@ -317,7 +317,9 @@ class CaptureCanonicalCatalogEvidence(
                     it,
                     row.name,
                     publishedRole = row.role,
-                    person = row.personExternalId?.let { id -> EvidenceRef(published.provider, EvidenceEntity.PERSON, id) },
+                    person = row.personExternalId?.let { id ->
+                        EvidenceRef(published.provider, EvidenceEntity.PERSON, id)
+                    },
                 )
             }
         }.distinct()
