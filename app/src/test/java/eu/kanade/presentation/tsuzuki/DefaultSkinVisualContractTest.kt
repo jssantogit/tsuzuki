@@ -32,6 +32,20 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
+    fun `integration details retain known branding without duplicating summary logos`() {
+        val source = readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt")
+        val detail = source.substringAfter("class SettingsTsuzukiIntegrationDetailScreen")
+            .substringBefore("@Composable\nprivate fun MalClientIdConfiguration")
+        val summary = sourceBlockStartingAt(source, "private fun ProviderSummary(")
+
+        detail shouldContain "providerDescriptionRes(item.id.value) == null"
+        detail shouldContain "IntegrationBrandIcon(providerId = item.id.value, size = 32.dp)"
+        detail shouldContain "providerId = item.id.value,"
+        summary shouldContain "TrackLogoIcon(tracker)"
+        summary shouldContain "IntegrationBrandIcon(providerId = providerId, size = 32.dp)"
+    }
+
+    @Test
     fun `EPUB import belongs to the work details overflow and not to the inventory panel`() {
         val screen = readSource("detail/CanonicalTitleDetailScreen.kt")
         val inventory = screen.substringAfter("private fun IndependentInventoryInfo(")
