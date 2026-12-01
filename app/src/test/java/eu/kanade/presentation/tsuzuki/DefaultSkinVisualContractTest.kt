@@ -363,7 +363,8 @@ class DefaultSkinVisualContractTest {
 
         account shouldContain "SettingsTsuzukiAccountScreen"
         account shouldContain "SettingsTsuzukiMonitoringScreen"
-        (account.indexOf("SettingsTsuzukiAccountScreen") < account.indexOf("SettingsTsuzukiMonitoringScreen")) shouldBe true
+        (account.indexOf("SettingsTsuzukiAccountScreen") < account.indexOf("SettingsTsuzukiMonitoringScreen")) shouldBe
+            true
 
         experience shouldContain "SettingsTsuzukiPersonalizationsScreen"
         experience shouldContain "SettingsTsuzukiReadingHubScreen"

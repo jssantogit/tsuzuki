@@ -143,8 +143,12 @@ class SettingsTsuzukiIntegrationsScreen(private val trackingOnly: Boolean = fals
                                 item(key = "tracking_behavior") {
                                     SettingsGroup {
                                         IntegrationActionRow(
-                                            title = stringResource(MR.strings.tsuzuki_integrations_tracking_behavior_title),
-                                            summary = stringResource(MR.strings.tsuzuki_integrations_tracking_behavior_summary),
+                                            title = stringResource(
+                                                MR.strings.tsuzuki_integrations_tracking_behavior_title,
+                                            ),
+                                            summary = stringResource(
+                                                MR.strings.tsuzuki_integrations_tracking_behavior_summary,
+                                            ),
                                             onClick = { navigator.push(SettingsTsuzukiTrackingBehaviorScreen) },
                                         )
                                     }
