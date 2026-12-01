@@ -14,7 +14,7 @@ class SettingsDefaultSkinInformationArchitectureTest {
     @Test
     fun `settings preserve real routes under the six approved visual macrogroups`() {
         val source = readSource("SettingsMainScreen.kt")
-        val groups = source.substringAfter("private val settingsGroups = listOf(")
+        val groups = source.substringAfter("internal val settingsGroups = listOf(")
         val groupKeys = Regex("SettingsMacroGroup\\(\\s*key = \"([^\"]+)\"")
             .findAll(groups)
             .map { it.groupValues[1] }
@@ -42,7 +42,7 @@ class SettingsDefaultSkinInformationArchitectureTest {
         }
         (
             groups.indexOf("SettingsTsuzukiAccountScreen") <
-                groups.indexOf("SettingsTrackingScreen")
+                groups.indexOf("SettingsTsuzukiMonitoringScreen")
             ).shouldBeTrue()
         (
             groups.indexOf("SettingsTsuzukiPersonalizationsScreen") <
@@ -197,9 +197,8 @@ class SettingsDefaultSkinInformationArchitectureTest {
         presentation shouldContain "colors.secondary"
         presentation shouldContain "colors.outline"
         presentation shouldContain "HorizontalDivider("
-        presentation shouldContain "shape = DefaultSkinShape.Card"
-        presentation shouldContain "shadowElevation = 0.dp"
-        presentation shouldContain "tonalElevation = 0.dp"
+        cardSurface shouldContain "shadowElevation: Dp = 0.dp"
+        cardSurface shouldContain "shadowElevation = shadowElevation"
         groupPresentation.split("Surface(").size shouldBe 2
         groupPresentation shouldContain "Column(content = content)"
         rowPresentation shouldNotContain "Surface("

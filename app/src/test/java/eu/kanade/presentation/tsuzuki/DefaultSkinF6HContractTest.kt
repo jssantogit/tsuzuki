@@ -101,7 +101,7 @@ class DefaultSkinF6HContractTest {
         browse shouldContain "colors.canvas"
         browse shouldContain "colors.secondary"
         browse shouldContain "colors.foreground"
-        browse shouldContain "navigateUp()"
+        browse shouldContain "onBack = navigateUp"
         browse shouldNotContain "MaterialTheme.colorScheme"
         browse shouldNotContain "AppBar("
         browse shouldNotContain "TextButton("
