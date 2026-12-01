@@ -1,0 +1,100 @@
+name: Canonical V2 — compare Air Gear historical and fresh captures
+on:
+  push:
+    branches: ['research/canonical-v2-historical-diagnostics-*']
+    paths: ['.github/workflows/canonical-v2-air-gear-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify successful pinned runs and download only metadata
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46494905178 | jq -e '.head_sha=="efe17158b1877bf027b5dc4197e6ff7d84ffecea" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46626554118 | jq -e '.head_sha=="649604458c9c561311ccb83f787a114599a058c2" and .conclusion=="success"'
+          for entry in 'historical 46494905178 15413089934 pending-capture-fv30c-14' 'fresh 46626554118 15476817235 consolidated-air-gear-capture'; do
+            read -r kind run artifact name <<< "$entry"
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --arg name "$name" --argjson run "$run" '.expired==false and .name==$name and .workflow_run.id==$run'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            mkdir -p "$kind"
+            unzip -q "/tmp/$artifact.zip" -d "$kind"
+          done
+      - name: Compare exact observations without source access
+        run: |
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          def one(root, name):
+              paths = list(Path(root).rglob(name))
+              assert len(paths) == 1, (root, name)
+              data = paths[0].read_bytes()
+              assert 0 < len(data) <= 4_000_000
+              return data
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def load(kind, digest):
+              raw = one(kind, "capture.json")
+              req = one(kind, "request.json")
+              capture = json.loads(raw)
+              receipt = json.loads(one(kind, "receipt.json"))
+              assert sha(raw) == digest == receipt["captureSha256"]
+              assert capture["caseId"] == receipt["caseId"] == "fv30c-14"
+              assert sha(req) == capture["requestSha256"] == "d06c4e75b48f72fdfd076932b5a739a27c518d14638631d98618f020c04fad2b"
+              assert capture["packageSha256"] == receipt["packageSha256"] == "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+              assert receipt["bibliographySha256"] == "bae8d260d2d8a85f00684b102e646273c69076c5426311dcc97f45bc1b61be27"
+              assert receipt["oracleStatus"] == "UNREVIEWED"
+              assert receipt["chapterCanonical"] == receipt["reader"] == "NOT_EXECUTED"
+              discovery = capture["discovery"]
+              assert discovery["queries"] == json.loads(req)["queries"]
+              assert discovery["queryReceipts"] == receipt["queryReceipts"]
+              assert discovery["provider"] == "app.tsuzuki.mangaall" and discovery["language"] == "en"
+              assert len(discovery["candidates"]) == 2
+              inventories = capture["inventories"]
+              assert len(inventories) == len({x["hid"] for x in inventories}) == 2
+              assert all(x["provider"] == discovery["provider"] and x["facet"] == "en" for x in inventories)
+              assert [dict(hid=x["hid"], stop=x["stop"], releases=len(x["releases"]), failure=x.get("failure")) for x in inventories] == receipt["inventories"]
+              return capture, receipt
+          old, old_receipt = load("historical", "0427eabb88363c4af953d96f8b01d5022b208749d081f71802c2971d9a77f6ea")
+          new, new_receipt = load("fresh", "5661c327b244760768b5cac580b4950be32e8ed758beedaabd7c5ca1174a4f49")
+          old_inv = {x["hid"]: x for x in old["inventories"]}
+          new_inv = {x["hid"]: x for x in new["inventories"]}
+          assert set(old_inv) == set(new_inv) == set(new["plannedInventoryHids"])
+          assert new.get("skippedInventoryHids", []) == []
+          assert new_receipt["plannedInventoryHids"] == new["plannedInventoryHids"]
+          assert new_receipt["skippedInventoryHids"] == []
+          comparisons = []
+          for hid, prior in sorted(old_inv.items()):
+              current = new_inv[hid]
+              before = {r["id"]: r for r in prior["releases"]}
+              after = {r["id"]: r for r in current["releases"]}
+              assert len(before) == len(prior["releases"]) and len(after) == len(current["releases"])
+              common = sorted(set(before) & set(after))
+              fields = ("label", "volume", "title", "reportedLanguage", "rawNumber", "scanlationGroup", "releaseDateMillis")
+              changes = [dict(id=rid,field=field,before=before[rid].get(field),after=after[rid].get(field))
+                  for rid in common for field in fields if before[rid].get(field) != after[rid].get(field)]
+              row = dict(hid=hid,priorStop=prior["stop"],freshStop=current["stop"],
+                  priorFailure=prior.get("failure"),freshFailure=current.get("failure"),
+                  commonReleaseIds=common,removed=sorted(set(before)-set(after)),added=sorted(set(after)-set(before)),
+                  fieldChanges=changes,freshReleases=list(after.values()))
+              comparisons.append(row)
+              print("AIR_GEAR_REPLAY|" + json.dumps(row, ensure_ascii=False))
+          assert len(comparisons) == 2
+          report = dict(caseId="fv30c-14",comparisons=comparisons,priorCandidates=old["discovery"]["candidates"],
+              freshCandidates=new["discovery"]["candidates"],priorQueries=old["discovery"]["queryReceipts"],
+              freshQueries=new["discovery"]["queryReceipts"],promotions=0,sourceRequests=0)
+          Path("report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: air-gear-historical-fresh-replay
+          path: report.json
+          if-no-files-found: error
+          retention-days: 90
