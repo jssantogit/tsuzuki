@@ -22,7 +22,7 @@ class SettingsDefaultSkinInformationArchitectureTest {
         groupKeys shouldContainExactly listOf("account", "experience", "content", "data", "system", "about")
         val familyAnchors = listOf(
             "SettingsTsuzukiAccountScreen",
-            "SettingsTrackingScreen",
+            "SettingsTsuzukiMonitoringScreen",
             "SettingsTsuzukiPersonalizationsScreen",
             "SettingsTsuzukiReadingHubScreen",
             "SettingsLibraryScreen",
@@ -113,12 +113,15 @@ class SettingsDefaultSkinInformationArchitectureTest {
     }
 
     @Test
-    fun `settings navigation indicators use the RTL aware material icon`() {
+    fun `settings navigation indicators use the shared RTL aware Default Skin chevron`() {
         val root = readSource("SettingsMainScreen.kt")
         val nested = readSource("DefaultSkinSettingsNavigation.kt")
         val presentation = readSettingsComponentSource("SettingsPresentation.kt")
+        val chevron = readDefaultSkinComponentSource("DefaultSkinNavigationHeader.kt")
 
-        presentation shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowRight"
+        presentation shouldContain "DefaultSkinChevron()"
+        chevron shouldContain "LocalLayoutDirection.current == LayoutDirection.Rtl"
+        chevron shouldContain "drawLine(tint,"
         root shouldNotContain "text = \"›\""
         nested shouldNotContain "text = \"›\""
     }
@@ -164,6 +167,7 @@ class SettingsDefaultSkinInformationArchitectureTest {
     @Test
     fun `settings shells and groups use semantic Default Skin roles`() {
         val presentation = readSettingsComponentSource("SettingsPresentation.kt")
+        val cardSurface = readDefaultSkinComponentSource("DefaultSkinSurfaces.kt")
         val root = readSource("SettingsMainScreen.kt")
         val nested = readSource("DefaultSkinSettingsNavigation.kt")
         val preferenceScaffold = readPreferenceSource("PreferenceScaffold.kt")
@@ -186,7 +190,9 @@ class SettingsDefaultSkinInformationArchitectureTest {
 
         presentation shouldContain ".background(color = colors.canvas)"
         presentation shouldContain ".windowInsetsPadding(WindowInsets.systemBars)"
-        presentation shouldContain "color = colors.surface"
+        cardSurface shouldContain "color = if (selected) colors.surfaceMuted else colors.surface"
+        cardSurface shouldContain "shape = DefaultSkinShape.Card"
+        cardSurface shouldContain "tonalElevation = 0.dp"
         presentation shouldContain "colors.foreground"
         presentation shouldContain "colors.secondary"
         presentation shouldContain "colors.outline"
@@ -214,7 +220,8 @@ class SettingsDefaultSkinInformationArchitectureTest {
     fun `logs clear dialog keeps the approved compact action copy`() {
         val source = readSource("SettingsTsuzukiLogsScreen.kt")
 
-        source shouldContain "Text(stringResource(MR.strings.tsuzuki_action_clear))"
+        source shouldContain "text = stringResource(MR.strings.tsuzuki_logs_clear)"
+        source shouldContain "text = stringResource(MR.strings.tsuzuki_action_clear)"
     }
 
     @Test
@@ -300,6 +307,16 @@ class SettingsDefaultSkinInformationArchitectureTest {
         val candidates = listOf(
             Path.of("src/main/java/eu/kanade/presentation/more/settings/screen/$fileName"),
             Path.of("app/src/main/java/eu/kanade/presentation/more/settings/screen/$fileName"),
+        )
+        val source = candidates.firstOrNull(Files::exists)
+            ?: error("$fileName was not found from ${Path.of("").toAbsolutePath()}")
+        return Files.readString(source)
+    }
+
+    private fun readDefaultSkinComponentSource(fileName: String): String {
+        val candidates = listOf(
+            Path.of("src/main/java/eu/kanade/presentation/tsuzuki/components/$fileName"),
+            Path.of("app/src/main/java/eu/kanade/presentation/tsuzuki/components/$fileName"),
         )
         val source = candidates.firstOrNull(Files::exists)
             ?: error("$fileName was not found from ${Path.of("").toAbsolutePath()}")

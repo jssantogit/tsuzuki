@@ -38,7 +38,7 @@ class DefaultSkinF6HContractTest {
             ).substringBefore("private fun DefaultSkinRepositoriesDialog(")
         discover shouldContain "DefaultSkinCard("
         discover shouldContain "verticalArrangement = Arrangement.spacedBy(12.dp)"
-        discover shouldContain "minimumHeight = 40.dp"
+        discover shouldContain "minimumHeight = 48.dp"
         discover shouldNotContain "SettingsGroupDivider()"
     }
 
@@ -96,7 +96,7 @@ class DefaultSkinF6HContractTest {
     fun `collection and folder browsing use Default Skin surfaces and semantic navigation`() {
         val browse = source("presentation/tsuzuki/collections/CollectionBrowseScreens.kt")
         browse shouldContain "val colors = defaultSkinColors()"
-        browse shouldContain "DefaultSkinPageTitle("
+        browse shouldContain "DefaultSkinSecondaryHeader("
         browse shouldContain "DefaultSkinSecondaryButton("
         browse shouldContain "colors.canvas"
         browse shouldContain "colors.secondary"
@@ -135,11 +135,17 @@ class DefaultSkinF6HContractTest {
         val detail = source("presentation/tsuzuki/detail/CanonicalTitleDetailScreen.kt")
         val modes = detail.substringAfter("private fun DetailsModes(")
             .substringBefore("private fun DetailsToolbar(")
-        modes shouldContain "val colors = defaultSkinColors()"
-        modes shouldContain "colors.foreground"
-        modes shouldContain "colors.secondary"
-        modes shouldContain "colors.outline"
+        modes shouldContain "DefaultSkinPanelTabs("
         modes shouldNotContain "MaterialTheme.colorScheme"
+        val tabs = source("presentation/tsuzuki/components/DefaultSkinPanelControls.kt")
+            .substringAfter("internal fun DefaultSkinPanelTabs(")
+            .substringBefore("internal fun DefaultSkinIllustratedChoice(")
+        tabs shouldContain "val colors = defaultSkinColors()"
+        tabs shouldContain "colors.surfaceMuted"
+        tabs shouldContain "colors.surface"
+        tabs shouldContain "colors.foreground"
+        tabs shouldContain "colors.secondary.copy(alpha = 0.45f)"
+        tabs shouldContain "disabledIndices"
         val states = detail.substringAfter("fun CanonicalTitleDetailScreen(")
             .substringBefore("private fun LoadedDetails(")
         states shouldContain "DefaultSkinSecondaryButton("

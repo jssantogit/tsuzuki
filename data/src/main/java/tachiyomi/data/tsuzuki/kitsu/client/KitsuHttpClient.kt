@@ -156,6 +156,9 @@ class KitsuHttpClient(
                         val retryAfter = response.header("Retry-After")?.toLongOrNull()
                         Result.failure(CatalogError.RateLimitExceeded(retryAfter))
                     }
+                    in 500..599 -> Result.failure(
+                        CatalogError.ProviderUnavailable("Kitsu server error: HTTP ${response.code}"),
+                    )
                     else -> Result.failure(CatalogError.HttpError(response.code, response.message))
                 }
             }
