@@ -865,7 +865,9 @@ class ReaderViewModel(
                                 activeContentLabel = canonicalContentLabel(
                                     nextSource?.name,
                                     selectedOption,
-                                    fallbackLabel = context.stringResource(MR.strings.tsuzuki_reader_unidentified_source),
+                                    fallbackLabel = context.stringResource(
+                                        MR.strings.tsuzuki_reader_unidentified_source,
+                                    ),
                                 ),
                                 activeContentOptionKey = selectedOption?.key,
                                 activeProviderSourceKey = null,
