@@ -116,63 +116,13 @@ jobs:
           )
           assert actual is not None, "Could not read package metadata from APK manifest"
           expected = (
-              value(r'^[ \t]*applicationId[ \t]*=[ \t]*"([^"]+)"[ \t]*
-
-      - name: Upload APK
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: tsuzuki-${{ steps.apk.outputs.lane }}-arm64-v8a-${{ github.sha }}
-          path: ${{ steps.apk.outputs.apk }}
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: Upload mapping
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: mapping-${{ steps.apk.outputs.lane }}-${{ github.sha }}
-          path: ${{ steps.apk.outputs.mapping }}
-          if-no-files-found: error
-          retention-days: 3
-, gradle),
-              value(r'^[ \t]*versionCode[ \t]*=[ \t]*([0-9]+)[ \t]*
-
-      - name: Upload APK
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: tsuzuki-${{ steps.apk.outputs.lane }}-arm64-v8a-${{ github.sha }}
-          path: ${{ steps.apk.outputs.apk }}
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: Upload mapping
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: mapping-${{ steps.apk.outputs.lane }}-${{ github.sha }}
-          path: ${{ steps.apk.outputs.mapping }}
-          if-no-files-found: error
-          retention-days: 3
-, gradle),
-              value(r'^[ \t]*versionName[ \t]*=[ \t]*"([^"]+)"[ \t]*
-
-      - name: Upload APK
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: tsuzuki-${{ steps.apk.outputs.lane }}-arm64-v8a-${{ github.sha }}
-          path: ${{ steps.apk.outputs.apk }}
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: Upload mapping
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: mapping-${{ steps.apk.outputs.lane }}-${{ github.sha }}
-          path: ${{ steps.apk.outputs.mapping }}
-          if-no-files-found: error
-          retention-days: 3
-, gradle),
+              value(r'^[ \\t]*applicationId[ \\t]*=[ \\t]*"([^"]+)"[ \\t]*$', gradle),
+              value(r'^[ \\t]*versionCode[ \\t]*=[ \\t]*([0-9]+)[ \\t]*$', gradle),
+              value(r'^[ \\t]*versionName[ \\t]*=[ \\t]*"([^"]+)"[ \\t]*$', gradle),
           )
           assert actual.groups() == expected, (actual.groups(), expected)
           assert apk.name == "app-arm64-v8a-release.apk"
+
           with zipfile.ZipFile(apk) as archive:
               abis = sorted({
                   name.split("/")[1]
