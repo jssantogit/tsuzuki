@@ -1,0 +1,29 @@
+name: Canonical V2 — bounded MangaDex language facets
+on:
+  push:
+    branches: ['research/canonical-v2-mangadex-facets-20261201']
+    paths: ['.github/workflows/canonical-v2-mangadex-facets.yml', '.github/scripts/audit_mangadex_pending_facets.py']
+permissions:
+  contents: read
+concurrency:
+  group: canonical-v2-mangadex-facets
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify scope and stop conditions
+        run: python3 .github/scripts/audit_mangadex_pending_facets.py --selftest
+      - name: Observe official public metadata only (no pages or alternate host)
+        run: python3 .github/scripts/audit_mangadex_pending_facets.py --metadata-only
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-mangadex-facet-coverage
+          path: facet-report.json
+          if-no-files-found: error
+          retention-days: 90
