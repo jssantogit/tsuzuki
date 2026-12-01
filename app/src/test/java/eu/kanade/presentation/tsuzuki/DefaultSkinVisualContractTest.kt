@@ -1711,7 +1711,11 @@ class DefaultSkinVisualContractTest {
         val slider = sourceBlockStartingAt(builder, "private fun NumericScaleSlider(")
         slider shouldContain "startThumb = { NumericScaleThumb() }"
         slider shouldContain "endThumb = { NumericScaleThumb() }"
-        slider shouldContain "state.activeRangeStart, state.activeRangeEnd"
+        slider shouldContain "state.startValue, state.endValue"
+        slider shouldContain "rememberRangeSliderState(start, end, steps = scale.sliderSteps, trackRange = range)"
+        slider shouldContain "rangeState.startValue = selected.start"
+        slider shouldContain "rangeState.endValue = selected.endInclusive"
+        slider shouldContain "state = sliderState"
         slider shouldContain "steps = scale.sliderSteps"
         slider shouldContain "scale.rangeSliderBounds("
         val track = sourceBlockStartingAt(builder, "private fun NumericScaleTrack(")

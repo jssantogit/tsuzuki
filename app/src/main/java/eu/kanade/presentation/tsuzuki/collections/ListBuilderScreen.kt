@@ -46,9 +46,12 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberRangeSliderState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -1293,9 +1296,21 @@ private fun NumericScaleSlider(
         inactiveTickColor = Color.Transparent,
     )
     if (canBoth && canMin && canMax) {
+        val start = minOf(lower, upper)
+        val end = maxOf(lower, upper)
+        val rangeState = key(range, scale.sliderSteps) {
+            rememberRangeSliderState(start, end, steps = scale.sliderSteps, trackRange = range)
+        }
+        SideEffect {
+            if (start > rangeState.endValue) rangeState.endValue = end
+            rangeState.startValue = start
+            rangeState.endValue = end
+        }
         RangeSlider(
-            value = minOf(lower, upper)..maxOf(lower, upper),
+            state = rangeState,
             onValueChange = { selected ->
+                rangeState.startValue = selected.start
+                rangeState.endValue = selected.endInclusive
                 val bounds = scale.rangeSliderBounds(
                     selected = selected,
                     minimum = minimum,
@@ -1306,31 +1321,39 @@ private fun NumericScaleSlider(
                 onMinimumChange(bounds.first)
                 onMaximumChange(bounds.second)
             },
-            valueRange = range,
-            steps = scale.sliderSteps,
             colors = sliderColors,
             startThumb = { NumericScaleThumb() },
             endThumb = { NumericScaleThumb() },
             track = { state ->
-                NumericScaleTrack(range, state.activeRangeStart, state.activeRangeEnd)
+                NumericScaleTrack(range, state.startValue, state.endValue)
             },
         )
     } else if (canMin && !canMax) {
+        val sliderState = key(range, scale.sliderSteps) {
+            rememberSliderState(value = lower, steps = scale.sliderSteps, trackRange = range)
+        }
+        SideEffect { sliderState.value = lower }
         Slider(
-            value = lower,
-            onValueChange = { onMinimumChange(scale.sliderText(it)) },
-            valueRange = range,
-            steps = scale.sliderSteps,
+            state = sliderState,
+            onValueChange = {
+                sliderState.value = it
+                onMinimumChange(scale.sliderText(it))
+            },
             colors = sliderColors,
             thumb = { NumericScaleThumb() },
             track = { state -> NumericScaleTrack(range, state.value, range.endInclusive) },
         )
     } else if (canMax && !canMin) {
+        val sliderState = key(range, scale.sliderSteps) {
+            rememberSliderState(value = upper, steps = scale.sliderSteps, trackRange = range)
+        }
+        SideEffect { sliderState.value = upper }
         Slider(
-            value = upper,
-            onValueChange = { onMaximumChange(scale.sliderText(it)) },
-            valueRange = range,
-            steps = scale.sliderSteps,
+            state = sliderState,
+            onValueChange = {
+                sliderState.value = it
+                onMaximumChange(scale.sliderText(it))
+            },
             colors = sliderColors,
             thumb = { NumericScaleThumb() },
             track = { state -> NumericScaleTrack(range, range.start, state.value) },
