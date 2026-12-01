@@ -150,19 +150,19 @@ class TsuzukiSearchScreenModel(
                     return@launch
                 }
 
-                _state.value = SearchState.Results(normalized, baseItems)
+                // Enrichment can discover verified external IDs after the initial merge.
+                // Keep callback indices in the original candidate list, never in the collapsed UI list.
+                val candidates = baseItems.toMutableList()
+                _state.value = SearchState.Results(normalized, mergeCatalogItemsByVerifiedIdentity(candidates))
                 val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
-                    if (generation != operationGeneration) return@enrichRatingsProgressively
-                    val current = _state.value as? SearchState.Results ?: return@enrichRatingsProgressively
-                    if (current.query != normalized || index !in current.items.indices) {
+                    if (generation != operationGeneration || index !in candidates.indices) {
                         return@enrichRatingsProgressively
                     }
-                    _state.value = current.copy(
-                        items = current.items.toMutableList().apply { this[index] = item },
-                    )
+                    candidates[index] = item
+                    _state.value = SearchState.Results(normalized, mergeCatalogItemsByVerifiedIdentity(candidates))
                 }
                 if (generation == operationGeneration) {
-                    _state.value = SearchState.Results(normalized, enriched)
+                    _state.value = SearchState.Results(normalized, mergeCatalogItemsByVerifiedIdentity(enriched))
                 }
             } catch (error: CancellationException) {
                 throw error
