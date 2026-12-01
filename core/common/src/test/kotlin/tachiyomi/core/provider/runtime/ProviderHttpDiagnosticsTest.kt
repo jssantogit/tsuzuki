@@ -4,9 +4,9 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.net.InetAddress
@@ -17,8 +17,8 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.file.Path
 import java.util.UUID
-import javax.net.SocketFactory
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 
 class ProviderHttpDiagnosticsTest {
     @TempDir
@@ -379,7 +379,6 @@ class ProviderHttpDiagnosticsTest {
             server.close()
         }
     }
-
 
     @Test
     fun socket_connect_timeout_is_not_misclassified_as_read_timeout(): Unit = runBlocking {
