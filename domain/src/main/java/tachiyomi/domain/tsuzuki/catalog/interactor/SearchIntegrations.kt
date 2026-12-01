@@ -101,6 +101,7 @@ class SearchIntegrations(
                 // Exact provider ids and provider-published cross-provider mappings are safe.
                 // Title similarity alone remains intentionally insufficient.
                 .let(::mergeCatalogItemsByVerifiedIdentity)
+                .let { filterIndividualVolumeResults(query.query, it) }
             onItems(merged)
         }
         BaseCatalogSearchCache.LoadResult(

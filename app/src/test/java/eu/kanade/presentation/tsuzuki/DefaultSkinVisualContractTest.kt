@@ -1294,6 +1294,7 @@ class DefaultSkinVisualContractTest {
         editorial shouldContain "FlowRow("
         val modes = details.substringAfter("private fun DetailsModes(").substringBefore("private fun DetailsToolbar(")
         modes shouldContain "DefaultSkinPanelTabs("
+        modes shouldContain "refreshing = refreshing"
         modes shouldContain "CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS"
         modes shouldNotContain "HorizontalDivider("
     }
@@ -1357,6 +1358,8 @@ class DefaultSkinVisualContractTest {
         preview shouldNotContain "LazyRow("
         val row = sourceBlockStartingAt(source, "internal fun DetailsChapterRow(")
         row shouldContain "heightIn(min = 56.dp)"
+        row shouldContain "Column(modifier.clip(groupShape).background(colors.surface))"
+        row shouldContain "if (!last) HorizontalDivider("
         row shouldContain "padding(horizontal = 12.dp, vertical = 8.dp)"
         row shouldContain "CanonicalChapterConfirmation.CONFLICTED"
         row shouldContain "PartialChapterMarker()"
