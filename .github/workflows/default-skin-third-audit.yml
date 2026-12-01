@@ -1,0 +1,71 @@
+name: Default Skin 2.0 — third visual audit (offline)
+
+on:
+  push:
+    branches: ['validation/default-skin-third-audit-20261201']
+    paths:
+      - '.github/workflows/default-skin-third-audit.yml'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/DefaultSkinVisualContractTest.kt'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/ReaderEditionDefaultSkinContractTest.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: default-skin-smoke-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'ac8a3192d0b009db89fcc3447c33ebb000982cf9'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Verify pinned source and Kotlin formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'ac8a3192d0b009db89fcc3447c33ebb000982cf9'
+          ./gradlew :app:spotlessKotlinCheck --stacktrace
+      - name: Run focused presentation regressions (no live traffic)
+        if: always()
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests '*DefaultSkinVisualContractTest' \
+            --tests '*DefaultSkinPreferenceControlsContractTest' \
+            --tests '*DefaultSkinIntegrationProviderSeparationContractTest' \
+            --tests '*ReaderEditionDefaultSkinContractTest' \
+            --tests '*SettingsTsuzukiAccountContractTest' \
+            --tests '*CatalogViewFiltersTest' \
+            --tests '*DefaultSkinCollectionsAdminContractTest' \
+            --tests '*ListBuilderDescriptorTest' \
+            --tests '*DefaultSkinNavigationGeometryTest' \
+            --tests '*DefaultSkinContextMenuGeometryTest' \
+            --tests '*CanonicalDetailsArtworkLeadTest' \
+            --tests '*CanonicalContentLabelTest' \
+            --tests '*CollectionBrowseScreenModelTest' --stacktrace
+      - name: Diagnose formatting if validation failed
+        if: failure()
+        run: |
+          ./gradlew :app:spotlessKotlinApply || true
+          git diff -- app/src/main/java/eu/kanade/presentation/tsuzuki app/src/test/java/eu/kanade/presentation
+      - name: Preserve test results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: default-skin-ac8a3192-third-audit-tests
+          path: app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 7
