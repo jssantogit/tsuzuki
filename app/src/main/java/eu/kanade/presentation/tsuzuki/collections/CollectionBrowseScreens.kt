@@ -86,7 +86,6 @@ fun CollectionBrowseScreen(
     onFolder: (folderId: String) -> Unit,
     modifier: Modifier = Modifier,
     onCreateFolder: (() -> Unit)? = null,
-    onEditCollection: (() -> Unit)? = null,
     onEditFolder: ((String) -> Unit)? = null,
 ) {
     val title = (state as? CollectionBrowseScreenState.Ready)?.collection?.title
