@@ -68,6 +68,37 @@ data class CatalogEvidenceCapture(
         )
     }
 
+    /**
+     * Diagnostic projection of the existing normalized detail capture.
+     * Legacy CatalogItem author/artist fields do not attest original-work scope
+     * or completeness, so retain the observed roles without inventing either.
+     * Search-only, partial and unverified detail records cannot contribute.
+     * This derived view deliberately leaves the historical replay JSON unchanged.
+     */
+    fun editorialCreditPresentations(): List<EditorialCreditPresentation> {
+        val verified = reports.flatMap { it.verifiedDetails }.toSet()
+        return replay.works.filter { it.state == ObservationState.COMPLETE && it.ref in verified }
+            .sortedWith(compareBy({ it.ref.provider }, { it.ref.id }))
+            .map { work ->
+                EditorialCreditPresentation(
+                    record = work.ref,
+                    observedAt = work.observedAt,
+                    scope = EditorialCreditScope.UNKNOWN,
+                    coverage = EditorialCreditCoverage.UNKNOWN,
+                    claims = work.credits.map { credit ->
+                        EditorialCreditClaim(
+                            role = when (credit.role) {
+                                CreditRole.AUTHOR -> EditorialCreditRole.AUTHOR
+                                CreditRole.ARTIST -> EditorialCreditRole.ARTIST
+                            },
+                            name = credit.name,
+                            person = credit.person,
+                        )
+                    }.distinct(),
+                )
+            }
+    }
+
     /** No production identity write, source binding, chapter or Reader permission. */
     fun resolve(anchor: EvidenceRef): WorkResolution {
         val result = ResolveWorkEvidence().execute(replay, anchor)
