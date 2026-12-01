@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -19,6 +20,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** Indeterminate refresh indication, confined to the outline of the existing pill. */
@@ -31,7 +35,7 @@ internal fun Modifier.defaultSkinLoadingOutline(color: Color): Modifier {
         animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
         label = "panelRefreshFraction",
     )
-    return drawWithContent {
+    return semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }.drawWithContent {
         drawContent()
         val stroke = 1.5.dp.toPx()
         if (size.width <= stroke || size.height <= stroke) return@drawWithContent
@@ -40,7 +44,7 @@ internal fun Modifier.defaultSkinLoadingOutline(color: Color): Modifier {
         val outline = Path().apply {
             addRoundRect(
                 RoundRect(
-                    rect = androidx.compose.ui.geometry.Rect(inset, inset, size.width - inset, size.height - inset),
+                    rect = Rect(inset, inset, size.width - inset, size.height - inset),
                     cornerRadius = CornerRadius(radius),
                 ),
             )

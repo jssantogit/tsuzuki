@@ -19,9 +19,10 @@ internal fun filterIndividualVolumeResults(query: String?, items: List<CatalogIt
     val key = normalizeVolumeSearchTitle(raw)
     if (key.isBlank()) return items
     val workAliases = items.filter { item ->
-        (listOf(item.title) + item.titles.values).any { title ->
-            normalizeVolumeSearchTitle(title) == key
-        }
+        !individualVolumeSuffix.containsMatchIn(item.title) &&
+            (listOf(item.title) + item.titles.values).any { title ->
+                normalizeVolumeSearchTitle(title) == key
+            }
     }.flatMap { item -> listOf(item.title) + item.titles.values }
         .map(::normalizeVolumeSearchTitle)
         .filter(String::isNotBlank)

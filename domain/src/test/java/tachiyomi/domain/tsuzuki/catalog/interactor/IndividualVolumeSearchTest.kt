@@ -23,6 +23,8 @@ class IndividualVolumeSearchTest {
         filterIndividualVolumeResults("Naruto vol. 8", items) shouldBe items
         filterIndividualVolumeResults("Naruto", listOf(volume8, volume9)) shouldBe listOf(volume8, volume9)
         filterIndividualVolumeResults("Naruto", listOf(work, volume8)) shouldBe listOf(work, volume8)
+        val onlyVolumes = listOf(volume8, volume9).map { it.copy(titles = mapOf("en" to "Naruto")) }
+        filterIndividualVolumeResults("Naruto", onlyVolumes) shouldBe onlyVolumes
     }
 
     @Test

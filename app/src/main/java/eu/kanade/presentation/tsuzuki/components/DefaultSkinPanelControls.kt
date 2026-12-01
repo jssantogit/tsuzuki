@@ -53,7 +53,7 @@ internal fun DefaultSkinPanelTabs(
             .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 8.dp)
             .clip(DefaultSkinShape.Pill)
             .background(colors.surfaceMuted)
-            .then(if (refreshing) Modifier.defaultSkinLoadingOutline(colors.accent) else Modifier)
+            .then(if (refreshing) Modifier.defaultSkinLoadingOutline(colors.foreground) else Modifier)
             .selectableGroup()
             .padding(if (compact) 2.dp else 4.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
