@@ -33,7 +33,8 @@ class CanonicalV2EditorialCreditTest {
 
     @Test
     fun `only explicitly scoped legacy roles with person references qualify for review`() {
-        val artist = EditorialCreditClaim(EditorialCreditRole.ARTIST, "Illustrator", "Art by", person.copy(id = "person-2"))
+        val artist =
+            EditorialCreditClaim(EditorialCreditRole.ARTIST, "Illustrator", "Art by", person.copy(id = "person-2"))
         val result = ProjectEditorialCredits().execute(presentation(listOf(author, artist)))
         result.explicitWorkClaims shouldBe listOf(
             CreditEvidence(CreditRole.AUTHOR, author.name, author.person),
@@ -57,8 +58,12 @@ class CanonicalV2EditorialCreditTest {
     fun `edition specific credits cannot become original work claims`() {
         val edition = EvidenceRef("publisher", EvidenceEntity.EDITION, "edition-1")
         val value = EditorialCreditPresentation(
-            work, 1, EditorialCreditScope.EDITION, EditorialCreditCoverage.COMPLETE_DECLARED,
-            listOf(author, EditorialCreditClaim(EditorialCreditRole.TRANSLATOR, "Translator")), edition,
+            work,
+            1,
+            EditorialCreditScope.EDITION,
+            EditorialCreditCoverage.COMPLETE_DECLARED,
+            listOf(author, EditorialCreditClaim(EditorialCreditRole.TRANSLATOR, "Translator")),
+            edition,
         )
         val result = ProjectEditorialCredits().execute(value)
         result.explicitWorkClaims shouldBe emptyList()
@@ -89,8 +94,12 @@ class CanonicalV2EditorialCreditTest {
         }
         shouldThrow<IllegalArgumentException> {
             EditorialCreditPresentation(
-                work, 1, EditorialCreditScope.EDITION, EditorialCreditCoverage.UNKNOWN,
-                listOf(author), EvidenceRef("other", EvidenceEntity.EDITION, "edition-1"),
+                work,
+                1,
+                EditorialCreditScope.EDITION,
+                EditorialCreditCoverage.UNKNOWN,
+                listOf(author),
+                EvidenceRef("other", EvidenceEntity.EDITION, "edition-1"),
             )
         }
     }

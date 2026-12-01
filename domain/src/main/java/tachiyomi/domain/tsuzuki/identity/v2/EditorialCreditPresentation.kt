@@ -38,9 +38,11 @@ data class EditorialCreditClaim(
 ) {
     init {
         require(name.isNotBlank() && name.length <= 128 && name.none(Char::isISOControl))
-        require(publishedRole == null || (
-            publishedRole.isNotBlank() && publishedRole.length <= 128 && publishedRole.none(Char::isISOControl)
-        ))
+        require(
+            publishedRole == null || (
+                publishedRole.isNotBlank() && publishedRole.length <= 128 && publishedRole.none(Char::isISOControl)
+                ),
+        )
         require(person == null || person.entity == EvidenceEntity.PERSON)
     }
 }
@@ -63,9 +65,11 @@ data class EditorialCreditPresentation(
         require(record.entity == EvidenceEntity.WORK && observedAt >= 0)
         require(claims.size <= 32 && claims.distinct().size == claims.size)
         require((scope == EditorialCreditScope.EDITION) == (edition != null))
-        require(edition == null || (
-            edition.entity == EvidenceEntity.EDITION && edition.provider == record.provider
-        ))
+        require(
+            edition == null || (
+                edition.entity == EvidenceEntity.EDITION && edition.provider == record.provider
+                ),
+        )
     }
 }
 

@@ -173,7 +173,11 @@ class CanonicalV2UnboundInventoryTest {
                     1 -> ProviderCallResult.Success(ProviderPage(listOf(chapter("1")), null))
                     2 -> ProviderCallResult.Success(ProviderPage(listOf(chapter("2")), ProviderCursor("next")))
                     3 -> ProviderCallResult.Failure(
-                        ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false, ProviderLookupFailureCode.CHALLENGE_BLOCKED),
+                        ProviderError(
+                            ProviderErrorCode.SOURCE_READ_ERROR,
+                            false,
+                            ProviderLookupFailureCode.CHALLENGE_BLOCKED,
+                        ),
                     )
                     else -> error("Unexpected request after refusal")
                 }

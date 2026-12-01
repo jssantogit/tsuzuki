@@ -130,7 +130,8 @@ class CaptureUnboundSourceDiscovery(
                         sourceFailureCode = response.error.sourceFailureCode?.name
                         refused = httpStatus in setOf(401, 403, 429) ||
                             response.error.sourceFailureCode == ProviderLookupFailureCode.CHALLENGE_BLOCKED ||
-                            response.error.code in setOf(ProviderErrorCode.AUTH_REQUIRED, ProviderErrorCode.PERMISSION_DENIED)
+                            response.error.code in
+                            setOf(ProviderErrorCode.AUTH_REQUIRED, ProviderErrorCode.PERMISSION_DENIED)
                         break
                     }
                 }
