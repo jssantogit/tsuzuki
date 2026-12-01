@@ -305,6 +305,15 @@ class SettingsTsuzukiIntegrationDetailScreen(
                 SettingsPageHeader(
                     title = item?.label ?: stringResource(MR.strings.tsuzuki_integration_fallback_title),
                     navigateUp = navigator::pop,
+                    actions = {
+                        if (item != null && providerDescriptionRes(item.id.value) == null) {
+                            if (tracker != null) {
+                                TrackLogoIcon(tracker)
+                            } else {
+                                IntegrationBrandIcon(providerId = item.id.value, size = 32.dp)
+                            }
+                        }
+                    },
                 )
 
                 if (item == null) {
@@ -320,6 +329,7 @@ class SettingsTsuzukiIntegrationDetailScreen(
                             item(key = "provider_summary") {
                                 SettingsGroup {
                                     ProviderSummary(
+                                        providerId = item.id.value,
                                         tracker = tracker,
                                         description = stringResource(description),
                                     )
@@ -560,14 +570,18 @@ private fun ApplicationCredentialsConfiguration(
 }
 
 @Composable
-private fun ProviderSummary(tracker: Tracker?, description: String) {
+private fun ProviderSummary(providerId: String, tracker: Tracker?, description: String) {
     val colors = defaultSkinColors()
     Row(
         modifier = Modifier.padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tracker?.let { TrackLogoIcon(it) }
+        if (tracker != null) {
+            TrackLogoIcon(tracker)
+        } else {
+            IntegrationBrandIcon(providerId = providerId, size = 32.dp)
+        }
         Text(
             text = description,
             modifier = Modifier.weight(1f),
