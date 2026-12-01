@@ -868,7 +868,9 @@ class ReaderViewModel(
                             it.copy(
                                 manga = nextManga,
                                 source = nextSource,
-                                activeContentLabel = selectedProviderOption?.let { readerProviderOptionLabel(it, context.resources.configuration.locales[0]) } ?: canonicalContentLabel(
+                                activeContentLabel = selectedProviderOption?.let {
+                                    readerProviderOptionLabel(it, context.resources.configuration.locales[0])
+                                } ?: canonicalContentLabel(
                                     nextSource?.name,
                                     selectedOption,
                                     fallbackLabel = context.stringResource(

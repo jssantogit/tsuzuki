@@ -82,7 +82,11 @@ internal fun readerProviderSourceName(id: String?): String? = when (id) {
 
 internal fun readerProviderOptionLabel(option: ProviderChapterReadingOption, locale: Locale): String? =
     readerProviderSourceName(option.contentSourceId)?.let { name ->
-        listOfNotNull(name, readerLanguageLabel(option.facetId, locale)).joinToString(" · ")
+        listOfNotNull(
+            name,
+            readerLanguageLabel(option.facetId, locale),
+            option.scanlationGroup?.trim()?.takeIf(String::isNotBlank),
+        ).joinToString(" · ")
     }
 
 data class ReaderPageProgress(val current: Int, val total: Int)

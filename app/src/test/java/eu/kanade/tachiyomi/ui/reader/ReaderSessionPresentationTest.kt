@@ -4,6 +4,8 @@ import eu.kanade.tachiyomi.provider.torrent.ProviderTorrentAcquisitionException
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.provider.torrent.TorrentAcquisitionFailure
 import java.io.IOException
 import java.util.Locale
@@ -87,6 +89,21 @@ class ReaderSessionPresentationTest {
         readerLanguageLabel("es", locale) shouldBe "Espanhol"
         readerLanguageLabel("unknown-facet", locale) shouldBe "unknown-facet"
         readerLanguageLabel(null, locale) shouldBe null
+    }
+
+    @Test
+    fun `prepared provider attribution stays available even without alternative source results`() {
+        val option = ProviderChapterReadingOption(
+            canonicalChapterId = "chapter-1",
+            bindingId = "verified",
+            providerId = ProviderId("app.tsuzuki.mangaall"),
+            facetId = "en",
+            externalWorkId = "mangafire:verified",
+            providerChapterId = "mangafire:chapter-one",
+            scanlationGroup = "Example group",
+        )
+        readerProviderOptionLabel(option, Locale.forLanguageTag("pt-BR")) shouldBe "MangaFire · Inglês · Example group"
+        readerProviderSourceName("unrecognized") shouldBe null
     }
 
     @Test
