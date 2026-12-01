@@ -4,6 +4,8 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.lang.htmlDecode
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
 
 @Serializable
 data class MURecord(
@@ -50,6 +52,15 @@ data class MURecord(
             score_votes = this@MURecord.ratingVotes
             authors = this@MURecord.authors.filter { it.type == "Author" }.map { it.name }
             artists = this@MURecord.authors.filter { it.type == "Artist" }.map { it.name }
+            publishedCreditRecord = runCatching {
+                CatalogPublishedCreditRecord(
+                    "mangaupdates",
+                    remote_id.toString(),
+                    this@MURecord.authors.map {
+                        CatalogPublishedCredit(it.type, it.name, it.authorId?.takeIf { id -> id > 0 }?.toString())
+                    }.distinct(),
+                )
+            }.getOrNull()?.takeIf { remote_id > 0 && it.credits.isNotEmpty() }
             genres = this@MURecord.genres.map { it.genre }
             tags = this@MURecord.categories.map { it.category }
         }

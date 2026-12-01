@@ -109,8 +109,13 @@ class MangaUpdatesIntegrationProvider private constructor(
         Result.success(CatalogPage(emptyList(), hasNextPage = false))
 
     override suspend fun getDetails(externalId: String) = capture {
-        api.getMangaDetails(externalId.requireMangaUpdatesId())
-            .toIntegrationCatalogItem(integrationId.value)
+        val detail = api.getMangaDetails(externalId.requireMangaUpdatesId())
+        detail.toIntegrationCatalogItem(integrationId.value).copy(
+            publishedCreditRecord = detail.publishedCreditRecord?.takeIf {
+                it.provider == integrationId.value && it.workExternalId == externalId &&
+                    detail.remote_id.toString() == externalId
+            },
+        )
     }
 
     override suspend fun creatorAliases(externalId: String) = capture {

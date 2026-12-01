@@ -107,7 +107,13 @@ class MalIntegrationProvider private constructor(
 
     override suspend fun getDetails(externalId: String): Result<CatalogItem> {
         return captureResult {
-            api.getMangaDetails(externalId.requireMalId()).toCatalogItem()
+            val detail = api.getMangaDetails(externalId.requireMalId())
+            detail.toCatalogItem().copy(
+                publishedCreditRecord = detail.publishedCreditRecord?.takeIf {
+                    it.provider == integrationId.value && it.workExternalId == externalId &&
+                        detail.remote_id.toString() == externalId
+                },
+            )
         }
     }
 

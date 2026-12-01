@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.data.track.myanimelist.dto
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
 
 @Serializable
 data class MALManga(
@@ -81,6 +83,19 @@ internal fun MALManga.toTrackSearch(trackerId: Long): TrackSearch {
         authors = this@toTrackSearch.authors
             .filter { authorNode -> authorNode.role.contains("Story") }
             .mapNotNull { authorNode -> authorNode.node.getFullName() }
+        publishedCreditRecord = runCatching {
+            CatalogPublishedCreditRecord(
+                "mal",
+                remote_id.toString(),
+                this@toTrackSearch.authors.map { row ->
+                    CatalogPublishedCredit(
+                        row.role,
+                        requireNotNull(row.node.getFullName()),
+                        row.node.id.takeIf { it > 0 }?.toString(),
+                    )
+                }.distinct(),
+            )
+        }.getOrNull()?.takeIf { remote_id > 0 && it.credits.isNotEmpty() }
         genres = this@toTrackSearch.genres.map { it.name }
         alternate_titles = this@toTrackSearch.alternativeTitles?.let {
             (it.synonyms + listOfNotNull(it.en, it.ja)).filter(String::isNotBlank).distinct()

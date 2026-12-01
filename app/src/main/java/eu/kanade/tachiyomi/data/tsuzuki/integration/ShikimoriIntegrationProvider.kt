@@ -87,7 +87,12 @@ class ShikimoriIntegrationProvider private constructor(
         val details = requestGate.withPermit {
             api.getMangaDetailsPublic(externalId.requireShikimoriId())
         } ?: error("Shikimori title not found: $externalId")
-        details.toIntegrationCatalogItem(integrationId.value)
+        details.toIntegrationCatalogItem(integrationId.value).copy(
+            publishedCreditRecord = details.publishedCreditRecord?.takeIf {
+                it.provider == integrationId.value && it.workExternalId == externalId &&
+                    details.remote_id.toString() == externalId
+            },
+        )
     }
 
     override suspend fun creatorAliases(externalId: String) = capture {

@@ -3,6 +3,7 @@
 package eu.kanade.tachiyomi.data.track.model
 
 import eu.kanade.tachiyomi.data.database.models.Track
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
 
 class TrackSearch : Track {
 
@@ -38,6 +39,8 @@ class TrackSearch : Track {
     var authors: List<String> = emptyList()
 
     var artists: List<String> = emptyList()
+
+    var publishedCreditRecord: CatalogPublishedCreditRecord? = null
 
     var alternate_titles: List<String> = emptyList()
 

@@ -10,8 +10,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
@@ -295,20 +295,31 @@ class CaptureCanonicalCatalogEvidence(
         published: CatalogPublishedCreditRecord,
     ): EditorialCreditPresentation? {
         if (published.provider != work.ref.provider || published.workExternalId != work.ref.id) return null
-        // Only Kitsu's explicitly recognized staff labels are mapped today.
-        // Preserve every other label verbatim without inferring its role.
+        // Exact known labels only; never match substrings such as Cover Art.
         val claims = published.credits.flatMap { row ->
-            val roles = if (published.provider == "kitsu") {
-                when (row.role.trim().lowercase(Locale.ROOT)) {
+            val label = row.role.trim().lowercase(Locale.ROOT)
+            val roles = when (published.provider) {
+                "kitsu", "mal", "shikimori" -> when (label) {
                     "story" -> listOf(EditorialCreditRole.SCRIPT)
                     "art" -> listOf(EditorialCreditRole.ARTIST)
                     "story & art" -> listOf(EditorialCreditRole.SCRIPT, EditorialCreditRole.ARTIST)
                     else -> listOf(EditorialCreditRole.UNSPECIFIED)
                 }
-            } else {
-                listOf(EditorialCreditRole.UNSPECIFIED)
+                "mangaupdates" -> when (label) {
+                    "author" -> listOf(EditorialCreditRole.AUTHOR)
+                    "artist" -> listOf(EditorialCreditRole.ARTIST)
+                    else -> listOf(EditorialCreditRole.UNSPECIFIED)
+                }
+                else -> listOf(EditorialCreditRole.UNSPECIFIED)
             }
-            roles.map { EditorialCreditClaim(it, row.name, publishedRole = row.role) }
+            roles.map {
+                EditorialCreditClaim(
+                    it,
+                    row.name,
+                    publishedRole = row.role,
+                    person = row.personExternalId?.let { id -> EvidenceRef(published.provider, EvidenceEntity.PERSON, id) },
+                )
+            }
         }.distinct()
         if (claims.size > 32) return null
         return EditorialCreditPresentation(

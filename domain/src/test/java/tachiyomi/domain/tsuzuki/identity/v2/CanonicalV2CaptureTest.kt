@@ -148,7 +148,8 @@ class CanonicalV2CaptureTest {
     fun `opt in captures published roles without replacing legacy identity evidence`() = runTest {
         val item = row("kitsu", "1").copy(
             publishedCreditRecord = CatalogPublishedCreditRecord(
-                "kitsu", "1",
+                "kitsu",
+                "1",
                 listOf(
                     CatalogPublishedCredit("Story & Art", "Creator"),
                     CatalogPublishedCredit("Cover Art", "Cover contributor"),
@@ -156,10 +157,12 @@ class CanonicalV2CaptureTest {
             ),
         )
         var searches = 0
-        val sources = listOf(provider("kitsu", {
-            searches++
-            Result.success(CatalogPage(listOf(item), false))
-        }, item))
+        val sources = listOf(
+            provider("kitsu", {
+                searches++
+                Result.success(CatalogPage(listOf(item), false))
+            }, item),
+        )
         val collector = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }
         val result = collector.executeWithEditorialCredits(listOf("Work"), setOf("kitsu"))
         searches shouldBe 1
@@ -182,7 +185,9 @@ class CanonicalV2CaptureTest {
     fun `mismatched rich credit record cannot replace verified legacy detail`() = runTest {
         val item = row("kitsu", "1").copy(
             publishedCreditRecord = CatalogPublishedCreditRecord(
-                "kitsu", "2", listOf(CatalogPublishedCredit("Story", "Wrong person")),
+                "kitsu",
+                "2",
+                listOf(CatalogPublishedCredit("Story", "Wrong person")),
             ),
         )
         val sources = listOf(provider("kitsu", { Result.success(CatalogPage(listOf(item), false)) }, item))

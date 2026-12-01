@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.data.track.shikimori.dto
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
 import kotlinx.serialization.json.JsonObject
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
@@ -67,6 +69,21 @@ data class SMManga(
             publishing_status = this@SMManga.status.orEmpty()
             publishing_type = kind?.replace("one_shot", "oneshot").orEmpty()
             start_date = airedOn?.date.orEmpty()
+            publishedCreditRecord = runCatching {
+                CatalogPublishedCreditRecord(
+                    "shikimori",
+                    remote_id.toString(),
+                    personRoles.orEmpty().flatMap { row ->
+                        row.roles.map { role ->
+                            CatalogPublishedCredit(
+                                role,
+                                row.person.name,
+                                row.person.id?.takeIf { it.toLongOrNull()?.let { id -> id > 0 } == true },
+                            )
+                        }
+                    }.distinct(),
+                )
+            }.getOrNull()?.takeIf { remote_id > 0 && it.credits.isNotEmpty() }
             personRoles?.forEach { personRole ->
                 personRole.roles.forEach { role ->
                     if ("Story" in role) authors += personRole.person.name
