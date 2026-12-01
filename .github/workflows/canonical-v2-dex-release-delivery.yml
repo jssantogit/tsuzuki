@@ -1,0 +1,46 @@
+name: Canonical V2 — exact MangaDex release delivery metadata
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-*']
+    paths:
+      - '.github/workflows/canonical-v2-dex-release-delivery.yml'
+      - '.github/scripts/audit_mangadex_release_delivery.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact historical candidate artifacts
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46423188740 | jq -e '.head_sha=="5a128444e6d70aa5e0f7b7f95d4ec4247bed62b2" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46648855594 | jq -e '.head_sha=="83cf99dec1e4f418081674e67072d60851e1b619" and .conclusion=="success"'
+          while read -r folder run artifact name digest; do
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "$folder"
+            unzip -q "/tmp/$artifact.zip" -d "$folder"
+          done <<'EOF'
+          lovely 46423188740 15380785749 canonical-v2-editorial-fv30b-17 2d7bbd5c503de3752e2c8b4c82df4618cf0967dcdc6ec42593157268cd0bf895
+          air 46648855594 15490072455 native-host-air-gear-capture 2cb31cfe8ba526c32a264a03c29b68038768626bfd0579085af51ca402b3e35e
+          EOF
+      - name: Validate negative access and exact identity contracts
+        run: python3 .github/scripts/audit_mangadex_release_delivery.py --selftest
+      - name: Inspect only the three exact chapter metadata records
+        run: python3 .github/scripts/audit_mangadex_release_delivery.py --metadata-only
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: canonical-v2-dex-release-delivery
+          path: delivery-report.json
+          if-no-files-found: error
+          retention-days: 90
