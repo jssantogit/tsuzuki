@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +28,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ExpandLess
@@ -56,44 +52,6 @@ internal fun DefaultSkinCardSurface(
         shadowElevation = shadowElevation,
         tonalElevation = 0.dp,
         content = content,
-    )
-}
-
-/** Anchored menu: Material places it above the anchor when space below is insufficient. */
-@Composable
-internal fun DefaultSkinContextMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    compact: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = defaultSkinColors()
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp),
-        modifier = Modifier.widthIn(min = 176.dp, max = 280.dp),
-        shape = DefaultSkinShape.Card,
-        containerColor = colors.surface,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = if (compact) 0.6f else 1f)),
-        content = content,
-    )
-}
-
-@Composable
-internal fun DefaultSkinContextMenuItem(
-    title: String,
-    icon: ImageVector?,
-    onClick: () -> Unit,
-) {
-    val colors = defaultSkinColors()
-    DropdownMenuItem(
-        text = { Text(title, color = colors.foreground) },
-        leadingIcon = icon?.let { image ->
-            { Icon(image, contentDescription = null, tint = colors.foreground) }
-        },
-        onClick = onClick,
     )
 }
 
