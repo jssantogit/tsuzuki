@@ -1,0 +1,26 @@
+name: Tsuzuki 1.0 — version and APK lane contract (offline)
+
+on:
+  push:
+    branches: ['validation/tsuzuki-1.0-version-contract-20261201']
+    paths:
+      - '.github/workflows/tsuzuki-initial-version-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 'c04dc786bc87af713eae6524970caf6cd2b9414e'
+          persist-credentials: false
+      - name: Verify pinned initial-version and APK lane contracts
+        run: |
+          test "$(git rev-parse HEAD)" = 'c04dc786bc87af713eae6524970caf6cd2b9414e'
+          python3 .github/scripts/test_apk_lane.py -v
+          python3 .github/scripts/test_inherited_application_updater_removal.py -v
