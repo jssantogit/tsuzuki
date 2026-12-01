@@ -187,7 +187,11 @@ class DefaultSkinCollectionsAdminContractTest {
         folderCard shouldContain "onClick = onDelete"
         val listCard = source.substringAfter("private fun EditorListCard")
             .substringBefore("@Composable\nprivate fun EditorCompactCard")
-        listCard shouldContain "EditorCompactCard("
+        listCard shouldContain "collectionsHeldMenuClickable("
+        listCard shouldContain "heightIn(min = 48.dp)"
+        listCard shouldContain "HorizontalDivider("
+        listCard shouldNotContain "CollectionsAdminSurface("
+        listCard shouldNotContain "EditorCompactCard("
         listCard shouldContain "tsuzuki_collections_admin_edit_list"
         listCard shouldContain "onClick = onDuplicate"
         listCard shouldContain "onClick = onDelete"
@@ -202,7 +206,8 @@ class DefaultSkinCollectionsAdminContractTest {
         compact shouldNotContain "CollectionsAdminOverflowMenu("
         compact shouldNotContain "modifier = reorderHandleModifier"
         folderCard shouldContain "leadingIcon = MaterialSymbols.Rounded.Folder"
-        listCard shouldContain "leadingIcon = CollectionListIcon"
+        listCard shouldContain "CollectionListIcon"
+        compact shouldContain "heightIn(min = 68.dp)"
         source.countOccurrences("Modifier.longPressDraggableHandle(") shouldBe 4
         source shouldNotContain "EditorDragHandle("
         source shouldNotContain "Scaffold("

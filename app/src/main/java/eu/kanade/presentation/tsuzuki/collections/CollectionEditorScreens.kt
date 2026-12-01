@@ -1,6 +1,7 @@
 package eu.kanade.presentation.tsuzuki.collections
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,9 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
@@ -556,14 +560,16 @@ internal fun FolderEditorScreen(
                 top = 12.dp,
                 bottom = 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item(key = "basic") {
-                CollectionsAdminNameField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = stringResource(MR.strings.tsuzuki_collections_admin_folder_name),
-                )
+                Column(Modifier.padding(bottom = 10.dp)) {
+                    CollectionsAdminNameField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = stringResource(MR.strings.tsuzuki_collections_admin_folder_name),
+                    )
+                }
             }
 
             item(key = "lists_header") {
@@ -746,14 +752,8 @@ private fun EditorListCard(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    EditorCompactCard(
-        title = title,
-        leadingIcon = CollectionListIcon,
-        menuLabel = stringResource(MR.strings.tsuzuki_collections_admin_list_actions),
-        isDragging = isDragging,
-        reorderHandleModifier = reorderHandleModifier,
-        onEdit = onEdit,
-        actions = listOf(
+    val colors = defaultSkinColors()
+    val actions = listOf(
             CollectionsAdminMenuAction(
                 title = stringResource(MR.strings.tsuzuki_collections_admin_edit_list),
                 icon = MaterialSymbols.Rounded.Edit,
@@ -769,8 +769,40 @@ private fun EditorListCard(
                 icon = MaterialSymbols.Rounded.Delete,
                 onClick = onDelete,
             ),
-        ),
-    )
+        )
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .collectionsHeldMenuClickable(
+                    onClick = onEdit,
+                    menuLabel = stringResource(MR.strings.tsuzuki_collections_admin_list_actions),
+                    actions = actions,
+                )
+                .background(if (isDragging) colors.surface else Color.Transparent, DefaultSkinShape.Card)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                CollectionListIcon,
+                contentDescription = null,
+                tint = colors.secondary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.foreground,
+                modifier = Modifier.weight(1f),
+            )
+            CollectionsAdminReorderHandle(reorderHandleModifier)
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            color = colors.outline.copy(alpha = 0.35f),
+        )
+    }
 }
 
 @Composable
@@ -792,7 +824,7 @@ private fun EditorCompactCard(
         actions = actions,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
