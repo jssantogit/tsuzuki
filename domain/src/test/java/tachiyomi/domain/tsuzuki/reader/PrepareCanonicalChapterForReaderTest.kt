@@ -308,6 +308,7 @@ class PrepareCanonicalChapterForReaderTest {
         )
         result.shouldBeInstanceOf<CanonicalReaderPreparation.Ready>()
         result.target shouldBe pages
+        result.selectedProviderOption shouldBe option
         result.usedFallback shouldBe false
         fixture.preparer.calls shouldBe 0
         coVerify(exactly = 1) { selected.execute("chapter-1", "en") }

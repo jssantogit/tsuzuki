@@ -31,6 +31,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.reader.ReaderRecovery
 import eu.kanade.tachiyomi.ui.reader.readerLanguageLabel
+import eu.kanade.tachiyomi.ui.reader.readerProviderSourceName
 import eu.kanade.tachiyomi.ui.reader.shouldOfferReaderEditionPicker
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentBindingLinkState
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentOptionPresentation
@@ -453,13 +454,6 @@ fun ColumnScope.ReaderBindingCard(
             }
         }
     }
-}
-
-private fun readerProviderSourceName(id: String?): String? = when (id) {
-    "mangadex" -> "MangaDex"
-    "mangadot" -> "MangaDot"
-    "mangafire" -> "MangaFire"
-    else -> null
 }
 
 @Composable

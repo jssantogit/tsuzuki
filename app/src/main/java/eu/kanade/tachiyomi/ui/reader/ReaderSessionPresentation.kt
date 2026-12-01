@@ -4,6 +4,7 @@ import eu.kanade.presentation.tsuzuki.detail.resolveChapterJump
 import eu.kanade.tachiyomi.provider.torrent.ProviderTorrentAcquisitionException
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalChapterDetailItem
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.provider.torrent.TorrentAcquisitionFailure
 import java.io.IOException
 import java.util.Locale
@@ -71,6 +72,18 @@ internal fun readerLanguageLabel(raw: String?, displayLocale: Locale): String? {
         ?.replaceFirstChar { it.uppercase(displayLocale) }
         ?: code
 }
+
+internal fun readerProviderSourceName(id: String?): String? = when (id) {
+    "mangadex" -> "MangaDex"
+    "mangadot" -> "MangaDot"
+    "mangafire" -> "MangaFire"
+    else -> null
+}
+
+internal fun readerProviderOptionLabel(option: ProviderChapterReadingOption, locale: Locale): String? =
+    readerProviderSourceName(option.contentSourceId)?.let { name ->
+        listOfNotNull(name, readerLanguageLabel(option.facetId, locale)).joinToString(" · ")
+    }
 
 data class ReaderPageProgress(val current: Int, val total: Int)
 
