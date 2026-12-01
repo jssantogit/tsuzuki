@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -360,12 +358,14 @@ private fun SearchField(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search_24dp),
-                    contentDescription = null,
-                    tint = colors.secondary,
-                    modifier = Modifier.size(20.dp),
-                )
+                if (!focused) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search_24dp),
+                        contentDescription = null,
+                        tint = colors.secondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
@@ -388,16 +388,14 @@ private fun SearchField(
                         }
                     },
                 )
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = onClear) {
+                if (!focused && query.isNotEmpty()) {
+                    DefaultSkinToolbarAction(onClick = onClear, filled = false) {
                         Icon(
                             painter = painterResource(R.drawable.ic_close_24dp),
                             contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
                             tint = colors.secondary,
                         )
                     }
-                } else {
-                    Spacer(Modifier.size(48.dp))
                 }
             }
             if (focused) {
@@ -417,8 +415,19 @@ private fun SearchField(
                             tint = if (query.isNotBlank()) colors.foreground else colors.secondary,
                         )
                     }
-                    if (filtersAvailable) {
-                        SearchFilterAction(active = filtersActive, onClick = onShowFilters)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            DefaultSkinToolbarAction(onClick = onClear, filled = false) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close_24dp),
+                                    contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
+                                    tint = colors.secondary,
+                                )
+                            }
+                        }
+                        if (filtersAvailable) {
+                            SearchFilterAction(active = filtersActive, onClick = onShowFilters)
+                        }
                     }
                 }
             }

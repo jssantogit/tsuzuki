@@ -978,6 +978,12 @@ class DefaultSkinVisualContractTest {
         field shouldContain "enabled = query.isNotBlank()"
         field shouldContain "filled = false"
         field shouldContain "horizontalArrangement = Arrangement.SpaceBetween"
+        val collapsed = sourceBlockStartingAt(field, "if (!focused)")
+        collapsed shouldContain "R.drawable.ic_search_24dp"
+        val expanded = sourceBlockStartingAt(field, "if (focused)")
+        expanded shouldContain "DefaultSkinToolbarAction(onClick = onClear, filled = false)"
+        expanded shouldContain "SearchFilterAction(active = filtersActive, onClick = onShowFilters)"
+        field shouldContain "if (!focused && query.isNotEmpty())"
         val searchAction = field.indexOf("onClick = { onSearch(query) }")
         val filterAction = field.indexOf("SearchFilterAction(active = filtersActive")
         check(searchAction >= 0 && filterAction > searchAction)
