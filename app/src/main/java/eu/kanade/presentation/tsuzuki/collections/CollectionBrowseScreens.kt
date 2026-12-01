@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
@@ -71,6 +73,7 @@ import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -95,11 +98,23 @@ fun CollectionBrowseScreen(
                 } else {
                     LazyColumn(
                         modifier = contentModifier,
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = DefaultSkinSpacing.PageHorizontal,
+                            vertical = 12.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
                     ) {
-                        items(state.collection.folders, key = { it.folderId }) { folder ->
-                            BrowseFolderRow(folder, { onFolder(folder.folderId) })
+                        item(key = "folder_count") {
+                            DefaultSkinSectionLabel(
+                                pluralStringResource(
+                                    MR.plurals.tsuzuki_collections_admin_folder_count,
+                                    state.collection.folders.size,
+                                    state.collection.folders.size,
+                                ),
+                            )
+                        }
+                        item(key = "folder_directory") {
+                            BrowseFolderDirectory(state.collection.folders, onFolder)
                         }
                     }
                 }
@@ -238,11 +253,7 @@ private fun FolderCatalogReady(
                 item(key = "child_folders", span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_browse_folders))
-                        state.folder.childFolders.forEach { child ->
-                            key(child.folderId) {
-                                BrowseFolderRow(child, { onChildFolder(child.folderId) })
-                            }
-                        }
+                        BrowseFolderDirectory(state.folder.childFolders, onChildFolder)
                     }
                 }
             }
@@ -395,33 +406,50 @@ private fun BrowseScaffold(
 }
 
 @Composable
+private fun BrowseFolderDirectory(folders: List<HomeFolderTile>, onFolder: (String) -> Unit) {
+    val colors = defaultSkinColors()
+    DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            folders.forEachIndexed { index, folder ->
+                key(folder.folderId) {
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            color = colors.outline.copy(alpha = 0.5f),
+                        )
+                    }
+                    BrowseFolderRow(folder, { onFolder(folder.folderId) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun BrowseFolderRow(folder: HomeFolderTile, onClick: () -> Unit) {
     val colors = defaultSkinColors()
-    DefaultSkinCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier.size(48.dp).clip(DefaultSkinShape.Control).background(colors.surfaceMuted),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Folder,
-                    contentDescription = null,
-                    tint = colors.secondary,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            Text(
-                text = folder.title,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = colors.foreground,
-            )
-        }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = MaterialSymbols.Rounded.Folder,
+            contentDescription = null,
+            tint = colors.secondary,
+            modifier = Modifier.size(26.dp),
+        )
+        Text(
+            text = folder.title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = colors.foreground,
+        )
     }
 }
 

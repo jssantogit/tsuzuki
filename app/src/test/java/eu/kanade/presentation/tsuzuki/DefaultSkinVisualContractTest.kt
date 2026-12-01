@@ -1269,7 +1269,12 @@ class DefaultSkinVisualContractTest {
     fun `collection folders and list tabs preserve hierarchy and real list identity`() {
         val browse = readSource("collections/CollectionBrowseScreens.kt")
         browse shouldContain "BrowseFolderRow(folder, { onFolder(folder.folderId) })"
-        browse shouldContain "BrowseFolderRow(child, { onChildFolder(child.folderId) })"
+        browse shouldContain "BrowseFolderDirectory(state.folder.childFolders, onChildFolder)"
+        browse shouldContain "BrowseFolderDirectory(state.collection.folders, onFolder)"
+        browse shouldContain "state.collection.folders.size"
+        val directory = sourceBlockStartingAt(browse, "private fun BrowseFolderDirectory(")
+        directory shouldContain "HorizontalDivider("
+        directory shouldContain "key(folder.folderId)"
         browse shouldContain "if (!direct && state.folder.childFolders.isNotEmpty())"
         browse shouldContain "enabledLists.size in 2..3"
         browse shouldContain "DefaultSkinPanelTabs("
