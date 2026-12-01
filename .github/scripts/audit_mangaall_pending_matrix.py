@@ -118,6 +118,73 @@ def audit_air_gear():
     )
 
 
+
+def audit_historical_reader(case, row, inventories):
+    # The old Reader receipts identify a binding and ordinal, not a release ID.
+    # A shared HID or equal count never proves which release was decoded.
+    cohort, index = case.split("-")
+    index = int(index)
+    raw = one(Path("inputs/reader") / cohort, "verdict.json")
+    doc = json.loads(raw)
+    assert row["provenance"]["receiptSha256"] == sha(raw)
+    assert row["provenance"]["run"] == 46164646793
+    assert row["provenance"]["artifact"] == (15271935229 if cohort == "fv30b" else 15270899455)
+    assert doc["schemaVersion"] == 1 and doc["cohort"] == cohort
+    assert doc["scope"] == "EXPLICIT_HID_READER_DIAGNOSTIC_NOT_EDITION_GATE"
+    assert doc["restartObserved"] is True and doc["originalLanguage"] == "ja"
+    assert doc["readerUI"] == "NOT_TESTED" and doc["inventory"] == "NOT_PROVEN"
+    collect, restore = doc["collect"], doc["restore"]
+    choices = [x for x in collect["explicitChoices"] if x["index"] == index]
+    assert len(choices) == 1
+    choice = choices[0]
+    assert choice["hids"] == row["declaredHids"] and choice["rivals"] == row["rivals"]
+    old = [dict(source=x["source"], hidDigest=x["hid"], outcome=x["outcome"],
+                pages=x["pages"], observations=x["observations"], mapped=x["mapped"])
+           for x in collect["hidInventory"] if x["index"] == index]
+    options = [dict(source=x["source"], hidDigest=x["hid"], ordinal=x["ordinal"], outcome=x["outcome"])
+               for x in restore["explicitReads"] if x["index"] == index]
+    assert old == row["inventories"] and options == row["explicitOptions"]
+    assert len(options) == choice["options"]
+    assert sorted(x["ordinal"] for x in options) == list(range(1, len(options) + 1))
+    assert len({x["hidDigest"] for x in old}) == len(old)
+    assert all(x["outcome"] in ("FIRST_PAGE_DECODED", "PREPARATION_FAILED") for x in options)
+    assert sum(x["outcome"] == "FIRST_PAGE_DECODED" for x in options) == row["decoded"]
+    old_by_hid = {x["hidDigest"]: x for x in old}
+    current_by_hid = {producer_digest(x["hid"]): x for x in inventories}
+    expected = set(old_by_hid) | {x["hidDigest"] for x in options}
+    assert set(current_by_hid) <= expected
+    result = []
+    for digest in sorted(expected):
+        prior = old_by_hid.get(digest)
+        current = current_by_hid.get(digest)
+        reads = [x for x in options if x["hidDigest"] == digest]
+        sources = {x["source"] for x in reads}
+        if prior:
+            sources.add(prior["source"])
+        if current:
+            sources.add(current["hid"].split(":", 1)[0])
+        assert len(sources) == 1
+        source = sources.pop()
+        if current is None:
+            state = "NOT_REOBSERVED"
+        elif current["stop"] != "TERMINAL":
+            state = "INCOMPLETE_REOBSERVATION"
+        elif prior is None:
+            state = "TERMINAL_NO_PRIOR_INVENTORY"
+        elif len(current["releases"]) == prior["observations"]:
+            state = "TERMINAL_EQUAL_COUNT_NOT_RELEASE_IDENTITY"
+        else:
+            state = "TERMINAL_CHANGED_COUNT"
+        result.append(dict(hidDigest=digest, source=source, historicalInventory=prior,
+                           historicalReaderOptions=reads, currentObservation=state,
+                           currentReleaseCount=len(current["releases"]) if current else None,
+                           releaseCorrelation="UNAVAILABLE_OLD_RECEIPT_HAS_NO_RELEASE_ID",
+                           canonicalPromotion=False))
+    return dict(historicalReceiptSha256=sha(raw), restartObserved=True,
+                decoded=row["decoded"], options=len(options), hids=result,
+                releaseCorrelation="NOT_PROVEN", editorialIdentity="UNREVIEWED")
+
+
 def main():
     raw_queue = one("inputs/queue", "queue.json")
     assert sha(raw_queue) == QUEUE_SHA
@@ -184,6 +251,7 @@ def main():
             assert all(x["hid"] in candidates and x["facet"] == "en" for x in inventories)
             assert [dict(hidDigest=producer_digest(x["hid"]),stop=x["stop"],releases=len(x["releases"]))
                     for x in inventories] == receipt["inventories"]
+            historical_reader = audit_historical_reader(case, row, inventories)
             summaries = []
             for inv in inventories:
                 releases = inv["releases"]
@@ -197,7 +265,8 @@ def main():
                                       failure=inv.get("failure")))
             record.update(evidenceClass="EDITORIAL_CAPTURE", expectedHistoricalHids=len(expected),
                           recoveredHistoricalHids=len(recovered), missingHistoricalHids=len(missing),
-                          discoveryStop=discovery["stop"], inventories=summaries)
+                          discoveryStop=discovery["stop"], inventories=summaries,
+                          historicalReaderEvidence=historical_reader)
         else:
             record.update(evidenceClass="QUEUE_ONLY",
                           interpretation="Alternate-source case; detailed capture not included in this audit.")
@@ -212,6 +281,12 @@ def main():
     assert sum(r.get("expectedHistoricalHids", 0) for r in rows) == 10
     assert sum(r.get("recoveredHistoricalHids", 0) for r in rows) == 4
     assert sum(x["releases"] for r in rows for x in r.get("inventories", [])) == 74
+    reader = [r["historicalReaderEvidence"] for r in rows if "historicalReaderEvidence" in r]
+    assert len(reader) == 4 and sum(r["options"] for r in reader) == 16
+    assert sum(r["decoded"] for r in reader) == 15
+    assert sum(len(r["hids"]) for r in reader) == 10
+    assert all(r["releaseCorrelation"] == "NOT_PROVEN" for r in reader)
+    print("HISTORICAL_READER_SUMMARY|works=4|options=16|decoded=15|hids=10|release_correlations=0")
     Path("report.json").write_text(json.dumps(dict(baseline=99, eligible=112, cases=rows,
         auditNetworkRequests=0, newCanonicalPromotions=0), indent=2, ensure_ascii=False)+"\n")
     print("PENDING_MATRIX_SUMMARY|cases=13|eight=8|editorial=4|queue_only=1|promotions=0")
