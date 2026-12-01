@@ -29,6 +29,9 @@ class ReaderEditionDefaultSkinContractTest {
         val moreMenu = chrome.substringAfter("DefaultSkinContextMenu(").substringBefore("tools.secondary.forEach")
         moreMenu shouldContain "compact = false"
         chrome shouldContain "onTool(tool)"
+        chrome shouldContain "onTool(ReaderSessionTool.CHAPTERS)"
+        chrome shouldContain "onTool(previous)"
+        chrome shouldContain "onTool(next)"
         val activity = source("tachiyomi/ui/reader/ReaderActivity.kt")
         activity shouldContain "readerHeaderChapterNumber("
         activity shouldContain "?.displayTitle"
@@ -41,8 +44,10 @@ class ReaderEditionDefaultSkinContractTest {
         val chrome = source("presentation/reader/ReaderDefaultSkinChrome.kt")
         val progress = chrome.substringAfter("if (pageProgress != null)")
             .substringBefore("val tools = readerToolbarTools(")
-        progress shouldContain "shape = pillShape"
-        progress shouldContain "color = surface"
+        val bottomChrome = chrome.substringAfter(".align(Alignment.BottomCenter)")
+        bottomChrome shouldContain "RoundedCornerShape(24.dp)"
+        bottomChrome shouldContain "color = surface"
+        progress shouldNotContain "Surface("
         progress shouldContain "pageProgress.current"
         progress shouldContain "pageProgress.total"
         progress shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"

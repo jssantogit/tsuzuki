@@ -169,25 +169,24 @@ fun ReaderDefaultSkinChrome(
             )
         }
 
-        Column(
+        Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            color = surface,
+            contentColor = colors.foreground,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            if (pageProgress != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = pillShape,
-                    color = surface,
-                    contentColor = colors.foreground,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    border = BorderStroke(1.dp, outline),
-                ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                if (pageProgress != null) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (pageProgress.total > 1) {
@@ -259,51 +258,72 @@ fun ReaderDefaultSkinChrome(
                         )
                     }
                 }
-                Spacer(Modifier.size(8.dp))
-            }
-            val tools = readerToolbarTools(canonical = chaptersAvailable, fit = fitAvailable)
-            val isEnabled: (ReaderSessionTool) -> Boolean = { tool ->
-                when (tool) {
-                    ReaderSessionTool.CHAPTERS -> chaptersAvailable
-                    ReaderSessionTool.PREVIOUS -> enabledPrevious
-                    ReaderSessionTool.NEXT -> enabledNext
-                    ReaderSessionTool.FIT -> fitAvailable
-                    ReaderSessionTool.SOURCE -> sourceAvailable
-                    else -> true
+                val tools = readerToolbarTools(canonical = chaptersAvailable, fit = fitAvailable)
+                val isEnabled: (ReaderSessionTool) -> Boolean = { tool ->
+                    when (tool) {
+                        ReaderSessionTool.CHAPTERS -> chaptersAvailable
+                        ReaderSessionTool.PREVIOUS -> enabledPrevious
+                        ReaderSessionTool.NEXT -> enabledNext
+                        ReaderSessionTool.FIT -> fitAvailable
+                        ReaderSessionTool.SOURCE -> sourceAvailable
+                        else -> true
+                    }
                 }
-            }
-            val isSelected: (ReaderSessionTool) -> Boolean = { tool ->
-                when (tool) {
-                    ReaderSessionTool.CROP -> cropEnabled
-                    ReaderSessionTool.KEEP_SCREEN_ON -> keepScreenOn
-                    ReaderSessionTool.VISUAL_PROTECTION -> protectionActive
-                    else -> false
+                val isSelected: (ReaderSessionTool) -> Boolean = { tool ->
+                    when (tool) {
+                        ReaderSessionTool.CROP -> cropEnabled
+                        ReaderSessionTool.KEEP_SCREEN_ON -> keepScreenOn
+                        ReaderSessionTool.VISUAL_PROTECTION -> protectionActive
+                        else -> false
+                    }
                 }
-            }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = pillShape,
-                color = surface,
-                contentColor = colors.foreground,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = BorderStroke(1.dp, outline),
-            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    tools.primary.forEach { tool ->
+                    if (ReaderSessionTool.CHAPTERS in tools.primary) {
                         ReaderToolButton(
-                            tool = tool,
-                            enabled = isEnabled(tool),
-                            selected = isSelected(tool),
-                            onClick = { onTool(tool) },
+                            tool = ReaderSessionTool.CHAPTERS,
+                            enabled = chaptersAvailable,
+                            selected = false,
+                            onClick = { onTool(ReaderSessionTool.CHAPTERS) },
+                        )
+                    } else {
+                        Spacer(Modifier.size(48.dp))
+                    }
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        val previous = ReaderSessionTool.PREVIOUS
+                        val next = ReaderSessionTool.NEXT
+                        ReaderToolButton(
+                            tool = previous,
+                            enabled = isEnabled(previous),
+                            selected = false,
+                            onClick = { onTool(previous) },
+                        )
+                        chapterLabel?.takeIf(String::isNotBlank)?.let {
+                            Text(
+                                text = it,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        ReaderToolButton(
+                            tool = next,
+                            enabled = isEnabled(next),
+                            selected = false,
+                            onClick = { onTool(next) },
                         )
                     }
                     Box {
-                        DefaultSkinToolbarAction(onClick = { moreExpanded = true }, compact = false) {
+                        DefaultSkinToolbarAction(onClick = { moreExpanded = true }, filled = false, compact = false) {
                             val label = stringResource(MR.strings.label_more)
                             Canvas(
                                 Modifier.size(20.dp).semantics { contentDescription = label },
@@ -418,7 +438,7 @@ private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected
             this.selected = selected
         },
         shape = DefaultSkinShape.Action,
-        color = if (selected) colors.accent else colors.surfaceMuted,
+        color = if (selected) colors.accent else androidx.compose.ui.graphics.Color.Transparent,
         contentColor = (if (selected) colors.onAccent else colors.foreground).copy(alpha = if (enabled) 1f else 0.38f),
     ) {
         Box(contentAlignment = Alignment.Center) {
