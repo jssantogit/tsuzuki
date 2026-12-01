@@ -167,10 +167,12 @@ class TsuzukiSearchScreenModel(
                     )
                 }
                 if (generation == operationGeneration) {
-                    _state.value = SearchState.Results(
-                        normalized,
-                        collapseCorroboratedSearchDuplicates(searchIntegrations.consolidateEnrichedResults(enriched)),
-                    )
+                    val consolidated = searchIntegrations.consolidateEnrichedResults(enriched)
+                    _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(consolidated))
+                    val attested = searchIntegrations.enrichSearchDuplicateEvidence(consolidated)
+                    if (generation == operationGeneration) {
+                        _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(attested))
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error

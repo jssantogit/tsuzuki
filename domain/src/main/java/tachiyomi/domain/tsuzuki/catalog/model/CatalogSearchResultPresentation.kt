@@ -71,18 +71,8 @@ fun secondaryNumberedSearchResults(query: String, items: List<CatalogItem>): Lis
  */
 fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<CatalogItem> {
     val suppressed = mutableSetOf<Int>()
-    val groups = items.indices.groupBy { index ->
-        val item = items[index]
-        val title = searchTitleKey(item.preferredDisplayTitle())
-        val year = item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
-        if (title.isBlank() || year == null || item.format == CatalogItemFormat.UNKNOWN) {
-            null
-        } else {
-            Triple(title, item.format, year)
-        }
-    }
-    groups.forEach { (key, indices) ->
-        if (key == null || indices.size < 2) return@forEach
+    val groups = searchDuplicateCandidateGroups(items)
+    groups.forEach { indices ->
         val compatible = indices.indices.all { left ->
             (left + 1 until indices.size).all { right ->
                 corroboratesSearchDuplicate(items[indices[left]], items[indices[right]])
@@ -93,14 +83,32 @@ fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<Catalog
     return items.filterIndexed { index, _ -> index !in suppressed }
 }
 
+/** Only ambiguous cross-provider title/format/year groups qualify for bounded detail lookup. */
+internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List<Int>> =
+    items.indices.groupBy { index ->
+        val item = items[index]
+        val title = searchTitleKey(item.preferredDisplayTitle())
+        val year = item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
+        if (title.isBlank() || year == null || item.format == CatalogItemFormat.UNKNOWN) {
+            null
+        } else {
+            Triple(title, item.format, year)
+        }
+    }.filter { (key, indices) ->
+        key != null && indices.map { items[it].provider }.distinct().size > 1
+    }.values.toList()
+
+private fun searchCreatorKey(value: String): String =
+    searchTitleKey(value).split(' ').filter(String::isNotBlank).sorted().joinToString(" ")
+
 private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.provider == right.provider) return false
     val leftIds = left.externalIds + (left.provider to left.providerId)
     val rightIds = right.externalIds + (right.provider to right.providerId)
     if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return false
 
-    val leftCreators = (left.authors + left.artists).map(::searchTitleKey).filter(String::isNotBlank).toSet()
-    val rightCreators = (right.authors + right.artists).map(::searchTitleKey).filter(String::isNotBlank).toSet()
+    val leftCreators = (left.authors + left.artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
+    val rightCreators = (right.authors + right.artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
     val sharedCreator = leftCreators.intersect(rightCreators).isNotEmpty()
     if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() && !sharedCreator) return false
 
