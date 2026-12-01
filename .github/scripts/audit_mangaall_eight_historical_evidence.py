@@ -197,7 +197,7 @@ def main():
         failures = old["details"].get("lookupFailures", [])
         host_failures = [
             {"hid": inv["hid"], "failure": inv.get("failure")}
-            for inv in inventories if inv.get("failure", {}).get("code") == "HOST_ERROR"
+            for inv in inventories if (inv.get("failure") or {}).get("code") == "HOST_ERROR"
         ]
         rows.append(dict(
             caseId=case, title=pending[case]["title"], originalLanguage=old["originalLanguage"],
