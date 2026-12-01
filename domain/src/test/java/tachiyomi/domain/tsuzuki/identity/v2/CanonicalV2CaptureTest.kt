@@ -106,6 +106,42 @@ class CanonicalV2CaptureTest {
         capture.reports.map { it.state }.toSet() shouldBe setOf(CatalogCaptureState.NOT_REGISTERED)
     }
 
+    @Test
+    fun `verified catalog detail exposes both credit roles without asserting scope or completeness`() = runTest {
+        val item = row("mal", "1").copy(artists = listOf("Illustrator"))
+        val sources = listOf(provider("mal", { Result.success(CatalogPage(listOf(item), false)) }, item))
+        val capture = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }.execute(listOf("Work"), setOf("mal"))
+        val presentation = capture.editorialCreditPresentations().single()
+        presentation.record shouldBe EvidenceRef("mal", EvidenceEntity.WORK, "1")
+        presentation.observedAt shouldBe 7L
+        presentation.scope shouldBe EditorialCreditScope.UNKNOWN
+        presentation.coverage shouldBe EditorialCreditCoverage.UNKNOWN
+        presentation.claims.map { it.role to it.name } shouldBe listOf(
+            EditorialCreditRole.AUTHOR to "Writer",
+            EditorialCreditRole.ARTIST to "Illustrator",
+        )
+        presentation.claims.all { it.person == null && it.publishedRole == null } shouldBe true
+        ProjectEditorialCredits().execute(presentation).compositeEligible shouldBe false
+        val restored = Json.decodeFromString<CatalogEvidenceCapture>(Json.encodeToString(capture))
+        restored.editorialCreditPresentations() shouldBe listOf(presentation)
+    }
+
+    @Test
+    fun `search rows and mismatched details never supply editorial presentations`() = runTest {
+        val item = row("mal", "1")
+        val sources = listOf(
+            provider("mal", { Result.success(CatalogPage(listOf(item), false)) }, item.copy(providerId = "2")),
+        )
+        val capture = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }.execute(listOf("Work"), setOf("mal"))
+        capture.editorialCreditPresentations() shouldBe emptyList()
+        val verified = EvidenceRef("mal", EvidenceEntity.WORK, "1")
+        val detached = CatalogEvidenceCapture(
+            EvidenceReplay(works = listOf(WorkEvidence(verified, ObservationState.COMPLETE, 7))),
+            emptyList(),
+        )
+        detached.editorialCreditPresentations() shouldBe emptyList()
+    }
+
     private fun row(provider: String, id: String) = CatalogItem(
         provider,
         id,
