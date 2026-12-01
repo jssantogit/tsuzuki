@@ -124,9 +124,7 @@ class AppVersionPolicyTest(unittest.TestCase):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertEqual(
             ["1.0"],
-            re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*
-    unittest.main()
-, gradle, re.MULTILINE),
+            re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
             "Keep the public version at 1.0 until explicit stability approval",
         )
         codes = re.findall(r"^\s*versionCode\s*=\s*(\d+)\s*$", gradle, re.MULTILINE)
@@ -134,9 +132,7 @@ class AppVersionPolicyTest(unittest.TestCase):
         self.assertGreaterEqual(int(codes[0]), 30, "Do not downgrade the Android migration counter")
         self.assertEqual(
             ["app.tsuzuki"],
-            re.findall(r'^\s*applicationId\s*=\s*"([^"]+)"\s*
-    unittest.main()
-, gradle, re.MULTILINE),
+            re.findall(r'^\s*applicationId\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
         )
 
     def test_about_does_not_declare_stability_from_the_release_variant(self):
