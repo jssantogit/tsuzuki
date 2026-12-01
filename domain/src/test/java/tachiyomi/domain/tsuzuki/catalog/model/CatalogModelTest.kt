@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.catalog.model
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 
 class CatalogModelTest {
 
@@ -201,5 +202,37 @@ class CatalogModelTest {
         result[1][0].preferredDisplayTitle() shouldBe "Shingeki no Kyojin"
         result[0][1].preferredDisplayTitle() shouldBe "Attack on Titan: Edition"
         result[0][0].providerId shouldBe "77"
+    }
+
+    @Test
+    fun `conflicting verified mapping never collapses distinct native works through a bridge`() {
+        val first = CatalogItem("mal", "1", "Naruto", externalIds = mapOf("kitsu" to "shared"))
+        val bridge = CatalogItem("kitsu", "shared", "Naruto", externalIds = mapOf("mal" to "2"))
+        val sequel = CatalogItem("mal", "2", "Naruto Gaiden")
+        val duplicate = first.copy(title = "NARUTO")
+        val results = mergeCatalogItemsByVerifiedIdentity(listOf(first, bridge, sequel, duplicate))
+
+        results.map { it.provider to it.providerId } shouldBe
+            listOf("mal" to "1", "kitsu" to "shared", "mal" to "2")
+        results.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+        mergeCatalogItemsByVerifiedIdentity(results) shouldBe results
+    }
+
+    @Test
+    fun `native verified rating wins over corroborated rating for merged provider`() {
+        val first = CatalogItem(
+            "kitsu",
+            "k1",
+            "Naruto",
+            externalIds = mapOf("mal" to "m1"),
+            score = CatalogScore(
+                provider = "mal",
+                value = 5.0,
+                identityEvidence = RatingIdentityEvidence.CORROBORATED_RATING_ONLY,
+            ),
+        )
+        val native = CatalogItem("mal", "m1", "Naruto", score = CatalogScore("mal", 8.0))
+
+        mergeCatalogItemsByVerifiedIdentity(listOf(first, native)).single().scores.single() shouldBe native.score
     }
 }
