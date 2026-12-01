@@ -64,8 +64,11 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
@@ -82,10 +85,48 @@ fun CollectionBrowseScreen(
     navigateUp: () -> Unit,
     onFolder: (folderId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onCreateFolder: (() -> Unit)? = null,
+    onEditCollection: (() -> Unit)? = null,
+    onEditFolder: ((String) -> Unit)? = null,
 ) {
     val title = (state as? CollectionBrowseScreenState.Ready)?.collection?.title
         ?: stringResource(MR.strings.tsuzuki_collection_title)
-    BrowseScaffold(navigateUp, modifier, statusTitle = title) { contentModifier ->
+    BrowseScaffold(
+        navigateUp,
+        modifier,
+        statusTitle = title,
+        actions = {
+            if (state is CollectionBrowseScreenState.Ready) {
+                onCreateFolder?.let { create ->
+                    DefaultSkinToolbarAction(onClick = create) {
+                        Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+                    }
+                }
+                onEditCollection?.let { edit ->
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
+                            Icon(
+                                MaterialSymbols.Rounded.MoreVert,
+                                stringResource(MR.strings.tsuzuki_collections_actions),
+                            )
+                        }
+                        CollectionsAdminOverflowMenu(
+                            expanded = menuExpanded,
+                            onDismiss = { menuExpanded = false },
+                            actions = listOf(
+                                CollectionsAdminMenuAction(
+                                    title = stringResource(MR.strings.tsuzuki_collections_edit),
+                                    icon = MaterialSymbols.Rounded.Edit,
+                                    onClick = edit,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+    ) { contentModifier ->
         when (state) {
             CollectionBrowseScreenState.Loading -> BrowseLoading(contentModifier)
             CollectionBrowseScreenState.Missing, is CollectionBrowseScreenState.Error -> BrowseMessage(
@@ -114,7 +155,7 @@ fun CollectionBrowseScreen(
                             )
                         }
                         item(key = "folder_directory") {
-                            BrowseFolderDirectory(state.collection.folders, onFolder)
+                            BrowseFolderDirectory(state.collection.folders, onFolder, onEditFolder)
                         }
                     }
                 }
@@ -406,7 +447,11 @@ private fun BrowseScaffold(
 }
 
 @Composable
-private fun BrowseFolderDirectory(folders: List<HomeFolderTile>, onFolder: (String) -> Unit) {
+private fun BrowseFolderDirectory(
+    folders: List<HomeFolderTile>,
+    onFolder: (String) -> Unit,
+    onEditFolder: ((String) -> Unit)? = null,
+) {
     val colors = defaultSkinColors()
     DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
         Column {
@@ -418,7 +463,11 @@ private fun BrowseFolderDirectory(folders: List<HomeFolderTile>, onFolder: (Stri
                             color = colors.outline.copy(alpha = 0.5f),
                         )
                     }
-                    BrowseFolderRow(folder, { onFolder(folder.folderId) })
+                    BrowseFolderRow(
+                        folder = folder,
+                        onClick = { onFolder(folder.folderId) },
+                        onEdit = onEditFolder?.let { edit -> { edit(folder.folderId) } },
+                    )
                 }
             }
         }
@@ -426,7 +475,11 @@ private fun BrowseFolderDirectory(folders: List<HomeFolderTile>, onFolder: (Stri
 }
 
 @Composable
-private fun BrowseFolderRow(folder: HomeFolderTile, onClick: () -> Unit) {
+private fun BrowseFolderRow(
+    folder: HomeFolderTile,
+    onClick: () -> Unit,
+    onEdit: (() -> Unit)?,
+) {
     val colors = defaultSkinColors()
     Row(
         modifier = Modifier
@@ -450,6 +503,28 @@ private fun BrowseFolderRow(folder: HomeFolderTile, onClick: () -> Unit) {
             fontWeight = FontWeight.Medium,
             color = colors.foreground,
         )
+        if (onEdit != null) {
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box {
+                DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
+                    Icon(
+                        MaterialSymbols.Rounded.MoreVert,
+                        stringResource(MR.strings.tsuzuki_collections_actions),
+                    )
+                }
+                CollectionsAdminOverflowMenu(
+                    expanded = menuExpanded,
+                    onDismiss = { menuExpanded = false },
+                    actions = listOf(
+                        CollectionsAdminMenuAction(
+                            title = stringResource(MR.strings.tsuzuki_collections_edit),
+                            icon = MaterialSymbols.Rounded.Edit,
+                            onClick = onEdit,
+                        ),
+                    ),
+                )
+            }
+        }
     }
 }
 

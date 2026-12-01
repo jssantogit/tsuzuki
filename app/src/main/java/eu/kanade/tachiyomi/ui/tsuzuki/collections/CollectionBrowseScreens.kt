@@ -1,15 +1,21 @@
 package eu.kanade.tachiyomi.ui.tsuzuki.collections
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseEditorTarget
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreen
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseScreen as CollectionBrowseScreenContent
+import eu.kanade.presentation.tsuzuki.collections.CollectionsScreen as CollectionsScreenContent
 import eu.kanade.presentation.tsuzuki.collections.FolderCatalogScreen as FolderCatalogScreenContent
 
 class CollectionBrowseScreen(
@@ -26,8 +32,33 @@ class CollectionBrowseScreen(
             screenModel.bind(collectionId)
         }
 
+        var adminTarget by remember { mutableStateOf<CollectionBrowseEditorTarget?>(null) }
+        val target = adminTarget
+        if (target != null) {
+            val adminModel = metroViewModel<CollectionsScreenModel>()
+            val adminState by adminModel.state.collectAsStateWithLifecycle()
+            BackHandler { adminTarget = null }
+            CollectionsScreenContent(
+                state = adminState,
+                navigateUp = { adminTarget = null },
+                onAction = adminModel::dispatch,
+                onImportRequest = {},
+                onExportRequest = {},
+                onDismissTransferState = adminModel::clearTransferState,
+                onOpenCollection = {},
+                directEditor = target,
+                onCloseDirectEditor = { adminTarget = null },
+            )
+            return
+        }
+
         CollectionBrowseScreenContent(
             state = state,
+            onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
+            onEditCollection = { adminTarget = CollectionBrowseEditorTarget.EditCollection(collectionId) },
+            onEditFolder = { folderId ->
+                adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, folderId)
+            },
             navigateUp = navigator::pop,
             onFolder = { folderId ->
                 navigator.push(

@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -34,8 +34,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
-import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
@@ -155,7 +155,7 @@ internal fun CatalogViewFilterSheet(
                         term.isEmpty() || native.contains(term, ignoreCase = true) ||
                             label.contains(term, ignoreCase = true)
                     }
-                    .sortedWith(compareBy({ it.first !in filters.genres }, { it.second.lowercase() }))
+                    .sortedBy { it.second.lowercase() }
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
                         .graphicsLayer { alpha = panelReveal.value }

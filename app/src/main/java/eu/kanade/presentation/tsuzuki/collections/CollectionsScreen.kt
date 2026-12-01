@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -66,6 +69,17 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
+sealed interface CollectionBrowseEditorTarget {
+    val collectionId: String
+
+    data class EditCollection(override val collectionId: String) : CollectionBrowseEditorTarget
+    data class CreateFolder(override val collectionId: String) : CollectionBrowseEditorTarget
+    data class EditFolder(
+        override val collectionId: String,
+        val folderId: String,
+    ) : CollectionBrowseEditorTarget
+}
+
 @Composable
 fun CollectionsScreen(
     state: CollectionsScreenState,
@@ -79,6 +93,8 @@ fun CollectionsScreen(
     initialCreateCollection: Boolean = false,
     showGrid: Boolean = true,
     onLayoutChange: (Boolean) -> Unit = {},
+    directEditor: CollectionBrowseEditorTarget? = null,
+    onCloseDirectEditor: () -> Unit = navigateUp,
 ) {
     var editor by remember { mutableStateOf<EditorDialog?>(null) }
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
@@ -91,7 +107,52 @@ fun CollectionsScreen(
         }
     }
 
-    val currentEditor = editor
+    val directGraph = directEditor?.let { target ->
+        readyState?.collections?.firstOrNull {
+            it.collection.id == target.collectionId && it.collection.origin == CollectionOrigin.USER
+        }
+    }
+    val currentEditor = if (directEditor == null) {
+        editor
+    } else {
+        directGraph?.let { graph ->
+            when (directEditor) {
+                is CollectionBrowseEditorTarget.EditCollection -> EditorDialog.RenameCollection(graph.collection)
+                is CollectionBrowseEditorTarget.CreateFolder -> EditorDialog.CreateFolder(graph.collection.id, null)
+                is CollectionBrowseEditorTarget.EditFolder -> graph.folders
+                    .firstOrNull { it.folder.id == directEditor.folderId }
+                    ?.let { EditorDialog.RenameFolder(it.folder) }
+            }
+        }
+    }
+    val closeEditor: () -> Unit = {
+        if (directEditor == null) editor = null else onCloseDirectEditor()
+    }
+    if (directEditor != null && currentEditor == null) {
+        val colors = defaultSkinColors()
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            DefaultSkinSecondaryHeader(
+                title = stringResource(MR.strings.tsuzuki_collections_edit),
+                onBack = onCloseDirectEditor,
+                modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+            )
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                if (state is CollectionsScreenState.Loading) {
+                    CircularProgressIndicator(color = colors.accent)
+                } else {
+                    Text(
+                        text = if (state is CollectionsScreenState.Error) {
+                            state.message
+                        } else {
+                            stringResource(MR.strings.tsuzuki_collection_unavailable)
+                        },
+                        color = colors.secondary,
+                    )
+                }
+            }
+        }
+        return
+    }
     val editedCollectionGraph = (currentEditor as? EditorDialog.RenameCollection)
         ?.let { target ->
             readyState?.collections?.firstOrNull { it.collection.id == target.collection.id }
@@ -123,7 +184,7 @@ fun CollectionsScreen(
                 },
                 onAction = onAction,
                 onDelete = { deleteTarget = it },
-                onClose = { editor = null },
+                onClose = closeEditor,
             )
             true
         }
@@ -147,7 +208,7 @@ fun CollectionsScreen(
                     },
                     onAction = onAction,
                     onDelete = { deleteTarget = it },
-                    onClose = { editor = null },
+                    onClose = closeEditor,
                 )
             } != null
         }
@@ -174,7 +235,7 @@ fun CollectionsScreen(
                 },
                 onAction = onAction,
                 onDelete = { deleteTarget = it },
-                onClose = { editor = null },
+                onClose = closeEditor,
             )
             true
         }
@@ -202,7 +263,7 @@ fun CollectionsScreen(
                     },
                     onAction = onAction,
                     onDelete = { deleteTarget = it },
-                    onClose = { editor = null },
+                    onClose = closeEditor,
                 )
             } != null
         }
