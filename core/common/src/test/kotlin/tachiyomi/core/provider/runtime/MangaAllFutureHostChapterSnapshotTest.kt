@@ -762,6 +762,9 @@ class MangaAllFutureHostChapterSnapshotTest {
         requestContextIds.size shouldBe 1
         events.size shouldBe 1
         events.single().operationId shouldBe requestContextIds.single()
-        events.single().operationId.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) shouldBe true
+        events.single().operationId.matches(
+            Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
+        ) shouldBe
+            true
     }
 }
