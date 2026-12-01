@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
@@ -137,16 +137,23 @@ internal fun DetailsChapterRow(
     onOpen: (String) -> Unit,
     onDownload: (String) -> Unit,
     modifier: Modifier = Modifier,
+    first: Boolean = false,
+    last: Boolean = false,
 ) {
     val progress = chapterProgressState(item)
     val current = activeChapter && progress != CanonicalChapterProgressState.READ
     val description = chapterStateDescription(item, current)
     val downloadingLabel = stringResource(MR.strings.tsuzuki_details_downloading)
     val colors = defaultSkinColors()
-    Column(modifier) {
+    val groupShape = RoundedCornerShape(
+        topStart = if (first) 16.dp else 0.dp,
+        topEnd = if (first) 16.dp else 0.dp,
+        bottomStart = if (last) 16.dp else 0.dp,
+        bottomEnd = if (last) 16.dp else 0.dp,
+    )
+    Column(modifier.clip(groupShape).background(colors.surface)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .clip(DefaultSkinShape.Control)
                 .background(if (current) colors.surfaceMuted else Color.Transparent),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -154,7 +161,7 @@ internal fun DetailsChapterRow(
                 Modifier.weight(1f).heightIn(min = 56.dp)
                     .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
                     .semantics { stateDescription = description }.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
                 Text(
                     detailsChapterLabel(item),
@@ -166,7 +173,7 @@ internal fun DetailsChapterRow(
                     } else {
                         defaultSkinColors().foreground
                     },
-                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                 )
                 item.chapter.title?.takeIf { it.isNotBlank() && it != item.chapter.displayNumber }?.let {
                     Text(
@@ -216,7 +223,7 @@ internal fun DetailsChapterRow(
                 }
             }
         }
-        HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
+        if (!last) HorizontalDivider(color = colors.outline.copy(alpha = 0.35f))
     }
 }
 

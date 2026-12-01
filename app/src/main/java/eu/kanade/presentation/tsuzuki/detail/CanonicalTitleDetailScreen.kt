@@ -210,6 +210,7 @@ private fun LoadedDetails(
     LaunchedEffect(chapters, sort) {
         if (sortDurationMs >= 16L) onChapterSortMeasured(sortDurationMs, chapters.size)
     }
+    val chapterIndices = remember(chapters) { chapters.mapIndexed { index, item -> item.chapter.id to index }.toMap() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -251,7 +252,7 @@ private fun LoadedDetails(
                         onVisualHeightChanged = { heroVisualHeight = it },
                     )
                 }
-                item(key = "modes") { DetailsModes(mode, moveMode) }
+                item(key = "modes") { DetailsModes(mode, moveMode, refreshing = state.isRefreshing) }
             }
             when (mode) {
                 CanonicalDetailsLowerMode.COMPACT -> {
@@ -275,7 +276,8 @@ private fun LoadedDetails(
                             Text(
                                 stringResource(MR.strings.tsuzuki_details_all_chapters),
                                 Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.SORT }) {
                                 Icon(
@@ -283,7 +285,7 @@ private fun LoadedDetails(
                                     stringResource(MR.strings.tsuzuki_details_sort),
                                 )
                             }
-                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }, filled = false) {
+                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }) {
                                 Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_details_jump))
                             }
                         }
@@ -299,6 +301,7 @@ private fun LoadedDetails(
                         }
                     }
                     items(chapters, key = { it.chapter.id }) { item ->
+                        val index = chapterIndices.getValue(item.chapter.id)
                         DetailsChapterRow(
                             item,
                             state.activeChapterId == item.chapter.id,
@@ -306,6 +309,8 @@ private fun LoadedDetails(
                             onOpenChapter,
                             onDownload,
                             modifier = Modifier.padding(horizontal = 16.dp),
+                            first = index == 0,
+                            last = index == chapters.lastIndex,
                         )
                     }
                 }
@@ -945,13 +950,18 @@ private fun InventoryFailureReasonText(reason: InventoryFetchFailureReason) {
 }
 
 @Composable
-private fun DetailsModes(mode: CanonicalDetailsLowerMode, onAction: (CanonicalDetailsLowerAction) -> Unit) {
+private fun DetailsModes(
+    mode: CanonicalDetailsLowerMode,
+    onAction: (CanonicalDetailsLowerAction) -> Unit,
+    refreshing: Boolean,
+) {
     DefaultSkinPanelTabs(
         labels = listOf(
             stringResource(MR.strings.tsuzuki_details_chapters),
             stringResource(MR.strings.tsuzuki_details_editorial),
         ),
         selectedIndex = if (mode == CanonicalDetailsLowerMode.EDITORIAL) 1 else 0,
+        refreshing = refreshing,
         onSelect = { index ->
             onAction(if (index == 1) CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS)
         },
