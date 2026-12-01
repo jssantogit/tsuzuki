@@ -122,12 +122,18 @@ class CanonicalV2UnboundInventoryTest {
     fun `distinct releases retain source group and date without choosing a winner`() = runTest {
         val calls = mutableListOf<ProviderReadingChaptersRequest>()
         val official = chapter("1").copy(rawNumber = 510.0, scanlationGroup = "official", releaseDateMillis = 123L)
-        val alternate = official.copy(providerChapterId = "2", scanlationGroup = "fan", releaseDateMillis = 456L)
+        val alternate = official.copy(
+            providerChapterId = "2",
+            scanlationGroup = "fan",
+            releaseDateMillis = 456L,
+            externalDeliveryOnly = true,
+        )
         val source = gateway(listOf(ProviderPage(listOf(official, alternate), null)), calls)
         val result = CaptureUnboundSourceInventory(source) { 9 }.execute(binding)
         result.releases.map { it.scanlationGroup } shouldBe listOf("official", "fan")
         result.releases.map { it.releaseDateMillis } shouldBe listOf(123L, 456L)
         result.releases.map { it.rawNumber } shouldBe listOf(510.0, 510.0)
+        result.releases.map { it.externalDeliveryOnly } shouldBe listOf(false, true)
         Json.decodeFromString<UnboundSourceInventory>(Json.encodeToString(result)) shouldBe result
     }
 
@@ -137,6 +143,7 @@ class CanonicalV2UnboundInventoryTest {
         val decoded = Json.decodeFromString<UnboundSourceRelease>(old)
         decoded.scanlationGroup shouldBe null
         decoded.releaseDateMillis shouldBe null
+        decoded.externalDeliveryOnly shouldBe false
     }
 
     @Test

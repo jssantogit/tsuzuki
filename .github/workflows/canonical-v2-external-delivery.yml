@@ -23,6 +23,9 @@ jobs:
       - name: Verify metadata codec and Reader exact release exclusion
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :app:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*ProviderEvidenceMetadataCodecTest' --tests '*ResolveProviderChapterReadingTest' --tests '*CanonicalV2UnboundInventoryTest' --stacktrace
+      - name: Verify real SQLite evidence persistence
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :data:spotlessKotlinCheck :data:testDebugUnitTest --tests '*ChapterEvidenceRepositoryImplTest' --stacktrace
       - name: Verify gateway and portable backup contracts
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest --tests '*ScriptProviderReadingGatewayTest' --tests '*BackupCanonicalCoreTest' --stacktrace
@@ -33,4 +36,5 @@ jobs:
           path: |
             domain/build/test-results/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
+            data/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore

@@ -221,6 +221,29 @@ class ChapterEvidenceRepositoryImplTest {
         }
 
     @Test
+    fun `external delivery restriction survives repository reopen for exact release only`() = runBlocking<Unit> {
+        val base = addonEvidence("external-release", "Chapter 1", "remote-external").copy(
+            producerKind = ProducerKind.PROVIDER,
+            producerId = "provider-binding:stable",
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            providerMetadata = ProviderEvidenceMetadata(language = "en", externalDeliveryOnly = true),
+        )
+        val direct = base.copy(
+            id = "direct-release",
+            externalChapterKey = "remote-direct",
+            providerMetadata = ProviderEvidenceMetadata(language = "en"),
+        )
+        evidenceRepository.upsert(base, null)
+        evidenceRepository.upsert(direct, null)
+        val reopened = ChapterEvidenceRepositoryImpl(database)
+        val rows = reopened.getByCanonicalTitleId("title-1").associateBy { it.evidence.id }
+        rows.size shouldBe 2
+        rows.getValue(base.id).evidence.providerMetadata shouldBe base.providerMetadata
+        rows.getValue(direct.id).evidence.providerMetadata shouldBe direct.providerMetadata
+        ProviderEvidenceMetadataCodec.decode(rows.getValue(base.id).rawMetadata) shouldBe base.providerMetadata
+    }
+
+    @Test
     fun `chapter catalog proof persists locally and is cleared by an unattested refresh`() = runBlocking<Unit> {
         val proof = "catalog-work-v1:" + "a".repeat(64)
         val base = addonEvidence("catalog-evidence", "Chapter 1", "remote-chapter").copy(
