@@ -122,8 +122,12 @@ object AboutScreen : Screen() {
                 }
             }
             else -> {
-                val channel = if (isFossBuildType) "FOSS" else "Stable"
-                "$channel v${BuildConfig.VERSION_NAME}".let {
+                val version = if (isFossBuildType) {
+                    "FOSS v${BuildConfig.VERSION_NAME}"
+                } else {
+                    "v${BuildConfig.VERSION_NAME}"
+                }
+                version.let {
                     if (withBuildDate) {
                         "$it (${getFormattedBuildTime()})"
                     } else {
