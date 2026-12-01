@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +72,7 @@ internal fun DefaultSkinPanelTabs(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
+                    .testTag("default-skin-panel-tab-$index")
                     .clip(DefaultSkinShape.Pill)
                     .background(background)
                     .selectable(
