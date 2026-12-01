@@ -28,6 +28,7 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -141,7 +142,7 @@ class TsuzukiSearchScreenModel(
                     query = CatalogQuery(query = normalized),
                 ) { partialItems ->
                     if (generation == operationGeneration && partialItems.isNotEmpty()) {
-                        _state.value = SearchState.Results(normalized, partialItems)
+                        _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(partialItems))
                     }
                 }
                 if (generation != operationGeneration) return@launch
@@ -153,7 +154,7 @@ class TsuzukiSearchScreenModel(
                 // Enrichment can discover verified external IDs after the initial merge.
                 // Keep callback indices in the original candidate list, never in the collapsed UI list.
                 val candidates = baseItems.toMutableList()
-                _state.value = SearchState.Results(normalized, mergeCatalogItemsByVerifiedIdentity(candidates))
+                _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(candidates))
                 val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
                     if (generation != operationGeneration || index !in candidates.indices) {
                         return@enrichRatingsProgressively
@@ -162,7 +163,10 @@ class TsuzukiSearchScreenModel(
                     _state.value = SearchState.Results(normalized, mergeCatalogItemsByVerifiedIdentity(candidates))
                 }
                 if (generation == operationGeneration) {
-                    _state.value = SearchState.Results(normalized, mergeCatalogItemsByVerifiedIdentity(enriched))
+                    _state.value = SearchState.Results(
+                        normalized,
+                        collapseCorroboratedSearchDuplicates(searchIntegrations.consolidateEnrichedResults(enriched)),
+                    )
                 }
             } catch (error: CancellationException) {
                 throw error
