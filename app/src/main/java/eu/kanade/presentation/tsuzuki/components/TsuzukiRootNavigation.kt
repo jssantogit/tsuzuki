@@ -44,8 +44,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlin.math.roundToInt
 
 @Composable
 fun TsuzukiRootNavigationScaffold(
@@ -114,6 +118,17 @@ fun TsuzukiRootNavigationScaffold(
                                     .widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)
                                     .fillMaxWidth()
                                     .selectableGroup()
+                                    .drawBehind {
+                                        val x = preview.indicatorCenterX() ?: return@drawBehind
+                                        val width = 58.dp.toPx().coerceAtMost(size.width)
+                                        val height = 36.dp.toPx().coerceAtMost(size.height)
+                                        drawRoundRect(
+                                            color = colors.surfaceMuted,
+                                            topLeft = Offset(x - width / 2f, (size.height - height) / 2f),
+                                            size = Size(width, height),
+                                            cornerRadius = CornerRadius(height / 2f),
+                                        )
+                                    }
                                     .rootNavigationGesture(preview),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -148,17 +163,18 @@ fun TsuzukiRootNavigationItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = defaultSkinColors()
+    val preview = LocalRootNavigationPreview.current
+    val key = remember { Any() }
+    val visible = preview?.active == key
+    val movingIndicator = !rail && preview?.active != null
     val foreground by animateColorAsState(
-        targetValue = if (selected) colors.foreground else colors.secondary,
+        targetValue = if (visible || (selected && !movingIndicator)) colors.foreground else colors.secondary,
         label = "rootNavigationForeground",
     )
     val indicatorColor by animateColorAsState(
         targetValue = if (selected) colors.surfaceMuted else Color.Transparent,
         label = "rootNavigationIndicatorColor",
     )
-    val preview = LocalRootNavigationPreview.current
-    val key = remember { Any() }
-    val visible = preview?.active == key
     SideEffect {
         preview?.updateAction(key, onClick)
     }
@@ -177,14 +193,18 @@ fun TsuzukiRootNavigationItem(
         Box(
             modifier = Modifier
                 .size(width = 58.dp, height = 36.dp)
-                .background(indicatorColor, DefaultSkinShape.Pill),
+                .then(if (movingIndicator) Modifier else Modifier.background(indicatorColor, DefaultSkinShape.Pill)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painter = icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = foreground)
         }
         if (visible) {
             val offset = with(LocalDensity.current) {
-                if (rail) IntOffset(76.dp.roundToPx(), 0) else IntOffset(0, -48.dp.roundToPx())
+                if (rail) {
+                    IntOffset(76.dp.roundToPx(), 0)
+                } else {
+                    IntOffset(preview?.tooltipOffsetX(key)?.roundToInt() ?: 0, -48.dp.roundToPx())
+                }
             }
             Popup(
                 alignment = if (rail) Alignment.CenterStart else Alignment.TopCenter,
@@ -221,6 +241,7 @@ private val LocalRootNavigationPreview = compositionLocalOf<RootNavigationPrevie
 
 private class RootNavigationPreview {
     var active by mutableStateOf<Any?>(null)
+    var pointer by mutableStateOf<Offset?>(null)
     var origin = Offset.Zero
     private val bounds = mutableMapOf<Any, Rect>()
     private val actions = mutableMapOf<Any, () -> Unit>()
@@ -241,6 +262,20 @@ private class RootNavigationPreview {
 
     fun target(position: Offset): Any? = rootNavigationHitTarget(position + origin, bounds)
 
+    fun indicatorCenterX(): Float? {
+        if (active == null) return null
+        val position = pointer ?: return null
+        val centers = bounds.values.map { it.center.x - origin.x }
+        if (centers.isEmpty()) return null
+        return position.x.coerceIn(centers.min(), centers.max())
+    }
+
+    fun tooltipOffsetX(key: Any): Float {
+        val center = indicatorCenterX() ?: return 0f
+        val itemCenter = bounds[key]?.center?.x ?: return 0f
+        return center + origin.x - itemCenter
+    }
+
     fun select(key: Any?) {
         if (key != null) actions[key]?.invoke()
     }
@@ -257,6 +292,7 @@ private fun Modifier.rootNavigationGesture(preview: RootNavigationPreview): Modi
                 val initial = preview.target(down.position) ?: return@awaitEachGesture
                 if (down.isConsumed) return@awaitEachGesture
                 down.consume()
+                preview.pointer = down.position
                 preview.active = initial
                 try {
                     while (true) {
@@ -264,6 +300,7 @@ private fun Modifier.rootNavigationGesture(preview: RootNavigationPreview): Modi
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
                         val target = preview.target(change.position)
+                        preview.pointer = change.position
                         preview.active = target
                         change.consume()
                         if (!change.pressed) {
@@ -272,6 +309,7 @@ private fun Modifier.rootNavigationGesture(preview: RootNavigationPreview): Modi
                         }
                     }
                 } finally {
+                    preview.pointer = null
                     preview.active = null
                 }
             }
