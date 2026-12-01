@@ -11,14 +11,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.cache.BaseCatalogSearchCache
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
+import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.TSUZUKI_INTEGRATION_ID
 import tachiyomi.domain.tsuzuki.integration.interactor.ComputeTsuzukiRating
@@ -47,6 +51,57 @@ class SearchIntegrations(
         return mergeCatalogItemsByVerifiedIdentity(items).map { item ->
             item.withRatingScores(item.activeScores(activeProviderIds))
         }
+    }
+
+    /**
+     * Resolve only ambiguous search groups using the original provider's native ID.
+     * Missing bibliographic facts are filled for presentation, never crosswalked by title.
+     * Requests are bounded, independent of rating capability, and preserve cancellation.
+     */
+    suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> = coroutineScope {
+        val providers = registry.metadataProviders().associateBy { it.integrationId.value }
+        val groups = searchDuplicateCandidateGroups(items).filter { indices ->
+            collapseCorroboratedSearchDuplicates(indices.map { items[it] }).size > 1
+        }
+        val lookupIndices = groups.flatten().distinct().filter { index ->
+            val item = items[index]
+            item.provider in providers && (item.authors + item.artists).isEmpty()
+        }.take(8)
+        if (lookupIndices.isEmpty()) return@coroutineScope items
+        val result = items.toMutableList()
+        val gate = Semaphore(3)
+        lookupIndices.map { index ->
+            async {
+                val item = items[index]
+                val details = gate.withPermit {
+                    withTimeoutOrNull(8_000L) {
+                        try {
+                            providers.getValue(item.provider).getDetails(item.providerId).getOrNullPreservingCancellation()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
+                }
+                index to if (
+                    details != null && details.provider == item.provider && details.providerId == item.providerId &&
+                    (details.format == item.format || details.format == CatalogItemFormat.UNKNOWN) &&
+                    (details.startDate == null || item.startDate?.take(4) == details.startDate.take(4))
+                ) {
+                    item.copy(
+                        authors = item.authors.ifEmpty { details.authors },
+                        artists = item.artists.ifEmpty { details.artists },
+                        startDate = item.startDate?.takeIf { it.length > 4 } ?: details.startDate ?: item.startDate,
+                        chapterCount = item.chapterCount ?: details.chapterCount,
+                        volumeCount = item.volumeCount ?: details.volumeCount,
+                    )
+                } else {
+                    item
+                }
+            }
+        }.awaitAll().forEach { (index, item) -> result[index] = item }
+        result
     }
 
     suspend fun executeBase(query: CatalogQuery): List<CatalogItem> {

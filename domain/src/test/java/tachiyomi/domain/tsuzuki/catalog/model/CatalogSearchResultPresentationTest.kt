@@ -63,4 +63,28 @@ class CatalogSearchResultPresentationTest {
         val differentYear = other.copy(startDate = "2000", authors = known.authors)
         collapseCorroboratedSearchDuplicates(listOf(known, differentYear)) shouldBe listOf(known, differentYear)
     }
+
+    @Test
+    fun `real Naruto creator order variants collapse after native details supply missing credits`() {
+        val kitsu = naruto.copy(
+            provider = "kitsu",
+            providerId = "35",
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+        )
+        val mangaUpdates = kitsu.copy(
+            provider = "mangaupdates",
+            providerId = "17360452316",
+            startDate = "1999",
+            authors = listOf("Kishimoto Masashi"),
+        )
+        val shikimori = kitsu.copy(
+            provider = "shikimori",
+            providerId = "11",
+            authors = listOf("Kishimoto, Masashi"),
+        )
+        collapseCorroboratedSearchDuplicates(listOf(kitsu, mangaUpdates, shikimori)) shouldBe listOf(kitsu)
+        val missing = mangaUpdates.copy(authors = emptyList())
+        collapseCorroboratedSearchDuplicates(listOf(kitsu, missing, shikimori)) shouldBe listOf(kitsu, missing, shikimori)
+    }
 }

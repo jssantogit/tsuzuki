@@ -1,5 +1,6 @@
 package tachiyomi.domain.tsuzuki.catalog.model
 
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 
 data class CatalogItem(
@@ -100,43 +101,61 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
         }
     }
 
-    return groups.map { group ->
-        val representative = group.first()
-        val scores = group
-            .flatMap { candidate ->
-                candidate.scores.ifEmpty { listOfNotNull(candidate.score) }
+    // A shared key can bridge contradictory provider identities. Never resolve that
+    // conflict by whichever external ID happens to be written last.
+    return groups.flatMap { group ->
+        val conflicting = group.flatMap { it.identityKeys() }
+            .groupBy({ it.first }, { it.second })
+            .any { (_, ids) -> ids.distinct().size > 1 }
+        if (conflicting) {
+            group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
+                mergeVerifiedCatalogGroup(nativeRows.map { it.copy(externalIds = emptyMap()) })
             }
-            .distinctBy(CatalogScore::provider)
-        val externalIds = buildMap {
-            group.forEach { candidate ->
-                put(candidate.provider, candidate.providerId)
-                putAll(candidate.externalIds)
-            }
+        } else {
+            listOf(mergeVerifiedCatalogGroup(group))
         }
-
-        val names = buildMap {
-            group.forEach { candidate ->
-                candidate.titles.forEach { (key, value) ->
-                    if (key.isNotBlank() && value.isNotBlank()) putIfAbsent(key, value)
-                }
-                if (candidate.title.isNotBlank()) {
-                    putIfAbsent("source:${candidate.provider}", candidate.title)
-                }
-            }
-        }
-        representative.copy(
-            score = scores.firstOrNull(),
-            format = if (representative.format != CatalogItemFormat.UNKNOWN) {
-                representative.format
-            } else {
-                group.firstOrNull { it.format != CatalogItemFormat.UNKNOWN }?.format
-                    ?: CatalogItemFormat.UNKNOWN
-            },
-            titles = names,
-            externalIds = externalIds,
-            scores = scores,
-        )
     }
+}
+
+private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
+    val representative = group.first()
+    val scores = group
+        .flatMap { candidate ->
+            candidate.scores.ifEmpty { listOfNotNull(candidate.score) }
+        }
+        .groupBy(CatalogScore::provider)
+        .values.map { ratings ->
+            ratings.firstOrNull { it.identityEvidence == RatingIdentityEvidence.VERIFIED } ?: ratings.first()
+        }
+    val externalIds = buildMap {
+        group.forEach { candidate ->
+            put(candidate.provider, candidate.providerId)
+            putAll(candidate.externalIds)
+        }
+    }
+
+    val names = buildMap {
+        group.forEach { candidate ->
+            candidate.titles.forEach { (key, value) ->
+                if (key.isNotBlank() && value.isNotBlank()) putIfAbsent(key, value)
+            }
+            if (candidate.title.isNotBlank()) {
+                putIfAbsent("source:${candidate.provider}", candidate.title)
+            }
+        }
+    }
+    return representative.copy(
+        score = scores.firstOrNull(),
+        format = if (representative.format != CatalogItemFormat.UNKNOWN) {
+            representative.format
+        } else {
+            group.firstOrNull { it.format != CatalogItemFormat.UNKNOWN }?.format
+                ?: CatalogItemFormat.UNKNOWN
+        },
+        titles = names,
+        externalIds = externalIds,
+        scores = scores,
+    )
 }
 
 /**
