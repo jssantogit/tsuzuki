@@ -63,5 +63,4 @@ class CatalogSearchResultPresentationTest {
         val differentYear = other.copy(startDate = "2000", authors = known.authors)
         collapseCorroboratedSearchDuplicates(listOf(known, differentYear)) shouldBe listOf(known, differentYear)
     }
-
 }
