@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 'b54bdf1a111a0d1786221ccde0ae2619450890a9'
+          ref: 'fb11ea3e4028019da87177a9bc09a2b31a0543ef'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'b54bdf1a111a0d1786221ccde0ae2619450890a9'
+          test "$(git rev-parse HEAD)" = 'fb11ea3e4028019da87177a9bc09a2b31a0543ef'
           ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck --stacktrace
       - name: Run focused presentation regressions (no live traffic)
         if: always()
@@ -55,6 +55,10 @@ jobs:
             --tests '*DefaultSkinContextMenuGeometryTest' \
             --tests '*CanonicalDetailsArtworkLeadTest' \
             --tests '*CanonicalContentLabelTest' \
+            --tests '*SettingsDefaultSkinInformationArchitectureTest' \
+            --tests '*DefaultSkinF6HContractTest' \
+            --tests '*CanonicalDetailsEditionVisibilityTest' \
+            --tests '*KitsuDtoSerializationTest' \
             --tests '*CollectionBrowseScreenModelTest' --stacktrace
       - name: Run source provenance and search regressions
         if: always()
@@ -69,7 +73,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: default-skin-b54bdf1a-fourth-audit-tests
+          name: default-skin-fb11ea3e-fourth-audit-tests
           path: |
             app/build/test-results/testDebugUnitTest/**
             domain/build/test-results/test/**
