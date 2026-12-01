@@ -3,9 +3,9 @@ package eu.kanade.tachiyomi.data.track.shikimori.dto
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
-import kotlinx.serialization.json.JsonObject
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 

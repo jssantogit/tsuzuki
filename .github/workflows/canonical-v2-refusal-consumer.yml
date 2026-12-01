@@ -9,6 +9,10 @@ on:
       - '.github/scripts/*canonical_v2_pending*'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/model/Catalog*.kt'
       - 'app/src/**/KitsuIntegrationProvider*.kt'
+      - 'app/src/**/MalIntegrationProvider*.kt'
+      - 'app/src/**/ShikimoriIntegrationProvider*.kt'
+      - 'app/src/**/MangaUpdatesIntegrationProvider*.kt'
+      - 'app/src/**/data/track/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,8 +56,21 @@ jobs:
           assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
           print("REFUSAL_CONSUMER|contracts=20|android=COMPILED|live=NOT_RUN")
           PY
-      - name: Kitsu adapter contract
-        run: bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest --tests '*KitsuIntegrationProviderTest' --stacktrace
+      - name: Four catalog adapter contracts
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest \
+            --tests '*KitsuIntegrationProviderTest' --tests '*MALMangaTest' --tests '*MURecordTest' --tests '*ShikimoriApiTest' --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for name in ("KitsuIntegrationProviderTest", "MALMangaTest", "MURecordTest", "ShikimoriApiTest"):
+              reports = list(Path("app/build/test-results/testDebugUnitTest").glob(f"*{name}*.xml"))
+              assert len(reports) == 1, (name, reports)
+              root = ET.parse(reports[0]).getroot()
+              assert int(root.attrib["tests"]) > 0
+              assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          print("EDITORIAL_ADAPTERS|catalogs=4|tests=PASS")
+          PY
       - name: Require committed formatting
         if: always()
         run: git diff --exit-code -- app/ domain/
@@ -63,6 +80,7 @@ jobs:
           name: refusal-consumer-contracts
           path: |
             domain/build/test-results/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
             ${{ runner.temp }}/refusal-format.patch
           if-no-files-found: ignore
           retention-days: 30

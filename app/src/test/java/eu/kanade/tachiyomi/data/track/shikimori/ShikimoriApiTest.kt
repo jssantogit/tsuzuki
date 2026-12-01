@@ -151,4 +151,26 @@ class ShikimoriApiTest {
 
     private fun FormBody.formValue(name: String): String =
         (0 until size).first { this.name(it) == name }.let { value(it) }
+
+    @Test
+    fun `published staff roles retain person ids and literal unknown labels`() {
+        val manga = Json.decodeFromString<SMManga>(
+            """
+            {"id":42,"name":"Work","chapters":0,"score":null,"url":"","status":null,
+             "poster":null,"airedOn":null,"description":null,"kind":"manga",
+             "personRoles":[
+                {"person":{"id":"7","name":"Writer"},"rolesEn":["Story"]},
+                {"person":{"name":"Contributor"},"rolesEn":["Other"]}
+             ]}
+            """.trimIndent(),
+        )
+        val track = manga.toTrack(1)
+        track.publishedCreditRecord?.provider shouldBe "shikimori"
+        track.publishedCreditRecord?.workExternalId shouldBe "42"
+        track.publishedCreditRecord?.credits?.map { it.role to it.personExternalId } shouldBe listOf(
+            "Story" to "7",
+            "Other" to null,
+        )
+        manga.copy(personRoles = null).toTrack(1).publishedCreditRecord shouldBe null
+    }
 }

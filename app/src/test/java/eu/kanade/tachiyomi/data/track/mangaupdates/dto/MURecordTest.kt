@@ -26,8 +26,9 @@ class MURecordTest {
             status = "18 Volumes (Complete)",
             completed = true,
             authors = listOf(
-                MUAuthor(name = "Naoki Urasawa", type = "Author"),
-                MUAuthor(name = "Naoki Urasawa", type = "Artist"),
+                MUAuthor(name = "Naoki Urasawa", type = "Author", authorId = 1L),
+                MUAuthor(name = "Naoki Urasawa", type = "Artist", authorId = 1L),
+                MUAuthor(name = "Contributor", type = "Other"),
             ),
         ).toTrackSearch(id = 7L)
 
@@ -40,6 +41,13 @@ class MURecordTest {
         track.tags shouldContainExactly listOf("Psychological", "Crime")
         track.authors shouldContainExactly listOf("Naoki Urasawa")
         track.artists shouldContainExactly listOf("Naoki Urasawa")
+        track.publishedCreditRecord?.provider shouldBe "mangaupdates"
+        track.publishedCreditRecord?.workExternalId shouldBe "42"
+        track.publishedCreditRecord?.credits?.map { it.role to it.personExternalId } shouldBe listOf(
+            "Author" to "1",
+            "Artist" to "1",
+            "Other" to null,
+        )
     }
 
     @Test
@@ -50,5 +58,6 @@ class MURecordTest {
         ).toTrackSearch(id = 7L)
 
         track.start_date shouldBe ""
+        track.publishedCreditRecord shouldBe null
     }
 }

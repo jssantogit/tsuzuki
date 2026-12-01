@@ -198,6 +198,38 @@ class CanonicalV2CaptureTest {
         presentation.claims.single().publishedRole shouldBe null
     }
 
+    @Test
+    fun `raw staff ids stay in their catalog namespace and unknown roles never grant identity`() = runTest {
+        val sources = listOf("mal", "shikimori", "mangaupdates").map { owner ->
+            val item = row(owner, "1").copy(
+                publishedCreditRecord = CatalogPublishedCreditRecord(
+                    owner,
+                    "1",
+                    listOf(
+                        CatalogPublishedCredit(if (owner == "mangaupdates") "Author" else "Story", "Writer", "7"),
+                        CatalogPublishedCredit("Cover Art", "Contributor", "8"),
+                    ),
+                ),
+            )
+            provider(owner, { Result.success(CatalogPage(listOf(item), false)) }, item)
+        }
+        val result = CaptureCanonicalCatalogEvidence(registry(sources)) { 7 }
+            .executeWithEditorialCredits(listOf("Work"), setOf("mal", "shikimori", "mangaupdates"))
+        result.presentations.size shouldBe 3
+        result.presentations.forEach { presentation ->
+            val owner = presentation.record.provider
+            val roles = if (owner == "mangaupdates") EditorialCreditRole.AUTHOR else EditorialCreditRole.SCRIPT
+            presentation.claims.map { it.role } shouldBe listOf(roles, EditorialCreditRole.UNSPECIFIED)
+            presentation.claims.map { it.person } shouldBe listOf(
+                EvidenceRef(owner, EvidenceEntity.PERSON, "7"),
+                EvidenceRef(owner, EvidenceEntity.PERSON, "8"),
+            )
+            ProjectEditorialCredits().execute(presentation).compositeEligible shouldBe false
+        }
+        result.capture.replay.people shouldBe emptyList()
+        result.capture.resolve(EvidenceRef("mal", EvidenceEntity.WORK, "1")).corroborated shouldBe emptySet()
+    }
+
     private fun row(provider: String, id: String) = CatalogItem(
         provider,
         id,

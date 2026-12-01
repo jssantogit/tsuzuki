@@ -9,9 +9,11 @@ data class CatalogPublishedCredit(
     init {
         require(role.isNotBlank() && role.length <= 128 && role.none(Char::isISOControl))
         require(name.isNotBlank() && name.length <= 128 && name.none(Char::isISOControl))
-        require(personExternalId == null || (
-            personExternalId.isNotBlank() && personExternalId.length <= 512 && personExternalId.none(Char::isISOControl)
-            ))
+        require(
+            personExternalId == null || (
+                personExternalId.isNotBlank() && personExternalId.length <= 512 && personExternalId.none(Char::isISOControl)
+                ),
+        )
     }
 }
 

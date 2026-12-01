@@ -26,6 +26,10 @@ class MALMangaTest {
                     node = MALAuthor(id = 1, firstName = "Naoki", lastName = "Urasawa"),
                     role = "Story & Art",
                 ),
+                MALAuthorNode(
+                    node = MALAuthor(id = 2, firstName = "Cover", lastName = "Contributor"),
+                    role = "Cover",
+                ),
             ),
             alternativeTitles = MALAlternativeTitles(synonyms = listOf("Alternate"), en = "Monster"),
             genres = listOf(
@@ -40,5 +44,11 @@ class MALMangaTest {
         track.alternate_titles shouldContainExactly listOf("Alternate", "Monster")
         track.authors shouldContainExactly listOf("Naoki Urasawa")
         track.artists shouldContainExactly listOf("Naoki Urasawa")
+        track.publishedCreditRecord?.workExternalId shouldBe "42"
+        track.publishedCreditRecord?.provider shouldBe "mal"
+        track.publishedCreditRecord?.credits?.map { it.role to it.personExternalId } shouldBe listOf(
+            "Story & Art" to "1",
+            "Cover" to "2",
+        )
     }
 }
