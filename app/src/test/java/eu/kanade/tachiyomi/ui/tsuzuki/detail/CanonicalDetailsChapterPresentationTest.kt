@@ -5,9 +5,11 @@ import eu.kanade.presentation.tsuzuki.detail.CanonicalChapterSort
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsLowerAction
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsLowerMode
 import eu.kanade.presentation.tsuzuki.detail.availableDetailChapters
+import eu.kanade.presentation.tsuzuki.detail.availableDetailsMode
 import eu.kanade.presentation.tsuzuki.detail.chapterAtScrubberPosition
 import eu.kanade.presentation.tsuzuki.detail.chapterProgressState
 import eu.kanade.presentation.tsuzuki.detail.contextualChapters
+import eu.kanade.presentation.tsuzuki.detail.detailsBackRestoresPanel
 import eu.kanade.presentation.tsuzuki.detail.detailsModeAfterAction
 import eu.kanade.presentation.tsuzuki.detail.resolveChapterJump
 import eu.kanade.presentation.tsuzuki.detail.restoreDetailsMode
@@ -82,6 +84,23 @@ class CanonicalDetailsChapterPresentationTest {
         resolveChapterJump(outline, "11") shouldBe null
         chapterAtScrubberPosition(outline, 0.5f) shouldBe observed[2]
         sortDetailChapters(outline, CanonicalChapterSort.ORIGINAL) shouldBe observed
+    }
+
+    @Test
+    fun `only available panels can be selected and empty content renders no panel`() {
+        val chapters = CanonicalDetailsLowerMode.COMPACT
+        val editorial = CanonicalDetailsLowerMode.EDITORIAL
+        val full = CanonicalDetailsLowerMode.FULL
+        for (requested in CanonicalDetailsLowerMode.entries) {
+            availableDetailsMode(requested, false, false) shouldBe null
+            availableDetailsMode(requested, false, true) shouldBe editorial
+            availableDetailsMode(requested, true, false) shouldBe if (requested == full) full else chapters
+            availableDetailsMode(requested, true, true) shouldBe requested
+        }
+        detailsBackRestoresPanel(editorial, false) shouldBe false
+        detailsBackRestoresPanel(null, false) shouldBe false
+        detailsBackRestoresPanel(editorial, true) shouldBe true
+        detailsBackRestoresPanel(full, true) shouldBe true
     }
 
     @Test

@@ -1298,6 +1298,12 @@ class DefaultSkinVisualContractTest {
         val modes = details.substringAfter("private fun DetailsModes(").substringBefore("private fun DetailsToolbar(")
         modes shouldContain "DefaultSkinPanelTabs("
         modes shouldContain "refreshing = refreshing"
+        modes shouldContain "null -> -1"
+        modes shouldContain "disabledIndices = buildSet"
+        details shouldContain "null -> Unit"
+        details shouldContain "PaddingValues(bottom = if (mode == null) 0.dp else 24.dp)"
+        details shouldContain "availableDetailsMode(requestedMode, hasChapters, hasEditorial)"
+        hero shouldNotContain "MR.strings.tsuzuki_details_editorial_empty"
         hero shouldNotContain "LinearProgressIndicator("
         modes shouldContain "CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS"
         modes shouldNotContain "HorizontalDivider("
@@ -1358,7 +1364,8 @@ class DefaultSkinVisualContractTest {
         preview shouldContain "CanonicalChapterProgressState.READ"
         preview shouldContain "MR.strings.tsuzuki_details_partial"
         preview shouldContain "onClick = onAll"
-        preview shouldContain "onClick = onProviders"
+        preview shouldContain "if (chapters.isEmpty()) return"
+        preview shouldNotContain "MR.strings.tsuzuki_details_no_chapters"
         preview shouldNotContain "LazyRow("
         val row = sourceBlockStartingAt(source, "internal fun DetailsChapterRow(")
         row shouldContain "heightIn(min = 56.dp)"
@@ -1536,7 +1543,9 @@ class DefaultSkinVisualContractTest {
         tabs shouldContain ".heightIn(min = 48.dp)"
         tabs shouldContain ".selectableGroup()"
         tabs shouldContain "role = selectionRole"
-        tabs shouldContain "enabled = enabled"
+        tabs shouldContain "enabled = tabEnabled"
+        tabs shouldContain "index !in disabledIndices"
+        tabs shouldContain "index == selectedIndex && tabEnabled"
         tabs shouldContain "onClick = { onSelect(index) }"
     }
 

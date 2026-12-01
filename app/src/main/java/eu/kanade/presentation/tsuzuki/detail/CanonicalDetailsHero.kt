@@ -423,6 +423,7 @@ private fun DetailsRatingBrand(provider: String) {
 
 @Composable
 internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
+    if (!state.hasRenderableEditorialDetails()) return
     val colors = defaultSkinColors()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val genres = editorialGenres(state.genres)
@@ -444,10 +445,6 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
     )
     val tags = state.tags.map(String::trim).filter(String::isNotBlank).distinct()
     var tagsExpanded by rememberSaveable(state.title.id) { mutableStateOf(false) }
-    val hasEditorialFacts = !state.author.isNullOrBlank() ||
-        artists.isNotEmpty() || genres.isNotEmpty() || publication.isNotEmpty() ||
-        state.tags.any(String::isNotBlank)
-
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -514,15 +511,19 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
                 )
             }
         }
-        if (!hasEditorialFacts) {
-            Text(
-                stringResource(MR.strings.tsuzuki_details_editorial_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.secondary,
-            )
-        }
     }
 }
+
+/** Match the facts actually rendered in Details, not metadata already displayed only in the hero. */
+internal fun CanonicalTitleScreenState.Loaded.hasRenderableEditorialDetails(): Boolean =
+    !author.isNullOrBlank() ||
+        artists.any(String::isNotBlank) ||
+        genres.any(String::isNotBlank) ||
+        tags.any(String::isNotBlank) ||
+        editorialFormatResource(editorialFormat) != null ||
+        !startDate.isNullOrBlank() ||
+        !endDate.isNullOrBlank() ||
+        editorialVolumeCount != null
 
 /** Editorial facts keep all available genres; only the Hero is limited to three. */
 internal fun editorialGenres(genres: List<String>): List<String> =
@@ -567,14 +568,16 @@ private fun EditorialTags(title: String, values: List<String>) {
 }
 
 @Composable
-private fun editorialFormatLabel(value: String?): String? = when (value) {
-    "MANGA" -> stringResource(MR.strings.tsuzuki_details_format_manga)
-    "WEBTOON" -> stringResource(MR.strings.tsuzuki_details_format_webtoon)
-    "ONE_SHOT" -> stringResource(MR.strings.tsuzuki_details_format_one_shot)
-    "MANHWA" -> stringResource(MR.strings.tsuzuki_details_format_manhwa)
-    "MANHUA" -> stringResource(MR.strings.tsuzuki_details_format_manhua)
-    "DOUJIN" -> stringResource(MR.strings.tsuzuki_details_format_doujin)
-    "NOVEL" -> stringResource(MR.strings.tsuzuki_details_format_novel)
+private fun editorialFormatLabel(value: String?): String? = editorialFormatResource(value)?.let { stringResource(it) }
+
+private fun editorialFormatResource(value: String?) = when (value) {
+    "MANGA" -> MR.strings.tsuzuki_details_format_manga
+    "WEBTOON" -> MR.strings.tsuzuki_details_format_webtoon
+    "ONE_SHOT" -> MR.strings.tsuzuki_details_format_one_shot
+    "MANHWA" -> MR.strings.tsuzuki_details_format_manhwa
+    "MANHUA" -> MR.strings.tsuzuki_details_format_manhua
+    "DOUJIN" -> MR.strings.tsuzuki_details_format_doujin
+    "NOVEL" -> MR.strings.tsuzuki_details_format_novel
     else -> null
 }
 

@@ -46,11 +46,11 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal fun ContextualChapterRail(
     state: CanonicalTitleScreenState.Loaded,
     onOpen: (String) -> Unit,
-    onProviders: () -> Unit,
     onAll: () -> Unit,
 ) {
     val colors = defaultSkinColors()
     val chapters = contextualChapters(state.chapters, state.activeChapterId)
+    if (chapters.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -58,72 +58,56 @@ internal fun ContextualChapterRail(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
             )
-            if (chapters.isNotEmpty()) {
-                DefaultSkinSecondaryButton(
-                    text = stringResource(MR.strings.tsuzuki_details_view_all),
-                    onClick = onAll,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
-            }
+            DefaultSkinSecondaryButton(
+                text = stringResource(MR.strings.tsuzuki_details_view_all),
+                onClick = onAll,
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
         }
-        if (chapters.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    stringResource(MR.strings.tsuzuki_details_no_chapters),
-                    color = defaultSkinColors().secondary,
-                )
-                DefaultSkinSecondaryButton(
-                    text = stringResource(MR.strings.tsuzuki_details_providers),
-                    onClick = onProviders,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                )
-            }
-        } else {
-            DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
-                chapters.forEachIndexed { index, item ->
-                    val progress = chapterProgressState(item)
-                    val current =
-                        state.activeChapterId == item.chapter.id && progress != CanonicalChapterProgressState.READ
-                    val description = chapterStateDescription(item, current)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                            .background(if (current) colors.surfaceMuted else colors.surface)
-                            .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
-                            .semantics { stateDescription = description }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            detailsChapterLabel(item),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (progress == CanonicalChapterProgressState.READ) {
-                                colors.secondary
-                            } else {
-                                colors.foreground
-                            },
-                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
-                        )
-                        if (current || progress != CanonicalChapterProgressState.UNREAD) {
-                            val label = when {
-                                current -> MR.strings.tsuzuki_details_current
-                                progress == CanonicalChapterProgressState.READ -> MR.strings.tsuzuki_details_read
-                                else -> MR.strings.tsuzuki_details_partial
-                            }
-                            Text(
-                                stringResource(label),
-                                modifier = Modifier.defaultSkinValuePill(
-                                    if (current) colors.surface else colors.surfaceMuted,
-                                ),
-                                color = colors.foreground,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
+        DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 16.dp)) {
+            chapters.forEachIndexed { index, item ->
+                val progress = chapterProgressState(item)
+                val current =
+                    state.activeChapterId == item.chapter.id && progress != CanonicalChapterProgressState.READ
+                val description = chapterStateDescription(item, current)
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .background(if (current) colors.surfaceMuted else colors.surface)
+                        .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
+                        .semantics { stateDescription = description }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        detailsChapterLabel(item),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (progress == CanonicalChapterProgressState.READ) {
+                            colors.secondary
+                        } else {
+                            colors.foreground
+                        },
+                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                    if (current || progress != CanonicalChapterProgressState.UNREAD) {
+                        val label = when {
+                            current -> MR.strings.tsuzuki_details_current
+                            progress == CanonicalChapterProgressState.READ -> MR.strings.tsuzuki_details_read
+                            else -> MR.strings.tsuzuki_details_partial
                         }
-                        if (item.downloaded) Icon(MaterialSymbols.Rounded.Check, null, Modifier.size(16.dp))
+                        Text(
+                            stringResource(label),
+                            modifier = Modifier.defaultSkinValuePill(
+                                if (current) colors.surface else colors.surfaceMuted,
+                            ),
+                            color = colors.foreground,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
                     }
-                    if (index < chapters.lastIndex) HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
+                    if (item.downloaded) Icon(MaterialSymbols.Rounded.Check, null, Modifier.size(16.dp))
                 }
+                if (index < chapters.lastIndex) HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
             }
         }
     }

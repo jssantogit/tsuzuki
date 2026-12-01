@@ -45,6 +45,7 @@ internal fun DefaultSkinPanelTabs(
     selectionRole: Role = Role.Tab,
     compact: Boolean = true,
     refreshing: Boolean = false,
+    disabledIndices: Set<Int> = emptySet(),
 ) {
     val colors = defaultSkinColors()
     Row(
@@ -60,7 +61,8 @@ internal fun DefaultSkinPanelTabs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         labels.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
+            val tabEnabled = enabled && index !in disabledIndices
+            val selected = index == selectedIndex && tabEnabled
             val background by animateColorAsState(
                 targetValue = if (selected) colors.surface else Color.Transparent,
                 label = "panelTabBackground",
@@ -73,7 +75,7 @@ internal fun DefaultSkinPanelTabs(
                     .background(background)
                     .selectable(
                         selected = selected,
-                        enabled = enabled,
+                        enabled = tabEnabled,
                         role = selectionRole,
                         onClick = { onSelect(index) },
                     )
@@ -82,7 +84,11 @@ internal fun DefaultSkinPanelTabs(
             ) {
                 Text(
                     text = label,
-                    color = if (selected && enabled) colors.foreground else colors.secondary,
+                    color = when {
+                        !tabEnabled -> colors.secondary.copy(alpha = 0.45f)
+                        selected -> colors.foreground
+                        else -> colors.secondary
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     textAlign = TextAlign.Center,

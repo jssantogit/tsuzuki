@@ -105,6 +105,22 @@ fun chapterProgressState(item: CanonicalChapterDetailItem): CanonicalChapterProg
     }
 }
 
+/** The requested panel is not itself evidence that any content exists. */
+internal fun availableDetailsMode(
+    requested: CanonicalDetailsLowerMode,
+    hasChapters: Boolean,
+    hasEditorial: Boolean,
+): CanonicalDetailsLowerMode? = when {
+    requested == CanonicalDetailsLowerMode.EDITORIAL && hasEditorial -> requested
+    requested != CanonicalDetailsLowerMode.EDITORIAL && hasChapters -> requested
+    hasEditorial -> CanonicalDetailsLowerMode.EDITORIAL
+    hasChapters -> CanonicalDetailsLowerMode.COMPACT
+    else -> null
+}
+
+internal fun detailsBackRestoresPanel(mode: CanonicalDetailsLowerMode?, hasChapters: Boolean): Boolean =
+    hasChapters && (mode == CanonicalDetailsLowerMode.FULL || mode == CanonicalDetailsLowerMode.EDITORIAL)
+
 fun restoreDetailsMode(mode: CanonicalDetailsLowerMode): CanonicalDetailsLowerMode? = when (mode) {
     CanonicalDetailsLowerMode.COMPACT -> null
     CanonicalDetailsLowerMode.FULL, CanonicalDetailsLowerMode.EDITORIAL -> CanonicalDetailsLowerMode.COMPACT

@@ -189,7 +189,14 @@ private fun LoadedDetails(
     onEditionDismiss: () -> Unit,
     onChapterSortMeasured: (Long, Int) -> Unit,
 ) {
-    var mode by rememberSaveable(state.title.id) { mutableStateOf(CanonicalDetailsLowerMode.COMPACT) }
+    var requestedMode by rememberSaveable(state.title.id) { mutableStateOf(CanonicalDetailsLowerMode.COMPACT) }
+    val hasChapters = state.hasReadableChapters
+    val hasEditorial = state.hasRenderableEditorialDetails()
+    val mode = availableDetailsMode(requestedMode, hasChapters, hasEditorial)
+    LaunchedEffect(mode, state.isRefreshing) {
+        // Do not persist a temporary fallback while progressive results are still arriving.
+        if (!state.isRefreshing && mode != null) requestedMode = mode
+    }
     var sort by rememberSaveable(state.title.id) { mutableStateOf(CanonicalChapterSort.ORIGINAL) }
     var sheet by remember { mutableStateOf<DetailsSheet?>(null) }
     var editionQuery by remember(state.title.id) { mutableStateOf(state.title.displayTitle) }
@@ -217,11 +224,18 @@ private fun LoadedDetails(
     var heroVisualHeight by remember(state.title.id) { mutableIntStateOf(0) }
     val toolbarOffset = WindowInsets.statusBars.getTop(density) + with(density) { 56.dp.roundToPx() }
     val moveMode: (CanonicalDetailsLowerAction) -> Unit = { action ->
-        val target = detailsModeAfterAction(mode, action)
+        val target = when (action) {
+            CanonicalDetailsLowerAction.BACK -> {
+                if (detailsBackRestoresPanel(mode, hasChapters)) CanonicalDetailsLowerMode.COMPACT else null
+            }
+            CanonicalDetailsLowerAction.VIEW_ALL -> if (hasChapters) CanonicalDetailsLowerMode.FULL else mode
+            CanonicalDetailsLowerAction.CHAPTERS -> if (hasChapters) CanonicalDetailsLowerMode.COMPACT else mode
+            CanonicalDetailsLowerAction.EDITORIAL -> if (hasEditorial) CanonicalDetailsLowerMode.EDITORIAL else mode
+        }
         if (target == null) {
-            navigateUp()
-        } else {
-            mode = target
+            if (action == CanonicalDetailsLowerAction.BACK) navigateUp()
+        } else if (target != mode) {
+            requestedMode = target
             scope.launch {
                 listState.scrollToItem(
                     if (target == CanonicalDetailsLowerMode.FULL) 0 else 1,
@@ -230,14 +244,16 @@ private fun LoadedDetails(
             }
         }
     }
-    BackHandler(enabled = mode != CanonicalDetailsLowerMode.COMPACT) { moveMode(CanonicalDetailsLowerAction.BACK) }
+    BackHandler(enabled = detailsBackRestoresPanel(mode, hasChapters)) {
+        moveMode(CanonicalDetailsLowerAction.BACK)
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             contentPadding = if (mode == CanonicalDetailsLowerMode.FULL) {
                 PaddingValues(top = with(density) { toolbarOffset.toDp() }, bottom = 24.dp)
             } else {
-                PaddingValues(bottom = 24.dp)
+                PaddingValues(bottom = if (mode == null) 0.dp else 24.dp)
             },
         ) {
             if (mode != CanonicalDetailsLowerMode.FULL) {
@@ -252,15 +268,23 @@ private fun LoadedDetails(
                         onVisualHeightChanged = { heroVisualHeight = it },
                     )
                 }
-                item(key = "modes") { DetailsModes(mode, moveMode, refreshing = state.isRefreshing) }
+                item(key = "modes") {
+                    DetailsModes(
+                        mode = mode,
+                        onAction = moveMode,
+                        refreshing = state.isRefreshing,
+                        hasChapters = hasChapters,
+                        hasEditorial = hasEditorial,
+                    )
+                }
             }
             when (mode) {
+                null -> Unit
                 CanonicalDetailsLowerMode.COMPACT -> {
                     item(key = "context") {
                         ContextualChapterRail(
                             state,
                             onOpenChapter,
-                            onProviders,
                             onAll = { moveMode(CanonicalDetailsLowerAction.VIEW_ALL) },
                         )
                     }
@@ -287,16 +311,6 @@ private fun LoadedDetails(
                             DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }) {
                                 Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_details_jump))
                             }
-                        }
-                    }
-                    if (chapters.isEmpty()) {
-                        item(key = "empty-chapters") {
-                            ContextualChapterRail(
-                                state,
-                                onOpenChapter,
-                                onProviders,
-                                onAll = {},
-                            )
                         }
                     }
                     itemsIndexed(chapters, key = { _, item -> item.chapter.id }) { index, item ->
@@ -949,16 +963,27 @@ private fun InventoryFailureReasonText(reason: InventoryFetchFailureReason) {
 
 @Composable
 private fun DetailsModes(
-    mode: CanonicalDetailsLowerMode,
+    mode: CanonicalDetailsLowerMode?,
     onAction: (CanonicalDetailsLowerAction) -> Unit,
     refreshing: Boolean,
+    hasChapters: Boolean,
+    hasEditorial: Boolean,
 ) {
     DefaultSkinPanelTabs(
         labels = listOf(
             stringResource(MR.strings.tsuzuki_details_chapters),
             stringResource(MR.strings.tsuzuki_details_editorial),
         ),
-        selectedIndex = if (mode == CanonicalDetailsLowerMode.EDITORIAL) 1 else 0,
+        selectedIndex = when (mode) {
+            null -> -1
+            CanonicalDetailsLowerMode.EDITORIAL -> 1
+            else -> 0
+        },
+        enabled = hasChapters || hasEditorial,
+        disabledIndices = buildSet {
+            if (!hasChapters) add(0)
+            if (!hasEditorial) add(1)
+        },
         refreshing = refreshing,
         onSelect = { index ->
             onAction(if (index == 1) CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS)
