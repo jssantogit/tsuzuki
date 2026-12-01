@@ -3,6 +3,7 @@ package eu.kanade.presentation.tsuzuki.collections
 // Structural List Builder V2: Quick Builder + Advanced.
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,7 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +67,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinNavigationRow
@@ -1290,6 +1296,11 @@ private fun NumericScaleSlider(
             valueRange = range,
             steps = scale.sliderSteps,
             colors = sliderColors,
+            startThumb = { NumericScaleThumb() },
+            endThumb = { NumericScaleThumb() },
+            track = { state ->
+                NumericScaleTrack(range, state.activeRangeStart, state.activeRangeEnd)
+            },
         )
     } else if (canMin && !canMax) {
         Slider(
@@ -1298,6 +1309,8 @@ private fun NumericScaleSlider(
             valueRange = range,
             steps = scale.sliderSteps,
             colors = sliderColors,
+            thumb = { NumericScaleThumb() },
+            track = { state -> NumericScaleTrack(range, state.value, range.endInclusive) },
         )
     } else if (canMax && !canMin) {
         Slider(
@@ -1306,11 +1319,52 @@ private fun NumericScaleSlider(
             valueRange = range,
             steps = scale.sliderSteps,
             colors = sliderColors,
+            thumb = { NumericScaleThumb() },
+            track = { state -> NumericScaleTrack(range, range.start, state.value) },
         )
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(scale.minimum.toString(), style = MaterialTheme.typography.labelSmall, color = colors.secondary)
         Text(scale.maximum.toString(), style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+    }
+}
+
+@Composable
+private fun NumericScaleThumb() {
+    Box(
+        modifier = Modifier.size(16.dp).background(defaultSkinColors().foreground, CircleShape),
+    )
+}
+
+@Composable
+private fun NumericScaleTrack(range: ClosedFloatingPointRange<Float>, minimum: Float, maximum: Float) {
+    val colors = defaultSkinColors()
+    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+        val y = size.height / 2f
+        val left = y
+        val right = (size.width - y).coerceAtLeast(left)
+        val span = range.endInclusive - range.start
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        fun position(value: Float): Float {
+            val fraction = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
+            return if (rtl) right - (right - left) * fraction else left + (right - left) * fraction
+        }
+        drawLine(
+            colors.outline,
+            Offset(left, y),
+            Offset(right, y),
+            strokeWidth = size.height,
+            cap = StrokeCap.Round,
+        )
+        if (maximum > minimum) {
+            drawLine(
+                colors.foreground,
+                Offset(position(minimum), y),
+                Offset(position(maximum), y),
+                strokeWidth = size.height,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }
 

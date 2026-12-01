@@ -1698,6 +1698,15 @@ class DefaultSkinVisualContractTest {
         numeric shouldContain "if (canMin)"
         numeric shouldContain "if (canMax)"
         numeric shouldNotContain "DefaultSkinPrimaryButton("
+        val slider = sourceBlockStartingAt(builder, "private fun NumericScaleSlider(")
+        slider shouldContain "startThumb = { NumericScaleThumb() }"
+        slider shouldContain "endThumb = { NumericScaleThumb() }"
+        slider shouldContain "state.activeRangeStart, state.activeRangeEnd"
+        slider shouldContain "steps = scale.sliderSteps"
+        val track = sourceBlockStartingAt(builder, "private fun NumericScaleTrack(")
+        track shouldContain "height(6.dp)"
+        track shouldContain "StrokeCap.Round"
+        track shouldContain "LayoutDirection.Rtl"
     }
 
     @Test
