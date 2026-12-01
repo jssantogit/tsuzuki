@@ -45,17 +45,32 @@ BIBLIOGRAPHY = {
     "fv30c-01": {
         "englishTitle": "No Game No Life",
         "englishCreator": "Yuu Kamiya / Mashiro Hiiragi",
-        "sources": ["https://sevenseasentertainment.com/series/no-game-no-life/"],
+        "englishPublisher": "Seven Seas Entertainment",
+        "editionFormat": "MANGA",
+        "sources": [
+            "https://sevenseasentertainment.com/series/no-game-no-life/",
+            "https://sevenseasentertainment.com/books/no-game-no-life-vol-1/",
+        ],
     },
     "fv30c-02": {
         "englishTitle": "Log Horizon",
         "englishCreator": "Mamare Touno / Kazuhiro Hara",
-        "sources": ["https://yenpress.com/series/log-horizon-manga"],
+        "englishPublisher": "Yen Press",
+        "editionFormat": "MANGA",
+        "sources": [
+            "https://yenpress.com/series/log-horizon-manga",
+            "https://yenpress.com/titles/9780316383066-log-horizon-vol-1-manga",
+        ],
     },
     "fv30c-07": {
         "englishTitle": "Bungo Stray Dogs",
         "englishCreator": "Kafka Asagiri / Sango Harukawa",
-        "sources": ["https://yenpress.com/series/bungo-stray-dogs"],
+        "englishPublisher": "Yen Press",
+        "editionFormat": "MANGA",
+        "sources": [
+            "https://yenpress.com/series/bungo-stray-dogs",
+            "https://yenpress.com/titles/9780316554701-bungo-stray-dogs-vol-1",
+        ],
     },
     "fv30c-14": {
         "nativeTitle": "エア・ギア", "nativeCreator": "大暮維人",
