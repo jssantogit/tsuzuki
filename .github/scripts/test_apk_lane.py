@@ -143,7 +143,7 @@ class AppVersionPolicyTest(unittest.TestCase):
             workflow,
         )
         self.assertIn('verify --verbose --print-certs "$apk"', workflow)
-        self.assertIn("aapt dump badging", workflow)
+        self.assertIn('dump badging "$apk"', workflow)
         self.assertIn("assert actual.groups() == expected", workflow)
         self.assertIn('assert abis == ["arm64-v8a"]', workflow)
 
