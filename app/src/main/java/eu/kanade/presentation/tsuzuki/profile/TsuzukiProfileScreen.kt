@@ -1,12 +1,12 @@
 package eu.kanade.presentation.tsuzuki.profile
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +48,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.Settings
@@ -374,6 +376,8 @@ private fun TrackingSummary(
     modifier: Modifier = Modifier,
 ) {
     val connectedTrackers = trackers.filter { it.isLoggedIn }
+    val context = LocalContext.current
+    val trackerManager = remember(context) { context.appGraph.trackerManager }
     val connected = pluralStringResource(
         MR.plurals.tsuzuki_profile_connected_count,
         connectedTrackers.size,
@@ -398,17 +402,26 @@ private fun TrackingSummary(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (connectedTrackers.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         connectedTrackers.forEach { tracker ->
-                            Text(
-                                text = tracker.name,
-                                modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
-                                color = colors.foreground,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                val service = trackerManager.get(tracker.id)
+                                if (service != null) {
+                                    Image(
+                                        painter = painterResource(service.getLogo()),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(32.dp).clip(MaterialTheme.shapes.small),
+                                    )
+                                }
+                                Text(
+                                    text = tracker.name,
+                                    color = colors.foreground,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
                 }

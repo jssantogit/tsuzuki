@@ -1584,6 +1584,9 @@ class DefaultSkinVisualContractTest {
         tracking shouldContain "text = statusSummary"
         tracking shouldContain "MR.plurals.tsuzuki_profile_connected_count"
         tracking shouldContain "MR.plurals.tsuzuki_profile_registered_count"
+        tracking shouldContain "trackerManager.get(tracker.id)"
+        tracking shouldContain "painterResource(service.getLogo())"
+        tracking shouldNotContain "defaultSkinValuePill("
     }
 
     @Test

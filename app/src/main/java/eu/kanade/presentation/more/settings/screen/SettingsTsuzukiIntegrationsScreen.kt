@@ -57,6 +57,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
+import eu.kanade.presentation.tsuzuki.integration.integrationBrandDrawable
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
@@ -632,8 +633,15 @@ internal fun IntegrationSettingRow(
         Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
             if (tracker != null) {
                 TrackLogoIcon(tracker)
-            } else {
+            } else if (integrationBrandDrawable(item.id.value) != null) {
                 IntegrationBrandIcon(providerId = item.id.value, size = 32.dp)
+            } else {
+                Text(
+                    text = item.label.trim().take(1),
+                    color = colors.secondary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
