@@ -92,7 +92,9 @@ class DefaultSkinCollectionsAdminContractTest {
         basic shouldNotContain "DefaultSkinChoiceChip("
         segment shouldContain "selectable("
         segment shouldContain "Role.RadioButton"
-        segment shouldContain "DefaultSkinShape.Card"
+        segment shouldContain "DefaultSkinShape.Pill"
+        segment shouldContain "heightIn(min = 48.dp)"
+        segment shouldContain ".selectableGroup()"
         segment shouldContain "if (!isSelected) onSelected(value)"
         lookupSheet shouldContain "FilterPolarityButton("
         lookupSheet shouldContain "DefaultSkinChoiceChip("
@@ -142,6 +144,9 @@ class DefaultSkinCollectionsAdminContractTest {
         source shouldContain "CollectionCardAction.OPEN"
         source shouldContain "CollectionCardAction.EDIT"
         source shouldContain "CollectionsAction.ReorderCollections(displayedOrder)"
+        source shouldContain "rememberReorderableLazyGridState(gridState)"
+        source shouldContain "rememberReorderableLazyListState(lazyListState)"
+        source shouldContain "GridCells.Adaptive(minSize = 148.dp)"
         source shouldContain "CollectionsAction.DuplicateCollection(graph.collection.id)"
         source shouldContain "onImportRequest"
         source shouldContain "onExportRequest"
@@ -300,7 +305,7 @@ class DefaultSkinCollectionsAdminContractTest {
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
         val sharedSurfaces = readAppSource("components/DefaultSkinSurfaces.kt")
         sharedSurfaces shouldContain "widthIn(min = 176.dp, max = 280.dp)"
-        sharedSurfaces shouldContain "offset = DpOffset(0.dp, 16.dp)"
+        sharedSurfaces shouldContain "offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp)"
         sharedSurfaces shouldContain "shape = DefaultSkinShape.Card"
         sharedSurfaces shouldContain "DropdownMenu("
         presentation shouldContain "DefaultSkinContextMenu("
@@ -325,7 +330,7 @@ class DefaultSkinCollectionsAdminContractTest {
         val surface = presentation.substringAfter("internal fun CollectionsAdminSurface")
             .substringBefore("internal fun CollectionsAdminOverflowMenu")
         surface shouldContain "DefaultSkinCardSurface("
-        surface shouldContain "outlineAlpha = 1f"
+        surface shouldContain "outlineAlpha = if (isDragging) 1f else null"
         surface shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
         sharedSurfaces shouldContain "contentColor = colors.foreground"
 
