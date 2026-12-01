@@ -19,6 +19,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
@@ -59,7 +60,9 @@ class SearchIntegrations(
      */
     suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> = coroutineScope {
         val providers = registry.metadataProviders().associateBy { it.integrationId.value }
-        val groups = searchDuplicateCandidateGroups(items)
+        val groups = searchDuplicateCandidateGroups(items).filter { indices ->
+            collapseCorroboratedSearchDuplicates(indices.map { items[it] }).size > 1
+        }
         val lookupIndices = groups.flatten().distinct().filter { index ->
             val item = items[index]
             item.provider in providers && (item.authors + item.artists).isEmpty()

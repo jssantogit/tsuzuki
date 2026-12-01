@@ -13,9 +13,11 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.cache.BaseCatalogSearchCache
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -818,6 +820,60 @@ class SearchIntegrationsTest {
         }
     }
 
+    @Test
+    fun `native duplicate evidence looks up only missing credits and preserves canonical IDs`() = runTest {
+        val original = CatalogItem(
+            "kitsu",
+            "35",
+            "Naruto",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+            externalIds = mapOf("mal" to "11"),
+        )
+        val sparse = original.copy(
+            provider = "mangaupdates",
+            providerId = "17360452316",
+            startDate = "1999",
+            authors = emptyList(),
+            externalIds = emptyMap(),
+        )
+        val distinct = sparse.copy(providerId = "related", title = "Naruto Gaiden")
+        val calls = mutableListOf<String>()
+        val native = object : MetadataProvider {
+            override val integrationId = IntegrationId("mangaupdates")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                calls += externalId
+                return Result.success(
+                    sparse.copy(authors = listOf("Kishimoto Masashi"), externalIds = mapOf("mal" to "unexpected")),
+                )
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(native)))
+        val evidence = search.enrichSearchDuplicateEvidence(listOf(original, sparse, distinct))
+
+        calls shouldBe listOf(sparse.providerId)
+        evidence[1].authors shouldBe listOf("Kishimoto Masashi")
+        evidence[1].externalIds shouldBe emptyMap()
+        collapseCorroboratedSearchDuplicates(evidence) shouldBe listOf(original, distinct)
+    }
+
+    @Test
+    fun `detail response for a different native ID cannot corroborate search identity`() = runTest {
+        val original = CatalogItem(
+            "kitsu", "35", "Naruto", format = CatalogItemFormat.MANGA,
+            startDate = "1999", authors = listOf("Masashi Kishimoto"),
+        )
+        val sparse = original.copy(provider = "mangaupdates", providerId = "17360452316", authors = emptyList())
+        val native = object : MetadataProvider {
+            override val integrationId = IntegrationId("mangaupdates")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> =
+                Result.success(sparse.copy(providerId = "unrelated", authors = original.authors))
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(native)))
+        search.enrichSearchDuplicateEvidence(listOf(original, sparse)) shouldBe listOf(original, sparse)
+    }
+
     private fun page(vararg items: CatalogItem) = CatalogPage(
         items = items.toList(),
         hasNextPage = false,
@@ -826,12 +882,13 @@ class SearchIntegrationsTest {
     private fun registry(
         vararg providers: SearchProvider,
         ratingProviders: List<RatingsProvider> = emptyList(),
+        metadataProviders: List<MetadataProvider> = emptyList(),
         tsuzukiRatingsEnabled: Boolean = true,
     ) = object : IntegrationRegistry {
         override fun configurationFingerprint(): String = "cfg"
         override fun searchProviders(): List<SearchProvider> = providers.toList()
         override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
-        override fun metadataProviders(): List<MetadataProvider> = emptyList()
+        override fun metadataProviders(): List<MetadataProvider> = metadataProviders
         override fun isGlobalCapabilityActive(
             integrationId: IntegrationId,
             capability: IntegrationCapability,
