@@ -754,22 +754,22 @@ private fun EditorListCard(
 ) {
     val colors = defaultSkinColors()
     val actions = listOf(
-            CollectionsAdminMenuAction(
-                title = stringResource(MR.strings.tsuzuki_collections_admin_edit_list),
-                icon = MaterialSymbols.Rounded.Edit,
-                onClick = onEdit,
-            ),
-            CollectionsAdminMenuAction(
-                title = stringResource(MR.strings.tsuzuki_collections_duplicate),
-                icon = MaterialSymbols.Rounded.ContentCopy,
-                onClick = onDuplicate,
-            ),
-            CollectionsAdminMenuAction(
-                title = deleteLabel,
-                icon = MaterialSymbols.Rounded.Delete,
-                onClick = onDelete,
-            ),
-        )
+        CollectionsAdminMenuAction(
+            title = stringResource(MR.strings.tsuzuki_collections_admin_edit_list),
+            icon = MaterialSymbols.Rounded.Edit,
+            onClick = onEdit,
+        ),
+        CollectionsAdminMenuAction(
+            title = stringResource(MR.strings.tsuzuki_collections_duplicate),
+            icon = MaterialSymbols.Rounded.ContentCopy,
+            onClick = onDuplicate,
+        ),
+        CollectionsAdminMenuAction(
+            title = deleteLabel,
+            icon = MaterialSymbols.Rounded.Delete,
+            onClick = onDelete,
+        ),
+    )
     Column {
         Row(
             modifier = Modifier.fillMaxWidth()
