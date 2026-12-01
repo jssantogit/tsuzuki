@@ -70,7 +70,7 @@ jobs:
           cache-read-only: true
       - name: Synthetic Host snapshot failure and capacity contracts
         run: |
-          bash .github/scripts/mangaall_gradle_retry.sh :core:common:spotlessKotlinCheck :core:common:testDebugUnitTest --tests '*MangaAllFutureHostChapterSnapshotTest' --tests '*ProviderStateHostServicesTest' --tests '*ProviderHttpDiagnosticsTest' --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :core:common:spotlessApply :core:common:spotlessKotlinCheck :core:common:testDebugUnitTest --tests '*MangaAllFutureHostChapterSnapshotTest' --tests '*ProviderStateHostServicesTest' --tests '*ProviderHttpDiagnosticsTest' --stacktrace
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -82,6 +82,13 @@ jobs:
               assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
               print("HOST_CONTRACT|" + name + "|tests=" + root.attrib["tests"])
           PY
+      - name: Export Spotless-formatted Host diagnostic contract
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-host-diagnostic-formatted-source
+          path: core/common/src/test/kotlin/tachiyomi/core/provider/runtime/ProviderHttpDiagnosticsTest.kt
+          if-no-files-found: error
       - name: Validate and compile new APKs, without provider requests
         run: |
           set -euo pipefail
