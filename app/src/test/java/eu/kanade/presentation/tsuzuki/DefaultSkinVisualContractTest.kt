@@ -1010,7 +1010,13 @@ class DefaultSkinVisualContractTest {
         check(searchAction >= 0 && filterAction > searchAction)
         field shouldContain "onClick = { onSearch(query) }"
         field shouldContain "onValueChange = onQueryChange"
-        field shouldContain "IconButton(onClick = onClear)"
+        field shouldNotContain "IconButton(onClick = onClear)"
+        val collapsedClear = sourceBlockStartingAt(field, "if (!focused && query.isNotEmpty())")
+        collapsedClear shouldContain "DefaultSkinToolbarAction(onClick = onClear, filled = false)"
+        val expandedClear = sourceBlockStartingAt(expanded, "if (query.isNotEmpty())")
+        expandedClear shouldContain "DefaultSkinToolbarAction(onClick = onClear, filled = false)"
+        val expandedFilters = sourceBlockStartingAt(expanded, "if (filtersAvailable)")
+        expandedFilters shouldContain "SearchFilterAction(active = filtersActive, onClick = onShowFilters)"
     }
 
     @Test
