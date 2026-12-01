@@ -1651,4 +1651,6 @@
     <string name="tsuzuki_home_action_create_collection">Create collection</string>
     <string name="tsuzuki_catalog_search_genres">Search genres</string>
     <string name="tsuzuki_catalog_select_genres">Select genres</string>
+    <string name="tsuzuki_catalog_genre_martial_arts">Martial arts</string>
+    <string name="tsuzuki_catalog_genre_shounen">Shounen</string>
 </resources>

@@ -66,6 +66,7 @@ import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
+import eu.kanade.presentation.tsuzuki.integration.integrationDisplayName
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.R
@@ -80,6 +81,10 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -338,15 +343,15 @@ private fun CompactDetailsRatings(state: CanonicalTitleScreenState.Loaded) {
     val colors = defaultSkinColors()
     val entries = buildList {
         state.tsuzukiRating?.let { rating ->
-            if (rating.value.toDouble().isFinite() && rating.maxValue.toDouble() > 0 &&
-                rating.value.toDouble() in 0.0..rating.maxValue.toDouble()
+            if (rating.value.isFinite() && rating.maxValue.isFinite() && rating.maxValue > 0 &&
+                rating.value in 0.0..rating.maxValue
             ) {
                 add("tsuzuki" to ratingScaleLabel("tsuzuki", rating.value, rating.maxValue))
             }
         }
         state.ratings.forEach { rating ->
-            if (rating.value.toDouble().isFinite() && rating.maxValue.toDouble() > 0 &&
-                rating.value.toDouble() in 0.0..rating.maxValue.toDouble()
+            if (rating.value.isFinite() && rating.maxValue.isFinite() && rating.maxValue > 0 &&
+                rating.value in 0.0..rating.maxValue
             ) {
                 add(rating.providerId to ratingScaleLabel(rating.providerId, rating.value, rating.maxValue))
             }
@@ -398,7 +403,11 @@ private fun CompactDetailsRatings(state: CanonicalTitleScreenState.Loaded) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             DetailsRatingBrand(provider)
-                            Text(provider, modifier = Modifier.weight(1f), color = colors.secondary)
+                            Text(
+                                integrationDisplayName(provider),
+                                modifier = Modifier.weight(1f),
+                                color = colors.secondary,
+                            )
                             Text(score, color = colors.foreground, fontWeight = FontWeight.Medium)
                         }
                     }
@@ -424,6 +433,7 @@ private fun DetailsRatingBrand(provider: String) {
 @Composable
 internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
     val colors = defaultSkinColors()
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val genres = editorialGenres(state.genres)
     val artists = state.artists.filter(String::isNotBlank).distinct()
         .filterNot { name -> state.author?.split(",")?.any { it.trim() == name } == true }
@@ -432,10 +442,10 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
             stringResource(MR.strings.tsuzuki_editorial_skin_format) to it
         },
         state.startDate?.takeIf(String::isNotBlank)?.let {
-            stringResource(MR.strings.tsuzuki_editorial_skin_start) to it
+            stringResource(MR.strings.tsuzuki_editorial_skin_start) to localizedPublicationDate(it, locale)
         },
         state.endDate?.takeIf(String::isNotBlank)?.let {
-            stringResource(MR.strings.tsuzuki_editorial_skin_end) to it
+            stringResource(MR.strings.tsuzuki_editorial_skin_end) to localizedPublicationDate(it, locale)
         },
         state.editorialVolumeCount?.let {
             stringResource(MR.strings.tsuzuki_editorial_skin_volumes) to it.toString()
@@ -589,3 +599,13 @@ private fun editorialStatusLabel(value: String?): String? = when (value) {
 
 /** Keep real genres in their editorial order without empty labels or excessive wrapping. */
 internal fun detailsHeroGenres(genres: List<String>): List<String> = genres.filter(String::isNotBlank).take(3)
+
+/** Partial dates and unknown provider formats retain their original precision. */
+internal fun localizedPublicationDate(raw: String, locale: Locale): String =
+    if (raw.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+        runCatching {
+            LocalDate.parse(raw).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+        }.getOrDefault(raw)
+    } else {
+        raw
+    }

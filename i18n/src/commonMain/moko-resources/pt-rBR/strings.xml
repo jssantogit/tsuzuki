@@ -1386,4 +1386,6 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_home_action_create_collection">Criar coleção</string>
     <string name="tsuzuki_catalog_search_genres">Buscar gêneros</string>
     <string name="tsuzuki_catalog_select_genres">Selecionar gêneros</string>
+    <string name="tsuzuki_catalog_genre_martial_arts">Artes marciais</string>
+    <string name="tsuzuki_catalog_genre_shounen">Shounen</string>
 </resources>

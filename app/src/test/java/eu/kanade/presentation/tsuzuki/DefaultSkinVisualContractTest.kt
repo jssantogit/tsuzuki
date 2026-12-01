@@ -252,6 +252,8 @@ class DefaultSkinVisualContractTest {
         editorial shouldContain "state.author"
         editorial shouldContain "state.artists"
         editorial shouldContain "state.startDate"
+        editorial shouldContain "localizedPublicationDate(it, locale)"
+        hero shouldContain "integrationDisplayName(provider)"
         editorial shouldContain "state.tags"
         editorial shouldNotContain "stringResource(MR.strings.tsuzuki_details_synopsis)"
         screen shouldContain "val colors = defaultSkinColors()"
