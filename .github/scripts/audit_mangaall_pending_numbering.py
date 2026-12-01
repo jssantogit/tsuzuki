@@ -113,13 +113,47 @@ def author_names(values):
                    (isinstance(v, dict) and isinstance(v.get("name"), str))} - {""})
 
 
-def inspect_candidates(capture, title, bibliography):
+# Case-scoped editorial references, not a global fuzzy name-reversal rule.
+# Variants are grouped by person: matching two spellings of one person never
+# counts as corroborating two creators. Composite provider labels are explicit.
+CREDIT_GROUPS = {
+    "fv30a-10": [
+        ["Wataru Watari", "Watari Wataru"],
+        ["Naomichi Io", "Io Naomichi"],
+    ],
+    "fv30b-17": [["Aya Nakahara", "Nakahara Aya", "中原アヤ"]],
+    "fv30c-07": [
+        ["Kafka Asagiri", "Asagiri Kafka", "朝霧カフカ"],
+        ["Sango Harukawa", "Harukawa Sango", "Harukawa 35", "春河35"],
+    ],
+    "fv30c-14": [["Oh!Great", "Oogure Ito", "Oogure Ito (Oh!great)", "大暮維人"]],
+}
+CREDIT_REFERENCES = {
+    "fv30a-10": ["https://yenpress.com/series/my-youth-romantic-comedy-is-wrong-as-i-expected-comic-manga"],
+    "fv30b-17": ["https://www.viz.com/love-com",
+                 "https://www.s-manga.net/items/contents.html?jdcn=08847487847487325501"],
+    "fv30c-07": ["https://ci.nii.ac.jp/ncid/BD12398985",
+                 "https://www.kadokawa.co.jp/product/321708000510"],
+    "fv30c-14": ["https://www.kodansha.co.jp/comic/products/0000011641",
+                 "https://kodansha.us/series/air-gear/"],
+}
+COLORED_EDITION = re.compile(r"\b(?:digital\s+colored\s+comics|colou?red\s+edition)\b|カラー版", re.I)
+
+
+def credit_groups(case, bibliography):
+    if case in CREDIT_GROUPS:
+        return CREDIT_GROUPS[case]
+    # Native and English credits are not assumed to be separate people.
+    values = (bibliography.get("englishCreator") or bibliography.get("nativeCreator") or "").split("/")
+    return [[v.strip()] for v in values if v.strip()]
+
+
+def inspect_candidates(capture, title, bibliography, case=None):
     expected_names = {norm(title), norm(bibliography.get("nativeTitle")),
                       norm(bibliography.get("englishTitle"))} - {""}
-    expected_authors = {
-        norm(name) for key in ("nativeCreator", "englishCreator")
-        for name in (bibliography.get(key) or "").split("/")
-    } - {""}
+    groups_by_person = [{norm(v) for v in g} - {""} for g in credit_groups(case, bibliography)]
+    assert all(groups_by_person)
+    expected_authors = set().union(*groups_by_person) if groups_by_person else set()
     groups = defaultdict(list)
     for row in capture["discovery"]["candidates"]:
         groups[row["hid"]].append(row)
@@ -129,8 +163,13 @@ def inspect_candidates(capture, title, bibliography):
         authors = sorted({v for r in rows for v in author_names(r["authors"])})
         name_overlap = [v for v in names if norm(v) in expected_names]
         author_overlap = [v for v in authors if norm(v) in expected_authors]
+        matched_people = sum(bool(set(map(norm, authors)) & person) for person in groups_by_person)
         result.append(dict(
             hid=hid, observations=len(rows), matchingNames=name_overlap, observedNames=names,
+            editionEvidence=("COLORED_VARIANT_NAMED" if any(COLORED_EDITION.search(n) for n in names)
+                             else "NO_EXPLICIT_COLORED_MARKER"),
+            referenceCreatorCount=len(groups_by_person), corroboratedCreatorCount=matched_people,
+            creditReferences=CREDIT_REFERENCES.get(case, []),
             observedAuthors=authors, observationsWithoutAuthors=sum(not author_names(r["authors"]) for r in rows),
             exactPublisherCreditMatches=author_overlap,
             creditEvidence=("NO_INDEPENDENT_REFERENCE" if not expected_authors else
@@ -150,7 +189,7 @@ def inspect_capture(root, case, expected, title):
     assert len({r["hid"] for r in cap["inventories"]}) == len(cap["inventories"])
     return dict(
         caseId=case, captureSha256=expected,
-        candidates=inspect_candidates(cap, title, BIBLIOGRAPHY.get(case, {})),
+        candidates=inspect_candidates(cap, title, BIBLIOGRAPHY.get(case, {}), case),
         inventories=[inspect_inventory(i) for i in cap["inventories"]],
         discoveryStop=cap["discovery"]["stop"], canonicalPromotion=False,
     )
@@ -174,6 +213,22 @@ def main():
     # Old and newer Air Gear snapshots are distinct observations, not additive editions.
     assert len(snapshots) == 13 and len({r["caseId"] for r in snapshots}) == 12
     latest = {s["caseId"]: s for s in snapshots}
+    # The original Yahari discovery was empty; later alias replay recovered
+    # two observations of one HID. Preserve both captures, never sum them.
+    alias_doc = json.loads(one("inputs/eight/inputs/aliases", "report.json"))
+    assert alias_doc["providerRequests"] == alias_doc["promotions"] == 0
+    yahari = next(x for x in alias_doc["cases"] if x["caseId"] == "fv30a-10")
+    assert yahari["candidates"] == 2 and len(yahari["inventories"]) == 1
+    alias_candidates = inspect_candidates(
+        dict(discovery=dict(candidates=yahari["candidateDiagnostics"])),
+        cases["fv30a-10"]["title"], BIBLIOGRAPHY["fv30a-10"], "fv30a-10")
+    assert len(alias_candidates) == 1 and alias_candidates[0]["observations"] == 2
+    assert alias_candidates[0]["corroboratedCreatorCount"] == 2
+    assert yahari["inventories"][0]["releases"] == 0
+    later_alias = dict(caseId="fv30a-10", provenanceRun=46627218606,
+                       candidates=alias_candidates, inventories=yahari["inventories"],
+                       discoveryStop=yahari["discoveryStop"], canonicalPromotion=False)
+    print("PENDING_LATER_ALIAS|" + json.dumps(later_alias, ensure_ascii=False, separators=(",", ":")))
     for case, s in sorted(latest.items()):
         print("PENDING_NUMBERING|" + json.dumps(dict(
             caseId=case, candidates=s["candidates"],
@@ -181,7 +236,7 @@ def main():
                          | {"repeatedNumberCount": len(i["repeatedNumberGroups"])} for i in s["inventories"]]
         ), ensure_ascii=False, separators=(",", ":")))
     result = dict(baseline=99, eligible=112, snapshots=snapshots,
-                  latestCases=len(latest), excludedCases=["mk30-27"],
+                  latestCases=len(latest), laterAliasEvidence=later_alias, excludedCases=["mk30-27"],
                   providerRequests=0, readerRequests=0, canonicalPromotions=0)
     Path("numbering-report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print("PENDING_NUMBERING_SUMMARY|snapshots=13|cases=12|provider_requests=0|promotions=0")
@@ -246,6 +301,22 @@ class Tests(unittest.TestCase):
                    releases=[self.row(), self.row()])
         with self.assertRaises(AssertionError):
             inspect_inventory(inv)
+
+    def test_publisher_credit_variants_count_people_not_spellings(self):
+        cap = dict(discovery=dict(candidates=[dict(hid="mangadex:test",
+            title="Bungo Stray Dogs", aliases=[], authors=["Asagiri Kafka", "Kafka Asagiri", "Harukawa 35"])]))
+        r = inspect_candidates(cap, "Bungo Stray Dogs", {}, "fv30c-07")[0]
+        self.assertEqual(r["corroboratedCreatorCount"], 2)
+        self.assertEqual(r["referenceCreatorCount"], 2)
+        self.assertEqual(r["identityAuthority"], "UNREVIEWED")
+
+    def test_color_marker_does_not_approve_an_edition(self):
+        cap = dict(discovery=dict(candidates=[dict(hid="mangadex:test",
+            title="Lovely Complex", aliases=["Lovely Complex - Digital Colored Comics"], authors=["Nakahara Aya"])]))
+        r = inspect_candidates(cap, "Lovely Complex", {}, "fv30b-17")[0]
+        self.assertEqual(r["editionEvidence"], "COLORED_VARIANT_NAMED")
+        self.assertEqual(r["corroboratedCreatorCount"], 1)
+        self.assertEqual(r["identityAuthority"], "UNREVIEWED")
 
     def test_same_hid_different_observations(self):
         candidate = dict(hid="mangadex:test", title="Work", aliases=[], authors=["Author"])

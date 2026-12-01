@@ -33,6 +33,13 @@ def producer_digest(hid):
 
 # Independent publisher references: corroborate the work, not a provider HID or release.
 BIBLIOGRAPHY = {
+    "fv30a-10": {
+        "nativeTitle": "やはり俺の青春ラブコメはまちがっている。@comic",
+        "englishTitle": "My Youth Romantic Comedy Is Wrong, As I Expected @ comic",
+        "englishCreator": "Wataru Watari / Naomichi Io",
+        "editionFormat": "MANGA",
+        "sources": ["https://yenpress.com/series/my-youth-romantic-comedy-is-wrong-as-i-expected-comic-manga"],
+    },
     "fv30b-17": {
         "nativeTitle": "ラブ★コン", "nativeCreator": "中原アヤ",
         "englishTitle": "Love★Com", "englishCreator": "Aya Nakahara",
