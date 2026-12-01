@@ -142,11 +142,11 @@ fun ColumnScope.ReaderChaptersCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
+                        .heightIn(min = 48.dp)
                         .clip(DefaultSkinShape.Control)
                         .background(if (selected) colors.surfaceMuted else colors.surface)
                         .selectable(selected, enabled = !loading, role = Role.RadioButton) { onSelect(chapter) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -158,7 +158,7 @@ fun ColumnScope.ReaderChaptersCard(
                             } else {
                                 stringResource(MR.strings.tsuzuki_details_chapter_unnumbered)
                             },
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = colors.foreground,
                         )

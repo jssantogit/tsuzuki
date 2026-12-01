@@ -85,6 +85,10 @@ class ReaderEditionDefaultSkinContractTest {
         cards shouldContain "resolveReaderChapterJump(chapters, jump)"
         cards shouldContain "MR.strings.tsuzuki_reader_chapter_number_hint"
         cards shouldContain "enabled = !loading && jump.isNotBlank()"
+        val chapters = cards.substringAfter("fun ColumnScope.ReaderChaptersCard(")
+            .substringBefore("fun ReaderBrightnessCard(")
+        chapters shouldContain "heightIn(min = 48.dp)"
+        chapters shouldContain ".selectable(selected, enabled = !loading, role = Role.RadioButton)"
         cards shouldContain "SettingsPreferenceSwitchIndicator("
         cards shouldContain "DefaultSkinSingleChoiceOptions("
         cards shouldNotContain "MaterialTheme.colorScheme.primary"

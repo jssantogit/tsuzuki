@@ -1320,6 +1320,11 @@ class DefaultSkinVisualContractTest {
         preview shouldContain "onClick = onAll"
         preview shouldContain "onClick = onProviders"
         preview shouldNotContain "LazyRow("
+        val row = sourceBlockStartingAt(source, "internal fun DetailsChapterRow(")
+        row shouldContain "heightIn(min = 56.dp)"
+        row shouldContain "padding(horizontal = 12.dp, vertical = 8.dp)"
+        row shouldContain "CanonicalChapterConfirmation.CONFLICTED"
+        row shouldContain "PartialChapterMarker()"
         source shouldContain "enabled = !item.downloaded && !downloading"
         source shouldContain "onClick = { onDownload(item.chapter.id) }"
         val details = readSource("detail/CanonicalTitleDetailScreen.kt")

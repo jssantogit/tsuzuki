@@ -90,7 +90,7 @@ internal fun ContextualChapterRail(
                             .background(if (current) colors.surfaceMuted else colors.surface)
                             .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
                             .semantics { stateDescription = description }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -122,7 +122,7 @@ internal fun ContextualChapterRail(
                         }
                         if (item.downloaded) Icon(MaterialSymbols.Rounded.Check, null, Modifier.size(16.dp))
                     }
-                    if (index < chapters.lastIndex) HorizontalDivider(color = colors.outline)
+                    if (index < chapters.lastIndex) HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                 }
             }
         }
@@ -145,20 +145,20 @@ internal fun DetailsChapterRow(
     val colors = defaultSkinColors()
     Column(modifier) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 .clip(DefaultSkinShape.Control)
                 .background(if (current) colors.surfaceMuted else Color.Transparent),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                Modifier.weight(1f).heightIn(min = 64.dp)
+                Modifier.weight(1f).heightIn(min = 56.dp)
                     .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
-                    .semantics { stateDescription = description }.padding(horizontal = 8.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .semantics { stateDescription = description }.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     detailsChapterLabel(item),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = if (progress ==
                         CanonicalChapterProgressState.READ
                     ) {
@@ -216,7 +216,7 @@ internal fun DetailsChapterRow(
                 }
             }
         }
-        HorizontalDivider(color = colors.outline)
+        HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
     }
 }
 
