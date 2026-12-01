@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Offline regression tests for the new Android inventory receipt contract."""
 import unittest
-from run_canonical_v2_pending_capture import verify_inventory_partition, verify_snapshot_diagnostics
+from run_canonical_v2_pending_capture import (
+    correlate_snapshot_http,
+    verify_inventory_partition,
+    verify_snapshot_diagnostics,
+    verify_snapshot_http_diagnostics,
+)
 
 A, B, C = "mangadex:00000000-0000-0000-0000-000000000001", "mangadot:2", "mangadot:3"
 
@@ -80,7 +85,8 @@ class InventoryPartitionTest(unittest.TestCase):
 
 class SnapshotDiagnosticTest(unittest.TestCase):
     def test_stage_and_category_are_closed_enums(self):
-        event = dict(operation="START", stage="TRANSPORT", failure="HOST_SERVICE")
+        event = dict(operationId="11111111-1111-1111-1111-111111111111",
+                     operation="START", stage="TRANSPORT", failure="HOST_SERVICE")
         self.assertEqual(verify_snapshot_diagnostics(dict(
             snapshotFailures=[event], snapshotFailureOverflow=False)), ([event], False))
         for invalid in (dict(event, stage="unknown"), dict(event, failure="secret"),
@@ -89,12 +95,54 @@ class SnapshotDiagnosticTest(unittest.TestCase):
                 verify_snapshot_diagnostics(dict(snapshotFailures=[invalid], snapshotFailureOverflow=False))
 
     def test_overflow_is_explicit_and_bounded(self):
-        event = dict(operation="NEXT", stage="PAGE", failure="RESOURCE_LIMIT")
+        event = dict(operationId="11111111-1111-1111-1111-111111111111",
+                     operation="NEXT", stage="PAGE", failure="RESOURCE_LIMIT")
         self.assertEqual(verify_snapshot_diagnostics(dict(
             snapshotFailures=[event] * 24, snapshotFailureOverflow=True)), ([event] * 24, True))
         for events, overflow in (([event], True), ([event] * 25, True), ([], "false")):
             with self.subTest(overflow=overflow), self.assertRaises(AssertionError):
                 verify_snapshot_diagnostics(dict(snapshotFailures=events, snapshotFailureOverflow=overflow))
+
+
+class SnapshotHttpDiagnosticTest(unittest.TestCase):
+    def event(self, phase, status=None, failure=None, operation="22222222-2222-2222-2222-222222222222",
+              context="11111111-1111-1111-1111-111111111111"):
+        return dict(operationId=operation, requestContextId=context, phase=phase,
+                    statusCode=status, failureFamily=failure, elapsedMs=4, timeoutMs=15000)
+
+    def test_http_403_is_correlated_to_exact_snapshot_operation(self):
+        start = self.event("STARTED")
+        failed = self.event("FAILED", 403, "HTTP_STATUS")
+        capture = dict(snapshotHttpDiagnostics=[start, failed], snapshotHttpDiagnosticOverflow=False)
+        events, overflow = verify_snapshot_http_diagnostics(capture)
+        self.assertFalse(overflow)
+        snapshot = [dict(operationId=start["requestContextId"], stage="TRANSPORT", failure="HOST_SERVICE")]
+        result = correlate_snapshot_http(snapshot, events)
+        self.assertEqual(result[0]["httpFailureFamily"], "HTTP_STATUS")
+        self.assertEqual(result[0]["httpStatus"], 403)
+        self.assertTrue(result[0]["httpDiagnosticObserved"])
+
+    def test_http_diagnostics_reject_unbounded_or_sensitive_fields(self):
+        valid = self.event("STARTED")
+        for invalid in (dict(valid, url="https://mangadot.net/private"),
+                        dict(valid, phase="UNKNOWN"),
+                        dict(valid, requestContextId="not-a-uuid")):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                verify_snapshot_http_diagnostics(dict(
+                    snapshotHttpDiagnostics=[invalid], snapshotHttpDiagnosticOverflow=False))
+
+    def test_http_event_overflow_is_explicit_and_bounded(self):
+        events = []
+        for index in range(32):
+            operation = f"{index:08x}-2222-2222-2222-222222222222"
+            context = "11111111-1111-1111-1111-111111111111"
+            events += [self.event("STARTED", operation=operation, context=context),
+                       self.event("SUCCEEDED", 200, None, operation=operation, context=context)]
+        self.assertEqual(len(verify_snapshot_http_diagnostics(dict(
+            snapshotHttpDiagnostics=events, snapshotHttpDiagnosticOverflow=True))[0]), 64)
+        with self.assertRaises(AssertionError):
+            verify_snapshot_http_diagnostics(dict(
+                snapshotHttpDiagnostics=events, snapshotHttpDiagnosticOverflow=False))
 
 if __name__ == "__main__":
     unittest.main()

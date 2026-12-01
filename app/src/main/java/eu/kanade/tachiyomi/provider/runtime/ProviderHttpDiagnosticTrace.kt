@@ -19,6 +19,8 @@ import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
  * structured recorder. The upstream URL, path, query/VRF, host, cookies,
  * response content and exception messages never enter diagnostic history.
  */
+private val REQUEST_CONTEXT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
 internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
     providerId: String,
     sessionId: String,
@@ -37,6 +39,9 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
         }
         statusCode?.takeIf { it in 100..599 }?.let { code ->
             put("http_status", DiagnosticAttributeValue.Number(code.toLong()))
+        }
+        requestContextId?.takeIf(REQUEST_CONTEXT_ID::matches)?.let { contextId ->
+            put("request_context_id", DiagnosticAttributeValue.Text(contextId))
         }
         if (category != null) {
             put("provider_http_failure", DiagnosticAttributeValue.Code(category))

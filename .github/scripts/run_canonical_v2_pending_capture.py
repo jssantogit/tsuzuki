@@ -111,6 +111,10 @@ def verify_inventory_partition(capture):
 SNAPSHOT_STAGES = {"SCOPE", "TRANSPORT", "RESOURCE", "PARSE", "COMPACT",
                    "STORAGE_PREPARE", "STORAGE_WRITE", "INDEX", "CURSOR", "PAGE"}
 SNAPSHOT_FAILURES = {"RESOURCE_LIMIT", "ACCESS_POLICY", "HOST_SERVICE", "UNEXPECTED"}
+SNAPSHOT_HTTP_PHASES = {"STARTED", "SUCCEEDED", "FAILED"}
+SNAPSHOT_HTTP_FAILURES = {"DNS", "CONNECT", "TLS", "READ_TIMEOUT", "HOST_DEADLINE",
+                          "CANCELLED", "NETWORK_POLICY", "HTTP_STATUS", "RESPONSE_LIMIT", "UNKNOWN"}
+HOST_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 def verify_snapshot_diagnostics(capture):
@@ -119,11 +123,62 @@ def verify_snapshot_diagnostics(capture):
     assert isinstance(events, list) and len(events) <= 24
     assert isinstance(overflow, bool) and (not overflow or len(events) == 24)
     for event in events:
-        assert set(event) == {"operation", "stage", "failure"}
+        assert set(event) == {"operationId", "operation", "stage", "failure"}
+        assert HOST_UUID.fullmatch(event["operationId"])
         assert event["operation"] in {"START", "NEXT"}
         assert event["stage"] in SNAPSHOT_STAGES
         assert event["failure"] in SNAPSHOT_FAILURES
     return events, overflow
+
+
+def verify_snapshot_http_diagnostics(capture):
+    events = capture["snapshotHttpDiagnostics"]
+    overflow = capture["snapshotHttpDiagnosticOverflow"]
+    assert isinstance(events, list) and len(events) <= 64
+    assert isinstance(overflow, bool) and (not overflow or len(events) == 64)
+    groups = {}
+    for event in events:
+        assert set(event) == {"operationId", "requestContextId", "phase", "statusCode",
+                              "failureFamily", "elapsedMs", "timeoutMs"}
+        assert HOST_UUID.fullmatch(event["operationId"])
+        assert HOST_UUID.fullmatch(event["requestContextId"])
+        assert event["phase"] in SNAPSHOT_HTTP_PHASES
+        assert event["failureFamily"] is None or event["failureFamily"] in SNAPSHOT_HTTP_FAILURES
+        assert event["statusCode"] is None or type(event["statusCode"]) is int and 100 <= event["statusCode"] <= 599
+        assert type(event["elapsedMs"]) is int and 0 <= event["elapsedMs"] <= 86_400_000
+        assert type(event["timeoutMs"]) is int and 1 <= event["timeoutMs"] <= 86_400_000
+        if event["phase"] == "STARTED":
+            assert event["statusCode"] is None and event["failureFamily"] is None
+        elif event["phase"] == "SUCCEEDED":
+            assert event["failureFamily"] is None
+        else:
+            assert event["failureFamily"] is not None
+        groups.setdefault(event["operationId"], []).append(event)
+    if not overflow:
+        for group in groups.values():
+            assert len(group) == 2
+            assert group[0]["phase"] == "STARTED"
+            assert group[1]["phase"] in {"SUCCEEDED", "FAILED"}
+            assert group[0]["requestContextId"] == group[1]["requestContextId"]
+    return events, overflow
+
+
+def correlate_snapshot_http(snapshot_failures, http_events):
+    correlations = []
+    for failure in snapshot_failures:
+        matched = [event for event in http_events
+                   if event["requestContextId"] == failure["operationId"]]
+        terminal = [event for event in matched if event["phase"] in {"SUCCEEDED", "FAILED"}]
+        last = terminal[-1] if terminal else None
+        correlations.append(dict(
+            operationId=failure["operationId"],
+            stage=failure["stage"],
+            hostFailure=failure["failure"],
+            httpDiagnosticObserved=bool(matched),
+            httpFailureFamily=last["failureFamily"] if last and last["phase"] == "FAILED" else None,
+            httpStatus=last["statusCode"] if last and last["phase"] == "FAILED" else None,
+        ))
+    return correlations
 
 
 def main(case, preflight_only=False):
@@ -162,6 +217,8 @@ def main(case, preflight_only=False):
         assert all(r["hid"] in ids and r["facet"] == "en" and r["provider"] == discovery["provider"] for r in inventories)
         planned, skipped = verify_inventory_partition(capture)
         snapshot_failures, snapshot_overflow = verify_snapshot_diagnostics(capture)
+        snapshot_http, snapshot_http_overflow = verify_snapshot_http_diagnostics(capture)
+        snapshot_correlations = correlate_snapshot_http(snapshot_failures, snapshot_http)
     finally:
         adb("shell","am","force-stop",APP,check=False)
         adb("shell","pm","clear",APP,check=False)
@@ -174,6 +231,8 @@ def main(case, preflight_only=False):
         bibliographySha256=report["captureSha256"],queryReceipts=discovery["queryReceipts"],
         plannedInventoryHids=planned,skippedInventoryHids=skipped,
         snapshotFailures=snapshot_failures,snapshotFailureOverflow=snapshot_overflow,
+        snapshotHttpDiagnostics=snapshot_http,snapshotHttpDiagnosticOverflow=snapshot_http_overflow,
+        snapshotCorrelations=snapshot_correlations,
         inventories=[dict(hid=r["hid"],stop=r["stop"],releases=len(r["releases"]),failure=r.get("failure")) for r in inventories],
         oracleStatus="UNREVIEWED",chapterCanonical="NOT_EXECUTED",reader="NOT_EXECUTED")
     (output/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")

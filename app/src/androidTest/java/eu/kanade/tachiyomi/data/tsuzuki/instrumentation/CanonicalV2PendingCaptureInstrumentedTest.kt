@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.provider.packageformat.ProviderPackageParser
 import tachiyomi.core.provider.runtime.MangaAllSnapshotDiagnostic
+import tachiyomi.core.provider.runtime.ProviderHttpDiagnostic
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureUnboundSourceDiscovery
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureUnboundSourceInventory
 import tachiyomi.domain.tsuzuki.identity.v2.EvaluateCatalogReplay
@@ -51,9 +52,21 @@ class CanonicalV2PendingCaptureInstrumentedTest {
 
     @Serializable
     data class SnapshotFailure(
+        val operationId: String,
         val operation: String,
         val stage: String,
         val failure: String,
+    )
+
+    @Serializable
+    data class SnapshotHttpDiagnostic(
+        val operationId: String,
+        val requestContextId: String,
+        val phase: String,
+        val statusCode: Int?,
+        val failureFamily: String?,
+        val elapsedMs: Long,
+        val timeoutMs: Long,
     )
 
     @Serializable
@@ -68,6 +81,8 @@ class CanonicalV2PendingCaptureInstrumentedTest {
         val skippedInventoryHids: List<String> = emptyList(),
         val snapshotFailures: List<SnapshotFailure>,
         val snapshotFailureOverflow: Boolean,
+        val snapshotHttpDiagnostics: List<SnapshotHttpDiagnostic>,
+        val snapshotHttpDiagnosticOverflow: Boolean,
     )
 
     @Test(timeout = 1_800_000L)
@@ -138,9 +153,35 @@ class CanonicalV2PendingCaptureInstrumentedTest {
         val snapshotSink: (MangaAllSnapshotDiagnostic) -> Unit = { event ->
             synchronized(snapshotFailures) {
                 if (snapshotFailures.size < 24) {
-                    snapshotFailures += SnapshotFailure(event.operation.name, event.stage.name, event.failure.name)
+                    snapshotFailures += SnapshotFailure(
+                        event.operationId,
+                        event.operation.name,
+                        event.stage.name,
+                        event.failure.name,
+                    )
                 } else {
                     snapshotFailureOverflow = true
+                }
+            }
+        }
+        val snapshotHttpDiagnostics = mutableListOf<SnapshotHttpDiagnostic>()
+        var snapshotHttpDiagnosticOverflow = false
+        val httpSink: (String, ProviderHttpDiagnostic) -> Unit = { providerId, detail ->
+            if (providerId == manifest.id && detail.requestContextId != null) {
+                synchronized(snapshotHttpDiagnostics) {
+                    if (snapshotHttpDiagnostics.size < 64) {
+                        snapshotHttpDiagnostics += SnapshotHttpDiagnostic(
+                            operationId = detail.operationId.orEmpty(),
+                            requestContextId = detail.requestContextId,
+                            phase = detail.phase.name,
+                            statusCode = detail.statusCode?.takeIf { it in 100..599 },
+                            failureFamily = detail.failureFamily?.name,
+                            elapsedMs = detail.elapsedMs.coerceIn(0L, 86_400_000L),
+                            timeoutMs = detail.timeoutMs.coerceIn(1L, 86_400_000L),
+                        )
+                    } else {
+                        snapshotHttpDiagnosticOverflow = true
+                    }
                 }
             }
         }
@@ -159,6 +200,7 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                     context = context,
                     storageRoot = runtimeRoot,
                     snapshotDiagnosticSink = snapshotSink,
+                    httpDiagnosticSink = httpSink,
                 ),
             ),
         )
@@ -188,6 +230,9 @@ class CanonicalV2PendingCaptureInstrumentedTest {
             val (failures, overflowed) = synchronized(snapshotFailures) {
                 snapshotFailures.toList() to snapshotFailureOverflow
             }
+            val (httpEvents, httpOverflowed) = synchronized(snapshotHttpDiagnostics) {
+                snapshotHttpDiagnostics.toList() to snapshotHttpDiagnosticOverflow
+            }
             val capture = Capture(
                 requestSha,
                 packageSha,
@@ -199,6 +244,8 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                 skippedHids,
                 failures,
                 overflowed,
+                httpEvents,
+                httpOverflowed,
             )
             val output = File(context.filesDir, "canonical-v2-pending-capture.json")
             require(!output.exists())
