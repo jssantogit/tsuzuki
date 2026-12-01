@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -17,6 +19,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class MangaAllFutureHostChapterSnapshotTest {
@@ -766,5 +769,44 @@ class MangaAllFutureHostChapterSnapshotTest {
             Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
         ) shouldBe
             true
+    }
+
+    @Test
+    fun snapshot_http_403_is_correlated_to_the_host_snapshot_operation_without_leaking_request_data(): Unit = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse.Builder().code(403).body("refused").build())
+        server.start()
+        try {
+            val owner = ProviderResourceOwner(providerId, "snapshot-http-correlation")
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val contextId = UUID.randomUUID().toString()
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf(origin),
+                    allowLocalNetwork = true,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(providerId),
+                diagnosticSink = diagnostics::add,
+            )
+            val error = runCatching {
+                http.getResource(server.url("/api/manga/131/chapters/list?lang=en").toString(), contextId)
+            }.exceptionOrNull()
+            (error is ProviderHostServiceException) shouldBe true
+            diagnostics.size shouldBe 2
+            diagnostics[0].phase shouldBe ProviderHttpDiagnosticPhase.STARTED
+            diagnostics[1].phase shouldBe ProviderHttpDiagnosticPhase.FAILED
+            diagnostics.all { it.requestContextId == contextId } shouldBe true
+            diagnostics[0].operationId shouldBe diagnostics[1].operationId
+            diagnostics[1].statusCode shouldBe 403
+            diagnostics[1].failureFamily shouldBe ProviderHttpFailureFamily.HTTP_STATUS
+            diagnostics.joinToString().contains("api/manga") shouldBe false
+            diagnostics.joinToString().contains("lang=en") shouldBe false
+            diagnostics.joinToString().contains("refused") shouldBe false
+        } finally {
+            server.close()
+        }
     }
 }

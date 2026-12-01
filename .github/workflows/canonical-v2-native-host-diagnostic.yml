@@ -68,11 +68,10 @@ jobs:
       - name: Synthetic Host snapshot failure and capacity contracts
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :core:common:spotlessKotlinCheck :core:common:testDebugUnitTest --tests '*MangaAllFutureHostChapterSnapshotTest' --tests '*ProviderStateHostServicesTest' --stacktrace
-          bash .github/scripts/mangaall_gradle_retry.sh :core:common:testDebugUnitTest --tests 'tachiyomi.core.provider.runtime.ProviderHttpDiagnosticsTest' --stacktrace
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
-          for name, minimum in (("MangaAllFutureHostChapterSnapshotTest", 19), ("ProviderStateHostServicesTest", 9), ("ProviderHttpDiagnosticsTest", 2)):
+          for name, minimum in (("MangaAllFutureHostChapterSnapshotTest", 20), ("ProviderStateHostServicesTest", 9)):
               reports = list(Path("core/common/build/test-results/testDebugUnitTest").glob(f"*{name}*.xml"))
               assert len(reports) == 1
               root = ET.parse(reports[0]).getroot()
