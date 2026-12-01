@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.provider.packageformat.ProviderPackageParser
+import tachiyomi.core.provider.runtime.MangaAllSnapshotDiagnostic
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureUnboundSourceDiscovery
 import tachiyomi.domain.tsuzuki.identity.v2.CaptureUnboundSourceInventory
 import tachiyomi.domain.tsuzuki.identity.v2.EvaluateCatalogReplay
@@ -49,6 +50,13 @@ class CanonicalV2PendingCaptureInstrumentedTest {
     )
 
     @Serializable
+    data class SnapshotFailure(
+        val operation: String,
+        val stage: String,
+        val failure: String,
+    )
+
+    @Serializable
     data class Capture(
         val requestSha256: String,
         val packageSha256: String,
@@ -58,6 +66,8 @@ class CanonicalV2PendingCaptureInstrumentedTest {
         val inventories: List<UnboundSourceInventory>,
         val plannedInventoryHids: List<String>,
         val skippedInventoryHids: List<String> = emptyList(),
+        val snapshotFailures: List<SnapshotFailure>,
+        val snapshotFailureOverflow: Boolean,
     )
 
     @Test(timeout = 1_800_000L)
@@ -123,6 +133,17 @@ class CanonicalV2PendingCaptureInstrumentedTest {
         )
         val registry = DefaultProviderRegistry(registrations = { listOf(registration) })
         val runtimeRoot = File(context.cacheDir, "canonical-v2-pending-runtime")
+        val snapshotFailures = mutableListOf<SnapshotFailure>()
+        var snapshotFailureOverflow = false
+        val snapshotSink: (MangaAllSnapshotDiagnostic) -> Unit = { event ->
+            synchronized(snapshotFailures) {
+                if (snapshotFailures.size < 24) {
+                    snapshotFailures += SnapshotFailure(event.operation.name, event.stage.name, event.failure.name)
+                } else {
+                    snapshotFailureOverflow = true
+                }
+            }
+        }
         val actualGateway = ScriptProviderReadingGateway(
             registry = registry,
             packageSource = ActiveProviderScriptPackageSource { requested ->
@@ -134,7 +155,11 @@ class CanonicalV2PendingCaptureInstrumentedTest {
             },
             runtimeClient = ProviderRuntimeClient(
                 context = context,
-                hostInvocationFactory = ProviderHostInvocationFactory(context = context, storageRoot = runtimeRoot),
+                hostInvocationFactory = ProviderHostInvocationFactory(
+                    context = context,
+                    storageRoot = runtimeRoot,
+                    snapshotDiagnosticSink = snapshotSink,
+                ),
             ),
         )
 
@@ -160,6 +185,9 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                 )
             }
             val skippedHids = targetHids - inventories.map { it.hid }.toSet()
+            val (failures, overflowed) = synchronized(snapshotFailures) {
+                snapshotFailures.toList() to snapshotFailureOverflow
+            }
             val capture = Capture(
                 requestSha,
                 packageSha,
@@ -169,6 +197,8 @@ class CanonicalV2PendingCaptureInstrumentedTest {
                 inventories,
                 targetHids,
                 skippedHids,
+                failures,
+                overflowed,
             )
             val output = File(context.filesDir, "canonical-v2-pending-capture.json")
             require(!output.exists())

@@ -1,5 +1,7 @@
 package tachiyomi.core.provider.runtime
 
+import kotlinx.coroutines.CancellationException
+
 enum class MangaAllSnapshotOperation {
     START,
     NEXT,
@@ -40,7 +42,7 @@ internal suspend fun <T> observeMangaAllSnapshot(
     var stage = MangaAllSnapshotStage.SCOPE
     return try {
         block { stage = it }
-    } catch (error: kotlinx.coroutines.CancellationException) {
+    } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
         val failure = when (error) {

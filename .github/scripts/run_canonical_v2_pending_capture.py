@@ -108,6 +108,24 @@ def verify_inventory_partition(capture):
     return planned, skipped
 
 
+SNAPSHOT_STAGES = {"SCOPE", "TRANSPORT", "RESOURCE", "PARSE", "COMPACT",
+                   "STORAGE_PREPARE", "STORAGE_WRITE", "INDEX", "CURSOR", "PAGE"}
+SNAPSHOT_FAILURES = {"RESOURCE_LIMIT", "ACCESS_POLICY", "HOST_SERVICE", "UNEXPECTED"}
+
+
+def verify_snapshot_diagnostics(capture):
+    events = capture["snapshotFailures"]
+    overflow = capture["snapshotFailureOverflow"]
+    assert isinstance(events, list) and len(events) <= 24
+    assert isinstance(overflow, bool) and (not overflow or len(events) == 24)
+    for event in events:
+        assert set(event) == {"operation", "stage", "failure"}
+        assert event["operation"] in {"START", "NEXT"}
+        assert event["stage"] in SNAPSHOT_STAGES
+        assert event["failure"] in SNAPSHOT_FAILURES
+    return events, overflow
+
+
 def main(case, preflight_only=False):
     profile, digest, report, queries, request = prepare(case)
     if preflight_only:
@@ -143,6 +161,7 @@ def main(case, preflight_only=False):
         assert len({r["hid"] for r in inventories}) == len(inventories) <= 6
         assert all(r["hid"] in ids and r["facet"] == "en" and r["provider"] == discovery["provider"] for r in inventories)
         planned, skipped = verify_inventory_partition(capture)
+        snapshot_failures, snapshot_overflow = verify_snapshot_diagnostics(capture)
     finally:
         adb("shell","am","force-stop",APP,check=False)
         adb("shell","pm","clear",APP,check=False)
@@ -154,6 +173,7 @@ def main(case, preflight_only=False):
         candidates=len(discovery["candidates"]),discoveryStop=discovery["stop"],overflow=capture["overflowSources"],
         bibliographySha256=report["captureSha256"],queryReceipts=discovery["queryReceipts"],
         plannedInventoryHids=planned,skippedInventoryHids=skipped,
+        snapshotFailures=snapshot_failures,snapshotFailureOverflow=snapshot_overflow,
         inventories=[dict(hid=r["hid"],stop=r["stop"],releases=len(r["releases"]),failure=r.get("failure")) for r in inventories],
         oracleStatus="UNREVIEWED",chapterCanonical="NOT_EXECUTED",reader="NOT_EXECUTED")
     (output/"receipt.json").write_text(json.dumps(receipt,indent=2)+"\n")
