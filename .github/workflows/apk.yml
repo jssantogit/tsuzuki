@@ -78,6 +78,7 @@ jobs:
 
       - name: Verify APK signature, package metadata, ABI and signing continuity
         env:
+          # Certificate from the previous update-compatible 1.0 ARM64 candidate (#46716903475).
           EXPECTED_SIGNER_SHA256: 578c48213dc08e54761444eb581bb586cec6a3c9c0760149c5831e795fb18f92
         run: |
           set -euo pipefail
@@ -109,13 +110,13 @@ jobs:
               return match.group(1)
 
           actual = re.search(
-              r"^package: name='([^']+)' versionCode='(\\d+)' versionName='([^']+)'",
+              r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",
               badging,
               re.MULTILINE,
           )
           assert actual is not None, "Could not read package metadata from APK manifest"
           expected = (
-              value(r'^\\s*applicationId\\s*=\\s*"([^"]+)"\\s*
+              value(r'^[ \t]*applicationId[ \t]*=[ \t]*"([^"]+)"[ \t]*
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -133,7 +134,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 , gradle),
-              value(r'^\\s*versionCode\\s*=\\s*(\\d+)\\s*
+              value(r'^[ \t]*versionCode[ \t]*=[ \t]*([0-9]+)[ \t]*
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -151,7 +152,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 , gradle),
-              value(r'^\\s*versionName\\s*=\\s*"([^"]+)"\\s*
+              value(r'^[ \t]*versionName[ \t]*=[ \t]*"([^"]+)"[ \t]*
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -171,7 +172,7 @@ jobs:
 , gradle),
           )
           assert actual.groups() == expected, (actual.groups(), expected)
-
+          assert apk.name == "app-arm64-v8a-release.apk"
           with zipfile.ZipFile(apk) as archive:
               abis = sorted({
                   name.split("/")[1]
