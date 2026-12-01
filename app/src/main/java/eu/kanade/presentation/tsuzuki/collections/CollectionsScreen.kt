@@ -119,9 +119,10 @@ fun CollectionsScreen(
             when (directEditor) {
                 is CollectionBrowseEditorTarget.EditCollection -> EditorDialog.RenameCollection(graph.collection)
                 is CollectionBrowseEditorTarget.CreateFolder -> EditorDialog.CreateFolder(graph.collection.id, null)
-                is CollectionBrowseEditorTarget.EditFolder -> graph.folders
-                    .firstOrNull { it.folder.id == directEditor.folderId }
-                    ?.let { EditorDialog.RenameFolder(it.folder) }
+                is CollectionBrowseEditorTarget.EditFolder ->
+                    graph.folders
+                        .firstOrNull { it.folder.id == directEditor.folderId }
+                        ?.let { EditorDialog.RenameFolder(it.folder) }
             }
         }
     }
