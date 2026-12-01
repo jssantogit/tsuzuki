@@ -19,7 +19,6 @@ class ProviderHttpDiagnosticsTest {
     @TempDir
     lateinit var tempDir: Path
 
-
     @Test
     fun `http diagnostics classify response body deadline without leaking path or query`(): Unit = runBlocking {
         val server = MockWebServer()
@@ -130,7 +129,7 @@ class ProviderHttpDiagnosticsTest {
             resources = resources,
             policy = ProviderNetworkPolicy(
                 allowedOrigins = setOf(
-                    server.url("/").let { "\${it.scheme}://\${it.host}:\${it.port}" },
+                    server.url("/").let { "${it.scheme}://${it.host}:${it.port}" },
                 ),
                 allowLocalNetwork = true,
             ),
@@ -203,7 +202,7 @@ class ProviderHttpDiagnosticsTest {
             resources = ProviderResourceStore(),
             policy = ProviderNetworkPolicy(
                 allowedOrigins = setOf(
-                    server.url("/").let { "\${it.scheme}://\${it.host}:\${it.port}" },
+                    server.url("/").let { "${it.scheme}://${it.host}:${it.port}" },
                 ),
                 allowLocalNetwork = true,
             ),
@@ -240,7 +239,7 @@ class ProviderHttpDiagnosticsTest {
         val owner = ProviderResourceOwner("org.example.diagnostics", "policy-preflight")
         val contextId = UUID.randomUUID().toString()
         val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
-        val allowedOrigin = allowed.url("/").let { "\${it.scheme}://\${it.host}:\${it.port}" }
+        val allowedOrigin = allowed.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
         val http = DefaultProviderHttpHostService(
             owner = owner,
             resources = ProviderResourceStore(),
@@ -351,7 +350,7 @@ class ProviderHttpDiagnosticsTest {
             resources = ProviderResourceStore(),
             policy = ProviderNetworkPolicy(
                 allowedOrigins = setOf(
-                    server.url("/").let { "\${it.scheme}://\${it.host}:\${it.port}" },
+                    server.url("/").let { "${it.scheme}://${it.host}:${it.port}" },
                 ),
                 allowLocalNetwork = true,
             ),
