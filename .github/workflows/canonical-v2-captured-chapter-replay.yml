@@ -1,0 +1,97 @@
+name: Canonical V2 — captured chapter reconciliation replay
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-*']
+    paths:
+      - '.github/workflows/canonical-v2-captured-chapter-replay.yml'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/chapter/evidence/ReconcileChapterEvidenceTest.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MANGAALL_CAPTURED_CHAPTER_REPLAY: ${{ github.workspace }}/captured-chapter-replay.json
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Recover exact terminal inventory evidence
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46423188740 | jq -e '.head_sha=="5a128444e6d70aa5e0f7b7f95d4ec4247bed62b2" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46648855594 | jq -e '.head_sha=="83cf99dec1e4f418081674e67072d60851e1b619" and .conclusion=="success"'
+          while read -r folder run artifact name digest; do
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "$folder"
+            unzip -q "/tmp/$artifact.zip" -d "$folder"
+          done <<'EOF'
+          lovely 46423188740 15380785749 canonical-v2-editorial-fv30b-17 2d7bbd5c503de3752e2c8b4c82df4618cf0967dcdc6ec42593157268cd0bf895
+          air 46648855594 15490072455 native-host-air-gear-capture 2cb31cfe8ba526c32a264a03c29b68038768626bfd0579085af51ca402b3e35e
+          EOF
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          inputs = [
+              ("lovely", "fv30b-17", "31de70b311f6c97c44f2642ca08591462a81de3722defd432e4b92a00743d5c2", 71),
+              ("air", "fv30c-14", "1cbdd8218cb3b38110cf35dc39da2cc3637a9e2fbe9ebbd419aeaa2ccc1929ec", 3),
+          ]
+          inventories = []
+          for folder, case, expected, count in inputs:
+              files = list(Path(folder).rglob("capture.json"))
+              assert len(files) == 1
+              raw = files[0].read_bytes()
+              assert 0 < len(raw) <= 4_000_000 and hashlib.sha256(raw).hexdigest() == expected
+              data = json.loads(raw)
+              assert data["caseId"] == case
+              candidates = [x for x in data["inventories"] if x["hid"].startswith("mangadex:")]
+              assert len(candidates) == 1
+              inv = candidates[0]
+              assert inv["stop"] == "TERMINAL" and inv["facet"] == "en" and len(inv["releases"]) == count
+              assert len({x["id"] for x in inv["releases"]}) == count
+              inventories.append(inv)
+          Path(os.environ["MANGAALL_CAPTURED_CHAPTER_REPLAY"]).write_text(json.dumps(inventories))
+          PY
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Replay real metadata with the existing canonical reconciliation code
+        run: |
+          set -euo pipefail
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*ReconcileChapterEvidenceTest.replay captured terminal inventory without publication' --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = list(Path("domain/build/test-results/testDebugUnitTest").glob("*ReconcileChapterEvidenceTest*.xml"))
+          assert len(reports) == 1
+          root = ET.parse(reports[0]).getroot()
+          assert int(root.attrib["tests"]) == 1
+          assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+          output = root.findtext("system-out") or ""
+          lines = [line for line in output.splitlines() if line.startswith("CHAPTER_REPLAY")]
+          assert sum(line.startswith("CHAPTER_REPLAY|") for line in lines) == 2
+          for line in lines:
+              print(line)
+          Path("chapter-replay-report.txt").write_text("\n".join(lines) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: canonical-v2-captured-chapter-replay
+          path: |
+            chapter-replay-report.txt
+            domain/build/test-results/testDebugUnitTest/*ReconcileChapterEvidenceTest*.xml
+          if-no-files-found: ignore

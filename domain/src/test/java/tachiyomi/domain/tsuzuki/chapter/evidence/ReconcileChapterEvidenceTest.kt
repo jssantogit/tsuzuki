@@ -6,6 +6,9 @@ import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticEvent
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticOutcome
@@ -22,8 +25,94 @@ import tachiyomi.domain.tsuzuki.chapter.model.ChapterVariant
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterInventory
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterSnapshot
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
+import tachiyomi.domain.tsuzuki.identity.v2.SourceInventoryStop
+import tachiyomi.domain.tsuzuki.identity.v2.UnboundSourceInventory
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterEvidenceAdapter
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
+import java.io.File
 
 class ReconcileChapterEvidenceTest {
+
+    @Test
+    fun `replay captured terminal inventory without publication`() = runTest {
+        val input = System.getenv("MANGAALL_CAPTURED_CHAPTER_REPLAY")
+        assumeTrue(input != null, "Opt-in historical artifact replay")
+        val file = File(requireNotNull(input))
+        require(file.isFile && file.length() in 1L..4_000_000L)
+        val inventories = Json.decodeFromString<List<UnboundSourceInventory>>(file.readText())
+        inventories.map { it.releases.size } shouldBe listOf(71, 3)
+        for ((index, inventory) in inventories.withIndex()) {
+            inventory.stop shouldBe SourceInventoryStop.TERMINAL
+            inventory.provider shouldBe "app.tsuzuki.mangaall"
+            inventory.facet shouldBe "en"
+            val case = listOf("fv30b-17", "fv30c-14")[index]
+            val diagnostics = RecordingDiagnostics()
+            diagnostics.start("title")
+            val fixture = fixture(diagnostics)
+            val binding = ProviderBindingRef(
+                ProviderId(inventory.provider),
+                inventory.facet,
+                inventory.hid,
+            )
+            val observations = inventory.releases.map {
+                ProviderChapterObservation(
+                    providerChapterId = it.id,
+                    rawLabel = it.label,
+                    rawNumber = it.rawNumber,
+                    volume = it.volume,
+                    title = it.title,
+                    language = it.reportedLanguage,
+                    scanlationGroup = it.scanlationGroup,
+                    releaseDateMillis = it.releaseDateMillis,
+                )
+            }
+            val evidence = ProviderChapterEvidenceAdapter().toEvidence(
+                "title",
+                binding,
+                observations,
+                inventory.observedAt,
+            )
+            fixture.reconciler.executeProviderSnapshot(
+                "title",
+                evidence.first().producerId,
+                inventory.observedAt,
+                evidence,
+            )
+            val persisted = fixture.evidenceRepository.getByCanonicalTitleId("title")
+            val canonical = fixture.chapterRepository.getByCanonicalTitleId("title")
+            persisted.size shouldBe observations.size
+            persisted.map { it.evidence.externalChapterKey }.toSet() shouldBe observations.map {
+                it.providerChapterId
+            }.toSet()
+            val mapped = persisted.count { it.mappedCanonicalChapterId != null }
+            val one = canonical.filter {
+                it.displayNumber == "1" && it.baseNumber == 1 && it.part == null &&
+                    it.alphaSuffix == null && it.decimalFraction == null
+            }
+            one.size shouldBe 1
+            val options = persisted.count { it.mappedCanonicalChapterId == one.single().id }
+            options shouldBe if (index == 0) 2 else 1
+            println(
+                "CHAPTER_REPLAY|case=$case|observed=${observations.size}|mapped=$mapped" +
+                    "|canonical=${canonical.size}|chapterOneReleases=$options|promotion=NONE",
+            )
+            for (row in persisted.filter { it.mappedCanonicalChapterId == null }) {
+                val parsed = ParseCanonicalChapterLabel().execute(row.evidence.rawLabel, row.evidence.rawNumber)
+                println(
+                    "CHAPTER_REPLAY_UNMAPPED|case=$case|type=${parsed.type}" +
+                        "|label=${Json.encodeToString(row.evidence.rawLabel)}",
+                )
+            }
+            for (event in diagnostics.events) {
+                println("CHAPTER_REPLAY_REASONS|case=$case|reasons=${event.reasons}")
+            }
+            // The replay is isolated in memory. No binding, editorial verdict,
+            // Reader permission, real database, or historical gate is changed.
+        }
+    }
+
 
     @Test
     fun `stale legacy label cannot fork a previously mapped exact decimal chapter`() = runTest {
