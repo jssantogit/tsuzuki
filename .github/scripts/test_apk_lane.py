@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -8,6 +9,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
 resolve_lane = MODULE.resolve_lane
+ROOT = MODULE_PATH.resolve().parents[2]
 
 
 class ApkLaneTest(unittest.TestCase):
@@ -34,6 +36,8 @@ class ApkLaneTest(unittest.TestCase):
             "design/default-skin-consolidation",
             "tsuzuki/default-skin-apk-device-acceptance",
             "tsuzuki/default-skin-final-verify-4",
+            "tsuzuki/default-skin-1.0-signed-smoke-20261201",
+            "tsuzuki/default-skin-fourth-audit-20261201",
         ):
             lane = resolve_lane(branch)
             self.assertEqual(lane["lane"], "release")
@@ -114,6 +118,30 @@ class ApkLaneTest(unittest.TestCase):
     def test_unsupported_branch_is_rejected(self):
         with self.assertRaises(ValueError):
             resolve_lane("tsuzuki/random-experiment")
+
+
+class AppVersionPolicyTest(unittest.TestCase):
+    def test_initial_public_version_is_independent_of_android_counter(self):
+        gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertEqual(
+            ["1.0"],
+            re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
+            "Keep the public version at 1.0 until explicit stability approval",
+        )
+        codes = re.findall(r"^\s*versionCode\s*=\s*(\d+)\s*$", gradle, re.MULTILINE)
+        self.assertEqual(len(codes), 1)
+        self.assertGreaterEqual(int(codes[0]), 30, "Do not downgrade the Android migration counter")
+        self.assertEqual(
+            ["app.tsuzuki"],
+            re.findall(r'^\s*applicationId\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
+        )
+
+    def test_about_does_not_declare_stability_from_the_release_variant(self):
+        about = (
+            ROOT / "app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"v${BuildConfig.VERSION_NAME}"', about)
+        self.assertNotIn('"Stable"', about)
 
 
 if __name__ == "__main__":

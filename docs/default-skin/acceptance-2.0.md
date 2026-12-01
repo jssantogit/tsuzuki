@@ -7,6 +7,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 ## Pré-condições
 
 - Registrar SHA do APK, versão Android, aparelho, densidade, tema e escala de fonte.
+- Conferir manifesto e certificado do APK anterior e do candidato; instalar por cima sem desinstalar. A versão pública continua 1.0 e o contador Android é independente.
 - Usar biblioteca e coleções de teste; não apagar dados pessoais para preparar o cenário.
 - Registrar cada caso como PASS, FAIL, BLOCKED ou NOT_RUN. Anexar captura/vídeo e log de falha.
 - Executar offline quando possível; não repetir corpus live inteiro por uma mudança visual.
@@ -16,6 +17,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 
 | ID | Fluxo | Critério de aceitação |
 | --- | --- | --- |
+| APK-01 | Atualização sobre instalação | APK ARM64 Release, package `app.tsuzuki`, versão pública `1.0`, versionCode 31 neste candidato (anterior 30), mesmo certificado persistente. Confirmar biblioteca, coleções, configurações e progresso após reinício; Sobre sem rótulo Stable. |
 | NAV-01 | Barra em repouso | Quatro ícones centralizados, margens livres, pílula apenas no ícone ativo, sem textos fixos. |
 | NAV-02 | Toque e arraste | Uma única pílula compartilhada acompanha continuamente a coordenada horizontal do dedo, inclusive entre destinos; tooltip acompanha gesto, nenhum callback antes de soltar; uma seleção ao soltar. |
 | NAV-03 | Cancelamento | Soltar fora, cancelar gesto ou interromper interação não troca aba; pílula desaparece. |
@@ -64,6 +66,17 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 
 Portagem de Aria MAIN `35e7a07e`: HeldContextMenu, LongPressOrigin, HeldContextMenuGeometry e NativeCompactOverflowMenu. Adaptações específicas do Tsuzuki: cor sólida, sem Haze, tema Default Skin, limites de chrome do host, rótulos localizados e controle independente de reordenação. Não declarar fidelidade visual homologada sem smoke.
 
+## Quarta auditoria — Reader, pesquisa e disponibilidade
+
+| ID | Fluxo | Critério de aceitação |
+| --- | --- | --- |
+| DETAIL-07 | Todos os capítulos | Superfície agrupada contínua com cantos nas extremidades, linhas compactas, busca/ordenação, downloads e progresso reais. Preservar identidade e numeração; não inventar capítulos a partir da contagem. |
+| DETAIL-08 | Abas disponíveis | Somente capítulos reais habilitam Capítulos; somente fatos renderizáveis habilitam Detalhes. Sem uma das abas, selecionar a disponível. Sem ambas, nenhuma seleção, nenhum painel, texto ou padding reservado abaixo. |
+| DETAIL-09 | Atualização progressiva | Contorno animado do seletor exclusivamente durante atualização; conservar dados existentes, não reservar área vazia, não bloquear aba já disponível. Ao terminar, contorno desaparece; redução de movimento usa contorno estático. |
+| READER-03 | Navegação | Pílula interna agrupa anterior, contador e próximo, com capítulos e Mais nas extremidades; preservar alvos de toque e estado. |
+| READER-04 | Procedência | Fonte ativa corresponde à opção que efetivamente preparou o capítulo, inclusive fallback, troca de capítulo e seleção manual. Idioma e crédito disponíveis sem presumir fonte por alternativa listada. |
+| SEARCH-03 | Obras e registros numerados | Naruto exato tem prioridade; famílias numeradas Bangumi em seção secundária expansível quando evidência suficiente. Consulta numérica explícita permanece visível; sem fusão canônica ou exclusão de registros. |
+
 ## Evidência e limites
 
 - Gate de compilação Android e gates MangaALL validam seus próprios contratos; não certificam a aparência.
@@ -78,7 +91,7 @@ Portagem de Aria MAIN `35e7a07e`: HeldContextMenu, LongPressOrigin, HeldContextM
 
 - APK/commit, aparelho, Android, tema, escala de fonte e idioma.
 - Caso, estado (PASS / FAIL / BLOCKED / NOT_RUN), evidência e observação.
-- Primeiro validar fluxos críticos: NAV-01 a NAV-03, HOME-03, SEARCH-01/02, COLL-04, DETAIL-01/03/04, PROFILE-01/02/03 e READER-01.
+- Primeiro validar fluxos críticos: APK-01, DETAIL-07 a DETAIL-09, READER-03/04, SEARCH-03, NAV-01 a NAV-03, HOME-03, SEARCH-01/02, COLL-04, DETAIL-01/03/04, PROFILE-01/02/03 e READER-01.
 - Repetir os cenários afetados em tema claro, escuro e fonte ampliada; registrar RTL separadamente.
 - Os casos da matriz permanecem NOT_RUN até existir evidência da execução correspondente.
 

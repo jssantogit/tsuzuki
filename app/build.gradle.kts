@@ -43,7 +43,7 @@ android {
         applicationId = "app.tsuzuki"
 
         // Android's upgrade/migration counter is independent of Tsuzuki's public version.
-        versionCode = 30
+        versionCode = 31
         // Keep 1.0 throughout initial development; 1.1+ requires explicit stability approval.
         versionName = "1.0"
 
