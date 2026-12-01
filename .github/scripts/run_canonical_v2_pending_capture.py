@@ -175,8 +175,9 @@ def correlate_snapshot_http(snapshot_failures, http_events):
             stage=failure["stage"],
             hostFailure=failure["failure"],
             httpDiagnosticObserved=bool(matched),
+            httpOutcome=last["phase"] if last else None,
             httpFailureFamily=last["failureFamily"] if last and last["phase"] == "FAILED" else None,
-            httpStatus=last["statusCode"] if last and last["phase"] == "FAILED" else None,
+            httpStatus=last["statusCode"] if last else None,
         ))
     return correlations
 

@@ -140,9 +140,11 @@ class SnapshotHttpDiagnosticTest(unittest.TestCase):
                        self.event("SUCCEEDED", 200, None, operation=operation, context=context)]
         self.assertEqual(len(verify_snapshot_http_diagnostics(dict(
             snapshotHttpDiagnostics=events, snapshotHttpDiagnosticOverflow=True))[0]), 64)
+        self.assertEqual(len(verify_snapshot_http_diagnostics(dict(
+            snapshotHttpDiagnostics=events, snapshotHttpDiagnosticOverflow=False))[0]), 64)
         with self.assertRaises(AssertionError):
             verify_snapshot_http_diagnostics(dict(
-                snapshotHttpDiagnostics=events, snapshotHttpDiagnosticOverflow=False))
+                snapshotHttpDiagnostics=events[:2], snapshotHttpDiagnosticOverflow=True))
 
 if __name__ == "__main__":
     unittest.main()

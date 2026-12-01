@@ -1,4 +1,4 @@
-name: Canonical V2 — native Host diagnostic and Air Gear
+name: Canonical V2 — native Host correlation contracts
 on:
   push:
     branches: ['research/canonical-v2-host-diagnostics-*']
