@@ -1384,4 +1384,6 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_collections_export_description">Copie ou salve este JSON. Ele contém apenas as definições das coleções.</string>
     <string name="tsuzuki_home_action_discover">Descobrir obras</string>
     <string name="tsuzuki_home_action_create_collection">Criar coleção</string>
+    <string name="tsuzuki_catalog_search_genres">Buscar gêneros</string>
+    <string name="tsuzuki_catalog_select_genres">Selecionar gêneros</string>
 </resources>
