@@ -39,7 +39,11 @@ def main():
     pending = {r["caseId"]: r for r in queue["pending"]}
     assert len(pending) == len(queue["pending"]) == 13
     assert all(r["oracleStatus"] == "UNREVIEWED" and r["canonicalPromotion"] is False for r in pending.values())
-    audit = json.loads(one("inputs/eight", "report.json"))
+    # The reconciliation artifact also includes the original input reports.
+    # Only the top-level generated report is the audited output.
+    audit_raw = Path("inputs/eight/report.json").read_bytes()
+    assert 0 < len(audit_raw) <= 4_000_000
+    audit = json.loads(audit_raw)
     assert audit["baseline"] == dict(historicalVerified=99, eligible=112, pending=13)
     assert audit["auditNetworkRequests"] == audit["newCanonicalPromotions"] == 0
     eight = {r["caseId"]: r for r in audit["auditedCases"]}
