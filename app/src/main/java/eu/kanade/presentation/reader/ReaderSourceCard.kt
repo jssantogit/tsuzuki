@@ -264,7 +264,9 @@ private fun ReaderSourceOptionRow(
     val colors = defaultSkinColors()
     val details = listOfNotNull(
         language?.takeIf(String::isNotBlank),
-        group?.trim()?.takeIf(String::isNotBlank),
+        group?.trim()?.takeIf(String::isNotBlank)?.let {
+            stringResource(MR.strings.tsuzuki_reader_scanlation_group, it)
+        },
     ).joinToString(" · ")
     Row(
         modifier = Modifier.fillMaxWidth()
