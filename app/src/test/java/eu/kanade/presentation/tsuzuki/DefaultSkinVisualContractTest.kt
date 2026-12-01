@@ -237,6 +237,10 @@ class DefaultSkinVisualContractTest {
         (hero.indexOf("if (state.tsuzukiRating") > hero.indexOf("state.title.displayTitle")) shouldBe true
         hero shouldContain "DefaultSkinPrimaryButton("
         hero shouldContain "state.refreshError"
+        hero shouldContain "CompactDetailsRatings(state)"
+        hero shouldContain "val additional = entries.drop(1)"
+        hero shouldContain "expanded = !expanded"
+        hero shouldContain "if (expanded && additional.isNotEmpty())"
         (
             hero.indexOf("editorialStatusLabel(state.editorialStatus)") >
                 hero.indexOf("if (state.tsuzukiRating")
