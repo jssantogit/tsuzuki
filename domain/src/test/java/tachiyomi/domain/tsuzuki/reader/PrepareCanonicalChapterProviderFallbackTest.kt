@@ -745,6 +745,8 @@ class PrepareCanonicalChapterProviderFallbackTest {
         resolver.options(chapter.id).size shouldBe 2
         val result = reader.execute(chapter.id).shouldBeInstanceOf<CanonicalReaderPreparation.Ready>()
         result.target.shouldBeInstanceOf<PreparedChapterContent.HttpPages>().pages.size shouldBe 1
+        result.selectedProviderOption?.providerId shouldBe sourceIds.first()
+        result.selectedProviderOption?.providerChapterId shouldBe "page-source-0"
         recorder.events.any {
             it.name == DiagnosticEventName.READER_SOURCE_SELECTED &&
                 it.outcome == DiagnosticOutcome.SUCCEEDED &&
