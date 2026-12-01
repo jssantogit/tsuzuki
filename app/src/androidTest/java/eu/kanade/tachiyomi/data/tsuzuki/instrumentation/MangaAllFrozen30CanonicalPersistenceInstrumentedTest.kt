@@ -162,13 +162,14 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         }
         require(corpusSha.matches(Regex("[0-9a-f]{64}")))
         require(!(japanese || mixed) || catalogScope == "explicit_plan")
-        val inventoryMode = args.getString("mangaAllCanonicalInventoryProbe") ?: "0"
-        require(inventoryMode in setOf("0", "1"))
-        require(inventoryMode == "0" || historical)
-        val readerMode = args.getString("mangaAllCanonicalReaderProbe") ?: "0"
-        require(readerMode in setOf("0", "1"))
         val phase = requireNotNull(args.getString("mangaAllCanonicalPhase"))
         require(phase in setOf("COLLECT", "RESTORE", "CREDIT_AUDIT"))
+        val inventoryMode = args.getString("mangaAllCanonicalInventoryProbe") ?: "0"
+        require(inventoryMode in setOf("0", "1"))
+        // Inventory fingerprints are a passive audit of the existing COLLECT calls.
+        require(inventoryMode == "0" || phase == "COLLECT")
+        val readerMode = args.getString("mangaAllCanonicalReaderProbe") ?: "0"
+        require(readerMode in setOf("0", "1"))
         val creditAudit = phase == "CREDIT_AUDIT"
         require(!creditAudit || args.getString("mangaAllCreditAuditOptIn") == "PUBLIC_CREDITS_ONLY")
         val shard = requireNotNull(args.getString("mangaAllFrozen30Shard")).toInt()

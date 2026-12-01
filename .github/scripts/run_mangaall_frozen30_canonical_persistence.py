@@ -744,6 +744,9 @@ def selftest():
     )
     assert evaluate(0, c, r, True, reader=True)["outcome"] == "PASS"
     assert not parse_reader(
+        reader_log, 0, r, True, "mangaupdates", None
+    )["complete"]
+    assert not parse_reader(
         reader_log + "\n" + reader_log, 0, r, True, "mangaupdates", None,
         reader_inventory=reader_inventory,
     )["complete"]

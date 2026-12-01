@@ -42,14 +42,19 @@ def collect_inventory_evidence(log, indices):
             or any(re.fullmatch(r"[0-9a-f]{64}", digest) is None for digest in digests)
         ):
             return dict(status="INVALID", rows=[])
+        page_count = int(pages)
+        observation_count = int(observations)
+        mapped_count = int(mapped)
+        if page_count < 0 or observation_count < 0 or mapped_count < 0 or mapped_count > observation_count:
+            return dict(status="INVALID", rows=[])
         rows[key] = dict(
             index=index,
             source=source,
             hidDigest=hid,
             outcome=outcome,
-            pages=int(pages),
-            observations=int(observations),
-            mapped=int(mapped),
+            pages=page_count,
+            observations=observation_count,
+            mapped=mapped_count,
             chapterOneReleaseDigests=digests,
         )
     return dict(status="VALID", rows=[rows[key] for key in sorted(rows)])
@@ -185,6 +190,22 @@ class ReleaseEvidenceTest(unittest.TestCase):
         result = collect_release_evidence(wrong, {1}, self.outcomes, self.restored, self.inventory)
         self.assertEqual(result["status"], "MISMATCH")
         self.assertEqual(result["rows"][0]["inventoryMatch"], "NO_MATCHING_SOURCE_HID")
+
+    def test_source_not_present_in_inventory_is_mismatch(self):
+        wrong = self.reader_log.replace("source=mangadex", "source=mangadot")
+        result = collect_release_evidence(wrong, {1}, self.outcomes, self.restored, self.inventory)
+        self.assertEqual(result["status"], "MISMATCH")
+        self.assertEqual(result["rows"][0]["inventoryMatch"], "NO_MATCHING_SOURCE_HID")
+
+    def test_inventory_parser_rejects_out_of_scope_index(self):
+        wrong = self.inventory_log.replace("index=1", "index=2")
+        inventory = collect_inventory_evidence(wrong, {1})
+        self.assertEqual(inventory["status"], "INVALID")
+
+    def test_inventory_parser_rejects_mapped_count_above_observations(self):
+        wrong = self.inventory_log.replace("observations=4|mapped=4", "observations=2|mapped=4")
+        inventory = collect_inventory_evidence(wrong, {1})
+        self.assertEqual(inventory["status"], "INVALID")
 
     def test_nonterminal_inventory_is_incomplete(self):
         log = self.inventory_log.replace("TERMINAL_MAPPED", "MAPPING_INCOMPLETE")
