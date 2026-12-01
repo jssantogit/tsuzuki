@@ -21,6 +21,7 @@ class CatalogSearchResultPresentationTest {
         secondaryNumberedSearchResults("Naruto 08", listOf(eight, naruto, nine)) shouldBe emptyList()
         secondaryNumberedSearchResults("Naruto", listOf(eight, nine)) shouldBe emptyList()
         secondaryNumberedSearchResults("Naruto", listOf(eight, naruto)) shouldBe emptyList()
-        secondaryNumberedSearchResults("Naruto", listOf(eight.copy(provider = "kitsu"), naruto, nine)) shouldBe emptyList()
+        secondaryNumberedSearchResults("Naruto", listOf(eight.copy(provider = "kitsu"), naruto, nine)) shouldBe
+            emptyList()
     }
 }

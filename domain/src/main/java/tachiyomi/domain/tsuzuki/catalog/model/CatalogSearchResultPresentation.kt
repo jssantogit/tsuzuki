@@ -57,7 +57,10 @@ fun secondaryNumberedSearchResults(query: String, items: List<CatalogItem>): Lis
         .groupBy { it.second }
 
     return families.values.flatMap { family ->
-        if (family.map { it.third }.distinct().size < 2) emptyList()
-        else family.map { it.first }
+        if (family.map { it.third }.distinct().size < 2) {
+            emptyList()
+        } else {
+            family.map { it.first }
+        }
     }
 }

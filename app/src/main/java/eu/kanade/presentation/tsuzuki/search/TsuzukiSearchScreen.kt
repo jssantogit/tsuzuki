@@ -302,7 +302,9 @@ fun TsuzukiSearchScreen(
                                 }
                             }
                         }
-                        val visibleGroups = resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }
+                        val visibleGroups = resultGroups.filter {
+                            effectiveFormat == null || it.first == effectiveFormat
+                        }
                         val secondary = secondaryNumberedSearchResults(state.query, visibleGroups.flatMap { it.second })
                         val secondaryIds = secondary.map { it.provider to it.providerId }.toSet()
                         catalogItems(
