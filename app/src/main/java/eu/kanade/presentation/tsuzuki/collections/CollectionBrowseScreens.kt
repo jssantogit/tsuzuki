@@ -51,8 +51,8 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
