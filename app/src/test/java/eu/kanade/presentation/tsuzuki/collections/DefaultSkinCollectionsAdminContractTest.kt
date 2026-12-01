@@ -194,11 +194,15 @@ class DefaultSkinCollectionsAdminContractTest {
         val compact = source.substringAfter("private fun EditorCompactCard")
             .substringBefore("@Composable\nprivate fun EditorSectionHeader")
         compact shouldContain "MaterialTheme.typography.titleMedium"
-        compact shouldContain "modifier = reorderHandleModifier"
+        compact shouldContain "CollectionsAdminReorderHandle(reorderHandleModifier)"
         compact shouldContain "onClick = onEdit"
-        compact shouldContain "DefaultSkinToolbarAction("
-        compact shouldContain "CollectionsAdminOverflowMenu("
-        compact shouldContain "action.onClick()"
+        compact shouldContain "actions = actions"
+        compact shouldContain "leadingIcon"
+        compact shouldNotContain "MoreVert"
+        compact shouldNotContain "CollectionsAdminOverflowMenu("
+        compact shouldNotContain "modifier = reorderHandleModifier"
+        folderCard shouldContain "leadingIcon = MaterialSymbols.Rounded.Folder"
+        listCard shouldContain "leadingIcon = CollectionListIcon"
         source.countOccurrences("Modifier.longPressDraggableHandle(") shouldBe 4
         source shouldNotContain "EditorDragHandle("
         source shouldNotContain "Scaffold("
@@ -295,7 +299,7 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation shouldContain "DefaultSkinTextField("
         presentation shouldContain "DefaultSkinSheet("
         presentation shouldContain ".background(colors.canvas)"
-        readAppSource("components/DefaultSkinSurfaces.kt") shouldContain "containerColor = colors.surface"
+        readAppSource("components/DefaultSkinCompactMenu.kt") shouldContain "color = colors.surfaceMuted.copy(alpha = 1f)"
         readAppSource("components/DefaultSkinSheet.kt") shouldContain "scrimColor = Color.Black.copy"
         presentation shouldNotContain "AlertDialog("
         presentation shouldNotContain "MaterialTheme.colorScheme"
@@ -304,10 +308,13 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation.substringAfter("internal fun CollectionsAdminSectionHeader")
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
         val sharedSurfaces = readAppSource("components/DefaultSkinSurfaces.kt")
-        sharedSurfaces shouldContain "widthIn(min = 176.dp, max = 280.dp)"
-        sharedSurfaces shouldContain "offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp)"
+        val menu = readAppSource("components/DefaultSkinCompactMenu.kt")
+        menu shouldContain "widthIn(min = 208.dp, max = if (compact) 280.dp else 320.dp)"
+        menu shouldContain "compactOverflowPopupPosition("
+        menu shouldContain "Popup("
+        menu shouldContain "border = null"
         sharedSurfaces shouldContain "shape = DefaultSkinShape.Card"
-        sharedSurfaces shouldContain "DropdownMenu("
+        sharedSurfaces shouldNotContain "DropdownMenu("
         presentation shouldContain "DefaultSkinContextMenu("
         presentation shouldContain "DefaultSkinContextMenuItem("
         presentation shouldNotContain "Popup("
@@ -330,6 +337,9 @@ class DefaultSkinCollectionsAdminContractTest {
         val surface = presentation.substringAfter("internal fun CollectionsAdminSurface")
             .substringBefore("internal fun CollectionsAdminOverflowMenu")
         surface shouldContain "DefaultSkinCardSurface("
+        surface shouldContain "collectionsHeldMenuClickable(onClick, menuLabel, actions)"
+        presentation shouldContain "DefaultSkinHeldMenuHost {"
+        presentation shouldContain "Modifier.collectionsHeldMenuClickable("
         surface shouldContain "outlineAlpha = if (isDragging) 1f else null"
         surface shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
         sharedSurfaces shouldContain "contentColor = colors.foreground"

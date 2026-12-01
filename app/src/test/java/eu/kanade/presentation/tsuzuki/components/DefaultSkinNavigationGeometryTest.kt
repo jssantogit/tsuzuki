@@ -28,5 +28,9 @@ class DefaultSkinNavigationGeometryTest {
         centeredHeaderTitleWidth(width = 360, sideWidth = 104) shouldBe 152
         centeredHeaderTitleWidth(width = 360, sideWidth = 48) shouldBe 264
         centeredHeaderTitleWidth(width = 100, sideWidth = 80) shouldBe 0
+        secondaryHeaderNeedsTitleRow(152, 190) shouldBe true
+        secondaryHeaderNeedsTitleRow(264, 190) shouldBe false
+        secondaryHeaderNeedsTitleRow(190, 190) shouldBe false
+        secondaryHeaderNeedsTitleRow(0, 1) shouldBe true
     }
 }

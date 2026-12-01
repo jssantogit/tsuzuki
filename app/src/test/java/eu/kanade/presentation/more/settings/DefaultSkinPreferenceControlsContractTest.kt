@@ -192,7 +192,7 @@ class DefaultSkinPreferenceControlsContractTest {
             .substringBefore("internal fun SettingsGroupDivider(")
         val surface = readSource("../../tsuzuki/components/DefaultSkinSurfaces.kt")
             .substringAfter("internal fun DefaultSkinCardSurface(")
-            .substringBefore("internal fun DefaultSkinContextMenu(")
+            .substringBefore("internal fun DefaultSkinExpandableSection(")
 
         group shouldContain "DefaultSkinCardSurface("
         group shouldContain "outlineAlpha = null"

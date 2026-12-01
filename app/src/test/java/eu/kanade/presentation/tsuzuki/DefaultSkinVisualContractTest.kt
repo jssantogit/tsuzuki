@@ -263,6 +263,9 @@ class DefaultSkinVisualContractTest {
         hero shouldContain "DefaultSkinPrimaryButton("
         hero shouldContain "state.refreshError"
         hero shouldContain "CompactDetailsRatings(state)"
+        atmosphere shouldContain "bottom = 4.dp"
+        atmosphere shouldContain "verticalArrangement = Arrangement.spacedBy(4.dp)"
+        hero shouldContain "horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)"
         hero shouldContain "val additional = entries.drop(1)"
         hero shouldContain "expanded = !expanded"
         hero shouldContain "if (expanded && additional.isNotEmpty())"
@@ -1465,7 +1468,7 @@ class DefaultSkinVisualContractTest {
         val title = sourceBlockStartingAt(primitives, "fun DefaultSkinPageTitle(")
         val card = sourceBlockStartingAt(primitives, "fun DefaultSkinCard(")
         val surface = surfaces.substringAfter("internal fun DefaultSkinCardSurface(")
-            .substringBefore("internal fun DefaultSkinContextMenu(")
+            .substringBefore("internal fun DefaultSkinExpandableSection(")
         DefaultSkinSpacing.Section shouldBe 24.dp
         DefaultSkinSpacing.Group shouldBe 12.dp
         title shouldContain "fontSize = 28.sp"
@@ -1536,17 +1539,28 @@ class DefaultSkinVisualContractTest {
     fun `secondary headers and anchored menus use compact geometry without changing actions`() {
         val navigation = readSource("components/DefaultSkinNavigationHeader.kt")
         val header = sourceBlockStartingAt(navigation, "internal fun DefaultSkinSecondaryHeader(")
-        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
-        val menu = sourceBlockStartingAt(surfaces, "internal fun DefaultSkinContextMenu(")
+        val menus = readSource("components/DefaultSkinCompactMenu.kt")
+        val menu = sourceBlockStartingAt(menus, "internal fun DefaultSkinContextMenu(")
+        val menuItem = sourceBlockStartingAt(menus, "internal fun DefaultSkinContextMenuItem(")
         header shouldContain ".heightIn(min = 48.dp)"
         header shouldContain "fontSize = 22.sp, lineHeight = 28.sp"
         header shouldContain "centeredHeaderTitleWidth(width, side)"
+        header shouldContain "secondaryHeaderNeedsTitleRow("
+        header shouldContain ".maxIntrinsicWidth(loose.maxHeight)"
+        header shouldContain "heading.placeRelative(0, controlsHeight + titleGap)"
         header shouldContain "maxLines = 2"
         header shouldContain "DefaultSkinToolbarAction(onClick = onBack)"
-        menu shouldContain "offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp)"
-        menu shouldContain "onDismissRequest = onDismissRequest"
+        menu shouldContain "12.dp.roundToPx()"
+        menu shouldContain "compactOverflowPopupPosition("
+        menu shouldContain "onDismissRequest()"
         menu shouldContain "content = content"
-        menu shouldContain "colors.outline.copy(alpha = if (compact) 0.6f else 1f)"
+        menu shouldContain "colors.surfaceMuted.copy(alpha = 1f)"
+        menu shouldContain "border = null"
+        menu shouldContain "AnimatedVisibility("
+        menuItem shouldContain "gate?.consumeOnce()"
+        (menuItem.indexOf("Text(") < menuItem.indexOf("Icon(")) shouldBe true
+        menus shouldNotContain "DropdownMenu("
+        menus shouldNotContain "HazeState"
     }
 
     @Test
@@ -1682,6 +1696,9 @@ class DefaultSkinVisualContractTest {
         card shouldContain "if (grid)"
         card shouldContain "graph.folders.size"
         card shouldContain "onClick = onOpen"
+        card shouldContain "actions = menuActions"
+        card shouldContain "CollectionsAdminReorderHandle(reorderHandleModifier)"
+        card shouldNotContain "MoreVert"
         admin shouldContain "outlineAlpha = if (isDragging) 1f else null"
         admin shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
     }
