@@ -1,4 +1,4 @@
-name: Default Skin 2.0 — third visual audit (offline)
+name: Default Skin 2.0 — fourth visual and source audit (offline)
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: '579aa9496bf65d2acb5a3e623690bd93a572a5ac'
+          ref: 'd84939c6ffa82ed488fee873554270126747088b'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
@@ -37,8 +37,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '579aa9496bf65d2acb5a3e623690bd93a572a5ac'
-          ./gradlew :app:spotlessKotlinCheck --stacktrace
+          test "$(git rev-parse HEAD)" = 'd84939c6ffa82ed488fee873554270126747088b'
+          ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck --stacktrace
       - name: Run focused presentation regressions (no live traffic)
         if: always()
         run: |
@@ -55,17 +55,29 @@ jobs:
             --tests '*DefaultSkinContextMenuGeometryTest' \
             --tests '*CanonicalDetailsArtworkLeadTest' \
             --tests '*CanonicalContentLabelTest' \
+            --tests '*ReaderSessionPresentationTest' \
+            --tests '*ReaderSourceCardRecoveryTest' \
+            --tests '*TsuzukiSearchScreenModelTest' \
             --tests '*CollectionBrowseScreenModelTest' --stacktrace
+      - name: Verify Reader preparation and catalog search relevance (offline)
+        if: always()
+        run: |
+          ./gradlew :domain:testDebugUnitTest \
+            --tests '*PrepareCanonicalChapterForReaderTest' \
+            --tests '*SearchIntegrationsTest' \
+            --tests '*CatalogSearchResultPresentationTest' --stacktrace
       - name: Diagnose formatting if validation failed
         if: failure()
         run: |
-          ./gradlew :app:spotlessKotlinApply || true
-          git diff -- app/src/main/java/eu/kanade/presentation/tsuzuki app/src/test/java/eu/kanade/presentation
+          ./gradlew :app:spotlessKotlinApply :domain:spotlessKotlinApply || true
+          git diff -- app/src/main app/src/test domain/src
       - name: Preserve test results
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: default-skin-579aa949-third-audit-tests
-          path: app/build/test-results/testDebugUnitTest/**
+          name: default-skin-d84939c6-fourth-audit-tests
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+            domain/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 7
