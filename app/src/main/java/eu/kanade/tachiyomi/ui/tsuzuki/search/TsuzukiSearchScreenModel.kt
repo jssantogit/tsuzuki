@@ -142,7 +142,8 @@ class TsuzukiSearchScreenModel(
                     query = CatalogQuery(query = normalized),
                 ) { partialItems ->
                     if (generation == operationGeneration && partialItems.isNotEmpty()) {
-                        _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(partialItems))
+                        _state.value =
+                            SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(partialItems))
                     }
                 }
                 if (generation != operationGeneration) return@launch
