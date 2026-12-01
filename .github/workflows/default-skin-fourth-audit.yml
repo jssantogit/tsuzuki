@@ -63,7 +63,7 @@ jobs:
       - name: Run source provenance and search regressions
         if: always()
         run: |
-          ./gradlew :domain:test --tests '*PrepareCanonicalChapterForReaderTest' --tests '*PrepareCanonicalChapterProviderFallbackTest' --tests '*IndividualVolumeSearchTest' --tests '*SearchIntegrationsTest' --stacktrace
+          ./gradlew :domain:testDebugUnitTest --tests '*PrepareCanonicalChapterForReaderTest' --tests '*PrepareCanonicalChapterProviderFallbackTest' --tests '*IndividualVolumeSearchTest' --tests '*SearchIntegrationsTest' --stacktrace
       - name: Diagnose formatting if validation failed
         if: failure()
         run: |
@@ -76,6 +76,6 @@ jobs:
           name: default-skin-fb11ea3e-fourth-audit-tests
           path: |
             app/build/test-results/testDebugUnitTest/**
-            domain/build/test-results/test/**
+            domain/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 7
