@@ -71,7 +71,7 @@ fun ColumnScope.ReaderSourceCard(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // A committed choice is preparing its exact pages. Keep one modal with
         // progress, not a second-looking copy of the source radio list.
@@ -102,7 +102,9 @@ fun ColumnScope.ReaderSourceCard(
                         .joinToString(" · ")
                 }
         } ?: activeContentLabel
-        verifiedSourceLabel?.takeIf(String::isNotBlank)?.let { label ->
+        val activeSourceListed = activeProvider?.let { readerProviderSourceName(it.contentSourceId) != null } == true ||
+            (state as? ContentSelectorScreenState.Ready)?.options?.any { it.option.key == activeOptionKey } == true
+        verifiedSourceLabel?.takeIf { it.isNotBlank() && !activeSourceListed }?.let { label ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(MR.strings.tsuzuki_reader_current_source),
@@ -146,47 +148,13 @@ fun ColumnScope.ReaderSourceCard(
                 ) { option ->
                     val sourceName = readerProviderSourceName(option.contentSourceId) ?: return@items
                     val active = activeProviderSourceKey == option.readerSourceKey
-                    ListItem(
-                        colors = ListItemDefaults.colors(
-                            containerColor = colors.surface,
-                            headlineColor = colors.foreground,
-                            supportingColor = colors.secondary,
-                        ),
-                        modifier = Modifier.selectable(
-                            selected = active,
-                            enabled = !selectionInProgress,
-                            role = Role.RadioButton,
-                            onClick = { onSelectProvider(option) },
-                        ),
-                        headlineContent = { Text(sourceName) },
-                        supportingContent = {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                readerLanguageLabel(option.facetId, displayLocale)?.let { Text(it) }
-                                option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)?.let { group ->
-                                    Text(
-                                        text = stringResource(
-                                            MR.strings.tsuzuki_reader_scanlation_group,
-                                            group,
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.secondary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        },
-                        trailingContent = {
-                            RadioButton(
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = colors.accent,
-                                    unselectedColor = colors.secondary,
-                                ),
-                                selected = active,
-                                enabled = !selectionInProgress,
-                                onClick = null,
-                            )
-                        },
+                    ReaderSourceOptionRow(
+                        name = sourceName,
+                        language = readerLanguageLabel(option.facetId, displayLocale),
+                        group = option.scanlationGroup,
+                        active = active,
+                        enabled = !selectionInProgress,
+                        onClick = { onSelectProvider(option) },
                     )
                 }
             }
@@ -225,49 +193,13 @@ fun ColumnScope.ReaderSourceCard(
                         ) {
                             items(state.options, key = { it.option.key }) { option ->
                                 val active = activeOptionKey == option.option.key
-                                ListItem(
-                                    colors = ListItemDefaults.colors(
-                                        containerColor = colors.surface,
-                                        headlineColor = colors.foreground,
-                                        supportingColor = colors.secondary,
-                                    ),
-                                    modifier = Modifier.selectable(
-                                        selected = active,
-                                        enabled = !selectionInProgress,
-                                        role = Role.RadioButton,
-                                        onClick = { onSelect(option) },
-                                    ),
-                                    headlineContent = { Text(option.addonDisplayName) },
-                                    supportingContent = {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            option.language?.takeIf(String::isNotBlank)?.let { language ->
-                                                Text(readerLanguageLabel(language, displayLocale).orEmpty())
-                                            }
-                                            option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)?.let { group ->
-                                                Text(
-                                                    text = stringResource(
-                                                        MR.strings.tsuzuki_reader_scanlation_group,
-                                                        group,
-                                                    ),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = colors.secondary,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    },
-                                    trailingContent = {
-                                        RadioButton(
-                                            colors = RadioButtonDefaults.colors(
-                                                selectedColor = colors.accent,
-                                                unselectedColor = colors.secondary,
-                                            ),
-                                            selected = active,
-                                            enabled = !selectionInProgress,
-                                            onClick = null,
-                                        )
-                                    },
+                                ReaderSourceOptionRow(
+                                    name = option.addonDisplayName,
+                                    language = option.language?.let { readerLanguageLabel(it, displayLocale) },
+                                    group = option.scanlationGroup,
+                                    active = active,
+                                    enabled = !selectionInProgress,
+                                    onClick = { onSelect(option) },
                                 )
                             }
                         }
@@ -317,6 +249,55 @@ fun ColumnScope.ReaderSourceCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReaderSourceOptionRow(
+    name: String,
+    language: String?,
+    group: String?,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val details = listOfNotNull(
+        language?.takeIf(String::isNotBlank),
+        group?.trim()?.takeIf(String::isNotBlank),
+    ).joinToString(" · ")
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .selectable(selected = active, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.foreground)
+            if (details.isNotBlank()) {
+                Text(
+                    details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        RadioButton(
+            colors = RadioButtonDefaults.colors(
+                selectedColor = colors.accent,
+                unselectedColor = colors.secondary,
+            ),
+            selected = active,
+            enabled = enabled,
+            onClick = null,
+        )
     }
 }
 
