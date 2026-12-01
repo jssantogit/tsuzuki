@@ -64,3 +64,52 @@ fun secondaryNumberedSearchResults(query: String, items: List<CatalogItem>): Lis
         }
     }
 }
+
+/**
+ * Search presentation only. A corroborated duplicate never contributes inferred external IDs
+ * to the representative. Unknown or conflicting evidence leaves the candidates separate.
+ */
+fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<CatalogItem> {
+    val suppressed = mutableSetOf<Int>()
+    val groups = items.indices.groupBy { index ->
+        val item = items[index]
+        val title = searchTitleKey(item.preferredDisplayTitle())
+        val year = item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
+        if (title.isBlank() || year == null || item.format == CatalogItemFormat.UNKNOWN) {
+            null
+        } else {
+            Triple(title, item.format, year)
+        }
+    }
+    groups.forEach { (key, indices) ->
+        if (key == null || indices.size < 2) return@forEach
+        val compatible = indices.indices.all { left ->
+            (left + 1 until indices.size).all { right ->
+                corroboratesSearchDuplicate(items[indices[left]], items[indices[right]])
+            }
+        }
+        if (compatible) suppressed.addAll(indices.drop(1))
+    }
+    return items.filterIndexed { index, _ -> index !in suppressed }
+}
+
+private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+    if (left.provider == right.provider) return false
+    val leftIds = left.externalIds + (left.provider to left.providerId)
+    val rightIds = right.externalIds + (right.provider to right.providerId)
+    if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return false
+
+    val leftCreators = (left.authors + left.artists).map(::searchTitleKey).filter(String::isNotBlank).toSet()
+    val rightCreators = (right.authors + right.artists).map(::searchTitleKey).filter(String::isNotBlank).toSet()
+    val sharedCreator = leftCreators.intersect(rightCreators).isNotEmpty()
+    if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() && !sharedCreator) return false
+
+    val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
+    val fullDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
+    val sameDate = fullDate != null && fullDate == right.startDate
+    val sameCounts = left.chapterCount?.let { it > 0 && it == right.chapterCount } == true &&
+        left.volumeCount?.let { it > 0 && it == right.volumeCount } == true
+    return sharedCreator || sameCover || sameDate || sameCounts
+}
+
+private val FULL_SEARCH_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
