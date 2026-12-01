@@ -17,28 +17,33 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 | ID | Fluxo | Critério de aceitação |
 | --- | --- | --- |
 | NAV-01 | Barra em repouso | Quatro ícones centralizados, margens livres, pílula apenas no ícone ativo, sem textos fixos. |
-| NAV-02 | Toque e arraste | Pílula com ícone e texto acompanha destino; nenhum callback antes de soltar; uma seleção ao soltar. |
+| NAV-02 | Toque e arraste | Uma única pílula compartilhada acompanha continuamente a coordenada horizontal do dedo, inclusive entre destinos; tooltip acompanha gesto, nenhum callback antes de soltar; uma seleção ao soltar. |
 | NAV-03 | Cancelamento | Soltar fora, cancelar gesto ou interromper interação não troca aba; pílula desaparece. |
 | NAV-04 | Variações | Claro/escuro, tela estreita, fonte ampliada e RTL; sem cortes, saltos de layout ou perda de alvos. Rail apenas se aplicável. |
 | HOME-01 | Carregamento | Não exibir vazio definitivo durante busca dos destaques; módulos locais continuam disponíveis. |
 | HOME-02 | Sem conteúdo | Mensagem contextual somente quando não houver módulos visíveis após a busca; sem dados fictícios. |
 | HOME-03 | Módulos | Hero preservado; pastas compactas com ícone real, card de checkpoint compartilhado com perfil, sem percentual inventado, navegação por ID. |
-| SEARCH-01 | Pesquisa | Abrir campo, digitar, limpar, enviar, voltar, preservar resultados e distinção de integração/provedor. No campo expandido, lupa sem fundo à esquerda, filtro com pílula à direita; filtro ativo destacado e anunciado pelo leitor de tela. |
+| SEARCH-01 | Pesquisa | Abrir campo, digitar, limpar, enviar, voltar, preservar resultados e distinção de integração/provedor. No campo expandido, faixa superior exclusivamente para texto, única lupa funcional sem fundo à esquerda na faixa inferior e X ao lado do filtro com pílula à direita; filtro ativo destacado e anunciado pelo leitor de tela. Estado recolhido com uma lupa, sem duplicação. |
 | SEARCH-02 | Resultados | Linhas verticais, capa, título destacado, notas reais, filtros de formato e Todos; descoberta conserva carrosséis; sem reordenar dentro de cada formato. Verificar seleção de formato removida quando indisponível e rótulos localizados. |
 | LIB-01 | Biblioteca | Grade canônica, capas, pesquisa e filtros; limpar visão não altera dados persistidos. |
-| COLL-01 | Coleções | Navegar pastas/listas; criar e editar; critérios, provedor, ordenação e prévia coerentes; direção segmentada somente quando houver duas direções suportadas. |
+| COLL-01 | Coleções | Grade como padrão, alternância para lista persistida após reinício, mesmas IDs, ações e ordenação em ambos os modos; área gráfica distinta de pasta preparada para imagem futura sem imagens inventadas. Criar/editar/duplicar/remover conforme permissões. |
 | COLL-02 | Vazio filtrado | Mensagem diferencia ausência de correspondências nos itens carregados; cursor adicional continua acessível. |
 | COLL-03 | Filtros avançados | Agrupamentos, rolagem preservada, confirmação de troca de provedor e consulta preservada. |
-| COLL-04 | Subtelas | Pastas em linhas; seletor segmentado para 2–3 listas curtas e rolável nos demais casos; seleção por ID, grade e cursor preservados. |
+| COLL-04 | Subtelas | Diretório compacto de pastas agrupado em uma superfície com divisórias sutis e contagem real; ações criam/abrem editores existentes sem alterar o nível de navegação. Seletor segmentado para 2–3 listas curtas e rolável nos demais casos; seleção por ID, grade e cursor preservados. |
+| COLL-05 | Editor de listas | Preservar composição aprovada, campos, provedor, ordenação, prévia, transações e filtros avançados; apenas refinar modal numérico e lookup, sem mudar editor principal. |
+| COLL-06 | Filtros | Gêneros com pesquisa por termo original e localizado, contagem real, seleção/remover, retorno ao painel e limpar. Lookup com chips separados da área de resultados, primeiro item totalmente visível ao iniciar uma pesquisa, rolagem independente e polaridade intacta. |
+| COLL-07 | Avaliação numérica | Trilho fino, controles circulares, escala nativa e passos corretos; limite vazio significa sem restrição quando operador permite, sem preencher 0/100 de forma implícita; presets, limpar, confirmar, cancelar e intervalo inválido preservam contratos. |
 | DETAIL-01 | Obra | Cabeçalho, ações, seletores de fonte/edição; sem chevrons decorativos e sem telas paralelas. |
 | DETAIL-02 | Adoção | Nome legível, edição/idioma ausentes indicados sem inventar valores; procedência e consentimento mantidos. |
-| DETAIL-03 | Editorial | Hero preservado; autoria e publicação agrupadas; gêneros conhecidos localizados sem mudar valores nativos, tags legíveis, expansão integral e retorno à prévia. |
+| DETAIL-03 | Editorial | Hero preservado; autoria e publicação agrupadas; datas completas localizadas, datas parciais conservam precisão; gêneros conhecidos localizados sem mudar valores nativos, tags legíveis, expansão integral e retorno à prévia. |
+| DETAIL-05 | Avaliações | Tsuzuki Rating primeiro quando disponível/válido; fallback para avaliação real em prioridade existente; +N somente para restantes válidas, expansão/recolhimento com nomes humanos e escalas originais. |
 | DETAIL-04 | Capítulos e evidências | Prévia vertical compacta, estados atual/lido/parcial, download, acesso à lista completa, fontes e evidências agrupadas; confirmar edição e fonte somente por ação explícita. |
-| READER-01 | Leitura | Título da obra truncado antes do capítulo; capítulo sempre legível; slider e navegação coerentes; contador atual/total em pílula interna neutra, inclusive capítulo de uma página. |
-| READER-02 | Controles | Gestos, modos, brilho, recorte, menu de página, seleção de capítulo/fonte e retorno sem perda de posição; abas segmentadas e valores dos sliders legíveis. |
+| READER-01 | Leitura | Título da obra truncado antes do capítulo; capítulo sempre legível no topo. Uma única superfície inferior (proposta B), slider de largura disponível acima e ações distribuídas abaixo: capítulos, anterior, contador atual/total em pílula interna neutra, próximo, Mais. Contador único sem repetir capítulo ou página, inclusive 1/1 sem slider. |
+| READER-02 | Controles | Gestos, modos, brilho, recorte, menu de página, seleção de capítulo/fonte e retorno sem perda de posição; abas segmentadas e valores dos sliders legíveis. Jump com campo e botão alinhados, erro abaixo. Nome real da fonte/idioma/grupo quando identificados; fallback localizado neutro, sem atribuição falsa. |
 | PROFILE-01 | Perfil | Visitante/autenticado, métricas reais e continuar leitura; nome se disponível, fallback Minha conta, nenhum e-mail no perfil. |
 | PROFILE-02 | Conta | E-mail oculto por padrão e revelável somente na administração; sync real, confirmar saída, voltar sem revelar e-mail automaticamente. |
-| PROFILE-03 | Acompanhamento | Destino dedicado filtra serviços compatíveis, estado conectado/desconectado independente de integração ativa; fluxo de credenciais e confirmação preservados; integrações gerais continuam completas. |
+| PROFILE-03 | Acompanhamento | Destino dedicado filtra serviços compatíveis, estado conectado/desconectado independente de integração ativa; contagens singular/plural reais, logotipos dos serviços conectados quando disponíveis, fluxo de credenciais e confirmação preservados; integrações gerais continuam completas. |
+| SETTINGS-06 | Providers e integrações | Abas segmentadas, capacidades compactas e legíveis, ações de repositório alinhadas com contagem localizada, expansão de detalhes/fingerprint preservada. Instalação, habilitação, atualização, rollback, remoção e confirmação permanecem independentes das integrações de metadados. Logotipos reais quando verificados; fallback neutro não equivale à homologação do logotipo. |
 | SETTINGS-01 | Configurações | Grupos, navegação sem chevrons decorativos, diálogos e ações compartilhadas; seletor inline Sistema/Claro/Escuro preserva preferência e opção AMOLED; verificar seleção, estado desabilitado, fonte ampliada e highlight da busca. |
 | SETTINGS-02 | Sync | Estados reais, horário legível, conflitos com ambos os valores e nenhuma escolha automática. |
 | SETTINGS-03 | Diagnósticos | Captura/parada/cópia/compartilhamento; confirmar limpeza sem executá-la em dados pessoais. |
@@ -48,6 +53,7 @@ A execução em emulador da fixture de navegação não substitui o smoke no apl
 ## Evidência e limites
 
 - Gate de compilação Android e gates MangaALL validam seus próprios contratos; não certificam a aparência.
+- Suíte independente de apresentação deve usar o SHA fixado na CI e registrar quantidade de testes executados e falhas. Uma falha no extrator de fonte não equivale a regressão visual, mas precisa ser corrigida e reexecutada; não retirar asserções para obter Green.
 - A fixture de navegação usa ícones sintéticos: testa interação e geometria, não fidelidade dos ícones reais.
 - A CI `default-skin-root-navigation-android.yml` executa somente a classe focalizada.
 - A CI `home-hero-offline.yml` cobre regressões de domínio e contratos visuais; registrar resultado do run exato.
