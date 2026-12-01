@@ -1241,7 +1241,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     }
                     val chapterOneReleaseDigests = stored.mapNotNull { row ->
                         if (one != null && row.mappedCanonicalChapterId == one.id) {
-                            hash(row.evidence.externalChapterKey)
+                            row.evidence.externalChapterKey?.let(::hash)
                         } else {
                             null
                         }
