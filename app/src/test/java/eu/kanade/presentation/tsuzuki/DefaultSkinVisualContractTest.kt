@@ -1578,6 +1578,8 @@ class DefaultSkinVisualContractTest {
         statistics shouldNotContain "colors.surfaceMuted"
         tracking shouldContain "DefaultSkinTextAction("
         tracking shouldContain "text = statusSummary"
+        tracking shouldContain "MR.plurals.tsuzuki_profile_connected_count"
+        tracking shouldContain "MR.plurals.tsuzuki_profile_registered_count"
     }
 
     @Test

@@ -135,4 +135,12 @@
         <item quantity="one">%1$d collection</item>
         <item quantity="other">%1$d collections</item>
     </plurals>
+    <plurals name="tsuzuki_profile_connected_count">
+        <item quantity="one">%d connected</item>
+        <item quantity="other">%d connected</item>
+    </plurals>
+    <plurals name="tsuzuki_profile_registered_count">
+        <item quantity="one">%d registered</item>
+        <item quantity="other">%d registered</item>
+    </plurals>
 </resources>

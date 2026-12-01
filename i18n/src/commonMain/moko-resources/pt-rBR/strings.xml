@@ -1388,4 +1388,5 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_catalog_select_genres">Selecionar gêneros</string>
     <string name="tsuzuki_catalog_genre_martial_arts">Artes marciais</string>
     <string name="tsuzuki_catalog_genre_shounen">Shounen</string>
+    <string name="tsuzuki_reader_chapter_number_hint">Número do capítulo</string>
 </resources>

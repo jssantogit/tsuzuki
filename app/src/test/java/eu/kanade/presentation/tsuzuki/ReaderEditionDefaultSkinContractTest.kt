@@ -83,6 +83,8 @@ class ReaderEditionDefaultSkinContractTest {
         val cards = source("presentation/reader/ReaderSessionCards.kt")
         cards shouldContain "DefaultSkinTextField("
         cards shouldContain "resolveReaderChapterJump(chapters, jump)"
+        cards shouldContain "MR.strings.tsuzuki_reader_chapter_number_hint"
+        cards shouldContain "enabled = !loading && jump.isNotBlank()"
         cards shouldContain "SettingsPreferenceSwitchIndicator("
         cards shouldContain "DefaultSkinSingleChoiceOptions("
         cards shouldNotContain "MaterialTheme.colorScheme.primary"

@@ -187,18 +187,26 @@ fun ColumnScope.ReaderChaptersCard(
                     jump = it
                     jumpNotFound = false
                 },
-                label = stringResource(MR.strings.tsuzuki_reader_jump),
+                label = stringResource(MR.strings.tsuzuki_reader_chapter_number_hint),
+                placeholder = stringResource(MR.strings.tsuzuki_reader_chapter_number_hint),
                 modifier = Modifier.weight(1f),
-                errorMessage = if (jumpNotFound) stringResource(MR.strings.tsuzuki_reader_jump_not_found) else null,
+                showLabel = false,
             )
             DefaultSkinPrimaryButton(
                 text = stringResource(MR.strings.tsuzuki_reader_jump),
-                enabled = !loading,
+                enabled = !loading && jump.isNotBlank(),
                 onClick = {
                     val chapter = resolveReaderChapterJump(chapters, jump)
                     jumpNotFound = chapter == null
                     chapter?.let(onSelect)
                 },
+            )
+        }
+        if (jumpNotFound) {
+            Text(
+                text = stringResource(MR.strings.tsuzuki_reader_jump_not_found),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
             )
         }
     }

@@ -55,6 +55,7 @@ import tachiyomi.domain.tsuzuki.home.model.HomeContinueReadingItem
 import tachiyomi.domain.tsuzuki.profile.model.ProfileSnapshot
 import tachiyomi.domain.tsuzuki.profile.model.ProfileTrackerState
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -373,11 +374,17 @@ private fun TrackingSummary(
     modifier: Modifier = Modifier,
 ) {
     val connectedTrackers = trackers.filter { it.isLoggedIn }
-    val statusSummary = stringResource(
-        MR.strings.tsuzuki_profile_tracking_summary,
+    val connected = pluralStringResource(
+        MR.plurals.tsuzuki_profile_connected_count,
         connectedTrackers.size,
+        connectedTrackers.size,
+    )
+    val registered = pluralStringResource(
+        MR.plurals.tsuzuki_profile_registered_count,
+        trackers.size,
         trackers.size,
     )
+    val statusSummary = "$connected · $registered"
     Column(modifier = modifier) {
         ProfileSectionTitle(
             title = stringResource(MR.strings.tsuzuki_profile_tracking),
