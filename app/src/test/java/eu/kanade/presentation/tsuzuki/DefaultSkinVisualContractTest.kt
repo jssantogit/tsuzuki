@@ -1682,6 +1682,10 @@ class DefaultSkinVisualContractTest {
         lookup shouldContain "state.selectValue(option.value, selection, capability)"
         lookup shouldContain "onClick = onApply"
         lookup shouldContain "state.clearDraft()"
+        lookup shouldContain "val resultsState = key(nativeQuery) { rememberLazyListState() }"
+        lookup shouldContain ".clipToBounds()"
+        lookup shouldContain "state = resultsState"
+        lookup shouldContain "contentPadding = PaddingValues(vertical = 4.dp)"
         polarity shouldContain "Modifier.size(48.dp)"
         polarity shouldContain "Modifier.size(36.dp)"
         polarity shouldContain "role = Role.Checkbox"
@@ -1709,6 +1713,7 @@ class DefaultSkinVisualContractTest {
         slider shouldContain "endThumb = { NumericScaleThumb() }"
         slider shouldContain "state.activeRangeStart, state.activeRangeEnd"
         slider shouldContain "steps = scale.sliderSteps"
+        slider shouldContain "scale.rangeSliderBounds("
         val track = sourceBlockStartingAt(builder, "private fun NumericScaleTrack(")
         track shouldContain "height(6.dp)"
         track shouldContain "StrokeCap.Round"

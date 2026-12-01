@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -1214,6 +1216,8 @@ private fun NumericFilterControl(
                         canMin = canMin,
                         canMax = canMax,
                         canBoth = canBoth,
+                        allowsMinimumOnly = QueryOperator.GREATER_OR_EQUAL in capability.operators,
+                        allowsMaximumOnly = QueryOperator.LESS_OR_EQUAL in capability.operators,
                         onMinimumChange = { minimum = it },
                         onMaximumChange = { maximum = it },
                     )
@@ -1272,6 +1276,8 @@ private fun NumericScaleSlider(
     canMin: Boolean,
     canMax: Boolean,
     canBoth: Boolean,
+    allowsMinimumOnly: Boolean,
+    allowsMaximumOnly: Boolean,
     onMinimumChange: (String) -> Unit,
     onMaximumChange: (String) -> Unit,
 ) {
@@ -1290,8 +1296,15 @@ private fun NumericScaleSlider(
         RangeSlider(
             value = minOf(lower, upper)..maxOf(lower, upper),
             onValueChange = { selected ->
-                onMinimumChange(scale.sliderText(selected.start))
-                onMaximumChange(scale.sliderText(selected.endInclusive))
+                val bounds = scale.rangeSliderBounds(
+                    selected = selected,
+                    minimum = minimum,
+                    maximum = maximum,
+                    allowsMinimumOnly = allowsMinimumOnly,
+                    allowsMaximumOnly = allowsMaximumOnly,
+                )
+                onMinimumChange(bounds.first)
+                onMaximumChange(bounds.second)
             },
             valueRange = range,
             steps = scale.sliderSteps,
@@ -1366,6 +1379,21 @@ private fun NumericScaleTrack(range: ClosedFloatingPointRange<Float>, minimum: F
             )
         }
     }
+}
+
+/** An untouched endpoint is not an explicit constraint when the provider supports an open bound. */
+internal fun CollectionNumericScale.rangeSliderBounds(
+    selected: ClosedFloatingPointRange<Float>,
+    minimum: Double?,
+    maximum: Double?,
+    allowsMinimumOnly: Boolean,
+    allowsMaximumOnly: Boolean,
+): Pair<String, String> {
+    val lower = sliderText(selected.start)
+    val upper = sliderText(selected.endInclusive)
+    val lowerOpen = minimum == null && allowsMaximumOnly && lower == sliderText(this.minimum.toFloat())
+    val upperOpen = maximum == null && allowsMinimumOnly && upper == sliderText(this.maximum.toFloat())
+    return (if (lowerOpen) "" else lower) to (if (upperOpen) "" else upper)
 }
 
 internal fun CollectionNumericScale.sliderText(value: Float): String {
@@ -1557,6 +1585,7 @@ private fun RemoteLookupFilterSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE
     val currentLookup = lookupState.forCurrentQuery(nativeQuery)
+    val resultsState = key(nativeQuery) { rememberLazyListState() }
     var knownLabels by remember(capability.id) { mutableStateOf(emptyMap<QueryValue, String>()) }
     LaunchedEffect(lookupState) {
         if (lookupState is CollectionFilterLookupState.Ready) {
@@ -1640,7 +1669,8 @@ private fun RemoteLookupFilterSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .heightIn(max = 360.dp),
+                        .heightIn(max = 360.dp)
+                        .clipToBounds(),
                 ) {
                     when (currentLookup) {
                         null,
@@ -1670,6 +1700,8 @@ private fun RemoteLookupFilterSheet(
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
+                                    state = resultsState,
+                                    contentPadding = PaddingValues(vertical = 4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     items(currentLookup.options, key = { option -> option.id }) { option ->

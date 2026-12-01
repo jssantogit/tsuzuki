@@ -39,6 +39,17 @@ class ListBuilderDescriptorTest {
     }
 
     @Test
+    fun `range slider keeps untouched open bounds only when native operators permit them`() {
+        val scale = CollectionNumericScale(0, 100)
+        scale.rangeSliderBounds(70f..100f, null, null, true, true) shouldBe ("70" to "")
+        scale.rangeSliderBounds(0f..80f, null, null, true, true) shouldBe ("" to "80")
+        scale.rangeSliderBounds(0f..100f, null, null, true, true) shouldBe ("" to "")
+        scale.rangeSliderBounds(70f..100f, null, 100.0, true, true) shouldBe ("70" to "100")
+        scale.rangeSliderBounds(70f..100f, null, null, false, false) shouldBe ("70" to "100")
+        scale.rangeSliderBounds(70f..90f, null, null, true, true) shouldBe ("70" to "90")
+    }
+
+    @Test
     fun `source choices come from registered descriptors and preserve current legacy provider only`() {
         val descriptors = listOf(
             descriptor("kitsu", quick = listOf(QueryField.STATUS)),
