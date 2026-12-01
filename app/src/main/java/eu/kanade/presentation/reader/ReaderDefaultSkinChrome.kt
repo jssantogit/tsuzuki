@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -59,7 +59,6 @@ import eu.kanade.tachiyomi.ui.reader.readerPageProgress
 import eu.kanade.tachiyomi.ui.reader.readerToolbarTools
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
-import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Newspaper
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.SkipNext
@@ -331,16 +330,11 @@ fun ReaderDefaultSkinChrome(
                             compact = false,
                         ) {
                             tools.secondary.forEach { tool ->
-                                DropdownMenuItem(
-                                    text = { Text(readerToolLabel(tool), color = colors.foreground) },
-                                    leadingIcon = { ReaderToolIcon(tool) },
-                                    trailingIcon = if (isSelected(tool)) {
-                                        { Icon(MaterialSymbols.Rounded.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
+                                DefaultSkinContextMenuRow(
+                                    title = readerToolLabel(tool),
+                                    customIcon = { ReaderToolIcon(tool) },
                                     enabled = isEnabled(tool),
-                                    modifier = Modifier.semantics { selected = isSelected(tool) },
+                                    selected = isSelected(tool),
                                     onClick = {
                                         moreExpanded = false
                                         onTool(tool)

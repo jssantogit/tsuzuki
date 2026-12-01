@@ -28,6 +28,11 @@ class ReaderEditionDefaultSkinContractTest {
         chrome shouldContain "DefaultSkinContextMenu("
         val moreMenu = chrome.substringAfter("DefaultSkinContextMenu(").substringBefore("tools.secondary.forEach")
         moreMenu shouldContain "compact = false"
+        chrome shouldContain "DefaultSkinContextMenuRow("
+        chrome shouldContain "customIcon = { ReaderToolIcon(tool) }"
+        chrome shouldContain "enabled = isEnabled(tool)"
+        chrome shouldContain "selected = isSelected(tool)"
+        chrome shouldNotContain "DropdownMenuItem("
         chrome shouldContain "onTool(tool)"
         chrome shouldContain "onTool(ReaderSessionTool.CHAPTERS)"
         chrome shouldContain "onTool(previous)"

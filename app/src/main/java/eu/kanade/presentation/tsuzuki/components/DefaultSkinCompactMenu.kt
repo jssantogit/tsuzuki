@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -57,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
 
 // Ported from Aria NativeCompactOverflowMenu at 35e7a07e.
 // The contextual plate is solid, with Tsuzuki's neutral theme colors.
@@ -221,8 +225,21 @@ internal fun DefaultSkinContextMenuItem(
     icon: ImageVector?,
     onClick: () -> Unit,
 ) {
+    DefaultSkinContextMenuRow(title = title, icon = icon, onClick = onClick)
+}
+
+/** Shared row also accepts Reader's Canvas glyphs and preserves its selected/disabled state. */
+@Composable
+internal fun DefaultSkinContextMenuRow(
+    title: String,
+    icon: ImageVector? = null,
+    customIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    selected: Boolean? = null,
+    onClick: () -> Unit,
+) {
     val gate = LocalNativeCompactMenuActionGate.current
-    val enabled = LocalNativeCompactMenuActionsEnabled.current && gate?.consumed != true
+    val actionEnabled = enabled && LocalNativeCompactMenuActionsEnabled.current && gate?.consumed != true
     val colors = defaultSkinColors()
     val pressSource = remember { MutableInteractionSource() }
     val pressed by pressSource.collectIsPressedAsState()
@@ -230,13 +247,16 @@ internal fun DefaultSkinContextMenuItem(
     Row(
         modifier = Modifier.fillMaxWidth()
             .clickable(
-                enabled = enabled,
+                enabled = actionEnabled,
                 interactionSource = pressSource,
                 indication = null,
                 role = Role.Button,
-                onClick = { if (gate?.consumeOnce() != false) onClick() },
+                onClick = { if (actionEnabled && gate?.consumeOnce() != false) onClick() },
             )
-            .semantics { if (!enabled || gate?.consumed == true) disabled() }
+            .semantics {
+                if (!actionEnabled || gate?.consumed == true) disabled()
+                if (selected != null) this.selected = selected
+            }
             .heightIn(min = 62.dp)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -248,12 +268,22 @@ internal fun DefaultSkinContextMenuItem(
             style = MaterialTheme.typography.bodyLarge,
             color = ink,
         )
-        if (icon != null) {
+        if (customIcon != null) {
+            CompositionLocalProvider(LocalContentColor provides ink, content = customIcon)
+        } else if (icon != null) {
             Icon(
                 icon,
                 contentDescription = null,
                 tint = ink,
                 modifier = Modifier.size(22.dp).testTag("default-skin-menu-trailing-icon"),
+            )
+        }
+        if (selected == true) {
+            Icon(
+                MaterialSymbols.Rounded.Check,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(18.dp).testTag("default-skin-menu-selected-check"),
             )
         }
     }

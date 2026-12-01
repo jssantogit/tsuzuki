@@ -1541,7 +1541,7 @@ class DefaultSkinVisualContractTest {
         val header = sourceBlockStartingAt(navigation, "internal fun DefaultSkinSecondaryHeader(")
         val menus = readSource("components/DefaultSkinCompactMenu.kt")
         val menu = sourceBlockStartingAt(menus, "internal fun DefaultSkinContextMenu(")
-        val menuItem = sourceBlockStartingAt(menus, "internal fun DefaultSkinContextMenuItem(")
+        val menuItem = sourceBlockStartingAt(menus, "internal fun DefaultSkinContextMenuRow(")
         header shouldContain ".heightIn(min = 48.dp)"
         header shouldContain "fontSize = 22.sp, lineHeight = 28.sp"
         header shouldContain "centeredHeaderTitleWidth(width, side)"
