@@ -257,9 +257,9 @@ internal fun DefaultSkinContextMenuRow(
                 if (!actionEnabled || gate?.consumed == true) disabled()
                 if (selected != null) this.selected = selected
             }
-            .heightIn(min = 62.dp)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -275,7 +275,7 @@ internal fun DefaultSkinContextMenuRow(
                 icon,
                 contentDescription = null,
                 tint = ink,
-                modifier = Modifier.size(22.dp).testTag("default-skin-menu-trailing-icon"),
+                modifier = Modifier.size(20.dp).testTag("default-skin-menu-trailing-icon"),
             )
         }
         if (selected == true) {
