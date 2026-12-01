@@ -2,7 +2,7 @@ name: Canonical V2 — all thirteen pending evidence matrix
 on:
   push:
     branches: ['research/canonical-v2-pending-matrix-*']
-    paths: ['.github/workflows/canonical-v2-pending-matrix.yml', '.github/scripts/audit_mangaall_pending_matrix.py']
+    paths: ['.github/workflows/canonical-v2-pending-matrix.yml', '.github/scripts/audit_mangaall_pending_matrix.py', '.github/scripts/audit_mangaall_pending_numbering.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,10 +51,16 @@ jobs:
           delivery 46740465177 15537033106 canonical-v2-dex-release-delivery a615386a280f711806bb0202ade2b6302bcea00e0026649b76a910168b095b5d
           EOF
       - name: Reconcile all thirteen without source access
-        run: python3 .github/scripts/audit_mangaall_pending_matrix.py
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_mangaall_pending_numbering.py --selftest
+          python3 .github/scripts/audit_mangaall_pending_matrix.py
+          python3 .github/scripts/audit_mangaall_pending_numbering.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: canonical-v2-pending-matrix
-          path: report.json
+          path: |
+            report.json
+            numbering-report.json
           if-no-files-found: error
           retention-days: 90
