@@ -67,6 +67,7 @@ BIBLIOGRAPHY = {
     },
     "mk30-27": {
         "nativeTitle": "내 ID는 강남미인!", "nativeCreator": "기맹기",
+        "englishPublisher": "WEBTOON (NAVER WEBTOON)",
         "englishTitle": "My ID is Gangnam Beauty!", "englishCreator": "Maenggi Ki",
         "sources": [
             "https://series.naver.com/comic/detail.series?productNo=2250367",
@@ -75,6 +76,36 @@ BIBLIOGRAPHY = {
         ],
     },
 }
+ALTERNATE_SOURCE_AVAILABILITY = {
+    "mk30-27": {
+        "webtoonEnglish": {
+            "platform": "WEBTOON",
+            "language": "en",
+            "seriesStatus": "COMPLETED",
+            "publicBrowserEpisodeCount": 9,
+            "episodeOneListed": True,
+            "additionalEpisodesPrompt": "APP_REQUIRED",
+            "fullSeriesCoverage": "NOT_PROVEN_IN_BROWSER",
+            "readerPagesDecoded": False,
+            "providerIntegration": "NOT_IMPLEMENTED",
+            "url": "https://www.webtoons.com/en/drama/my-id-is-gangnam-beauty/list?title_no=3064",
+        },
+        "naverOriginal": {
+            "platform": "NAVER SERIES",
+            "language": "ko",
+            "seriesStatus": "COMPLETED",
+            "totalEpisodes": 87,
+            "freeEpisodes": 11,
+            "accessModel": "FREE_PREVIEW_AND_PAID_RENTAL_OR_PURCHASE",
+            "providerIntegration": "NOT_IMPLEMENTED",
+            "url": "https://series.naver.com/comic/detail.series?productNo=2250367",
+        },
+        "authority": "OFFICIAL_PLATFORM_EVIDENCE_ONLY",
+        "providerBinding": "NONE",
+        "readerAcceptance": "NOT_RUN",
+    },
+}
+
 AIR_CAPTURE_SHA = "1cbdd8218cb3b38110cf35dc39da2cc3637a9e2fbe9ebbd419aeaa2ccc1929ec"
 assert {"fv30b-17", "fv30c-01", "fv30c-02", "fv30c-07"} <= BIBLIOGRAPHY.keys()
 
@@ -295,6 +326,12 @@ def main():
     assert set(pending) - set(CASES) - set(eight) == {"mk30-27"}
     air = audit_air_gear()
     mk27 = audit_mk27()
+    assert set(ALTERNATE_SOURCE_AVAILABILITY) == {"mk30-27"}
+    availability = ALTERNATE_SOURCE_AVAILABILITY["mk30-27"]
+    assert availability["webtoonEnglish"]["publicBrowserEpisodeCount"] == 9
+    assert availability["webtoonEnglish"]["fullSeriesCoverage"] == "NOT_PROVEN_IN_BROWSER"
+    assert availability["naverOriginal"]["totalEpisodes"] == 87
+    assert availability["naverOriginal"]["freeEpisodes"] == 11
     rows = []
     for case, row in sorted(pending.items()):
         record = dict(caseId=case, title=row["title"], historicalNextAction=row["nextAction"],
@@ -359,7 +396,8 @@ def main():
         else:
             record.update(evidenceClass="ALTERNATE_SOURCE_TRIAGE",
                           interpretation="MangaDex terminal empty under allowed filters; MangaDot wire refusal and uncorrelated Android Host error.",
-                          alternateSourceEvidence=mk27)
+                          alternateSourceEvidence=mk27,
+                          alternateSourceAvailability=ALTERNATE_SOURCE_AVAILABILITY[case])
         rows.append(record)
     correlate_delivery(rows, air)
     for record in rows:
