@@ -76,12 +76,116 @@ jobs:
           flags="${{ steps.apk.outputs.flags }}"
           ./gradlew "$task" $flags
 
-      - name: Verify APK signature
+      - name: Verify APK signature, package metadata, ABI and signing continuity
+        env:
+          EXPECTED_SIGNER_SHA256: 578c48213dc08e54761444eb581bb586cec6a3c9c0760149c5831e795fb18f92
         run: |
+          set -euo pipefail
           apk="${{ steps.apk.outputs.apk }}"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$apksigner"
-          "$apksigner" verify --verbose --print-certs "$apk"
+          test -n "$aapt"
+          test -f "$apk"
+          test "$(basename "$apk")" = "app-arm64-v8a-release.apk"
+          signature="$("$apksigner" verify --verbose --print-certs "$apk")"
+          printf '%s\n' "$signature"
+          signer_sha256="$(printf '%s\n' "$signature" | awk -F': ' '/V2 Signer: certificate SHA-256 digest:/ {print $NF; exit}')"
+          test "$signer_sha256" = "$EXPECTED_SIGNER_SHA256"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/tsuzuki-release-badging.txt"
+          python3 - "$apk" "$RUNNER_TEMP/tsuzuki-release-badging.txt" <<'PY'
+          import re
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          apk = Path(sys.argv[1])
+          badging = Path(sys.argv[2]).read_text(encoding="utf-8")
+          gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+
+          def value(pattern: str, source: str) -> str:
+              match = re.search(pattern, source, re.MULTILINE)
+              assert match is not None, f"Missing release metadata matching {pattern!r}"
+              return match.group(1)
+
+          actual = re.search(
+              r"^package: name='([^']+)' versionCode='(\\d+)' versionName='([^']+)'",
+              badging,
+              re.MULTILINE,
+          )
+          assert actual is not None, "Could not read package metadata from APK manifest"
+          expected = (
+              value(r'^\\s*applicationId\\s*=\\s*"([^"]+)"\\s*
+
+      - name: Upload APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tsuzuki-${{ steps.apk.outputs.lane }}-arm64-v8a-${{ github.sha }}
+          path: ${{ steps.apk.outputs.apk }}
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload mapping
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mapping-${{ steps.apk.outputs.lane }}-${{ github.sha }}
+          path: ${{ steps.apk.outputs.mapping }}
+          if-no-files-found: error
+          retention-days: 3
+, gradle),
+              value(r'^\\s*versionCode\\s*=\\s*(\\d+)\\s*
+
+      - name: Upload APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tsuzuki-${{ steps.apk.outputs.lane }}-arm64-v8a-${{ github.sha }}
+          path: ${{ steps.apk.outputs.apk }}
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload mapping
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mapping-${{ steps.apk.outputs.lane }}-${{ github.sha }}
+          path: ${{ steps.apk.outputs.mapping }}
+          if-no-files-found: error
+          retention-days: 3
+, gradle),
+              value(r'^\\s*versionName\\s*=\\s*"([^"]+)"\\s*
+
+      - name: Upload APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tsuzuki-${{ steps.apk.outputs.lane }}-arm64-v8a-${{ github.sha }}
+          path: ${{ steps.apk.outputs.apk }}
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload mapping
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mapping-${{ steps.apk.outputs.lane }}-${{ github.sha }}
+          path: ${{ steps.apk.outputs.mapping }}
+          if-no-files-found: error
+          retention-days: 3
+, gradle),
+          )
+          assert actual.groups() == expected, (actual.groups(), expected)
+
+          with zipfile.ZipFile(apk) as archive:
+              abis = sorted({
+                  name.split("/")[1]
+                  for name in archive.namelist()
+                  if name.startswith("lib/") and len(name.split("/")) > 2
+              })
+          assert abis == ["arm64-v8a"], f"Unexpected APK native ABIs: {abis}"
+          print(
+              "APK_IDENTITY|applicationId=" + actual.group(1)
+              + "|versionCode=" + actual.group(2)
+              + "|versionName=" + actual.group(3)
+              + "|abis=" + ",".join(abis),
+          )
+          PY
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

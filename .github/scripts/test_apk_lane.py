@@ -130,7 +130,7 @@ class AppVersionPolicyTest(unittest.TestCase):
         )
         codes = re.findall(r"^\s*versionCode\s*=\s*(\d+)\s*$", gradle, re.MULTILINE)
         self.assertEqual(len(codes), 1)
-        self.assertGreaterEqual(int(codes[0]), 30, "Do not downgrade the Android migration counter")
+        self.assertGreaterEqual(int(codes[0]), 31, "Preserve the first public release's update counter")
         self.assertEqual(
             ["app.tsuzuki"],
             re.findall(r'^\s*applicationId\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
