@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
@@ -302,108 +301,123 @@ class TsuzukiSearchScreenModel(
             blocks = emptyList(),
         )
         try {
-            coroutineScope {
-                val completedBlocks = Channel<DiscoverBlock>(DISCOVER_REQUEST_COUNT)
-                val baseJobs = listOf(
-                    launch {
-                        completedBlocks.send(
-                            discoverBlock(
-                                kind = DiscoverKind.TRENDING,
-                                providers = providers,
-                                onPartial = { block ->
-                                    if (block.items.isNotEmpty()) {
-                                        publishDiscoverBlock(generation, block)
-                                    }
-                                },
-                            ) { provider ->
-                                provider.trending(offset = 0, limit = DISCOVER_LIMIT)
-                            },
-                        )
-                    },
-                    launch {
-                        completedBlocks.send(
-                            discoverBlock(
-                                kind = DiscoverKind.POPULAR,
-                                providers = providers,
-                                onPartial = { block ->
-                                    if (block.items.isNotEmpty()) {
-                                        publishDiscoverBlock(generation, block)
-                                    }
-                                },
-                            ) { provider ->
-                                provider.popular(offset = 0, limit = DISCOVER_LIMIT)
-                            },
-                        )
-                    },
-                    launch {
-                        completedBlocks.send(
-                            discoverBlock(
-                                kind = DiscoverKind.TOP_RATED,
-                                providers = providers,
-                                onPartial = { block ->
-                                    if (block.items.isNotEmpty()) {
-                                        publishDiscoverBlock(generation, block)
-                                    }
-                                },
-                            ) { provider ->
-                                provider.topRated(offset = 0, limit = DISCOVER_LIMIT)
-                            },
-                        )
-                    },
-                    launch {
-                        completedBlocks.send(
-                            discoverBlock(
-                                kind = DiscoverKind.FAVORITES,
-                                providers = providers,
-                                onPartial = { block ->
-                                    if (block.items.isNotEmpty()) {
-                                        publishDiscoverBlock(generation, block)
-                                    }
-                                },
-                            ) { provider ->
-                                provider.favorites(offset = 0, limit = DISCOVER_LIMIT)
-                            },
-                        )
-                    },
-                    launch {
-                        completedBlocks.send(
-                            discoverBlock(
-                                kind = DiscoverKind.RECENTLY_UPDATED,
-                                providers = providers,
-                                onPartial = { block ->
-                                    if (block.items.isNotEmpty()) {
-                                        publishDiscoverBlock(generation, block)
-                                    }
-                                },
-                            ) { provider ->
-                                provider.recentlyUpdated(offset = 0, limit = DISCOVER_LIMIT)
-                            },
-                        )
-                    },
-                )
-                val enrichmentJobs = mutableListOf<Job>()
-                repeat(baseJobs.size) {
-                    val block = completedBlocks.receive()
-                    if (block.items.isNotEmpty()) {
-                        publishDiscoverBlock(generation, block)
-                        enrichmentJobs += launch {
-                            val enriched = searchIntegrations.enrichRatingsProgressively(block.items) { index, item ->
-                                publishDiscoverItem(
-                                    generation = generation,
-                                    kind = block.kind,
-                                    index = index,
-                                    item = item,
-                                )
-                            }
-                            publishDiscoverBlock(
-                                generation = generation,
-                                block = block.copy(items = enriched),
-                            )
-                        }
+            withContext(computationDispatcher) {
+                val publicationGate = Mutex()
+                var snapshot = SearchState.Discover(recentSearches, emptyList())
+
+                suspend fun publishSnapshot() {
+                    val published = snapshot
+                    withContext(Dispatchers.Main.immediate) {
+                        if (generation == operationGeneration) _state.value = published
                     }
                 }
-                baseJobs.forEach { it.join() }
-                enrichmentJobs.forEach { it.join() }
+
+                suspend fun publishBlock(block: DiscoverBlock) = publicationGate.withLock {
+                    snapshot = mergeDiscoverBlock(snapshot, block)
+                    publishSnapshot()
+                }
+
+                suspend fun publishItem(kind: DiscoverKind, index: Int, item: CatalogItem) =
+                    publicationGate.withLock {
+                        snapshot = updateDiscoverItem(snapshot, kind, index, item)
+                        publishSnapshot()
+                    }
+
+                coroutineScope {
+                    val completedBlocks = Channel<DiscoverBlock>(DISCOVER_REQUEST_COUNT)
+                    val baseJobs = listOf(
+                        launch {
+                            completedBlocks.send(
+                                discoverBlock(
+                                    kind = DiscoverKind.TRENDING,
+                                    providers = providers,
+                                    onPartial = { block ->
+                                        if (block.items.isNotEmpty()) {
+                                            publishBlock(block)
+                                        }
+                                    },
+                                ) { provider ->
+                                    provider.trending(offset = 0, limit = DISCOVER_LIMIT)
+                                },
+                            )
+                        },
+                        launch {
+                            completedBlocks.send(
+                                discoverBlock(
+                                    kind = DiscoverKind.POPULAR,
+                                    providers = providers,
+                                    onPartial = { block ->
+                                        if (block.items.isNotEmpty()) {
+                                            publishBlock(block)
+                                        }
+                                    },
+                                ) { provider ->
+                                    provider.popular(offset = 0, limit = DISCOVER_LIMIT)
+                                },
+                            )
+                        },
+                        launch {
+                            completedBlocks.send(
+                                discoverBlock(
+                                    kind = DiscoverKind.TOP_RATED,
+                                    providers = providers,
+                                    onPartial = { block ->
+                                        if (block.items.isNotEmpty()) {
+                                            publishBlock(block)
+                                        }
+                                    },
+                                ) { provider ->
+                                    provider.topRated(offset = 0, limit = DISCOVER_LIMIT)
+                                },
+                            )
+                        },
+                        launch {
+                            completedBlocks.send(
+                                discoverBlock(
+                                    kind = DiscoverKind.FAVORITES,
+                                    providers = providers,
+                                    onPartial = { block ->
+                                        if (block.items.isNotEmpty()) {
+                                            publishBlock(block)
+                                        }
+                                    },
+                                ) { provider ->
+                                    provider.favorites(offset = 0, limit = DISCOVER_LIMIT)
+                                },
+                            )
+                        },
+                        launch {
+                            completedBlocks.send(
+                                discoverBlock(
+                                    kind = DiscoverKind.RECENTLY_UPDATED,
+                                    providers = providers,
+                                    onPartial = { block ->
+                                        if (block.items.isNotEmpty()) {
+                                            publishBlock(block)
+                                        }
+                                    },
+                                ) { provider ->
+                                    provider.recentlyUpdated(offset = 0, limit = DISCOVER_LIMIT)
+                                },
+                            )
+                        },
+                    )
+                    val enrichmentJobs = mutableListOf<Job>()
+                    repeat(baseJobs.size) {
+                        val block = completedBlocks.receive()
+                        if (block.items.isNotEmpty()) {
+                            publishBlock(block)
+                            enrichmentJobs += launch {
+                                val enriched = searchIntegrations.enrichRatingsProgressively(block.items) { index, item ->
+                                    publishItem(block.kind, index, item)
+                                }
+                                publishBlock(block.copy(items = enriched))
+                            }
+                        }
+                    }
+                    baseJobs.forEach { it.join() }
+                    enrichmentJobs.forEach { it.join() }
+                }
             }
         } catch (error: CancellationException) {
             throw error
@@ -417,52 +431,44 @@ class TsuzukiSearchScreenModel(
         }
     }
 
-    private fun publishDiscoverBlock(
-        generation: Long,
+    private fun mergeDiscoverBlock(
+        discover: SearchState.Discover,
         block: DiscoverBlock,
-    ) {
-        if (generation != operationGeneration) return
-        _state.update { current ->
-            val discover = current as? SearchState.Discover ?: return@update current
-            val blocks = discover.blocks.associateBy(DiscoverBlock::kind).toMutableMap()
-            if (block.items.isEmpty()) {
-                blocks.remove(block.kind)
-            } else {
-                blocks[block.kind] = block
-            }
-            val ordered = blocks.values.sortedBy { it.kind.ordinal }
-            val harmonized = harmonizeCatalogTitlesAcrossSections(ordered.map(DiscoverBlock::items))
-            discover.copy(
-                blocks = ordered.mapIndexed { index, current ->
-                    current.copy(items = harmonized[index])
-                },
-            )
+    ): SearchState.Discover {
+        val blocks = discover.blocks.associateBy(DiscoverBlock::kind).toMutableMap()
+        if (block.items.isEmpty()) {
+            blocks.remove(block.kind)
+        } else {
+            blocks[block.kind] = block
         }
+        val ordered = blocks.values.sortedBy { it.kind.ordinal }
+        val harmonized = harmonizeCatalogTitlesAcrossSections(ordered.map(DiscoverBlock::items))
+        return discover.copy(
+            blocks = ordered.mapIndexed { index, current ->
+                current.copy(items = harmonized[index])
+            },
+        )
     }
 
-    private fun publishDiscoverItem(
-        generation: Long,
+    private fun updateDiscoverItem(
+        discover: SearchState.Discover,
         kind: DiscoverKind,
         index: Int,
         item: CatalogItem,
-    ) {
-        if (generation != operationGeneration) return
-        _state.update { current ->
-            val discover = current as? SearchState.Discover ?: return@update current
-            val blockIndex = discover.blocks.indexOfFirst { it.kind == kind }
-            if (blockIndex < 0) return@update current
-            val block = discover.blocks[blockIndex]
-            if (index !in block.items.indices) return@update current
-            discover.copy(
-                blocks = discover.blocks.toMutableList().apply {
-                    this[blockIndex] = block.copy(
-                        items = block.items.toMutableList().apply {
-                            this[index] = item.copy(titles = item.titles + block.items[index].titles)
-                        },
-                    )
-                },
-            )
-        }
+    ): SearchState.Discover {
+        val blockIndex = discover.blocks.indexOfFirst { it.kind == kind }
+        if (blockIndex < 0) return discover
+        val block = discover.blocks[blockIndex]
+        if (index !in block.items.indices) return discover
+        return discover.copy(
+            blocks = discover.blocks.toMutableList().apply {
+                this[blockIndex] = block.copy(
+                    items = block.items.toMutableList().apply {
+                        this[index] = item.copy(titles = item.titles + block.items[index].titles)
+                    },
+                )
+            },
+        )
     }
 
     private suspend fun discoverBlock(

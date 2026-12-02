@@ -155,7 +155,6 @@ internal fun CatalogViewFilterSheet(
                         term.isEmpty() || native.contains(term, ignoreCase = true) ||
                             label.contains(term, ignoreCase = true)
                     }
-                    .sortedBy { it.second.lowercase() }
                     .sortedWith(compareBy({ genrePresentationPriority(it.first) }, { it.second.lowercase() }))
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false)

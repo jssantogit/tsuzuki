@@ -78,32 +78,36 @@ fun CatalogItem.preferredDisplayTitle(): String {
  * Equal titles alone are intentionally never enough.
  */
 fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
-    val groups = mutableListOf<MutableList<CatalogItem>>()
-
-    items.forEach { item ->
-        val itemKeys = item.identityKeys()
-        val matching = groups.withIndex()
-            .filter { (_, group) ->
-                group.any { existing -> existing.identityKeys().any(itemKeys::contains) }
-            }
-            .map { it.index }
-
-        if (matching.isEmpty()) {
-            groups += mutableListOf(item)
-        } else {
-            val targetIndex = matching.first()
-            val target = groups[targetIndex]
-            target += item
-            matching.drop(1).sortedDescending().forEach { index ->
-                target += groups[index]
-                groups.removeAt(index)
-            }
+    val groups = linkedMapOf<Int, MutableList<CatalogItem>>()
+    val owners = mutableMapOf<Pair<String, String>, Int>()
+    val parents = IntArray(items.size) { it }
+    fun root(index: Int): Int {
+        var current = index
+        while (parents[current] != current) {
+            parents[current] = parents[parents[current]]
+            current = parents[current]
         }
+        return current
+    }
+
+    // Index exact identities instead of scanning every preceding group for
+    // every row. Keep the previous first-provider and bridge ordering.
+    items.forEachIndexed { index, item ->
+        val keys = item.identityKeys()
+        val matching = keys.mapNotNull { owners[it]?.let(::root) }.distinct().sorted()
+        val target = matching.firstOrNull() ?: index
+        val rows = groups.getOrPut(target) { mutableListOf() }
+        rows += item
+        matching.drop(1).asReversed().forEach { other ->
+            rows += requireNotNull(groups.remove(other))
+            parents[other] = target
+        }
+        keys.forEach { key -> owners[key] = target }
     }
 
     // A shared key can bridge contradictory provider identities. Never resolve that
     // conflict by whichever external ID happens to be written last.
-    return groups.flatMap { group ->
+    return groups.values.flatMap { group ->
         val conflicting = group.flatMap { it.identityKeys() }
             .groupBy({ it.first }, { it.second })
             .any { (_, ids) -> ids.distinct().size > 1 }

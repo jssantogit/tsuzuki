@@ -205,6 +205,27 @@ class CatalogModelTest {
     }
 
     @Test
+    fun `indexed exact identity bridge keeps the earliest provider as representative`() {
+        val first = CatalogItem("mal", "1", "First", externalIds = mapOf("kitsu" to "10"))
+        val unrelated = CatalogItem("mal", "2", "Unrelated")
+        val other = CatalogItem("mangaupdates", "3", "Other spelling")
+        val bridge = CatalogItem(
+            "bangumi",
+            "4",
+            "Bridge",
+            externalIds = mapOf("kitsu" to "10", "mangaupdates" to "3"),
+        )
+        val merged = mergeCatalogItemsByVerifiedIdentity(listOf(first, unrelated, other, bridge))
+        merged.map { it.provider to it.providerId } shouldBe listOf("mal" to "1", "mal" to "2")
+        merged.first().externalIds shouldBe mapOf(
+            "mal" to "1",
+            "kitsu" to "10",
+            "bangumi" to "4",
+            "mangaupdates" to "3",
+        )
+    }
+
+    @Test
     fun `conflicting verified mapping never collapses distinct native works through a bridge`() {
         val first = CatalogItem("mal", "1", "Naruto", externalIds = mapOf("kitsu" to "shared"))
         val bridge = CatalogItem("kitsu", "shared", "Naruto", externalIds = mapOf("mal" to "2"))
