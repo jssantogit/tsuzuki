@@ -506,7 +506,7 @@ private fun BrowseFolderRow(
 }
 
 @Composable
-private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit, onSave: (() -> Unit)?) {
+internal fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit, onSave: (() -> Unit)?) {
     val colors = defaultSkinColors()
     val title = item.preferredDisplayTitle()
     val saveLabel = stringResource(MR.strings.add_to_library)

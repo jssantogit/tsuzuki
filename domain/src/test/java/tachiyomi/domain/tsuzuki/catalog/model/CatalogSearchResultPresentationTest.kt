@@ -151,6 +151,46 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `multiple works consolidate without Shikimori while unrelated rows stay secondary`() {
+        val primary = naruto.copy(
+            provider = "kitsu",
+            providerId = "35",
+            startDate = "1999",
+            externalIds = mapOf("mal" to "11"),
+        )
+        val mal = naruto.copy(
+            providerId = "11",
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+        )
+        val updates = primary.copy(
+            provider = "mangaupdates",
+            providerId = "main",
+            externalIds = emptyMap(),
+            title = "ナルト",
+            titles = mapOf("en" to "Naruto"),
+            authors = listOf("Kishimoto Masashi"),
+        )
+        val related = sequel.copy(startDate = "2015", authors = mal.authors)
+        val relatedPeer = related.copy(
+            provider = "bangumi",
+            providerId = "gaiden",
+            title = "Gaiden",
+            titles = mapOf("en" to "Naruto Gaiden"),
+        )
+        val novel = related.copy(providerId = "novel", format = CatalogItemFormat.NOVEL)
+        val unrelated = naruto.copy(providerId = "other", title = "Unrelated Work")
+        val merged = mergeCatalogItemsByVerifiedIdentity(
+            listOf(primary, mal, updates, related, relatedPeer, novel, unrelated),
+        )
+        val results = collapseCorroboratedSearchDuplicates(merged)
+        results.map { it.providerId } shouldBe listOf("35", related.providerId, "novel", "other")
+        results.first().externalIds["mal"] shouldBe "11"
+        results.first().externalIds["mangaupdates"] shouldBe null
+        secondaryUnrelatedSearchResults("Naruto", results) shouldBe listOf(results.last())
+    }
+
+    @Test
     fun `alternate names corroborate duplicate records without requiring same display title`() {
         val first = naruto.copy(startDate = "1999", authors = listOf("Masashi Kishimoto"))
         val alternate = first.copy(

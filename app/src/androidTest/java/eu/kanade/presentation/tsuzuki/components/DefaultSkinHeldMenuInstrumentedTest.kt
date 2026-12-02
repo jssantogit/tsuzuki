@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.collections.CatalogGridItem
+import eu.kanade.presentation.tsuzuki.search.SearchCompactCard
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.tachiyomi.DefaultSkinValidationActivity
 import org.junit.Assert.assertEquals
@@ -25,6 +27,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.i18n.MR
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Exercises the production held-menu host with actual Android touch events. */
@@ -73,6 +77,80 @@ class DefaultSkinHeldMenuInstrumentedTest {
         rule.waitForIdle()
         menu.assertDoesNotExist()
         assertEquals(0, edited.get())
+        assertEquals(0, opened.get())
+        card.performClick()
+        assertEquals(1, opened.get())
+    }
+
+    @Test
+    fun searchWorkMenuSavesWithoutNavigating() {
+        assertWorkMenuSave(inCollection = false)
+    }
+
+    @Test
+    fun collectionWorkMenuSavesWithoutNavigating() {
+        assertWorkMenuSave(inCollection = true)
+    }
+
+    @Test
+    fun compactOverflowFitsShortLabelsAndKeepsRowsTappable() {
+        rule.runOnUiThread {
+            rule.activity.setValidationContent(sceneId = "compact-overflow", dark = true) {
+                Box(Modifier.fillMaxSize().padding(24.dp)) {
+                    Box(Modifier.align(Alignment.TopEnd).width(48.dp).height(48.dp)) {
+                        DefaultSkinContextMenu(expanded = true, onDismissRequest = {}) {
+                            DefaultSkinContextMenuItem("Importar", null) {}
+                            DefaultSkinContextMenuItem("Exportar", null) {}
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val menu = rule.onNodeWithTag("default-skin-compact-overflow", useUnmergedTree = true)
+        val width = menu.fetchSemanticsNode().boundsInRoot.width
+        val maximum = with(rule.density) { 208.dp.toPx() }
+        assertTrue("Short menu must be narrower than the previous minimum", width < maximum)
+        rule.onNodeWithText("Importar").assertHasClickAction()
+        rule.onNodeWithText("Exportar").assertHasClickAction()
+    }
+
+    private fun assertWorkMenuSave(inCollection: Boolean) {
+        opened.set(0)
+        edited.set(0)
+        val work = CatalogItem("fixture", "1", "Fixture Work")
+        val saveLabel = rule.activity.getString(MR.strings.add_to_library.resourceId)
+        rule.runOnUiThread {
+            rule.activity.setValidationContent(sceneId = "held-work", dark = true) {
+                DefaultSkinHeldMenuHost {
+                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.width(128.dp)) {
+                            if (inCollection) {
+                                CatalogGridItem(
+                                    item = work,
+                                    onClick = { opened.incrementAndGet() },
+                                    onSave = { edited.incrementAndGet() },
+                                )
+                            } else {
+                                SearchCompactCard(
+                                    item = work,
+                                    onClick = { opened.incrementAndGet() },
+                                    onSave = { edited.incrementAndGet() },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val card = rule.onNodeWithText(work.title)
+        card.performTouchInput { longClick() }
+        rule.onNodeWithTag("held-context-actions", useUnmergedTree = true).assertExists()
+        assertEquals(0, opened.get())
+        rule.onNodeWithText(saveLabel).assertHasClickAction().performClick()
+        rule.waitForIdle()
+        assertEquals(1, edited.get())
         assertEquals(0, opened.get())
         card.performClick()
         assertEquals(1, opened.get())
