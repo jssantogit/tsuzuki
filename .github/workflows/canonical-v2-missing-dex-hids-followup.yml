@@ -25,6 +25,7 @@ jobs:
           gh api repos/$GH_REPO/actions/artifacts/15606452411 | jq -e '.expired==false and .workflow_run.id==46887402453 and .name=="missing-dex-hids" and .digest=="sha256:63b42d7907d3965d27dead85eda0477e289823799863a40ff2f46db581ce788c"'
           gh api repos/$GH_REPO/actions/artifacts/15606452411/zip > /tmp/prior.zip
           echo '63b42d7907d3965d27dead85eda0477e289823799863a40ff2f46db581ce788c  /tmp/prior.zip' | sha256sum -c -
+          mkdir -p inputs/prior
           unzip -q /tmp/prior.zip -d inputs/prior
       - name: Test exact candidate validation and fail-closed pagination
         run: python3 .github/scripts/audit_mangadex_missing_hids_followup.py --selftest
