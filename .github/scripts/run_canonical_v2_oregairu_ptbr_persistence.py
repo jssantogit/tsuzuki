@@ -89,10 +89,36 @@ def stage():
     receipt = receipts["works"][INDEX - 1]
     assert candidate["eligible"] is True and candidate["catalog"] == receipt["catalog"]
     owner = candidate["catalog"]
-    assert owner in ("mal", "kitsu"), "Historical owner requires independent crosswalk review"
-    expected_owner = sha(f"{owner}:{editorial['catalog'][owner]}".encode())
-    assert receipt["identityDigest"] == expected_owner
+    assert owner in ("mal", "kitsu", "shikimori", "mangaupdates")
     assert receipt["creatorDigests"] == candidate["creatorDigests"]
+    assert receipt["creatorDigests"]
+    assert all(len(d) == 64 and all(c in "0123456789abcdef" for c in d)
+               for d in [receipt["identityDigest"], *receipt["creatorDigests"]])
+    OUT.mkdir(exist_ok=True)
+    # Recover only the original attested provenance. An equal numeric ID in a
+    # different namespace is NOT itself a published crosswalk.
+    from mangaall_research_cohort import creator_key
+    known = {name: sha(" ".join(creator_key(name)).encode())
+             for _, name in editorial["catalog"]["credits"]}
+    report = dict(caseId=CASE, historicalOwner=owner,
+                  historicalOwnerDigest=receipt["identityDigest"],
+                  historicalRunId=receipt.get("runId"),
+                  originalPlanSha256=sha(plan_raw),
+                  historicalCreatorDigests=receipt["creatorDigests"],
+                  corroboratedCreatorDigests=known,
+                  allCorroboratedCreatorsPresent=set(known.values()) <= set(receipt["creatorDigests"]),
+                  candidateShikimoriMalIdDigestMatch=(owner == "shikimori" and
+                      receipt["identityDigest"] == sha(b"shikimori:80091")),
+                  ownerCrosswalk="NOT_ESTABLISHED",
+                  canonicalPromotion=False, providerRequests=0)
+    if owner in ("mal", "kitsu"):
+        expected_owner = sha(f"{owner}:{editorial['catalog'][owner]}".encode())
+        if receipt["identityDigest"] == expected_owner:
+            report["ownerCrosswalk"] = "EXACT_ATTESTED_OWNER"
+    (OUT / "owner-diagnostic.json").write_bytes(encode(report))
+    print("OREGAIRU_OWNER_DIAGNOSTIC|" + json.dumps(report, sort_keys=True))
+    assert report["ownerCrosswalk"] == "EXACT_ATTESTED_OWNER", "Historical owner requires independent crosswalk review"
+    expected_owner = receipt["identityDigest"]
     # Never rewrite the attested identity, creator requirements or the locked corpus.
     plan["works"] = [r if r["index"] == INDEX else dict(index=r["index"], eligible=False)
                      for r in plan["works"]]

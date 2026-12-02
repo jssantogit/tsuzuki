@@ -41,6 +41,13 @@ jobs:
           python3 .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py --stage
           python3 -m py_compile .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: oregairu-ptbr-owner-diagnostic
+          path: oregairu-ptbr-persistence/owner-diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 90
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: oregairu-ptbr-persistence-preflight
           path: |
