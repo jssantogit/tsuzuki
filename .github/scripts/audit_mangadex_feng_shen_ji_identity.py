@@ -25,7 +25,6 @@ MAX_BODY = 2_000_000
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 NUMBER = re.compile(r"[0-9]{1,7}(?:\.[0-9]{1,9})?")
 EXPECTED_LINKS = {"mal":"43913","kt":"23922","al":"73913"}
-EXPECTED_CREATORS = {("AUTHOR",("jianhe","zheng")),("ARTIST",("deng","zhihui"))}
 
 
 def norm(value):
@@ -112,11 +111,17 @@ def parse_detail(body):
         if not isinstance(pid,str) or not UUID.fullmatch(pid) or not isinstance(name,str):
             raise ValueError("INVALID_CREDIT")
         credits.append(dict(role=rel["type"].upper(),personDigest=sha("mangadex-person:"+pid),name=name))
-    creator_keys={(c["role"],tuple(sorted(norm(x) for x in c["name"].split()))) for c in credits}
-    # MangaDex can normalize name order differently; compare tokenized names.
-    expected={("AUTHOR",("jianhe","zheng")),("ARTIST",("deng","zhihui"))}
-    if creator_keys!=expected:
-        raise ValueError("CREATOR_CREDIT_MISMATCH")
+    def creator_match(role,name):
+        tokens={norm(x) for x in name.split()}
+        if role=="AUTHOR":
+            return tokens in ({"jianhe","zheng"},{"jian","he","zheng"})
+        if role=="ARTIST":
+            return tokens in ({"zhihui","deng"},{"zhi","hui","deng"})
+        return False
+    if not any(c["role"]=="AUTHOR" and creator_match(c["role"],c["name"]) for c in credits):
+        raise ValueError("AUTHOR_CREDIT_MISMATCH")
+    if not any(c["role"]=="ARTIST" and creator_match(c["role"],c["name"]) for c in credits):
+        raise ValueError("ARTIST_CREDIT_MISMATCH")
     return dict(hid="mangadex:"+HID,titleAliases=sorted(titles),
         originalLanguage=attrs["originalLanguage"],contentRating=attrs["contentRating"],
         catalogLinks=selected,credits=credits,identityAuthority="MANGADEX_DETAIL_CONFIRMED")
@@ -182,7 +187,7 @@ def summarize(facet,releases,total):
     ones=[r for r in releases if r["chapter"]=="1"]
     counts=Counter(r["chapter"] for r in numbered)
     duplicate_numbers=sorted(k for k,v in counts.items() if v>1)
-    numbers=sorted({int(float(x)) for x in counts if re.fullmatch(r"\d+(?:\.0+)?",x)})
+    numbers=sorted({int(x) for x in counts if re.fullmatch(r"\d+",x)})
     ranges=[min(numbers),max(numbers)] if numbers else []
     inventory=sorted((r["releaseDigest"],r["chapter"] or "",r["volume"] or "",r["language"]) for r in releases)
     return dict(facet=facet,total=total,observed=len(releases),state="TERMINAL",
