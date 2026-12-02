@@ -103,8 +103,10 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 receipts += line
                 base.filter { it.isExactManga(query) }.forEach { row ->
                     val native = details[row.provider to row.providerId]
-                    val facts = "$profile/$query base=${row.evidenceSummary()} native=${native?.evidenceSummary() ?: "not-returned"}" +
-                        "|aliases=${evidence.creatorAliases[row.provider to row.providerId].orEmpty()}"
+                    val facts =
+                        "$profile/$query base=${row.evidenceSummary()} " +
+                            "native=${native?.evidenceSummary() ?: "not-returned"}" +
+                            "|aliases=${evidence.creatorAliases[row.provider to row.providerId].orEmpty()}"
                     Log.i("DefaultSkinLive", facts)
                     receipts += facts
                 }

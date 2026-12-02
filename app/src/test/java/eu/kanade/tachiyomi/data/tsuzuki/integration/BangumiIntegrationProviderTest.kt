@@ -9,6 +9,8 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
+import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
@@ -22,6 +24,27 @@ class BangumiIntegrationProviderTest {
         val provider = BangumiIntegrationProvider.forTest(FakeBangumiIntegrationApi())
 
         (provider as Any is UserListProvider) shouldBe true
+    }
+
+    @Test
+    fun `bangumi exposes creator aliases only through the exact native work ID`() = runTest {
+        val alias = CatalogCreatorAliasEvidence(
+            workExternalId = "3510",
+            creatorExternalId = "290",
+            role = tachiyomi.domain.tsuzuki.integration.CreatorCreditRole.AUTHOR,
+            creditedName = "尾田栄一郎",
+            primaryName = "尾田栄一郎",
+            aliases = listOf("Oda Eiichirou"),
+        )
+        val api = FakeBangumiIntegrationApi(creatorAliasesById = mapOf(3510 to listOf(alias)))
+        val provider = BangumiIntegrationProvider.forTest(api)
+
+        (provider as Any is CreatorAliasProvider) shouldBe true
+        (provider as CreatorAliasProvider).creatorAliases("3510").getOrThrow() shouldBe listOf(alias)
+        api.creatorAliasRequests shouldContainExactly listOf(3510)
+
+        (provider as CreatorAliasProvider).creatorAliases("not-a-number").isFailure shouldBe true
+        api.creatorAliasRequests shouldContainExactly listOf(3510)
     }
 
     @Test
@@ -142,8 +165,10 @@ class BangumiIntegrationProviderTest {
         private val browseResults: List<TrackSearch> = emptyList(),
         private val searchResults: List<TrackSearch> = emptyList(),
         private val detailsById: Map<Int, TrackSearch> = emptyMap(),
+        private val creatorAliasesById: Map<Int, List<CatalogCreatorAliasEvidence>> = emptyMap(),
     ) : BangumiIntegrationApi {
         val browseRequests = mutableListOf<Triple<String, Int, Int>>()
+        val creatorAliasRequests = mutableListOf<Int>()
 
         override suspend fun search(query: String): List<TrackSearch> = searchResults
 
@@ -158,6 +183,11 @@ class BangumiIntegrationProviderTest {
 
         override suspend fun getMangaDetails(id: Int): TrackSearch =
             detailsById[id] ?: error("Missing Bangumi fixture for id=$id")
+
+        override suspend fun getCreatorAliases(id: Int): List<CatalogCreatorAliasEvidence> {
+            creatorAliasRequests += id
+            return creatorAliasesById[id].orEmpty()
+        }
     }
 
     private fun track(id: Long, title: String, score: Double): TrackSearch =
