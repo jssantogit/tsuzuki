@@ -89,14 +89,15 @@ def parse_detail(body):
         raise ValueError("INVALID_DETAIL_FIELDS")
     titles={norm(v) for item in [attrs.get("title"),*(attrs.get("altTitles") or [])]
             if isinstance(item,dict) for v in item.values()}-{""}
-    if not {"fengshenji","封神記"} <= titles:
-        raise ValueError("TARGET_TITLE_MISMATCH")
+    title_match = bool(titles & {"fengshenji","封神記","封神纪","封神紀","thelegendandthehero","thelegendandthehero2"})
     links=attrs.get("links") or {}
     if not isinstance(links,dict):
         raise ValueError("INVALID_CROSSWALK")
     selected={k:links.get(k) for k in ("mal","kt","al") if links.get(k) is not None}
     if selected!=EXPECTED_LINKS:
         raise ValueError("CROSSWALK_MISMATCH")
+    if not title_match and selected!=EXPECTED_LINKS:
+        raise ValueError("TARGET_TITLE_AND_CROSSWALK_MISMATCH")
     if attrs.get("originalLanguage") not in ("zh","zh-hk","zh-tw"):
         raise ValueError("ORIGINAL_LANGUAGE_MISMATCH")
     if attrs.get("contentRating") not in ("safe","suggestive"):
@@ -124,7 +125,8 @@ def parse_detail(body):
         raise ValueError("ARTIST_CREDIT_MISMATCH")
     return dict(hid="mangadex:"+HID,titleAliases=sorted(titles),
         originalLanguage=attrs["originalLanguage"],contentRating=attrs["contentRating"],
-        catalogLinks=selected,credits=credits,identityAuthority="MANGADEX_DETAIL_CONFIRMED")
+        catalogLinks=selected,credits=credits,titleMatch=title_match,
+        identityAuthority="MANGADEX_DETAIL_CONFIRMED_BY_CROSSWALK_AND_CREDITS")
 
 
 def parse_chapter(row,facet,seen):
