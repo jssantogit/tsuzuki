@@ -92,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/test_canonical_v2_pending_partition.py
-          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2UnboundInventoryTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :data:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*CanonicalV2SourceDiscoveryTest' --tests '*CanonicalV2UnboundInventoryTest' --tests '*CollectProviderReadingEvidenceTest' :data:testDebugUnitTest --tests '*ProviderReadingBindingRepositoryImplTest' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -111,6 +111,7 @@ jobs:
           path: |
             domain/build/test-results/testDebugUnitTest/
             core/common/build/test-results/testDebugUnitTest/
+            data/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:

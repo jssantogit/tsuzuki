@@ -404,6 +404,78 @@ class ProviderReadingBindingRepositoryImplTest {
     }
 
     @Test
+    fun `same MangaDex HID and canonical chapter keep separate language release preferences`() = runBlocking<Unit> {
+        val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
+        val selections = MangaAllSourceSelectionRepositoryImpl(database)
+        val en = ProviderBindingRef(
+            ProviderId("app.tsuzuki.mangaall"),
+            "en",
+            "mangadex:12345678-1234-1234-1234-123456789abc",
+        )
+        val pt = en.copy(facetId = "pt-br")
+        driver.execute(
+            null,
+            """
+            INSERT INTO tsuzuki_canonical_chapters
+            (id, canonical_title_id, display_number, type, base_number, confidence, created_at, updated_at)
+            VALUES ('chapter-1', 'title', '1', 'REGULAR', 1, 1.0, 1, 1)
+            """.trimIndent(),
+            0,
+        ).await()
+        for (ref in listOf(en, pt)) {
+            portfolio.observe(
+                ProviderWorkSourceAssociation(
+                    canonicalTitleId = "title",
+                    ref = ref,
+                    workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+                    editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+                    observedAt = 10L,
+                ),
+            ) shouldBe true
+        }
+        val english = "mangadex:12345678-1234-1234-1234-123456789001"
+        val portuguese = "mangadex:12345678-1234-1234-1234-123456789002"
+        val alternate = "mangadex:12345678-1234-1234-1234-123456789003"
+        val releases = listOf(en to english, pt to portuguese, pt to alternate)
+        for ((ref, release) in releases) {
+            driver.execute(
+                null,
+                """
+                INSERT INTO tsuzuki_chapter_evidence
+                (id, canonical_title_id, producer_kind, producer_id, external_chapter_key, raw_label,
+                raw_number, observed_at, confidence, authority_class, mapped_canonical_chapter_id, raw_metadata)
+                VALUES ('$release', 'title', 'PROVIDER', '${ref.evidenceProducerId()}',
+                '$release', 'Chapter 1', 1, 1, 1.0, 'PROVIDER_PROVISIONAL', 'chapter-1', X'')
+                """.trimIndent(),
+                0,
+            ).await()
+        }
+        val choices = releases.map { (ref, release) ->
+            ProviderChapterReadingOption(
+                canonicalChapterId = "chapter-1",
+                bindingId = "work-source",
+                providerId = ref.providerId,
+                facetId = ref.facetId,
+                externalWorkId = ref.externalWorkId,
+                providerChapterId = release,
+            )
+        }
+        selections.select(MangaAllSourceSelection("title", en, 20L)) shouldBe true
+        selections.select(MangaAllSourceSelection("title", pt, 21L)) shouldBe true
+        selections.selectRelease("title", choices[0], 22L) shouldBe true
+        selections.selectRelease("title", choices[1], 23L) shouldBe true
+        selections.selectRelease("title", choices[0].copy(facetId = "pt-br"), 24L) shouldBe false
+        val restored = MangaAllSourceSelectionRepositoryImpl(database)
+        restored.getRelease("title", "chapter-1", en) shouldBe english
+        restored.getRelease("title", "chapter-1", pt) shouldBe portuguese
+        restored.getRelease("title", "chapter-1", pt.copy(facetId = "pt")) shouldBe null
+        restored.getRelease("title", "chapter-1", pt.copy(facetId = "es")) shouldBe null
+        restored.selectRelease("title", choices[2], 25L) shouldBe true
+        restored.getRelease("title", "chapter-1", en) shouldBe english
+        restored.getRelease("title", "chapter-1", pt) shouldBe alternate
+    }
+
+    @Test
     fun `catalog source preference cannot reuse an old work proof`() = runBlocking<Unit> {
         val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
         val selections = MangaAllSourceSelectionRepositoryImpl(database)

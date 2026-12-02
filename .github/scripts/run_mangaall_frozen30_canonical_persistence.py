@@ -89,7 +89,9 @@ def adb(*args, check=True, timeout=120):
                           stderr=subprocess.STDOUT, timeout=timeout, check=check)
 
 
-def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False):
+def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False, reading_facet="en"):
+    if reading_facet not in ("en", "pt-br"):
+        raise ValueError("UNSUPPORTED_READING_FACET")
     indices = expected_indices(shard, focused)
     rows = {}
     invalid = 0
@@ -107,16 +109,21 @@ def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=No
             invalid += 1
             continue
         rows[index] = status
-    pids = re.findall(r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)", log)
+    pids = re.findall(
+        r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)"
+        r"(?:\|facet=(en|pt-br))?(?=\s|$)", log,
+    )
     pid = None
-    if len(pids) == 1 and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0:
+    if (len(pids) == log.count("MANGAALL_CANONICAL_PROCESS|") == 1
+            and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0
+            and (pids[0][3] or "en") == reading_facet):
         pid = int(pids[0][2])
     else:
         invalid += 1
     expected = "COLLECTED" if phase == "COLLECT" else "RESTORED"
     complete = (process_ok and invalid == 0 and set(rows) == indices
                 and all(status == expected for status in rows.values()))
-    return {"phase": phase, "processOk": process_ok, "invalid": invalid, "pid": pid,
+    return {"phase": phase, "readingFacet": reading_facet, "processOk": process_ok, "invalid": invalid, "pid": pid,
             "complete": complete,
             "works": [{"index": i, "catalog": owners.get(i) if owners is not None else catalog,
                        "status": rows.get(i, "NOT_OBSERVED")} for i in sorted(indices)]}
@@ -489,7 +496,10 @@ def invoke(shard, phase, catalog, reader=False, focused=False, cohort=None, read
     return parsed
 
 
-def evaluate(shard, collect, restore, force_stopped, catalog="mangaupdates", reader=False, focused=False, cohort=None):
+def evaluate(shard, collect, restore, force_stopped, catalog="mangaupdates", reader=False, focused=False, cohort=None, reading_facet="en"):
+    if reading_facet not in ("en", "pt-br"):
+        raise ValueError("UNSUPPORTED_READING_FACET")
+    facet_match = (collect.get("readingFacet", "en") == restore.get("readingFacet", "en") == reading_facet)
     restart = (force_stopped and collect["pid"] is not None and restore["pid"] is not None
                and collect["pid"] != restore["pid"])
     return {
@@ -497,7 +507,8 @@ def evaluate(shard, collect, restore, force_stopped, catalog="mangaupdates", rea
         "catalogSource": catalog, "planSha256": scope(catalog, cohort)[1],
         "scope": receipt_scope(focused, cohort),
         "restartObserved": restart,
-        "outcome": "PASS" if restart and collect["complete"] and restore["complete"]
+        "readingFacet": reading_facet,
+        "outcome": "PASS" if restart and facet_match and collect["complete"] and restore["complete"]
             and (not reader or restore.get("reader", {}).get("complete") is True) else "RED",
         "readerProbe": "RESTORED_FIRST_PAGE" if reader else "NOT_TESTED",
         "collect": {k: v for k, v in collect.items() if k != "pid"},
@@ -592,6 +603,7 @@ def aggregate(catalog, reader=False, focused=False, cohort=None):
         expected = sorted(expected_indices(shard, focused))
         if (report.get("schemaVersion") != 1 or report.get("corpusSha256") != (cohort.digest if cohort else DIGEST)
                 or report.get("catalogSource") != catalog or report.get("planSha256") != plan_digest
+                or report.get("readingFacet", "en") != "en"
                 or report.get("shard") != shard or report.get("outcome") != "PASS"
                 or report.get("restartObserved") is not True
                 or report.get("scope") != receipt_scope(focused, cohort)):
@@ -647,6 +659,13 @@ def selftest():
     valid = ("MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT|index=5|outcome=COLLECTED|catalog=mangaupdates\n"
              "MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123")
     assert parse_phase(valid, 0, "COLLECT", True, focused="japanese2")["complete"]
+    scoped = valid + "|facet=pt-br"
+    assert parse_phase(scoped, 0, "COLLECT", True, focused="japanese2", reading_facet="pt-br")["complete"]
+    assert not parse_phase(scoped, 0, "COLLECT", True, focused="japanese2")["complete"]
+    assert not parse_phase(valid, 0, "COLLECT", True, focused="japanese2", reading_facet="pt-br")["complete"]
+    assert not parse_phase(scoped + "|facet=en", 0, "COLLECT", True, focused="japanese2")["complete"]
+    assert not parse_phase(valid + "|facet=pt", 0, "COLLECT", True, focused="japanese2")["complete"]
+    assert not parse_phase(valid + "|facet=es", 0, "COLLECT", True, focused="japanese2")["complete"]
     assert not parse_phase(valid.replace("index=5", "index=6"), 0, "COLLECT", True, focused="japanese2")["complete"]
     credit = "MANGAALL_REQUIRED_CREDITS|index=1|source=MANGADEX|required=2|matched=1|observed=1|count=3"
     assert collect_required_credits(credit, 0)[0]["matched"] == 1

@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.tsuzuki.integration.ShikimoriIntegrationProvider
 import eu.kanade.tachiyomi.data.tsuzuki.integration.ShikimoriRequestGate
 import eu.kanade.tachiyomi.provider.reading.ActiveProviderScriptPackage
 import eu.kanade.tachiyomi.provider.reading.ActiveProviderScriptPackageSource
+import eu.kanade.tachiyomi.provider.reading.ProviderPackageCapabilityInvoker
 import eu.kanade.tachiyomi.provider.reading.ScriptProviderReadingGateway
 import eu.kanade.tachiyomi.provider.runtime.ProviderHostInvocationFactory
 import eu.kanade.tachiyomi.provider.runtime.ProviderRuntimeClient
@@ -171,6 +172,15 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val readerMode = args.getString("mangaAllCanonicalReaderProbe") ?: "0"
         require(readerMode in setOf("0", "1"))
         val creditAudit = phase == "CREDIT_AUDIT"
+        val readingFacet = args.getString("mangaAllCanonicalReadingFacet") ?: "en"
+        require(readingFacet in setOf("en", "pt-br"))
+        require(
+            readingFacet == "en" ||
+                (
+                    !creditAudit && cohort == "fv30a" && profile == "ja" &&
+                        args.getString("mangaAllCanonicalFacetOptIn") == "I_ACCEPT_EXACT_OREGAIRU_PTBR"
+                    ),
+        )
         require(!creditAudit || args.getString("mangaAllCreditAuditOptIn") == "PUBLIC_CREDITS_ONLY")
         val shard = requireNotNull(args.getString("mangaAllFrozen30Shard")).toInt()
         require(shard in 0..2)
@@ -286,12 +296,14 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             emptyList()
         }
 
-        val indices = if (historical) {
+        val eligibleIndices = if (historical) {
             profileIndices.filter { plan[it - 1].getValue("eligible").jsonPrimitive.content == "true" }
         } else {
             profileIndices
         }
+        val indices = if (readingFacet == "en") eligibleIndices else eligibleIndices.filter { it == 10 }
         require(indices.isNotEmpty())
+        require(readingFacet == "en" || indices == listOf(10))
 
         fun ownerScope(index: Int): String = if (catalogScope == "explicit_plan") {
             plan[index - 1].getValue("catalog").jsonPrimitive.content.also {
@@ -355,6 +367,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val manifest = parsed.manifest
         assertEquals("app.tsuzuki.mangaall", manifest.id)
         assertEquals(11L, manifest.version.code)
+        require(readingFacet in manifest.contentLanguages)
         if (japanese || profile == "ja") assertEquals("MangaAll — frozen 30 manga source research", manifest.name)
         if (profile == "ko") assertEquals("MangaAll — frozen 30 manhwa source research", manifest.name)
         if (profile == "zh") assertEquals("MangaAll — manhua source research", manifest.name)
@@ -378,14 +391,22 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     network = ProviderNetworkPermission(origins, localNetwork = false),
                 ),
                 settings = emptyList(),
-                contentLanguages = setOf("en"),
+                contentLanguages = setOf(readingFacet),
             ),
             lifecycleStatus = ProviderLifecycleStatus.ENABLED,
-            facets = listOf(ProviderFacetRef(id, "en")),
-            configurationFingerprint = "frozen30-canonical-research",
+            facets = listOf(ProviderFacetRef(id, readingFacet)),
+            configurationFingerprint = if (readingFacet == "en") {
+                "frozen30-canonical-research"
+            } else {
+                "frozen30-canonical-research-$readingFacet"
+            },
         )
         val registry = DefaultProviderRegistry(registrations = { listOf(registration) })
         val runtimeRoot = File(context.cacheDir, "mangaall-frozen30-canonical-runtime${if (mixed) "-$profile" else ""}")
+        val runtimeClient = ProviderRuntimeClient(
+            context = context,
+            hostInvocationFactory = ProviderHostInvocationFactory(context = context, storageRoot = runtimeRoot),
+        )
         val actualGateway = ScriptProviderReadingGateway(
             registry = registry,
             packageSource = ActiveProviderScriptPackageSource { requested ->
@@ -395,10 +416,28 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     ActiveProviderScriptPackage(repositoryId, manifest.version.code, bytes, parsed)
                 }
             },
-            runtimeClient = ProviderRuntimeClient(
-                context = context,
-                hostInvocationFactory = ProviderHostInvocationFactory(context = context, storageRoot = runtimeRoot),
-            ),
+            invokePackage = ProviderPackageCapabilityInvoker { request, packageBytes, inputJson, hostPolicy ->
+                val policy = if (readingFacet == "en") {
+                    hostPolicy
+                } else {
+                    // The PT-BR lane must never contact MangaDot, including through native Host services.
+                    hostPolicy.copy(
+                        networkOrigins = hostPolicy.networkOrigins.intersect(setOf("https://api.mangadex.org")),
+                        browserOrigins = emptySet(),
+                        allowLocalNetwork = false,
+                        mangaAllChapterSnapshotEnabled = false,
+                        allowedSecrets = emptySet(),
+                        directP2pEnabled = false,
+                        approvedP2pSelection = null,
+                    )
+                }
+                runtimeClient.invokePackage(
+                    request.copy(hostModules = policy.allowedHostModules()),
+                    packageBytes,
+                    inputJson,
+                    policy,
+                )
+            },
         )
         val inventoryAudit = CanonicalHidInventoryAudit()
         val gateway = object : ProviderReadingGateway by actualGateway {
@@ -607,6 +646,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 workSourceAssociationRepository = associations,
                 provisionalCursorRepository = cursors,
                 nativeMangaDotPortfolioResearch = catalogScope == "explicit_plan",
+                researchSourceIds = if (readingFacet == "en") setOf("mangadex", "mangadot") else setOf("mangadex"),
                 researchTitleQueryBatch = batch,
                 researchCreatorReferences = references,
                 researchRequiredCreatorGroups = creatorGroups,
@@ -645,6 +685,12 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val select = SelectMangaAllSource(associations, selections, catalogReaderResearch)
 
         suspend fun verifiedOption(titleId: String, option: ProviderChapterReadingOption): Boolean {
+            if (option.facetId != readingFacet) return false
+            if (readingFacet == "pt-br" &&
+                (option.externalWorkId != OREGAIRU_HID || hash(option.providerChapterId) != OREGAIRU_RELEASE)
+            ) {
+                return false
+            }
             val association = associations.get(option.bindingRef()) ?: return false
             if (association.canonicalTitleId != titleId ||
                 association.editionQualification != ProviderSourceEditionQualification.UNRESOLVED
@@ -668,7 +714,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             japanese -> "mangaall-japanese-manga-30"
             else -> "mangaall-frozen30"
         }
-        val receipts = File(context.filesDir, "$receiptNamespace-canonical-receipts-$catalogScope").apply { mkdirs() }
+        val facetNamespace = if (readingFacet == "en") receiptNamespace else "$receiptNamespace-$readingFacet"
+        val receipts = File(context.filesDir, "$facetNamespace-canonical-receipts-$catalogScope").apply { mkdirs() }
 
         suspend fun fingerprint(titleId: String, catalogName: String, index: Int): String? {
             val title = titles.getById(titleId) ?: return null
@@ -694,7 +741,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
                     it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
             }.singleOrNull() ?: return null
-            val option = selected.execute(one.id, "en") ?: return null
+            val option = selected.execute(one.id, readingFacet) ?: return null
             if (!verifiedOption(titleId, option)) return null
             if (option.catalogWorkFingerprint != null &&
                 catalogReaderResearch?.permitsDelivery(titleId, option) != true
@@ -727,7 +774,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 )
                 add(one.id)
                 add(option.readerSourceKey)
-                addAll(selected.options(one.id, "en").map { it.readerSourceKey }.sorted())
+                if (readingFacet != "en") add(readingFacet)
+                addAll(selected.options(one.id, readingFacet).map { it.readerSourceKey }.sorted())
                 addAll(
                     chapterRows.map {
                         listOf(it.id, it.sortKey, it.confirmation.name).joinToString("\u0000")
@@ -1046,7 +1094,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                                                 titles = listOf(query),
                                                 cursor = cursor,
                                                 coverageEvidenceVersion = 1,
-                                                requestedLanguage = "en",
+                                                requestedLanguage = readingFacet,
                                             ),
                                         )
                                     }
@@ -1059,7 +1107,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                                     for (candidate in page.items) {
                                         val assessment = ProviderWorkSourcePortfolio.assess(
                                             id,
-                                            "en",
+                                            readingFacet,
                                             query,
                                             verifiedNames,
                                             listOf(candidate),
@@ -1178,7 +1226,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     // are not transport gaps; do not retry to hide ambiguity.
                     if (observed.size > 1) break
                     if (inventoryMode == "0" &&
-                        observed.singleOrNull()?.let { resolver.options(it.id).isNotEmpty() } == true
+                        observed.singleOrNull()?.let { chapter ->
+                            resolver.options(chapter.id).any { it.facetId == readingFacet }
+                        } == true
                     ) {
                         break
                     }
@@ -1194,7 +1244,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             val chapterRows = chapters.getByCanonicalTitleId(titleId)
             val chapterOnes = exactChapterOnes()
             val one = chapterOnes.singleOrNull()
-            val options = if (one == null) emptyList() else resolver.options(one.id)
+            val options = if (one == null) emptyList() else resolver.options(one.id).filter { it.facetId == readingFacet }
             val sourceRows = associations.getByTitle(titleId)
             val mappedRows = evidence.getByCanonicalTitleId(titleId)
             val verifiedSources = sourceRows.filter {
@@ -1207,6 +1257,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     .groupBy { it.identity }.values.any { it.size > 1 }
                 for (source in sourceRows) {
                     val ref = source.ref
+                    if (ref.facetId != readingFacet) continue
                     val sourceId = ref.externalWorkId.substringBefore(':')
                     if (sourceId !in setOf("mangadex", "mangadot")) continue
                     val authorized = source.editionQualification == ProviderSourceEditionQualification.UNRESOLVED &&
@@ -1407,7 +1458,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 if (!selected.rememberRelease(option, System.currentTimeMillis())) {
                     return "SOURCE_SELECTION_FAILED"
                 }
-                if (selected.execute(one.id, "en")?.readerSourceKey != option.readerSourceKey) {
+                if (selected.execute(one.id, readingFacet)?.readerSourceKey != option.readerSourceKey) {
                     return "SOURCE_SELECTION_FAILED"
                 }
             }
@@ -1425,7 +1476,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
                     it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
             }.singleOrNull() ?: return "CHAPTER_MISSING"
-            val option = selected.execute(chapter.id, "en") ?: return "SELECTED_OPTION_MISSING"
+            val option = selected.execute(chapter.id, readingFacet) ?: return "SELECTED_OPTION_MISSING"
+            if (!verifiedOption(titleId, option)) return "SELECTED_OPTION_MISSING"
             // The evidence is scoped to this exact restored binding and release.
             // Never export raw IDs, page URLs or authorization data.
             instrument.sendStatus(
@@ -1500,12 +1552,15 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         instrument.sendStatus(
             1,
             Bundle().apply {
-                putString("stream", "MANGAALL_CANONICAL_PROCESS|phase=$phase|shard=$shard|pid=${Process.myPid()}")
+                putString(
+                    "stream",
+                    "MANGAALL_CANONICAL_PROCESS|phase=$phase|shard=$shard|pid=${Process.myPid()}|facet=$readingFacet",
+                )
             },
         )
         var passed = 0
         for (index in indices) {
-            val titleId = "$receiptNamespace-canonical-$index"
+            val titleId = "$facetNamespace-canonical-$index"
             inventoryAudit.clear()
             acquisitionFacts.clear()
             lookupFailureFacts.clear()
@@ -1651,6 +1706,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private companion object {
+        const val OREGAIRU_HID = "mangadex:23b51846-bec4-41e4-a9a2-a034064d01eb"
+        const val OREGAIRU_RELEASE = "bb9f149b05def04d672cb08e7b4aeec661a754079d78b688b90cb5513f58fe83"
         const val CORPUS_SHA = "19996790a934514c7877447610ee09a9e0dd2bd8fe8b2c42ff46a7a5cfe64bd1"
         const val JAPANESE_CORPUS_SHA = "5fbf70722e1ed87e2d9847f6b138728115b77be14dae64ac9730cb72c9d1dcc9"
     }
