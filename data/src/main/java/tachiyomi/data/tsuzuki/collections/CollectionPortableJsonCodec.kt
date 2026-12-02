@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
@@ -131,6 +132,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
         folder.parentFolderId?.let { put("parentFolderId", it) }
         put("title", folder.title)
         put("tileFormat", folder.tileFormat.name)
+        put("hideTitle", folder.hideTitle)
         put("origin", folder.origin.name)
         put("sortOrder", folder.sortOrder)
         put("schemaVersion", folder.schemaVersion)
@@ -155,6 +157,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
             deletedAt = jsonObject.longOrNull("deletedAt"),
             tileFormat = jsonObject.stringOrNull("tileFormat")?.let(CollectionTileFormat::valueOf)
                 ?: CollectionTileFormat.WIDE,
+            hideTitle = jsonObject["hideTitle"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
 

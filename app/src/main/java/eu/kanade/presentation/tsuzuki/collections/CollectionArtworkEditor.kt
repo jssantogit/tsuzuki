@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
+import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
@@ -85,13 +86,18 @@ internal fun rememberCollectionArtworkFile(assetId: String?): File? {
 }
 
 @Composable
-internal fun CollectionArtworkImage(file: File, modifier: Modifier = Modifier) {
+internal fun CollectionArtworkImage(
+    file: File,
+    modifier: Modifier = Modifier,
+    onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
+) {
     MangaCoverFrame(
         data = file,
         contentDescription = null,
         modifier = modifier,
         shape = DefaultSkinShape.Control,
         contentScale = ContentScale.Crop,
+        onLoadEvent = onLoadEvent,
     )
 }
 

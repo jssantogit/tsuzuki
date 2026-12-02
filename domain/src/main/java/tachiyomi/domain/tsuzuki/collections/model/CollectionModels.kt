@@ -49,6 +49,7 @@ data class CollectionFolder(
     val deletedAt: Long? = null,
     val coverAssetId: String? = null,
     val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+    val hideTitle: Boolean = false,
 ) {
     init {
         require(coverAssetId == null || isCollectionArtworkId(coverAssetId)) { "Invalid collection artwork ID" }

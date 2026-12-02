@@ -1690,4 +1690,7 @@
     <string name="tsuzuki_collection_tile_wide">Wide</string>
     <string name="tsuzuki_collection_tile_square">Square</string>
     <string name="tsuzuki_collection_tile_poster">Poster</string>
+    <string name="tsuzuki_collection_tile_title">Card title</string>
+    <string name="tsuzuki_collection_tile_title_show">Show</string>
+    <string name="tsuzuki_collection_tile_title_hide">Hide</string>
 </resources>

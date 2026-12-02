@@ -25,6 +25,7 @@ data class HomeFolderTile(
     val title: String,
     val coverAssetId: String? = null,
     val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+    val hideTitle: Boolean = false,
 )
 
 data class HomeCollectionBrowse(

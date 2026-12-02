@@ -110,6 +110,7 @@ class ManageCollectionDefinitions internal constructor(
         parentFolderId: String? = null,
         coverAssetId: String? = null,
         tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+        hideTitle: Boolean = false,
     ): CollectionFolder {
         val collection = requireNotNull(store.getCollection(collectionId)) {
             "Collection $collectionId does not exist"
@@ -145,6 +146,7 @@ class ManageCollectionDefinitions internal constructor(
             updatedAt = now,
             coverAssetId = coverAssetId,
             tileFormat = tileFormat,
+            hideTitle = hideTitle,
         ).also { store.upsertFolder(it) }
     }
 

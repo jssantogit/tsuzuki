@@ -147,6 +147,7 @@ class CollectionsSyncAdapter(
                 // The current cloud protocol does not transport image objects yet.
                 coverAssetId = existing?.coverAssetId,
                 tileFormat = existing?.tileFormat ?: CollectionTileFormat.WIDE,
+                hideTitle = existing?.hideTitle ?: false,
             ),
         )
     }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
+import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.tsuzuki.collections.CollectionArtworkImage
 import eu.kanade.presentation.tsuzuki.collections.rememberCollectionArtworkFile
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
@@ -469,6 +472,17 @@ private fun CollectionHomeSection(
                 key = { folder -> folder.folderId },
             ) { folder ->
                 val coverFile = rememberCollectionArtworkFile(folder.coverAssetId)
+                var coverLoaded by remember(coverFile) { mutableStateOf(false) }
+                val showTitle = !folder.hideTitle || !coverLoaded
+                val onCoverLoad: (MangaCoverLoadEvent) -> Unit = remember(coverFile) {
+                    { event ->
+                        when (event) {
+                            is MangaCoverLoadEvent.Succeeded -> coverLoaded = true
+                            is MangaCoverLoadEvent.Failed -> coverLoaded = false
+                            else -> Unit
+                        }
+                    }
+                }
                 // The tile is the editorial surface, not an icon nested in a second card.
                 Box(
                     modifier = Modifier.width(
@@ -485,27 +499,34 @@ private fun CollectionHomeSection(
                                 listOf(colors.surfaceMuted, colors.surface),
                             ),
                         )
-                        .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) }),
+                        .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })
+                        .semantics { if (!showTitle) contentDescription = folder.title },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (coverFile != null) {
-                        CollectionArtworkImage(coverFile, Modifier.fillMaxSize())
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)))
+                        CollectionArtworkImage(coverFile, Modifier.fillMaxSize(), onLoadEvent = onCoverLoad)
+                        if (showTitle && coverLoaded) {
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)))
+                        }
                     }
-                    Text(
-                        text = folder.title,
-                        modifier = Modifier.padding(if (folder.tileFormat == CollectionTileFormat.POSTER) 6.dp else 12.dp),
-                        style = if (folder.tileFormat == CollectionTileFormat.WIDE) {
-                            MaterialTheme.typography.titleMedium
-                        } else {
-                            MaterialTheme.typography.bodyMedium
-                        },
-                        color = if (coverFile != null) Color.White else colors.foreground,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (showTitle) {
+                        Text(
+                            text = folder.title,
+                            modifier = Modifier.padding(
+                                if (folder.tileFormat == CollectionTileFormat.POSTER) 6.dp else 12.dp,
+                            ),
+                            style = if (folder.tileFormat == CollectionTileFormat.WIDE) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            },
+                            color = if (coverLoaded) Color.White else colors.foreground,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

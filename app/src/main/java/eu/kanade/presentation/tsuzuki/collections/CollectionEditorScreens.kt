@@ -419,6 +419,9 @@ internal fun FolderEditorScreen(
     var tileFormat by rememberSaveable(existing?.folder?.id, initialDraft) {
         mutableStateOf(existing?.folder?.tileFormat ?: initialDraft?.tileFormat ?: CollectionTileFormat.WIDE)
     }
+    var hideTitle by rememberSaveable(existing?.folder?.id, initialDraft) {
+        mutableStateOf(existing?.folder?.hideTitle ?: initialDraft?.hideTitle ?: false)
+    }
     var title by remember(existing?.folder?.id, initialDraft) { mutableStateOf(titleSeed) }
     var draftLists by remember(existing?.folder?.id, initialDraft) {
         mutableStateOf(
@@ -532,7 +535,8 @@ internal fun FolderEditorScreen(
             when {
                 editingPersisted -> {
                     if (normalizedTitle != existing.folder.title ||
-                        artwork.assetId != existing.folder.coverAssetId || tileFormat != existing.folder.tileFormat
+                        artwork.assetId != existing.folder.coverAssetId || tileFormat != existing.folder.tileFormat ||
+                        hideTitle != existing.folder.hideTitle
                     ) {
                         onAction(
                             CollectionsAction.RenameFolder(
@@ -540,6 +544,7 @@ internal fun FolderEditorScreen(
                                 title = normalizedTitle,
                                 coverAssetId = artwork.assetId,
                                 tileFormat = tileFormat,
+                                hideTitle = hideTitle,
                             ),
                         )
                     }
@@ -554,6 +559,7 @@ internal fun FolderEditorScreen(
                             lists = draftLists.map(DraftListEntry::draft),
                             coverAssetId = artwork.assetId,
                             tileFormat = tileFormat,
+                            hideTitle = hideTitle,
                         ),
                     )
                 }
@@ -565,6 +571,7 @@ internal fun FolderEditorScreen(
                             lists = draftLists.map(DraftListEntry::draft),
                             coverAssetId = artwork.assetId,
                             tileFormat = tileFormat,
+                            hideTitle = hideTitle,
                         ),
                     )
                 }
@@ -593,6 +600,21 @@ internal fun FolderEditorScreen(
                         label = stringResource(MR.strings.tsuzuki_collections_admin_folder_name),
                     )
                     CollectionArtworkEditor(artwork)
+                    EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_title))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DefaultSkinChoiceChip(
+                            text = stringResource(MR.strings.tsuzuki_collection_tile_title_show),
+                            selected = !hideTitle,
+                            onClick = { hideTitle = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        DefaultSkinChoiceChip(
+                            text = stringResource(MR.strings.tsuzuki_collection_tile_title_hide),
+                            selected = hideTitle,
+                            onClick = { hideTitle = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_format))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CollectionTileFormat.entries.forEach { format ->

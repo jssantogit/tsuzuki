@@ -81,6 +81,7 @@ data class CollectionFolderDraft(
     val lists: List<CollectionListDraft> = emptyList(),
     val coverAssetId: String? = null,
     val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+    val hideTitle: Boolean = false,
 )
 
 sealed interface CollectionsAction {
@@ -105,6 +106,7 @@ sealed interface CollectionsAction {
         val lists: List<CollectionListDraft> = emptyList(),
         val coverAssetId: String? = null,
         val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+        val hideTitle: Boolean = false,
     ) : CollectionsAction
 
     data class RenameFolder(
@@ -112,6 +114,7 @@ sealed interface CollectionsAction {
         val title: String,
         val coverAssetId: String? = folder.coverAssetId,
         val tileFormat: CollectionTileFormat = folder.tileFormat,
+        val hideTitle: Boolean = folder.hideTitle,
     ) : CollectionsAction
     data class DeleteFolder(val folderId: String) : CollectionsAction
     data class MoveFolder(val folder: CollectionFolder, val delta: Long) : CollectionsAction
@@ -334,12 +337,14 @@ class CollectionsScreenModel(
                 lists = action.lists,
                 coverAssetId = action.coverAssetId,
                 tileFormat = action.tileFormat,
+                hideTitle = action.hideTitle,
             )
             is CollectionsAction.RenameFolder -> renameFolder(
                 action.folder,
                 action.title,
                 action.coverAssetId,
                 action.tileFormat,
+                action.hideTitle,
             )
             is CollectionsAction.DeleteFolder -> deleteFolder(action.folderId)
             is CollectionsAction.MoveFolder -> moveFolder(action.folder, action.delta)
@@ -513,6 +518,7 @@ class CollectionsScreenModel(
                 sortOrder = folderIndex.toLong(),
                 coverAssetId = folderDraft.coverAssetId,
                 tileFormat = folderDraft.tileFormat,
+                hideTitle = folderDraft.hideTitle,
             )
             folderDraft.lists.forEachIndexed { listIndex, listDraft ->
                 manager.createUserList(
@@ -561,6 +567,7 @@ class CollectionsScreenModel(
         lists: List<CollectionListDraft>,
         coverAssetId: String? = null,
         tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+        hideTitle: Boolean = false,
     ) = launchAction {
         val collection = currentCollections().first { it.collection.id == collectionId }
         val siblingMax = collection.folders
@@ -575,6 +582,7 @@ class CollectionsScreenModel(
             parentFolderId = parentFolderId,
             coverAssetId = coverAssetId,
             tileFormat = tileFormat,
+            hideTitle = hideTitle,
         )
         lists.forEachIndexed { index, listDraft ->
             manager.createUserList(
@@ -595,10 +603,18 @@ class CollectionsScreenModel(
         title: String,
         coverAssetId: String? = folder.coverAssetId,
         tileFormat: CollectionTileFormat = folder.tileFormat,
+        hideTitle: Boolean = folder.hideTitle,
     ) = launchAction {
         val current = requireNotNull(store.getFolder(folder.id))
         require(current.deletedAt == null)
-        manager.updateUserFolder(current.copy(title = title, coverAssetId = coverAssetId, tileFormat = tileFormat))
+        manager.updateUserFolder(
+            current.copy(
+                title = title,
+                coverAssetId = coverAssetId,
+                tileFormat = tileFormat,
+                hideTitle = hideTitle,
+            ),
+        )
     }
 
     fun deleteFolder(folderId: String) = launchAction {

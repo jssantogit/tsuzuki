@@ -130,5 +130,6 @@ class GetConfiguredHomeSections(
         title = title,
         coverAssetId = coverAssetId,
         tileFormat = tileFormat,
+        hideTitle = hideTitle,
     )
 }

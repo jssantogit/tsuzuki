@@ -134,6 +134,7 @@ class CollectionStoreImpl(
                 deletedAt = folder.deletedAt,
                 coverAssetId = folder.coverAssetId,
                 tileFormat = folder.tileFormat.name,
+                hideTitle = folder.hideTitle,
             )
         }
     }
@@ -277,6 +278,7 @@ class CollectionStoreImpl(
         deletedAt: Long?,
         coverAssetId: String?,
         tileFormat: String,
+        hideTitle: Boolean,
     ): CollectionFolder = CollectionFolder(
         id = id,
         collectionId = collectionId,
@@ -291,6 +293,7 @@ class CollectionStoreImpl(
         deletedAt = deletedAt,
         coverAssetId = coverAssetId,
         tileFormat = CollectionTileFormat.valueOf(tileFormat),
+        hideTitle = hideTitle,
     )
 
     private fun mapList(
