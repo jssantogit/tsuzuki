@@ -9,7 +9,8 @@ CREATE TABLE tsuzuki_collections(
     revision INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    cover_asset_id TEXT
 );
 
 CREATE INDEX tsuzuki_collection_order_index
@@ -27,6 +28,7 @@ CREATE TABLE tsuzuki_folders(
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
+    cover_asset_id TEXT,
     FOREIGN KEY(collection_id) REFERENCES tsuzuki_collections(id) ON DELETE CASCADE,
     FOREIGN KEY(parent_folder_id) REFERENCES tsuzuki_folders(id) ON DELETE CASCADE,
     CHECK(parent_folder_id IS NULL OR parent_folder_id != id)
@@ -96,7 +98,8 @@ INSERT INTO tsuzuki_collections(
     revision,
     created_at,
     updated_at,
-    deleted_at
+    deleted_at,
+    cover_asset_id
 )
 VALUES (
     :id,
@@ -107,7 +110,8 @@ VALUES (
     :revision,
     :createdAt,
     :updatedAt,
-    :deletedAt
+    :deletedAt,
+    :coverAssetId
 )
 ON CONFLICT(id) DO UPDATE SET
     title = excluded.title,
@@ -116,7 +120,8 @@ ON CONFLICT(id) DO UPDATE SET
     schema_version = excluded.schema_version,
     revision = excluded.revision,
     updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at;
+    deleted_at = excluded.deleted_at,
+    cover_asset_id = excluded.cover_asset_id;
 
 getTsuzukiFolderById:
 SELECT *
@@ -149,7 +154,8 @@ INSERT INTO tsuzuki_folders(
     revision,
     created_at,
     updated_at,
-    deleted_at
+    deleted_at,
+    cover_asset_id
 )
 VALUES (
     :id,
@@ -162,7 +168,8 @@ VALUES (
     :revision,
     :createdAt,
     :updatedAt,
-    :deletedAt
+    :deletedAt,
+    :coverAssetId
 )
 ON CONFLICT(id) DO UPDATE SET
     collection_id = excluded.collection_id,
@@ -173,7 +180,8 @@ ON CONFLICT(id) DO UPDATE SET
     schema_version = excluded.schema_version,
     revision = excluded.revision,
     updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at;
+    deleted_at = excluded.deleted_at,
+    cover_asset_id = excluded.cover_asset_id;
 
 getTsuzukiListById:
 SELECT *

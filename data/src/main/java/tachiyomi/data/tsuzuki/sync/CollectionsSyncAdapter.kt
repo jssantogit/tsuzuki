@@ -115,6 +115,8 @@ class CollectionsSyncAdapter(
                 createdAt = existing?.createdAt ?: record.createdAt,
                 updatedAt = record.updatedAt,
                 deletedAt = null,
+                // The current cloud protocol does not transport image objects yet.
+                coverAssetId = existing?.coverAssetId,
             ),
         )
     }
@@ -141,6 +143,8 @@ class CollectionsSyncAdapter(
                 createdAt = existing?.createdAt ?: record.createdAt,
                 updatedAt = record.updatedAt,
                 deletedAt = null,
+                // The current cloud protocol does not transport image objects yet.
+                coverAssetId = existing?.coverAssetId,
             ),
         )
     }

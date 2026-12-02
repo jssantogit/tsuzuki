@@ -88,6 +88,7 @@ class ManageCollectionDefinitions internal constructor(
     suspend fun createUserCollection(
         title: String,
         sortOrder: Long,
+        coverAssetId: String? = null,
     ): TsuzukiCollection {
         val now = clock()
         return TsuzukiCollection(
@@ -97,6 +98,7 @@ class ManageCollectionDefinitions internal constructor(
             sortOrder = sortOrder,
             createdAt = now,
             updatedAt = now,
+            coverAssetId = coverAssetId,
         ).also { store.upsertCollection(it) }
     }
 
@@ -105,6 +107,7 @@ class ManageCollectionDefinitions internal constructor(
         title: String,
         sortOrder: Long,
         parentFolderId: String? = null,
+        coverAssetId: String? = null,
     ): CollectionFolder {
         val collection = requireNotNull(store.getCollection(collectionId)) {
             "Collection $collectionId does not exist"
@@ -138,6 +141,7 @@ class ManageCollectionDefinitions internal constructor(
             sortOrder = sortOrder,
             createdAt = now,
             updatedAt = now,
+            coverAssetId = coverAssetId,
         ).also { store.upsertFolder(it) }
     }
 

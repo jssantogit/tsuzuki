@@ -70,6 +70,7 @@ class CollectionStoreImpl(
             createdAt = collection.createdAt,
             updatedAt = collection.updatedAt,
             deletedAt = collection.deletedAt,
+            coverAssetId = collection.coverAssetId,
         )
     }
 
@@ -130,6 +131,7 @@ class CollectionStoreImpl(
                 createdAt = folder.createdAt,
                 updatedAt = folder.updatedAt,
                 deletedAt = folder.deletedAt,
+                coverAssetId = folder.coverAssetId,
             )
         }
     }
@@ -245,6 +247,7 @@ class CollectionStoreImpl(
         createdAt: Long,
         updatedAt: Long,
         deletedAt: Long?,
+        coverAssetId: String?,
     ): TsuzukiCollection = TsuzukiCollection(
         id = id,
         title = title,
@@ -255,6 +258,7 @@ class CollectionStoreImpl(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        coverAssetId = coverAssetId,
     )
 
     private fun mapFolder(
@@ -269,6 +273,7 @@ class CollectionStoreImpl(
         createdAt: Long,
         updatedAt: Long,
         deletedAt: Long?,
+        coverAssetId: String?,
     ): CollectionFolder = CollectionFolder(
         id = id,
         collectionId = collectionId,
@@ -281,6 +286,7 @@ class CollectionStoreImpl(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        coverAssetId = coverAssetId,
     )
 
     private fun mapList(

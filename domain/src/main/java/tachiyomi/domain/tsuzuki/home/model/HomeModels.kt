@@ -22,6 +22,7 @@ data class HomeContinueReadingItem(
 data class HomeFolderTile(
     val folderId: String,
     val title: String,
+    val coverAssetId: String? = null,
 )
 
 data class HomeCollectionBrowse(
@@ -43,5 +44,6 @@ sealed interface HomeSection {
         val collectionId: String,
         val title: String,
         val folders: List<HomeFolderTile>,
+        val coverAssetId: String? = null,
     ) : HomeSection
 }

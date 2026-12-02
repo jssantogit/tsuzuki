@@ -28,6 +28,7 @@ class GetConfiguredHomeSections(
                 HomeSection.CollectionSection(
                     collectionId = collection.id,
                     title = collection.title,
+                    coverAssetId = collection.coverAssetId,
                     folders = store.getFolders(collection.id)
                         .rootFolders()
                         .map { it.asHomeTile() },
@@ -97,6 +98,7 @@ class GetConfiguredHomeSections(
             HomeSection.CollectionSection(
                 collectionId = collection.id,
                 title = collection.title,
+                coverAssetId = collection.coverAssetId,
                 folders = folders
                     .rootFolders()
                     .map { it.asHomeTile() },
@@ -126,5 +128,6 @@ class GetConfiguredHomeSections(
     private fun CollectionFolder.asHomeTile() = HomeFolderTile(
         folderId = id,
         title = title,
+        coverAssetId = coverAssetId,
     )
 }
