@@ -3,7 +3,6 @@ package eu.kanade.presentation.tsuzuki.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
@@ -74,6 +75,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.R
@@ -84,6 +86,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -113,7 +116,7 @@ fun CanonicalLibraryScreen(
     onProviderListFilterChange: (String?) -> Unit = {},
     onToggleFormatFilter: (CatalogItemFormat) -> Unit = {},
     onClearAdvancedFilters: () -> Unit = {},
-    onRead: (CanonicalLibraryCardModel) -> Unit = {},
+    onRead: ((CanonicalLibraryCardModel) -> Unit)? = null,
     onOpenItem: (CanonicalLibraryCardModel) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -127,72 +130,75 @@ fun CanonicalLibraryScreen(
             (if (filters.categoryId != null) 1 else 0)
     } ?: 0
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvas),
-    ) {
-        CanonicalLibraryHeader(
-            title = title,
-            query = successState?.searchQuery,
-            navigateUp = navigateUp,
-            onQueryChange = onSearchQueryChange,
-            advancedFilterCount = advancedFilterCount,
-            onShowFilters = { filterSheetVisible = true },
-        )
+    DefaultSkinHeldMenuHost {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(colors.canvas),
+        ) {
+            CanonicalLibraryHeader(
+                title = title,
+                query = successState?.searchQuery,
+                navigateUp = navigateUp,
+                onQueryChange = onSearchQueryChange,
+                advancedFilterCount = advancedFilterCount,
+                onShowFilters = { filterSheetVisible = true },
+            )
 
-        when (state) {
-            CanonicalLibraryScreenState.Loading -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) { LoadingScreen() }
+            when (state) {
+                CanonicalLibraryScreenState.Loading -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) { LoadingScreen() }
 
-            is CanonicalLibraryScreenState.Success -> {
-                CanonicalLibraryStatusFilters(
-                    selectedStatus = state.filters.status,
-                    onStatusFilterChange = onStatusFilterChange,
-                    searchMode = successState?.searchQuery != null,
-                )
-                CanonicalLibraryActiveFilters(
-                    state = state,
-                    categories = categories,
-                    onClearOrigin = { onOriginFilterChange(null) },
-                    onClearProviderList = { onProviderListFilterChange(null) },
-                    onToggleFormat = onToggleFormatFilter,
-                    onClearCategory = { onCategoryFilterChange(null) },
-                    onShowAll = { filterSheetVisible = true },
-                )
-                if (state.items.isEmpty()) {
-                    LibraryEmptyState(
-                        state = state,
-                        advancedFilterCount = advancedFilterCount,
-                        onSearchQueryChange = onSearchQueryChange,
-                        onClearAdvancedFilters = onClearAdvancedFilters,
+                is CanonicalLibraryScreenState.Success -> {
+                    CanonicalLibraryStatusFilters(
+                        selectedStatus = state.filters.status,
                         onStatusFilterChange = onStatusFilterChange,
-                        modifier = Modifier.weight(1f),
+                        searchMode = successState?.searchQuery != null,
                     )
-                } else {
-                    CanonicalLibraryList(
-                        items = state.items,
-                        onOpenItem = onOpenItem,
-                        modifier = Modifier.weight(1f),
+                    CanonicalLibraryActiveFilters(
+                        state = state,
+                        categories = categories,
+                        onClearOrigin = { onOriginFilterChange(null) },
+                        onClearProviderList = { onProviderListFilterChange(null) },
+                        onToggleFormat = onToggleFormatFilter,
+                        onClearCategory = { onCategoryFilterChange(null) },
+                        onShowAll = { filterSheetVisible = true },
                     )
+                    if (state.items.isEmpty()) {
+                        LibraryEmptyState(
+                            state = state,
+                            advancedFilterCount = advancedFilterCount,
+                            onSearchQueryChange = onSearchQueryChange,
+                            onClearAdvancedFilters = onClearAdvancedFilters,
+                            onStatusFilterChange = onStatusFilterChange,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        CanonicalLibraryList(
+                            items = state.items,
+                            onOpenItem = onOpenItem,
+                            onRead = onRead,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
-    }
 
-    if (filterSheetVisible && successState != null) {
-        CanonicalLibraryFilterSheet(
-            state = successState,
-            categories = categories,
-            onDismiss = { filterSheetVisible = false },
-            onOriginFilterChange = onOriginFilterChange,
-            onProviderListFilterChange = onProviderListFilterChange,
-            onToggleFormatFilter = onToggleFormatFilter,
-            onCategoryFilterChange = onCategoryFilterChange,
-            onClearAdvancedFilters = onClearAdvancedFilters,
-        )
+        if (filterSheetVisible && successState != null) {
+            CanonicalLibraryFilterSheet(
+                state = successState,
+                categories = categories,
+                onDismiss = { filterSheetVisible = false },
+                onOriginFilterChange = onOriginFilterChange,
+                onProviderListFilterChange = onProviderListFilterChange,
+                onToggleFormatFilter = onToggleFormatFilter,
+                onCategoryFilterChange = onCategoryFilterChange,
+                onClearAdvancedFilters = onClearAdvancedFilters,
+            )
+        }
     }
 }
 
@@ -640,6 +646,7 @@ private fun LibraryEmptyState(
 private fun CanonicalLibraryList(
     items: List<CanonicalLibraryCardModel>,
     onOpenItem: (CanonicalLibraryCardModel) -> Unit,
+    onRead: ((CanonicalLibraryCardModel) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
@@ -661,8 +668,17 @@ private fun CanonicalLibraryList(
                         subsystem = DiagnosticSubsystem.IMAGE,
                     )
                 }
+                val readLabel = stringResource(MR.strings.tsuzuki_details_read)
+                val detailsLabel = stringResource(MR.strings.tsuzuki_details_title)
                 Column(
-                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenItem(item) },
+                    modifier = Modifier.fillMaxWidth().defaultSkinHeldMenuClickable(
+                        onClick = { onOpenItem(item) },
+                        longClickLabel = detailsLabel,
+                        actions = buildList {
+                            onRead?.let { read -> add(DefaultSkinHeldAction(readLabel, null) { read(item) }) }
+                            add(DefaultSkinHeldAction(detailsLabel, MaterialSymbols.Rounded.Info) { onOpenItem(item) })
+                        },
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

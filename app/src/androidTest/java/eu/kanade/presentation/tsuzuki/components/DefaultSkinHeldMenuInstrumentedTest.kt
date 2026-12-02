@@ -20,14 +20,19 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.presentation.tsuzuki.collections.CatalogGridItem
+import eu.kanade.presentation.tsuzuki.library.CanonicalLibraryScreen
 import eu.kanade.presentation.tsuzuki.search.SearchCompactCard
 import eu.kanade.tachiyomi.DefaultSkinValidationActivity
+import eu.kanade.tachiyomi.ui.tsuzuki.library.CanonicalLibraryCardModel
+import eu.kanade.tachiyomi.ui.tsuzuki.library.CanonicalLibraryReadingState
+import eu.kanade.tachiyomi.ui.tsuzuki.library.CanonicalLibraryScreenState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.i18n.MR
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -113,6 +118,58 @@ class DefaultSkinHeldMenuInstrumentedTest {
         assertTrue("Short menu must be narrower than the previous minimum", width < maximum)
         rule.onNodeWithText("Importar").assertHasClickAction()
         rule.onNodeWithText("Exportar").assertHasClickAction()
+    }
+
+    @Test
+    fun libraryWorkMenuReadsAndOpensTheSameCanonicalWork() {
+        val read = AtomicInteger()
+        val removed = AtomicInteger()
+        val item = CanonicalLibraryCardModel(
+            canonicalTitleId = "held-library-fixture",
+            title = "Held Library Fixture",
+            status = LibraryStatus.PLANNING,
+            categories = emptyList(),
+            readingState = CanonicalLibraryReadingState.NOT_STARTED,
+        )
+        opened.set(0)
+        val readLabel = rule.activity.getString(MR.strings.tsuzuki_details_read.resourceId)
+        val detailsLabel = rule.activity.getString(MR.strings.tsuzuki_details_title.resourceId)
+        rule.runOnUiThread {
+            rule.activity.setValidationContent(sceneId = "held-library", dark = true) {
+                CanonicalLibraryScreen(
+                    state = CanonicalLibraryScreenState.Success(listOf(item)),
+                    onUpdateStatus = { _, _ -> error("Unexpected status update") },
+                    onRemoveItem = { removed.incrementAndGet() },
+                    onRead = {
+                        assertEquals(item.canonicalTitleId, it.canonicalTitleId)
+                        read.incrementAndGet()
+                    },
+                    onOpenItem = {
+                        assertEquals(item.canonicalTitleId, it.canonicalTitleId)
+                        opened.incrementAndGet()
+                    },
+                )
+            }
+        }
+        rule.waitForIdle()
+        val card = rule.onNodeWithText(item.title)
+        card.performTouchInput { longClick() }
+        val menu = rule.onNodeWithTag("held-context-actions", useUnmergedTree = true)
+        menu.assertExists()
+        assertEquals(0, opened.get())
+        rule.onNodeWithText(readLabel).assertHasClickAction().performClick()
+        rule.waitForIdle()
+        menu.assertDoesNotExist()
+        assertEquals(1, read.get())
+        assertEquals(0, opened.get())
+        card.performTouchInput { longClick() }
+        rule.onNodeWithText(detailsLabel).assertHasClickAction().performClick()
+        rule.waitForIdle()
+        assertEquals(1, opened.get())
+        assertEquals(1, read.get())
+        assertEquals(0, removed.get())
+        card.performClick()
+        assertEquals(2, opened.get())
     }
 
     private fun assertWorkMenuSave(inCollection: Boolean) {
