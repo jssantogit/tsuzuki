@@ -69,16 +69,21 @@ class CanonicalV2DexPtEsInstrumentedTest {
                 val offset = url.queryParameter("offset")?.toInt() ?: 0
                 val chapterId = if (offset == 0) CHAPTER_ONE else CHAPTER_TWO
                 val actualLanguage = if (foreignLanguage) "pt-br" else language
-                val chapter = """{"type":"chapter","id":"$chapterId","attributes":{"chapter":"${offset + 1}","translatedLanguage":"$actualLanguage"},"relationships":[{"type":"manga","id":"$WORK"}]}"""
+                val chapter = """{"type":"chapter","id":"$chapterId","attributes":{"chapter":"${offset + 1}",""" +
+                    """"translatedLanguage":"$actualLanguage"},"relationships":[{"type":"manga","id":"$WORK"}]}"""
                 val body = when (url.encodedPath) {
-                    "/manga" -> """{"result":"ok","offset":$offset,"total":2,"data":[{"type":"manga","id":"$WORK","attributes":{"title":{"en":"Fixture"}}}]}"""
+                    "/manga" ->
+                        """{"result":"ok","offset":$offset,"total":2,"data":[{"type":"manga","id":"$WORK",""" +
+                            """"attributes":{"title":{"en":"Fixture"}}}]}"""
                     "/chapter" -> {
                         assertEquals(WORK, url.queryParameter("manga"))
                         assertEquals(listOf(language), url.queryParameterValues("translatedLanguage[]"))
                         """{"result":"ok","offset":$offset,"total":2,"data":[$chapter]}"""
                     }
                     "/chapter/$CHAPTER_ONE" -> """{"result":"ok","data":$chapter}"""
-                    "/at-home/server/$CHAPTER_ONE" -> """{"result":"ok","baseUrl":"https://uploads.mangadex.org","chapter":{"hash":"1234567890abcdef","data":["fixture.png"]}}"""
+                    "/at-home/server/$CHAPTER_ONE" ->
+                        """{"result":"ok","baseUrl":"https://uploads.mangadex.org",""" +
+                            """"chapter":{"hash":"1234567890abcdef","data":["fixture.png"]}}"""
                     else -> error("Unexpected synthetic path")
                 }
                 Response.Builder()
@@ -98,7 +103,12 @@ class CanonicalV2DexPtEsInstrumentedTest {
                 baseHttpClient = http,
             ),
         )
-        suspend fun invoke(capability: String, facet: String, cursor: String? = null, source: String = "mangadex"): String? {
+        suspend fun invoke(
+            capability: String,
+            facet: String,
+            cursor: String? = null,
+            source: String = "mangadex",
+        ): String? {
             val id = "dex-pt-es:" + UUID.randomUUID()
             val policy = ProviderHostInvocationPolicy(
                 providerId = manifest.id,
@@ -153,7 +163,10 @@ class CanonicalV2DexPtEsInstrumentedTest {
                 val other = if (facet == "pt") "es" else "pt"
                 val lookup = requireNotNull(invoke("reading.lookup", facet))
                 val lookupCursor = requireNotNull(cursor(lookup))
-                assertEquals(facet, Json.parseToJsonElement(lookupCursor).jsonObject.getValue("facet").jsonPrimitive.content)
+                assertEquals(
+                    facet,
+                    Json.parseToJsonElement(lookupCursor).jsonObject.getValue("facet").jsonPrimitive.content,
+                )
                 val beforeLookup = requests.get()
                 assertEquals(null, invoke("reading.lookup", other, lookupCursor))
                 assertEquals(null, invoke("reading.lookup", facet, """{"v":1,"remaining":{"mangadex":"1"}}"""))
@@ -173,7 +186,8 @@ class CanonicalV2DexPtEsInstrumentedTest {
                 assertEquals(beforeChapter, requests.get())
                 val terminal = requireNotNull(invoke("reading.chapters", facet, chapterCursor))
                 assertEquals(null, cursor(terminal))
-                val second = Json.parseToJsonElement(terminal).jsonObject.getValue("items").jsonArray.single().jsonObject
+                val second = Json.parseToJsonElement(terminal).jsonObject
+                    .getValue("items").jsonArray.single().jsonObject
                 assertEquals("mangadex:$CHAPTER_TWO", second.getValue("providerChapterId").jsonPrimitive.content)
                 foreignLanguage = true
                 assertEquals(null, invoke("reading.chapters", facet))
@@ -184,7 +198,11 @@ class CanonicalV2DexPtEsInstrumentedTest {
                 instrument.sendStatus(
                     1,
                     Bundle().apply {
-                        putString("stream", "DEX_PT_ES_ANDROID|facet=$facet|lookup=PASS|cursor=PASS|chapters=PASS|pages=PASS|network=MOCK_ONLY")
+                        putString(
+                            "stream",
+                            "DEX_PT_ES_ANDROID|facet=$facet|lookup=PASS|cursor=PASS" +
+                                "|chapters=PASS|pages=PASS|network=MOCK_ONLY",
+                        )
                     },
                 )
             }
