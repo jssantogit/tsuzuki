@@ -13,9 +13,9 @@ import urllib.parse
 import urllib.request
 
 CASE="fv30c-29"
-QUERIES=(("Feng Shen Ji",6),("The Legend and the Hero",3),("封神記",2),("封神纪",2))
+QUERIES=(("Feng Shen Ji",6),("The Legend and the Hero",3),("封神記",2),("封神纪",2),("Fengshenji",1),("Chronicles of the Gods Order",2),("Fung San Gei",1))
 PAGE_SIZE=100
-REQUEST_BUDGET=13
+REQUEST_BUDGET=17
 MAX_BODY=2_000_000
 RIVAL_IDS={"25ea1233-217d-4d96-9fbd-f8b94a3f0506","01e01102-53d1-4bdf-847b-90cfe5b6415d"}
 TARGET_LINKS={"mal":"43913","kt":"23922","al":"73913"}
@@ -92,7 +92,7 @@ def parse_row(row):
         credits.append(dict(role=rel["type"].upper(),personDigest=sha("mangadex-person:"+pid),name=name))
     author=any(c["role"]=="AUTHOR" and creator_matches("AUTHOR",c["name"]) for c in credits)
     artist=any(c["role"]=="ARTIST" and creator_matches("ARTIST",c["name"]) for c in credits)
-    title=bool(normalized & {"fengshenji","封神記","封神纪","封神紀","thelegendandthehero"})
+    title=bool(normalized & {"fengshenji","封神記","封神纪","封神紀","thelegendandthehero","chroniclesofthegodsorder","fungsangei"})
     crosswalk=any(links.get(k)==v for k,v in TARGET_LINKS.items())
     if identity in RIVAL_IDS:
         classification="REJECTED_KNOWN_PART_II"
