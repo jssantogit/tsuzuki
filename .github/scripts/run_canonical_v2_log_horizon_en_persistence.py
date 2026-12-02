@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
@@ -373,6 +374,24 @@ class Tests(unittest.TestCase):
             index=INDEX, source="mangadex", hidDigest=HID_DIGEST,
             outcome="TERMINAL_MAPPED", pages=1, observations=COUNT, mapped=MAPPED,
             chapterOneReleaseDigests=[RELEASE])])
+
+    def test_invoke_validates_exact_collect_facet(self):
+        for facet in ("en", "pt-br", None):
+            with self.subTest(facet=facet):
+                suffix = f"|facet={facet}" if facet is not None else ""
+                raw = (
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123{suffix}\n"
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
+                    f"|index={INDEX}|outcome=COLLECTED|catalog={OWNER}\n"
+                    "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
+                )
+                preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
+                with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 0, raw)) as mocked:
+                    parsed = invoke("COLLECT", preflight)
+                mocked.assert_called_once()
+                self.assertEqual(parsed["complete"], facet == FACET)
+                self.assertEqual(parsed["pid"], 123 if facet == FACET else None)
+                self.assertEqual(parsed["works"], [{"index": INDEX, "catalog": OWNER, "status": "COLLECTED"}])
 
     def test_exact_inventory(self):
         self.assertTrue(exact_inventory(self.inventory))

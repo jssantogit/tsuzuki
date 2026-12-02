@@ -88,7 +88,8 @@ def adb(*args, check=True, timeout=120):
                           stderr=subprocess.STDOUT, timeout=timeout, check=check)
 
 
-def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False):
+def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False, *,
+                reading_facet=None):
     indices = expected_indices(shard, focused)
     rows = {}
     invalid = 0
@@ -106,9 +107,14 @@ def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=No
             invalid += 1
             continue
         rows[index] = status
-    pids = re.findall(r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)", log)
+    pids = re.findall(
+        r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)"
+        r"(?:\|facet=([^\s|]+))?(?=\s|$)",
+        log,
+    )
     pid = None
-    if len(pids) == 1 and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0:
+    if (len(pids) == 1 and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0
+            and (reading_facet is None or pids[0][3] == reading_facet)):
         pid = int(pids[0][2])
     else:
         invalid += 1
