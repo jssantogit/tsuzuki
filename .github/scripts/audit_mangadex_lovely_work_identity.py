@@ -31,7 +31,7 @@ def verify_prior(matrix, numbering):
     assert direct["releaseIdDigest"] == RELEASE
     assert sum(r["state"] == "EXTERNAL_DELIVERY_ONLY" for r in row["exactDeliveryEvidence"]["rows"]) == 1
     # The matrix is the source of the original HID; numbering retains the distinct color rival.
-    cases = numbering["cases"]
+    cases = numbering["snapshots"]
     n, = [r for r in cases if r["caseId"] == CASE]
     by_id = {r["hid"]: r for r in n["candidates"]}
     assert by_id["mangadex:" + ORIGINAL]["creditEvidence"] == "NO_PROVIDER_CREDIT"
