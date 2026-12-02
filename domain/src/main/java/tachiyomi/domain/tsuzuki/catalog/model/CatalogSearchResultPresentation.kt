@@ -223,6 +223,7 @@ internal fun applySearchDuplicateEvidence(
     items: List<CatalogItem>,
     details: Map<Pair<String, String>, CatalogItem>,
     collapse: Boolean,
+    creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
 ): List<CatalogItem> {
     val projected = items.toMutableList()
     val suppressed = mutableSetOf<Int>()
@@ -249,12 +250,37 @@ internal fun applySearchDuplicateEvidence(
         }
         indices.forEachIndexed { offset, index -> projected[index] = attested[offset] }
         if (collapse) {
-            corroboratedSearchDuplicateClusters(attested).forEach { cluster ->
+            val matching = searchCandidatesWithVerifiedCreatorAliases(attested, creatorAliases)
+            corroboratedSearchDuplicateClusters(matching).forEach { cluster ->
                 suppressed.addAll(cluster.drop(1).map { indices[it] })
             }
         }
     }
     return projected.filterIndexed { index, _ -> index !in suppressed }
+}
+
+/**
+ * Exact, work-linked aliases are used only for comparison. A shared published alias may
+ * bridge different scripts or romanization of a credited person; never add these aliases
+ * to displayed author lists or external work identities.
+ */
+private fun searchCandidatesWithVerifiedCreatorAliases(
+    candidates: List<CatalogItem>,
+    aliases: Map<Pair<String, String>, List<Set<String>>>,
+): List<CatalogItem> {
+    val ownGroups = candidates.map { item ->
+        val credited = item.searchCreators()
+        aliases[item.provider to item.providerId].orEmpty().filter { group ->
+            group.size in 1..33 && group.any { searchCreatorKey(it) in credited }
+        }
+    }
+    val allGroups = ownGroups.flatten()
+    return candidates.mapIndexed { index, item ->
+        val own = ownGroups[index].flatten()
+        val known = (item.authors + item.artists + own).map(::searchCreatorKey).toSet()
+        val bridge = allGroups.filter { group -> group.any { searchCreatorKey(it) in known } }.flatten()
+        item.copy(authors = (item.authors + own + bridge).distinct())
+    }
 }
 
 private fun acceptsNativeSearchEvidence(

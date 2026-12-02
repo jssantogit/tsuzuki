@@ -23,6 +23,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicat
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
+import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.TSUZUKI_INTEGRATION_ID
 import tachiyomi.domain.tsuzuki.integration.interactor.ComputeTsuzukiRating
@@ -31,6 +33,12 @@ import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.integration.model.matchRatingOnlyCandidate
+import tachiyomi.domain.tsuzuki.integration.verifiedCatalogCreatorAliasGroups
+
+data class SearchDuplicateEvidence(
+    val details: Map<Pair<String, String>, CatalogItem> = emptyMap(),
+    val creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
+)
 
 @Inject
 class SearchIntegrations(
@@ -59,9 +67,9 @@ class SearchIntegrations(
      * Requests are bounded, independent of rating capability, and preserve cancellation.
      */
     suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> =
-        applySearchDuplicateEvidence(items, fetchSearchDuplicateEvidence(items), collapse = false)
+        applySearchDuplicateEvidence(items, fetchSearchDuplicateEvidence(items).details, collapse = false)
 
-    suspend fun fetchSearchDuplicateEvidence(items: List<CatalogItem>): Map<Pair<String, String>, CatalogItem> =
+    suspend fun fetchSearchDuplicateEvidence(items: List<CatalogItem>): SearchDuplicateEvidence =
         coroutineScope {
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
             val groups = searchDuplicateCandidateGroups(items).filter { indices ->
@@ -74,7 +82,7 @@ class SearchIntegrations(
                     )
             }.distinctBy { it.provider to it.providerId }.take(8)
             val gate = Semaphore(3)
-            candidates.map { item ->
+            val details = candidates.map { item ->
                 async {
                     val details = gate.withPermit {
                         withTimeoutOrNull(8_000L) {
@@ -92,7 +100,48 @@ class SearchIntegrations(
                     details?.let { (item.provider to item.providerId) to it }
                 }
             }.awaitAll().filterNotNull().toMap()
+            val unresolved = groups.filter { indices ->
+                applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
+            }
+            val aliasCandidates = unresolved.flatten().distinct().map { items[it] }.mapNotNull { item ->
+                val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null
+                val detail = details[item.provider to item.providerId] ?: item
+                if (detail.provider != item.provider || detail.providerId != item.providerId) return@mapNotNull null
+                if (detail.authors.isEmpty() && detail.artists.isEmpty()) return@mapNotNull null
+                detail to provider
+            }.distinctBy { (item, _) -> item.provider to item.providerId }.take(4)
+            val aliases = aliasCandidates.map { (item, provider) ->
+                async {
+                    val names = gate.withPermit {
+                        withTimeoutOrNull(8_000L) {
+                            try {
+                                val evidence = provider.creatorAliases(item.providerId).getOrNullPreservingCancellation()
+                                    ?: return@withTimeoutOrNull emptyList()
+                                val credits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
+                                    item.artists.map { CreatorCreditRole.ARTIST to it }
+                                verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence).map { it.names }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                        }.orEmpty()
+                    }
+                    (item.provider to item.providerId) to names
+                }
+            }.awaitAll().toMap()
+            SearchDuplicateEvidence(details, aliases)
         }
+
+    fun projectSearchResults(
+        items: List<CatalogItem>,
+        evidence: SearchDuplicateEvidence,
+    ): List<CatalogItem> = applySearchDuplicateEvidence(
+        items,
+        evidence.details,
+        collapse = true,
+        creatorAliases = evidence.creatorAliases,
+    )
 
     fun projectSearchResults(
         items: List<CatalogItem>,

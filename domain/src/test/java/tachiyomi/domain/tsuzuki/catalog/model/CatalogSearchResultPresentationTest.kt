@@ -229,6 +229,35 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `native creator aliases bridge romanization for presentation without replacing credits`() {
+        val kitsu = CatalogItem(
+            "kitsu", "38", "One Piece", format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"),
+        )
+        val updates = kitsu.copy(
+            provider = "mangaupdates", providerId = "55099564912",
+            startDate = "1997", authors = listOf("ODA Eiichiro"),
+        )
+        val bangumi = kitsu.copy(
+            provider = "bangumi", providerId = "3510", authors = listOf("尾田栄一郎"),
+        )
+        val rows = listOf(kitsu, updates, bangumi)
+        collapseCorroboratedSearchDuplicates(rows) shouldBe rows
+        val aliases = mapOf(
+            (updates.provider to updates.providerId) to listOf(setOf("ODA Eiichiro", "ODA Eiichirou")),
+            (bangumi.provider to bangumi.providerId) to listOf(setOf("尾田栄一郎", "Oda Eiichirou")),
+        )
+        val projected = applySearchDuplicateEvidence(rows, emptyMap(), collapse = true, creatorAliases = aliases)
+        projected shouldBe listOf(kitsu)
+        projected.single().authors shouldBe kitsu.authors
+        projected.single().externalIds shouldBe emptyMap()
+        applySearchDuplicateEvidence(
+            rows, emptyMap(), collapse = true,
+            creatorAliases = aliases + ((bangumi.provider to bangumi.providerId) to listOf(setOf("Unrelated", "Oda Eiichirou"))),
+        ) shouldBe rows
+    }
+
+    @Test
     fun `alternate names corroborate duplicate records without requiring same display title`() {
         val first = naruto.copy(startDate = "1999", authors = listOf("Masashi Kishimoto"))
         val alternate = first.copy(

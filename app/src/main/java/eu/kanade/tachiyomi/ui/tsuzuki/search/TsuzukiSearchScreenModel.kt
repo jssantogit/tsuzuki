@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
@@ -162,7 +163,7 @@ class TsuzukiSearchScreenModel(
                 // the same stable native rows against all evidence received so far.
                 coroutineScope {
                     val candidates = baseItems.toMutableList()
-                    var details = emptyMap<Pair<String, String>, CatalogItem>()
+                    var details = SearchDuplicateEvidence()
                     val publicationGate = Mutex()
                     var ratingsStarted = false
                     fun publish() {
