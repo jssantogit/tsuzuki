@@ -50,7 +50,12 @@ def verify_prior(matrix, feng, ngnl, log):
     assert feng["title"] == "Feng Shen Ji" and feng["format"] == "MANHUA"
     works = {(w["ref"]["provider"], w["ref"]["id"]): w for w in feng["v2"]["replay"]["works"]}
     assert works["kitsu", "23922"]["publishedLinks"] == [dict(provider="mal", entity="WORK", id="43913")]
-    assert {"43913", "43915", "44711"} <= {i for p, i in works if p == "mal"}
+    # Normalized replay retains the verified target; the raw tape retains the rival series.
+    mal_search = [c for c in feng["v1"]["calls"] if c["provider"] == "mal" and c.get("query")]
+    assert len(mal_search) == 1 and mal_search[0]["state"] == "SUCCESS"
+    assert {"43913", "43915", "44711"} <= {r["id"] for r in mal_search[0]["rows"]}
+    assert { (c["role"], c["name"]) for c in works["mal", "43913"]["credits"] } == {
+        ("AUTHOR", "Jian He Zheng"), ("ARTIST", "Zhi Hui Deng"), ("ARTIST", "Kin Wo Cheng") }
 
 
 def fetch(query, offset):
