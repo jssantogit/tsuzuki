@@ -3,7 +3,9 @@ name: MangaALL — identity, pagination and Reader regression audit (OFFLINE)
 # exact work/creator, source-scoped pagination and saved-release recovery.
 on:
   push:
-    branches: ['probe/mangaall-dual-source-scale30-*']
+    branches:
+      - 'probe/mangaall-dual-source-scale30-*'
+      - 'research/srchat-mangaall-integrated-offline-20261202'
     paths:
       - '.github/workflows/mangaall-canonical-audit-offline.yml'
       - '.github/scripts/mangaall_gradle_retry.sh'
@@ -25,6 +27,8 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentityTest.kt'
       - '.github/scripts/run_mangaall_frozen30_catalog_plan.py'
       - '.github/scripts/run_mangaall_frozen30_canonical_persistence.py'
+      - '.github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py'
+      - '.github/scripts/run_canonical_v2_log_horizon_en_persistence.py'
       - 'app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt'
       - 'app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllFutureGatewaySnapshotGateTest.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/chapter/interactor/ParseCanonicalChapterVolume.kt'
@@ -76,6 +80,8 @@ jobs:
           python3 .github/scripts/verify_mangaall_mangadex_reading_contract.py --source future-code11-source
           node .github/scripts/test_mangaall_mangadot_search_policy.mjs
           python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --selftest
           python3 .github/scripts/run_mangaall_frozen30_catalog_plan.py --check-plan
           python3 .github/scripts/verify_mangaall_frozen30_mangadex_audit.py --selftest
           python3 -m py_compile .github/scripts/mangaall_code11_dual_source_unsigned.py

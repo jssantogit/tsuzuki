@@ -88,7 +88,8 @@ def adb(*args, check=True, timeout=120):
                           stderr=subprocess.STDOUT, timeout=timeout, check=check)
 
 
-def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False):
+def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False, *,
+                reading_facet=None):
     indices = expected_indices(shard, focused)
     rows = {}
     invalid = 0
@@ -106,9 +107,14 @@ def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=No
             invalid += 1
             continue
         rows[index] = status
-    pids = re.findall(r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)", log)
+    pids = re.findall(
+        r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)"
+        r"(?:\|facet=([^\s|]+))?(?=\s|$)",
+        log,
+    )
     pid = None
-    if len(pids) == 1 and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0:
+    if (len(pids) == 1 and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0
+            and (reading_facet is None or pids[0][3] == reading_facet)):
         pid = int(pids[0][2])
     else:
         invalid += 1
@@ -363,6 +369,55 @@ def collect_acquisition(log, shard, focused=False):
         rows.append(dict(index=index, source=source, event=event, outcome=outcome,
                          reason=reason, candidates=candidates, count=count))
     return rows
+
+
+def reject_incomplete_exact_source_rows(log, collect):
+    """Exact runners must not mistake dropped malformed/duplicate rows for no observations."""
+    markers = {
+        "acquisition": "MANGAALL_CANONICAL_ACQUISITION",
+        "diagnostics": "MANGAALL_CANONICAL_DIAGNOSTIC",
+        "lookupFailures": "MANGAALL_LOOKUP_FAILURE",
+        "chapterFailures": "MANGAALL_CHAPTER_FAILURE",
+        "requiredCredits": "MANGAALL_REQUIRED_CREDITS",
+        "ranges": "MANGAALL_CANONICAL_RANGE",
+        "evidenceRanges": "MANGAALL_EVIDENCE_RANGE",
+        "optionRejections": "MANGAALL_CANONICAL_OPTION_REJECTION",
+    }
+    mismatched = sum(
+        log.count(marker + "|") != len(collect[key])
+        for key, marker in markers.items()
+    )
+    if mismatched:
+        collect["invalid"] += mismatched
+        collect["complete"] = False
+
+
+def exact_mangadex_isolation(collect, index, owner):
+    """Classify only exact-scope receipts; missing evidence cannot authorize RESTORE."""
+    acquisition = collect.get("acquisition", [])
+    upper = acquisition + collect.get("lookupFailures", []) + collect.get("chapterFailures", [])
+    upper += collect.get("requiredCredits", [])
+    lower = (collect.get("ranges", []) + collect.get("evidenceRanges", [])
+             + collect.get("optionRejections", []))
+    diagnostics = collect.get("diagnostics", [])
+    if (any(row.get("source") != "MANGADEX" or row.get("index") != index for row in upper)
+            or any(row.get("source") != "mangadex" or row.get("index") != index for row in lower)
+            or any(row.get("index") != index or row.get("dotOptions") not in (0, None)
+                   for row in diagnostics)):
+        return "FAILED"
+    if collect.get("processOk") is not True or collect.get("invalid") != 0:
+        return "NOT_VERIFIED"
+    if acquisition and [row.get("dotOptions") for row in diagnostics] == [0]:
+        return "MANGADEX_ONLY"
+    works = collect.get("works", [])
+    if (len(works) == 1 and works[0].get("index") == index and works[0].get("catalog") == owner
+            and works[0].get("status") in STATUS
+            and works[0]["status"].startswith("CATALOG_")
+            and collect.get("complete") is False
+            and collect.get("readerInventory") == {"status": "NOT_OBSERVED", "rows": []}
+            and not (upper or lower or diagnostics)):
+        return "NOT_EXERCISED"
+    return "NOT_VERIFIED"
 
 
 def source_diagnostics(collect):

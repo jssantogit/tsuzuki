@@ -8,12 +8,14 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
     collect_acquisition, collect_lookup_failures, collect_option_rejections,
     collect_reader_failures, collect_required_credits, collect_catalog_search_failures,
-    collect_evidence_ranges, collect_ranges,
+    collect_evidence_ranges, collect_ranges, exact_mangadex_isolation,
+    reject_incomplete_exact_source_rows,
 )
 
 CASE="fv30c-14"
@@ -197,18 +199,24 @@ def stage():
     print("AIR_GEAR_PTBR_PREFLIGHT|"+json.dumps(preflight,sort_keys=True))
 
 
+def can_restart(collect):
+    return (collect.get("complete") is True
+            and exact_inventory(collect.get("readerInventory", {}))
+            and exact_mangadex_isolation(collect, INDEX, OWNER) == "MANGADEX_ONLY")
+
+
 def verdict(collect,restore,stopped):
     restart=bool(stopped and collect.get("pid") and restore.get("pid") and collect["pid"]!=restore["pid"])
     reader=restore.get("reader",{})
     release=reader.get("releaseEvidence",{})
-    passed=bool(restart and collect.get("complete") is True and restore.get("complete") is True
-        and exact_inventory(collect.get("readerInventory",{}))
+    passed=bool(restart and can_restart(collect) and restore.get("complete") is True
         and reader.get("complete") is True and release.get("status")=="CORRELATED"
         and release.get("rows")==[dict(index=INDEX,source="mangadex",hidDigest=HID_DIGEST,
             releaseIdDigest=RELEASE,outcome="FIRST_PAGE_DECODED",inventoryMatch="EXACT")])
     return dict(caseId=CASE,facet=FACET,catalog=OWNER,ownerDigest=OWNER_DIGEST,
         hidDigest=HID_DIGEST,releaseDigest=RELEASE,restartObserved=restart,
         outcome="PASS" if passed else "RED",
+        sourceIsolation=exact_mangadex_isolation(collect, INDEX, OWNER),
         canonicalSQLite="PASS" if passed else "NOT_VERIFIED",
         editionBinding="NOT_ESTABLISHED",oracleStatus="UNREVIEWED",
         canonicalPromotion=False,readerUI="NOT_TESTED",signed="NO",
@@ -238,7 +246,7 @@ def invoke(phase,preflight,inventory=None):
     except subprocess.SubprocessError:
         raw,ok="",False
     owners={INDEX:OWNER}
-    parsed=parse_phase(raw,SHARD,phase,ok,"explicit_plan",owners,INDICES)
+    parsed=parse_phase(raw,SHARD,phase,ok,"explicit_plan",owners,INDICES,reading_facet=FACET)
     if phase=="COLLECT":
         parsed["readerInventory"]=collect_inventory_evidence(raw,INDICES)
         parsed["diagnostics"]=collect_diagnostics(raw,SHARD,INDICES)
@@ -250,6 +258,7 @@ def invoke(phase,preflight,inventory=None):
         parsed["ranges"]=collect_ranges(raw,SHARD,INDICES)
         parsed["evidenceRanges"]=collect_evidence_ranges(raw,SHARD,INDICES)
         parsed["optionRejections"]=collect_option_rejections(raw,SHARD,INDICES)
+        reject_incomplete_exact_source_rows(raw, parsed)
     else:
         parsed["reader"]=parse_reader(raw,SHARD,parsed,ok,"explicit_plan",owners,INDICES)
         outcomes={r["index"]:r["status"] for r in parsed["reader"]["works"]}
@@ -284,21 +293,12 @@ def run():
         collect=invoke("COLLECT",preflight)
         restore={}
         stopped=False
-        if collect["complete"] and exact_inventory(collect["readerInventory"]):
+        if can_restart(collect):
             adb("shell","am","force-stop",APP)
             stopped=not adb("shell","pidof",APP,check=False).stdout.strip()
             if stopped:
                 restore=invoke("RESTORE",preflight,collect["readerInventory"])
         report=verdict(collect,restore,stopped)
-        sources={r["source"] for r in collect.get("acquisition",[])}
-        dot_options=[r.get("dotOptions") for r in collect.get("diagnostics",[])]
-        failures=collect.get("lookupFailures",[])+collect.get("chapterFailures",[])
-        if sources!={"MANGADEX"} or dot_options!=[0] or any(x.get("source")=="MANGADOT" for x in failures):
-            report["outcome"]="RED"
-            report["canonicalSQLite"]="NOT_VERIFIED"
-            report["sourceIsolation"]="FAILED"
-        else:
-            report["sourceIsolation"]="MANGADEX_ONLY"
         (OUT/"verdict.json").write_bytes(encode(report))
         print("AIR_GEAR_PTBR_CANONICAL|"+report["outcome"]+"|promotions=0")
         print("AIR_GEAR_PTBR_RECEIPT|"+json.dumps(report,sort_keys=True))
@@ -314,6 +314,55 @@ class Tests(unittest.TestCase):
         self.inventory=dict(status="VALID",rows=[dict(index=INDEX,source="mangadex",
             hidDigest=HID_DIGEST,outcome="TERMINAL_MAPPED",pages=PAGES,observations=COUNT,
             mapped=MAPPED,chapterOneReleaseDigests=[RELEASE])])
+
+    def test_invoke_validates_exact_collect_facet(self):
+        for facet in ("en", "pt-br", None):
+            with self.subTest(facet=facet):
+                suffix = f"|facet={facet}" if facet is not None else ""
+                raw = (
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard={SHARD}|pid=123{suffix}\n"
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
+                    f"|index={INDEX}|outcome=COLLECTED|catalog={OWNER}\n"
+                    "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
+                )
+                preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
+                with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 0, raw)) as mocked:
+                    parsed = invoke("COLLECT", preflight)
+                mocked.assert_called_once()
+                self.assertEqual(parsed["complete"], facet == FACET)
+                self.assertEqual(parsed["pid"], 123 if facet == FACET else None)
+                self.assertEqual(parsed["works"], [{"index": INDEX, "catalog": OWNER, "status": "COLLECTED"}])
+
+    def test_catalog_gate_does_not_claim_source_isolation_failure(self):
+        collect = dict(
+            processOk=True, invalid=0, complete=False,
+            works=[dict(index=INDEX, catalog=OWNER, status="CATALOG_ATTESTED_CREDITS_CHANGED")],
+            readerInventory=dict(status="NOT_OBSERVED", rows=[]),
+            acquisition=[], diagnostics=[], lookupFailures=[], chapterFailures=[],
+        )
+        report = verdict(collect, {}, False)
+        self.assertEqual(report["sourceIsolation"], "NOT_EXERCISED")
+        self.assertEqual(report["outcome"], "RED")
+        self.assertEqual(report["canonicalSQLite"], "NOT_VERIFIED")
+        self.assertFalse(report["canonicalPromotion"])
+
+    def test_restart_requires_positive_mangadex_isolation(self):
+        collect = dict(
+            processOk=True, invalid=0, complete=True, pid=100,
+            works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
+            readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
+            diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+        )
+        self.assertTrue(can_restart(collect))
+        self.assertFalse(can_restart(dict(collect, acquisition=[])))
+        self.assertFalse(can_restart(dict(collect, invalid=1)))
+        self.assertFalse(can_restart(dict(collect, diagnostics=[])))
+        self.assertFalse(can_restart(dict(collect, ranges=[dict(index=INDEX, source="mangadot")])))
+        for other in ("MANGADOT", "UNKNOWN"):
+            with self.subTest(source=other):
+                wrong = dict(collect, chapterFailures=[dict(index=INDEX, source=other)])
+                self.assertFalse(can_restart(wrong))
+                self.assertEqual(verdict(wrong, {}, False)["sourceIsolation"], "FAILED")
 
     def test_exact_inventory(self):
         self.assertTrue(exact_inventory(self.inventory))
