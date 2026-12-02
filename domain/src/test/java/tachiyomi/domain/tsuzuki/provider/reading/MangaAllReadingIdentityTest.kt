@@ -99,7 +99,11 @@ class MangaAllReadingIdentityTest {
                 MangaAllReadingIdentity.accepts(binding, "mangadex:$chapter", foreign) shouldBe false
             }
             MangaAllReadingIdentity.accepts(binding, "mangadex:invalid", facet) shouldBe false
-            MangaAllReadingIdentity.accepts(binding.copy(externalWorkId = "mangadex:invalid"), "mangadex:$chapter", facet) shouldBe
+            MangaAllReadingIdentity.accepts(
+                binding.copy(externalWorkId = "mangadex:invalid"),
+                "mangadex:$chapter",
+                facet,
+            ) shouldBe
                 false
             for ((source, hid, key) in listOf(
                 Triple("mangadot", "317", "uploads:1"),
