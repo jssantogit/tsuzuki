@@ -301,9 +301,20 @@ class DefaultProviderHttpHostService(
         error: Exception,
         call: Call,
     ): ProviderHttpFailureFamily {
-        if (call.isCanceled()) return ProviderHttpFailureFamily.CANCELLED
-
         val causes = generateSequence<Throwable>(error) { it.cause }.take(MAX_CAUSE_DEPTH).toList()
+        // OkHttp implements its call timeout by cancelling the call, then
+        // wraps that cancellation in InterruptedIOException. Preserve the
+        // deadline diagnostic without relabeling explicit cancellation.
+        if (call.isCanceled()) {
+            val deadlineExpired = System.nanoTime() - invocationDeadlineNanos >= 0L
+            val callTimedOut = causes.any { it is InterruptedIOException && it !is SocketTimeoutException }
+            return if (deadlineExpired && callTimedOut) {
+                ProviderHttpFailureFamily.HOST_DEADLINE
+            } else {
+                ProviderHttpFailureFamily.CANCELLED
+            }
+        }
+
         return when {
             error.message == "Provider HTTP invocation deadline exceeded" ->
                 ProviderHttpFailureFamily.HOST_DEADLINE
