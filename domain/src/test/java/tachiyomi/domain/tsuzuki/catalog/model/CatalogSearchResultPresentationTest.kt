@@ -191,6 +191,44 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `conflicting publication date does not veto a separately corroborated pair`() {
+        val kitsu = naruto.copy(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+        )
+        val updates = kitsu.copy(
+            provider = "mangaupdates",
+            providerId = "55099564912",
+            startDate = "1997",
+            authors = listOf("ODA Eiichiro"),
+        )
+        val conflicting = kitsu.copy(
+            provider = "bangumi",
+            providerId = "3510",
+            startDate = "1997-12-24",
+            authors = emptyList(),
+        )
+        collapseCorroboratedSearchDuplicates(listOf(kitsu, updates, conflicting)) shouldBe
+            listOf(kitsu, conflicting)
+        val sparse = updates.copy(authors = emptyList())
+        applySearchDuplicateEvidence(
+            listOf(kitsu, sparse, conflicting),
+            mapOf((updates.provider to updates.providerId) to updates),
+            collapse = true,
+        ) shouldBe listOf(kitsu, conflicting)
+
+        val competing = conflicting.copy(authors = kitsu.authors)
+        collapseCorroboratedSearchDuplicates(listOf(kitsu, updates, competing)) shouldBe
+            listOf(kitsu, updates, competing)
+        val unresolved = conflicting.copy(startDate = "1997")
+        collapseCorroboratedSearchDuplicates(listOf(kitsu, updates, unresolved)) shouldBe
+            listOf(kitsu, updates, unresolved)
+    }
+
+    @Test
     fun `alternate names corroborate duplicate records without requiring same display title`() {
         val first = naruto.copy(startDate = "1999", authors = listOf("Masashi Kishimoto"))
         val alternate = first.copy(

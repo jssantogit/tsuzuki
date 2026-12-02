@@ -3,9 +3,6 @@ name: Default Skin — sixth audit search (LIVE Android)
 on:
   push:
     branches: ['validation/default-skin-sixth-audit-live-20261202']
-    paths:
-      - '.github/workflows/default-skin-sixth-audit-live.yml'
-      - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/DefaultSkinSearchLiveInstrumentedTest.kt'
   workflow_dispatch:
 
 permissions:
