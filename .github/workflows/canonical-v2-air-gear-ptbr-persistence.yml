@@ -1,0 +1,73 @@
+name: Canonical V2 — Air Gear PT-BR exact SQLite and Reader restart
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py', '.github/workflows/canonical-v2-air-gear-ptbr-persistence.yml', 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: air-gear-exact-ptbr-sqlite
+  cancel-in-progress: false
+jobs:
+  exact-case:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable Air Gear, PT-BR and frozen plan evidence
+        run: |
+          set -euo pipefail
+          while read -r dir run head artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e --arg head "$head" '.head_sha==$head and .status=="completed"'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          metadata 46896997371 1ed14d04b7de1bea56a0092aff5946bbb250ae05 15612146434 air-gear-release-metadata ddb82346ccb6c467d4cb92e4f01bd554cf1e13ead2acd66689f76657b163cc2d
+          ptbr 46897737341 85371ca03100aea38a18c9c4ad708a7bd4c4929b 15615245712 air-gear-ptbr-chapter-one 55b7db75fe40e914cd99a06101c86ea4799a05b73f0fef3c662a0f2712fa98bf
+          plan 46145136795 6f5bd6d82929a679ac88b64feafa711cf9c98d54 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
+          package 46851082111 96358f49d50a369aaf84a59cb33af6de2c378c05 15589302149 native-host-air-gear-package af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4
+          EOF
+          python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --stage
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile one-case nonshipping Android app and instrumentation
+        run: bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable KVM
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Collect exact Air Gear PT-BR, restore SQLite and decode first page
+        env:
+          MANGAALL_AIR_GEAR_PTBR_LIVE: I_ACCEPT_EXACT_AIR_GEAR_PTBR
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --run
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: air-gear-ptbr-exact-sqlite-verdict
+          path: air-gear-ptbr-persistence/
+          if-no-files-found: error
+          retention-days: 90
