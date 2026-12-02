@@ -20,16 +20,16 @@ jobs:
       - name: Download immutable metadata and historical candidate plan
         run: |
           set -euo pipefail
-          while read -r dir run artifact name digest; do
-            gh api repos/$GH_REPO/actions/runs/$run | jq -e '.conclusion=="success"'
+          while read -r dir run head artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e --arg head "$head" '.head_sha==$head and .status=="completed"'
             gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
             gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
             echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
             mkdir -p "inputs/$dir"
             unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
           done <<'EOF'
-          metadata 46891702609 15610810114 log-horizon-release-metadata 7edeba7992496981a6cca78c6a98ee6e2023b189816805f93ae6a9868c6f6d85
-          plan 46145136795 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
+          metadata 46891702609 6aa57d4543715f3e31080e82710b6b460768b448 15610810114 log-horizon-release-metadata 7edeba7992496981a6cca78c6a98ee6e2023b189816805f93ae6a9868c6f6d85
+          plan 46145136795 6f5bd6d82929a679ac88b64feafa711cf9c98d54 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
           EOF
       - name: Verify publisher chapter mapping and frozen owner without promotion
         run: |
