@@ -15,7 +15,7 @@ HID="15b458ec-71fc-40b0-af60-656d0904490e"
 FACET="pt-br"
 RATINGS=("safe","suggestive")
 PAGE_SIZE=100
-PAGE_BUDGET=3
+PAGE_BUDGET=4
 MAX_BODY=2_000_000
 UUID=re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 NUMBER=re.compile(r"[0-9]{1,7}(?:\.[0-9]{1,9})?")
@@ -33,7 +33,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def url(offset):
-    assert offset in (0,100,200)
+    assert offset in (0,100,200,300)
     pairs=[("manga",HID),("translatedLanguage[]",FACET),
            *[("contentRating[]",x) for x in RATINGS],
            ("limit",PAGE_SIZE),("offset",offset),("order[chapter]","asc"),
