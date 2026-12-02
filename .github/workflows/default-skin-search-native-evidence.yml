@@ -1,0 +1,22 @@
+name: Default Skin — public bibliographic evidence diagnostic
+
+on:
+  push:
+    branches: ['validation/default-skin-sixth-audit-live-20261202']
+    paths:
+      - '.github/workflows/default-skin-search-native-evidence.yml'
+      - '.github/scripts/default_skin_search_native_evidence.py'
+
+permissions:
+  contents: read
+
+jobs:
+  native-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Inspect public linked credits and dates
+        run: python3 .github/scripts/default_skin_search_native_evidence.py
