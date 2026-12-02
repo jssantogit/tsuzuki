@@ -53,7 +53,11 @@ data object TsuzukiSearchTab : Tab {
             screenModel.events.collect { event ->
                 when (event) {
                     is TsuzukiSearchEvent.LibraryFeedback -> {
-                        Toast.makeText(context, if (event.success) savedMessage else failedMessage, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            if (event.success) savedMessage else failedMessage,
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                     is TsuzukiSearchEvent.OpenCanonicalTitle -> {
                         navigator.push(

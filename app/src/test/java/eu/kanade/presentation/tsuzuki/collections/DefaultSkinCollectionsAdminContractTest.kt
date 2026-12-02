@@ -315,7 +315,8 @@ class DefaultSkinCollectionsAdminContractTest {
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
         val sharedSurfaces = readAppSource("components/DefaultSkinSurfaces.kt")
         val menu = readAppSource("components/DefaultSkinCompactMenu.kt")
-        menu shouldContain "widthIn(min = 208.dp, max = if (compact) 280.dp else 320.dp)"
+        menu shouldContain "widthIn(min = 144.dp, max = if (compact) 280.dp else 320.dp)"
+        menu shouldContain ".width(IntrinsicSize.Max)"
         menu shouldContain "compactOverflowPopupPosition("
         menu shouldContain "Popup("
         menu shouldContain "border = null"

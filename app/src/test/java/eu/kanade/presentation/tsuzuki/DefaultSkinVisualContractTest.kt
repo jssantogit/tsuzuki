@@ -1323,9 +1323,12 @@ class DefaultSkinVisualContractTest {
         results shouldNotContain "LazyRow("
         search.replace(Regex("\\s+"), " ") shouldContain
             "resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }"
-        search shouldContain "secondaryNumberedSearchResults(state.query, visibleGroups.flatMap { it.second })"
+        search shouldContain "secondaryNumberedSearchResults(state.query, visibleItems)"
+        search shouldContain "secondaryUnrelatedSearchResults(state.query, visibleItems)"
         search shouldContain "onClick = { selectedFormat = null }"
-        search shouldContain "SearchCompactCard(item = item, onClick = { onResultClick(item) })"
+        search shouldContain "SearchCompactCard("
+        search shouldContain "onClick = { onResultClick(item) }"
+        search shouldContain ".searchWorkActions(onClick, onSave)"
         search shouldContain "filters.matches(it)"
     }
 
@@ -1653,7 +1656,7 @@ class DefaultSkinVisualContractTest {
         statistics shouldContain "snapshot.reading.pagesRead?.let"
         statistics shouldNotContain "Box(Modifier.weight(1f))"
         statistics shouldNotContain "colors.surfaceMuted"
-        tracking shouldContain "DefaultSkinTextAction("
+        tracking shouldContain "DefaultSkinSecondaryButton("
         tracking shouldContain "text = statusSummary"
         tracking shouldContain "MR.plurals.tsuzuki_profile_connected_count"
         tracking shouldContain "MR.plurals.tsuzuki_profile_registered_count"

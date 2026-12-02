@@ -235,4 +235,33 @@ class CatalogModelTest {
 
         mergeCatalogItemsByVerifiedIdentity(listOf(first, native)).single().scores.single() shouldBe native.score
     }
+
+    @Test
+    fun `verified crosswalk preserves complementary creators and precise publication evidence`() {
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "35",
+            title = "Naruto",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "11"),
+            startDate = "1999",
+            chapterCount = 700,
+        )
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "11",
+            title = "Naruto",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Kishimoto, Masashi"),
+            startDate = "1999-09-21",
+            volumeCount = 72,
+        )
+        val merged = mergeCatalogItemsByVerifiedIdentity(listOf(kitsu, mal)).single()
+        merged.authors shouldBe mal.authors
+        merged.startDate shouldBe "1999-09-21"
+        merged.chapterCount shouldBe 700
+        merged.volumeCount shouldBe 72
+        merged.providerId shouldBe "35"
+        merged.externalIds["mal"] shouldBe "11"
+    }
 }

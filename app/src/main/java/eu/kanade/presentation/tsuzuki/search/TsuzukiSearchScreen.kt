@@ -118,8 +118,17 @@ fun TsuzukiSearchScreen(
 ) {
     DefaultSkinHeldMenuHost {
         SearchContent(
-            state, query, onQueryChange, onSearch, onRecentSearch, onResultClick,
-            onClearRecent, onRetry, onOpenIntegrations, modifier, onSaveResult,
+            state = state,
+            query = query,
+            onQueryChange = onQueryChange,
+            onSearch = onSearch,
+            onRecentSearch = onRecentSearch,
+            onResultClick = onResultClick,
+            onClearRecent = onClearRecent,
+            onRetry = onRetry,
+            onOpenIntegrations = onOpenIntegrations,
+            modifier = modifier,
+            onSaveResult = onSaveResult,
         )
     }
 }

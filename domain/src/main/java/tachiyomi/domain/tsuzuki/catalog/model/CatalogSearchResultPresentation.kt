@@ -127,8 +127,10 @@ internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List
         val matching = groups.indices.filter { groupIndex ->
             groups[groupIndex].any { other ->
                 val peer = items[other]
+                val year = item.searchYear()
+                val peerYear = peer.searchYear()
                 item.format == peer.format &&
-                    (item.searchYear() == null || peer.searchYear() == null || item.searchYear() == peer.searchYear()) &&
+                    (year == null || peerYear == null || year == peerYear) &&
                     sharesSearchName(item, peer)
             }
         }

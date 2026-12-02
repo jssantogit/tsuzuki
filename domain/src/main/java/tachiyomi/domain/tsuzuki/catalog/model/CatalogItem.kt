@@ -144,7 +144,20 @@ private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
             }
         }
     }
+    // Exact identity mappings also retain non-contradictory bibliographic evidence.
+    // The first provider still owns its displayed fields and any conflicting values.
+    val dates = group.mapNotNull { it.startDate?.takeIf(String::isNotBlank) }.distinct()
+    val mostPreciseDate = dates.maxByOrNull(String::length)?.takeIf { precise ->
+        dates.all { precise.startsWith(it) }
+    }
+    val authors = group.map(CatalogItem::authors).filter { it.isNotEmpty() }
+    val artists = group.map(CatalogItem::artists).filter { it.isNotEmpty() }
     return representative.copy(
+        authors = representative.authors.ifEmpty { authors.firstOrNull().orEmpty() },
+        artists = representative.artists.ifEmpty { artists.firstOrNull().orEmpty() },
+        startDate = mostPreciseDate ?: representative.startDate,
+        chapterCount = representative.chapterCount ?: group.mapNotNull { it.chapterCount }.distinct().singleOrNull(),
+        volumeCount = representative.volumeCount ?: group.mapNotNull { it.volumeCount }.distinct().singleOrNull(),
         score = scores.firstOrNull(),
         format = if (representative.format != CatalogItemFormat.UNKNOWN) {
             representative.format
