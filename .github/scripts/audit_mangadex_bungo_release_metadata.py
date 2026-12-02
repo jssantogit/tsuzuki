@@ -65,8 +65,11 @@ def chapter_url(facet,offset):
 
 
 def creator_name_match(name, expected):
-    tokens={x for x in re.findall(r"[a-z]+",name.casefold())}
-    return tokens==set(expected)
+    tokens={x for x in re.findall(r"[a-z0-9]+",name.casefold())}
+    allowed={set(expected)}
+    if expected==("sango","harukawa"):
+        allowed.add({"harukawa","35"})
+    return tokens in allowed
 
 
 def parse_detail(body):
