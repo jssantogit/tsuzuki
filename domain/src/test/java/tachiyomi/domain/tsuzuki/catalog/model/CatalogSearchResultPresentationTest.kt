@@ -29,7 +29,9 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `shared Japanese alias must not suppress the distinct Hero volume zero`() {
         val main = CatalogItem(
-            "kitsu", "26004", "Boku no Hero Academia",
+            "kitsu",
+            "26004",
+            "Boku no Hero Academia",
             format = CatalogItemFormat.MANGA,
             startDate = "2014-07-07",
             volumeCount = 42,
