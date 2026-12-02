@@ -494,8 +494,12 @@ private fun CollectionHomeSection(
                     }
                     Text(
                         text = folder.title,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(if (folder.tileFormat == CollectionTileFormat.POSTER) 6.dp else 12.dp),
+                        style = if (folder.tileFormat == CollectionTileFormat.WIDE) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        },
                         color = if (coverFile != null) Color.White else colors.foreground,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,

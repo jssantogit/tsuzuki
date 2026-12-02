@@ -469,6 +469,7 @@ private fun BrowseFolderRow(
     onEdit: (() -> Unit)?,
 ) {
     val colors = defaultSkinColors()
+    val coverFile = rememberCollectionArtworkFile(folder.coverAssetId)
     val actions = if (onEdit == null) {
         emptyList()
     } else {
@@ -489,12 +490,16 @@ private fun BrowseFolderRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = MaterialSymbols.Rounded.Folder,
-            contentDescription = null,
-            tint = colors.secondary,
-            modifier = Modifier.size(26.dp),
-        )
+        if (coverFile != null) {
+            CollectionArtworkImage(coverFile, Modifier.size(48.dp))
+        } else {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.Folder,
+                contentDescription = null,
+                tint = colors.secondary,
+                modifier = Modifier.size(26.dp),
+            )
+        }
         Text(
             text = folder.title,
             modifier = Modifier.weight(1f),

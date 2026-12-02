@@ -318,6 +318,7 @@ internal fun CollectionEditorScreen(
                         EditorFolderCard(
                             title = model.folder.title,
                             listCount = model.lists.size,
+                            coverAssetId = model.folder.coverAssetId,
                             deleteLabel = stringResource(
                                 if (model.folder.origin == CollectionOrigin.SYSTEM) {
                                     MR.strings.tsuzuki_collections_hide
@@ -373,6 +374,7 @@ internal fun CollectionEditorScreen(
                         EditorFolderCard(
                             title = entry.draft.title,
                             listCount = entry.draft.lists.size,
+                            coverAssetId = entry.draft.coverAssetId,
                             deleteLabel = stringResource(MR.strings.tsuzuki_collections_admin_remove_draft),
                             isDragging = isDragging,
                             reorderHandleModifier = if (reorderEnabled) {
@@ -748,6 +750,7 @@ internal fun FolderEditorScreen(
 private fun EditorFolderCard(
     title: String,
     listCount: Int,
+    coverAssetId: String?,
     deleteLabel: String,
     isDragging: Boolean,
     reorderHandleModifier: Modifier,
@@ -762,6 +765,7 @@ private fun EditorFolderCard(
             listCount,
         ),
         leadingIcon = MaterialSymbols.Rounded.Folder,
+        coverAssetId = coverAssetId,
         menuLabel = stringResource(MR.strings.tsuzuki_collections_admin_folder_actions),
         isDragging = isDragging,
         reorderHandleModifier = reorderHandleModifier,
@@ -854,8 +858,10 @@ private fun EditorCompactCard(
     onEdit: () -> Unit,
     actions: List<CollectionsAdminMenuAction>,
     subtitle: String? = null,
+    coverAssetId: String? = null,
 ) {
     val colors = defaultSkinColors()
+    val coverFile = rememberCollectionArtworkFile(coverAssetId)
     CollectionsAdminSurface(
         isDragging = isDragging,
         onClick = onEdit,
@@ -867,12 +873,16 @@ private fun EditorCompactCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                leadingIcon,
-                contentDescription = null,
-                tint = colors.secondary,
-                modifier = Modifier.size(24.dp),
-            )
+            if (coverFile != null) {
+                CollectionArtworkImage(coverFile, Modifier.size(48.dp))
+            } else {
+                Icon(
+                    leadingIcon,
+                    contentDescription = null,
+                    tint = colors.secondary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
