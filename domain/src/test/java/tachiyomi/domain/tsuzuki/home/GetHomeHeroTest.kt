@@ -14,6 +14,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticHomeHeroDiscoverySource
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.home.interactor.GetHomeHero
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -62,6 +67,34 @@ class GetHomeHeroTest {
         provider.trendingCalls shouldBe 1
         provider.lastTrendingLimit shouldBe 6
         provider.popularCalls shouldBe 0
+    }
+
+    @Test
+    fun `hero falls back to popular when trending has no artwork and records the source`() = runTest {
+        val provider = FakeDiscoveryProvider(
+            trendingResult = page(),
+            popularResult = page(
+                item("popular-cover", coverUrl = "https://example/popular-cover.jpg"),
+                item(
+                    "popular-banner",
+                    coverUrl = "https://example/popular-banner-cover.jpg",
+                    bannerUrl = "https://example/popular-banner.jpg",
+                ),
+            ),
+        )
+        val recorder = RecordingDiagnosticRecorder()
+        val heroes = GetHomeHero(registry(provider), recorder).await(count = 2)
+
+        heroes.map(CatalogItem::providerId) shouldBe listOf("popular-banner", "popular-cover")
+        provider.trendingCalls shouldBe 1
+        provider.popularCalls shouldBe 1
+        recorder.events
+            .filter { it.name == DiagnosticEventName.HOME_HERO_PROVIDER_RESULT }
+            .mapNotNull { (it.attributes["home_hero_discovery_source"] as? DiagnosticAttributeValue.Code)?.value } shouldBe
+            listOf(
+                DiagnosticHomeHeroDiscoverySource.TRENDING,
+                DiagnosticHomeHeroDiscoverySource.POPULAR,
+            )
     }
 
     @Test
@@ -205,6 +238,20 @@ class GetHomeHeroTest {
         emissions.any { "1" in it } shouldBe false
     }
 
+    private class RecordingDiagnosticRecorder : StructuredDiagnosticRecorder {
+        override val sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c"
+        override val detailedCaptureActive = false
+        val events = mutableListOf<StructuredDiagnosticEvent>()
+
+        override fun canonicalTitleReference(canonicalTitleId: String): String? = null
+
+        override fun mihonMangaReference(mihonMangaId: Long): String? = null
+
+        override fun record(event: StructuredDiagnosticEvent) {
+            events += event
+        }
+    }
+
     private fun page(vararg items: CatalogItem): Result<CatalogPage> =
         Result.success(CatalogPage(items.toList(), hasNextPage = false))
 
@@ -238,6 +285,7 @@ class GetHomeHeroTest {
     private class FakeDiscoveryProvider(
         var trendingResult: Result<CatalogPage>,
         private val beforeTrending: suspend () -> Unit = {},
+        private val popularResult: Result<CatalogPage> = Result.success(CatalogPage(emptyList(), hasNextPage = false)),
     ) : DiscoveryProvider {
         override val integrationId = IntegrationId("kitsu")
         var trendingCalls = 0
@@ -253,7 +301,7 @@ class GetHomeHeroTest {
 
         override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> {
             popularCalls += 1
-            return Result.success(CatalogPage(emptyList(), hasNextPage = false))
+            return popularResult
         }
 
         override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =

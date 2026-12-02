@@ -6,6 +6,37 @@ import org.junit.jupiter.api.Test
 class StructuredDiagnosticEventTest {
 
     @Test
+    fun `Home Hero discovery mode preserves only its closed source value`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.INFO,
+            subsystem = DiagnosticSubsystem.INTEGRATION,
+            name = DiagnosticEventName.HOME_HERO_PROVIDER_RESULT,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
+            stage = DiagnosticStage.SEARCH,
+            outcome = DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                "home_hero_discovery_source" to DiagnosticAttributeValue.Code(
+                    DiagnosticHomeHeroDiscoverySource.POPULAR,
+                ),
+                "home_hero_discovery_source_injected" to DiagnosticAttributeValue.Text("Bearer private secret"),
+            ),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes shouldBe mapOf(
+            DiagnosticAttribute.HOME_HERO_DISCOVERY_SOURCE to DiagnosticAttributeValue.Code(
+                DiagnosticHomeHeroDiscoverySource.POPULAR,
+            ),
+        )
+        val wrongType = event.copy(
+            attributes = mapOf(
+                "home_hero_discovery_source" to DiagnosticAttributeValue.Text("POPULAR; token=secret"),
+            ),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongType)).attributes shouldBe emptyMap()
+    }
+
+    @Test
     fun `canonical author bootstrap diagnostics preserve closed state but not author names or forged codes`() {
         val event = StructuredDiagnosticEvent(
             timestampMillis = 1_790_755_200_000L,

@@ -200,6 +200,7 @@ enum class DiagnosticOutcome {
 enum class DiagnosticAttribute {
     SOURCE_ID,
     SOURCE_COUNT,
+    HOME_HERO_DISCOVERY_SOURCE,
     PREFERRED_SOURCE_COUNT,
     TARGET_SOURCE_COUNT,
     CANDIDATE_COUNT,
@@ -383,6 +384,11 @@ enum class DiagnosticCandidateType : DiagnosticSafeCode {
     SOURCE_AWARE,
     SOURCE_RAW,
     LOCAL,
+}
+
+enum class DiagnosticHomeHeroDiscoverySource : DiagnosticSafeCode {
+    TRENDING,
+    POPULAR,
 }
 
 /** Closed, content-free reason codes for a torrent search with no safe exact match. */
@@ -899,6 +905,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticTorrentCandidateMatchReason }
         DiagnosticAttribute.PROVIDER_CANDIDATE_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderCandidateReason }
+        DiagnosticAttribute.HOME_HERO_DISCOVERY_SOURCE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticHomeHeroDiscoverySource }
         DiagnosticAttribute.PROVIDER_DETAIL_OUTCOME -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderDetailOutcome }
         DiagnosticAttribute.PROVIDER_COVERAGE_OUTCOME -> (value as? DiagnosticAttributeValue.Code)

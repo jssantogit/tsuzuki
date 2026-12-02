@@ -15,6 +15,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticHomeHeroDiscoverySource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -123,40 +124,35 @@ class GetHomeHero(
             ),
         )
         for (provider in providers) {
-            var failure = DiagnosticOutcome.TIMEOUT
-            val items = try {
-                withTimeoutOrNull(PROVIDER_TIMEOUT_MILLIS) {
-                    provider.trending(offset = 0, limit = limit).getOrThrow().items
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                failure = DiagnosticOutcome.FAILED
-                null
-            }
-            val usable = items.orEmpty().filter { !it.bannerUrl.isNullOrBlank() || !it.coverUrl.isNullOrBlank() }
-            trace.event(
-                subsystem = DiagnosticSubsystem.INTEGRATION,
-                name = DiagnosticEventName.HOME_HERO_PROVIDER_RESULT,
-                stage = DiagnosticStage.SEARCH,
-                outcome = when {
-                    items == null -> failure
-                    usable.isEmpty() -> DiagnosticOutcome.EMPTY
-                    else -> DiagnosticOutcome.SUCCEEDED
-                },
+            val remaining = (count - candidates.distinctBy { it.provider to it.providerId }.size).coerceAtLeast(0)
+            if (remaining == 0) break
+
+            val trending = loadProviderPage(
+                provider = provider,
+                source = DiagnosticHomeHeroDiscoverySource.TRENDING,
+                limit = limit,
+                trace = trace,
                 attempt = attempt,
-                attributes = mapOf(
-                    DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(provider.integrationId.value),
-                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(items.orEmpty().size.toLong()),
-                    DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(usable.size.toLong()),
-                ),
-            )
-            if (items == null) {
-                hadFailure = true
-                continue
+            ) { provider.trending(offset = 0, limit = limit) }
+            hadFailure = hadFailure || trending.failed
+            val providerCandidates = trending.usable.distinctBy { it.provider to it.providerId }.toMutableList()
+
+            // Bangumi and MyAnimeList expose popularity rankings rather than a trending endpoint.
+            // Use popular as a bounded fallback and to fill missing artwork slots.
+            if (providerCandidates.size < remaining) {
+                val popular = loadProviderPage(
+                    provider = provider,
+                    source = DiagnosticHomeHeroDiscoverySource.POPULAR,
+                    limit = limit,
+                    trace = trace,
+                    attempt = attempt,
+                ) { provider.popular(offset = 0, limit = limit) }
+                hadFailure = hadFailure || popular.failed
+                val existing = providerCandidates.map { it.provider to it.providerId }.toSet()
+                providerCandidates += popular.usable.filterNot { (it.provider to it.providerId) in existing }
             }
 
-            candidates += usable
+            candidates += providerCandidates
             if (candidates.distinctBy { it.provider to it.providerId }.size >= count) break
         }
 
@@ -165,6 +161,51 @@ class GetHomeHero(
         val coverOnly = unique.filter { it.bannerUrl.isNullOrBlank() && !it.coverUrl.isNullOrBlank() }
         return DiscoveryResult((banners + coverOnly).take(count), hadFailure)
     }
+
+    private suspend fun loadProviderPage(
+        provider: tachiyomi.domain.tsuzuki.integration.DiscoveryProvider,
+        source: DiagnosticHomeHeroDiscoverySource,
+        limit: Int,
+        trace: DiagnosticTrace,
+        attempt: Int,
+        fetch: suspend () -> Result<tachiyomi.domain.tsuzuki.catalog.model.CatalogPage>,
+    ): ProviderPageResult {
+        var failure = DiagnosticOutcome.TIMEOUT
+        val items = try {
+            withTimeoutOrNull(PROVIDER_TIMEOUT_MILLIS) {
+                fetch().getOrThrow().items
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            failure = DiagnosticOutcome.FAILED
+            null
+        }
+        val usable = items.orEmpty().filter { !it.bannerUrl.isNullOrBlank() || !it.coverUrl.isNullOrBlank() }
+        trace.event(
+            subsystem = DiagnosticSubsystem.INTEGRATION,
+            name = DiagnosticEventName.HOME_HERO_PROVIDER_RESULT,
+            stage = DiagnosticStage.SEARCH,
+            outcome = when {
+                items == null -> failure
+                usable.isEmpty() -> DiagnosticOutcome.EMPTY
+                else -> DiagnosticOutcome.SUCCEEDED
+            },
+            attempt = attempt,
+            attributes = mapOf(
+                DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(provider.integrationId.value),
+                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(items.orEmpty().size.toLong()),
+                DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(usable.size.toLong()),
+                DiagnosticAttribute.HOME_HERO_DISCOVERY_SOURCE to DiagnosticAttributeValue.Code(source),
+            ),
+        )
+        return ProviderPageResult(usable = usable, failed = items == null)
+    }
+
+    private data class ProviderPageResult(
+        val usable: List<CatalogItem>,
+        val failed: Boolean,
+    )
 
     private data class DiscoveryResult(val items: List<CatalogItem>, val hadFailure: Boolean)
 
