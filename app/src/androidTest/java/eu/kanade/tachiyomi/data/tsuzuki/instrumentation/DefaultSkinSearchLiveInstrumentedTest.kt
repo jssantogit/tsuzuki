@@ -93,7 +93,9 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 val projected = search.projectSearchResults(base, evidence)
                 val numbered = secondaryNumberedSearchResults(query, projected)
                 val unrelated = secondaryUnrelatedSearchResults(query, projected)
-                    .filterNot { candidate -> numbered.any { it.provider == candidate.provider && it.providerId == candidate.providerId } }
+                    .filterNot { candidate ->
+                        numbered.any { it.provider == candidate.provider && it.providerId == candidate.providerId }
+                    }
                 val secondaryIds = (numbered + unrelated).map { it.provider to it.providerId }.toSet()
                 val primary = projected.filterNot { (it.provider to it.providerId) in secondaryIds }
                 val exact = projected.count { it.isExactManga(query) }
@@ -102,7 +104,8 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 val line = "DEFAULT_SKIN_LIVE|profile=$profile|query=$query" +
                     "|providers=${outcomes.toSortedMap()}|base=${base.size}|details=${details.size}" +
                     "|aliases=${evidence.creatorAliases.mapValues { it.value.size }}" +
-                    "|projected=${projected.size}|primary=${primary.size}|numbered=${numbered.size}|unrelated=${unrelated.size}|exactManga=$exact"
+                    "|projected=${projected.size}|primary=${primary.size}|numbered=${numbered.size}" +
+                    "|unrelated=${unrelated.size}|exactManga=$exact"
                 instrument.sendStatus(1, Bundle().apply { putString("stream", "$line\n") })
                 Log.i("DefaultSkinLive", line)
                 primary.forEachIndexed { index, row ->
@@ -115,10 +118,16 @@ class DefaultSkinSearchLiveInstrumentedTest {
                     )
                 }
                 numbered.forEach { row ->
-                    Log.i("DefaultSkinLive", "DEFAULT_SKIN_NUMBERED|provider=${row.provider}|id=${row.providerId}|title=${row.title}")
+                    Log.i(
+                        "DefaultSkinLive",
+                        "DEFAULT_SKIN_NUMBERED|provider=${row.provider}|id=${row.providerId}|title=${row.title}",
+                    )
                 }
                 unrelated.forEach { row ->
-                    Log.i("DefaultSkinLive", "DEFAULT_SKIN_UNRELATED|provider=${row.provider}|id=${row.providerId}|title=${row.title}")
+                    Log.i(
+                        "DefaultSkinLive",
+                        "DEFAULT_SKIN_UNRELATED|provider=${row.provider}|id=${row.providerId}|title=${row.title}",
+                    )
                 }
                 receipts += line
                 base.filter { it.isExactManga(query) }.forEach { row ->
