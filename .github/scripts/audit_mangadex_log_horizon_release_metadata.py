@@ -190,8 +190,8 @@ class Tests(unittest.TestCase):
         self.assertTrue(comparison[0]["candidates"][0]["publisherChapterOneTitleMatch"])
 
     def test_ptbr_two_candidates_remain_ambiguous(self):
-        a=self.row()
-        b=self.row(rid="22222222-2222-4333-8444-555555555555",title="Another World (v2)")
+        a=self.row(facet="pt-br")
+        b=self.row(rid="22222222-2222-4333-8444-555555555555",title="Another World (v2)",facet="pt-br")
         result=parse("pt-br",self.body(a,b))
         self.assertEqual(sum(x["chapter"]=="1" for x in result["releases"]),2)
 
