@@ -120,7 +120,11 @@ internal fun CollectionArtworkEditor(picker: CollectionArtworkPicker) {
         if (picker.busy || picker.failed) {
             Text(
                 text = stringResource(
-                    if (picker.busy) MR.strings.tsuzuki_collection_cover_loading else MR.strings.tsuzuki_collection_cover_error,
+                    if (picker.busy) {
+                        MR.strings.tsuzuki_collection_cover_loading
+                    } else {
+                        MR.strings.tsuzuki_collection_cover_error
+                    },
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.secondary,

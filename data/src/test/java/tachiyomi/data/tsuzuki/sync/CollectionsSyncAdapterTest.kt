@@ -79,6 +79,24 @@ class CollectionsSyncAdapterTest {
     }
 
     @Test
+    fun `legacy cloud document cannot erase or export local cover references`() = runBlocking {
+        val source = FakeCollectionStore()
+        source.upsertCollection(collection("collection-1", "Updated").copy(coverAssetId = "a".repeat(64)))
+        source.upsertFolder(folder("folder-1", "collection-1", null, "Updated folder").copy(coverAssetId = "b".repeat(64)))
+        val exported = adapter(source).exportDocument()
+        exported.records.getValue(collectionRecordId("collection-1")).fields.containsKey("coverAssetId") shouldBe false
+        exported.records.getValue(folderRecordId("folder-1")).fields.containsKey("coverAssetId") shouldBe false
+
+        val target = FakeCollectionStore()
+        target.upsertCollection(collection("collection-1", "Old").copy(coverAssetId = "c".repeat(64)))
+        target.upsertFolder(folder("folder-1", "collection-1", null, "Old folder").copy(coverAssetId = "d".repeat(64)))
+        adapter(target).applyDocument(exported)
+        target.getCollection("collection-1")!!.coverAssetId shouldBe "c".repeat(64)
+        target.getFolder("folder-1")!!.coverAssetId shouldBe "d".repeat(64)
+        target.getCollection("collection-1")!!.title shouldBe "Updated"
+    }
+
+    @Test
     fun `sync round trip preserves provider native sort key and direction semantics`() = runBlocking {
         val source = FakeCollectionStore()
         source.upsertCollection(collection("collection-1", "Favorites"))

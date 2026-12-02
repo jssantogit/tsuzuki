@@ -64,6 +64,25 @@ class GetConfiguredHomeSectionsTest {
     }
 
     @Test
+    fun `Home projects cover references without requesting any catalog lists`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
+        val collectionAsset = "a".repeat(64)
+        val folderAsset = "b".repeat(64)
+        store.upsertCollection(requireNotNull(store.getCollection("collection-1")).copy(coverAssetId = collectionAsset))
+        store.upsertFolder(requireNotNull(store.getFolder("folder-1")).copy(coverAssetId = folderAsset))
+        val interactor = GetConfiguredHomeSections(store)
+        val expected = HomeSection.CollectionSection(
+            collectionId = "collection-1",
+            title = "My Home",
+            folders = listOf(HomeFolderTile("folder-1", "Rows", folderAsset)),
+            coverAssetId = collectionAsset,
+        )
+        interactor.execute() shouldBe listOf(expected)
+        interactor.subscribe().first() shouldBe listOf(expected)
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
     fun `collection browse exposes root folders as stable navigation tiles`() = runTest {
         val store = FakeCollectionStore().apply {
             addGraph(origin = CollectionOrigin.USER)
