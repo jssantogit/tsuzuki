@@ -345,7 +345,9 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
-    fun `native details collapse rows before ratings finish and late contradictions restore rows`() = runTest(dispatcher) {
+    fun `native details collapse rows before ratings finish and late contradictions restore rows`() = runTest(
+        dispatcher,
+    ) {
         val releaseRatings = CompletableDeferred<Unit>()
         val original = CatalogItem(
             "kitsu",
