@@ -29,6 +29,8 @@ class ObserveNestedChapterNumbering {
         val sequenceNumber = inner.groupValues[2].toIntOrNull() ?: return null
         val name = inner.groupValues[1].trim()
         if (collectionNumber !in 1..1_000_000 || sequenceNumber !in 1..1_000_000) return null
+        // A separate collection number cannot contradict the structured source field.
+        if (release.rawNumber != null && release.rawNumber != collectionNumber.toDouble()) return null
         if (collectionNumber == sequenceNumber || name.count(Char::isLetter) < 4) return null
         if (MARKER.containsMatchIn(name) || name.none(Char::isLetter)) return null
         return NestedChapterNumbering(release.id, collectionNumber, name, sequenceNumber)

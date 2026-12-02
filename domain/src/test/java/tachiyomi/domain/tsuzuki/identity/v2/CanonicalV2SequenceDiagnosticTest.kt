@@ -14,6 +14,50 @@ class CanonicalV2SequenceDiagnosticTest {
     ) = UnboundSourceInventory("app.tsuzuki.mangaall", "en", hid, 9, 1, stop, rows)
 
     @Test
+    fun `conflicting structured numbers cannot suggest chapter one or shared title anchors`() {
+        val left = inventory(
+            "mangadex:a",
+            listOf(
+                row("l1", "Ch. 1", "A new beginning").copy(rawNumber = 2.0),
+                row("l2", "Ch. 1", "Another beginning").copy(rawNumber = 0.0),
+                row("l3", "Ch. 1", "A fractional beginning").copy(rawNumber = 1.5),
+                row("l4", "Ch. 3", "A verified beginning").copy(rawNumber = 3.0),
+            ),
+        )
+        val right = inventory(
+            "mangadot:b",
+            listOf(
+                row("r1", "Ch. 1", "A new beginning"),
+                row("r2", "Ch. 3", "A verified beginning"),
+            ),
+        )
+        val result = AnalyzeUnboundSequences().execute(listOf(left, right))
+        result.inventories.first().conflictingNumberHints shouldBe 3
+        result.inventories.first().chapterOne shouldBe 0
+        result.inventories.first().wholeNumbers shouldBe 1
+        result.pairs.single().sharedWholeNumbers shouldBe 1
+        result.pairs.single().titleHints shouldBe listOf(SequenceTitleHint("l4", "r2", 3, 3))
+    }
+
+    @Test
+    fun `raw numbers never fabricate an unknown label or replace a fractional label`() {
+        val source = inventory(
+            "mangadex:a",
+            listOf(
+                row("a", "Unknown", null).copy(rawNumber = 1.0),
+                row("b", "Ch. 1.5", null).copy(rawNumber = 1.0),
+                row("c", "Ch. 2", null),
+                row("d", "Ch. 4", null).copy(rawNumber = -1.0),
+            ),
+        )
+        val result = AnalyzeUnboundSequences().execute(listOf(source)).inventories.single()
+        result.chapterOne shouldBe 0
+        result.wholeNumbers shouldBe 2
+        result.conflictingNumberHints shouldBe 1
+        result.unknownLabels shouldBe 1
+    }
+
+    @Test
     fun `unique titles report offsets without establishing edition or chapter identity`() {
         val left = inventory("mangadex:a", listOf(row("l", "Ch. 1", "A new beginning")))
         val right = inventory("mangadot:b", listOf(row("r", "Ch. 3", "A New Beginning")))

@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.identity.v2
 import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterVolume
+import tachiyomi.domain.tsuzuki.chapter.interactor.hasConflictingIntegerChapterHint
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import java.text.Normalizer
 import java.util.Locale
@@ -33,6 +34,7 @@ data class SequenceInventoryDiagnostic(
     val repeatedNumbers: List<Int>,
     val seasonalSequences: List<SeasonalSequenceDiagnostic> = emptyList(),
     val unresolvedSeasonalLabels: Int = 0,
+    val conflictingNumberHints: Int = 0,
 )
 
 /** Candidate title correspondence is not a reviewed chapter anchor. */
@@ -78,6 +80,7 @@ class AnalyzeUnboundSequences {
         val volume: Int?,
         val unknown: Boolean,
         val conflictingVolume: Boolean,
+        val conflictingNumberHint: Boolean,
     )
 
     fun execute(inventories: List<UnboundSourceInventory>): UnboundSequenceDiagnostic {
@@ -113,6 +116,7 @@ class AnalyzeUnboundSequences {
                 numbered.groupBy { requireNotNull(it.number) }.filterValues { it.size > 1 }.keys.sorted(),
                 summarizeSeasons(seasonalObservations),
                 seasonalRows.size - seasonalObservations.size,
+                all.count { it.conflictingNumberHint },
             )
         }
         val pairs = sorted.flatMapIndexed { index, left ->
@@ -175,7 +179,10 @@ class AnalyzeUnboundSequences {
             }
 
     private fun parse(release: UnboundSourceRelease): Row {
-        val identity = parser.execute(release.label).identity
+        // Structured hints may veto a plain number, but never supply one.
+        val parsed = parser.execute(release.label)
+        val identity = parsed.identity
+        val numberConflict = hasConflictingIntegerChapterHint(parsed, release.rawNumber)
         val assessment = volumes.assessSourceVolume(release.label, release.volume)
         val whole = identity.baseNumber?.takeIf {
             it in 1..1_000_000 &&
@@ -184,6 +191,7 @@ class AnalyzeUnboundSequences {
                 identity.alphaSuffix == null &&
                 identity.numberingKind == null &&
                 assessment.rejection == null &&
+                !numberConflict &&
                 !seasonal.hasExplicitSeasonMarker(release)
         }
         return Row(
@@ -192,6 +200,7 @@ class AnalyzeUnboundSequences {
             assessment.observedVolume,
             identity.type == CanonicalChapterType.UNKNOWN,
             assessment.rejection != null,
+            numberConflict,
         )
     }
 
