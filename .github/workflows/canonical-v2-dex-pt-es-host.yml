@@ -30,11 +30,16 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
-          for name, minimum in (("MangaAllReadingIdentityTest", 6), ("CollectProviderReadingEvidenceTest", 100), ("MangaAllMangaDotNativeCoverageTest", 1)):
+          for name, minimum in (("MangaAllReadingIdentityTest", 6), ("CollectProviderReadingEvidenceTest", 95), ("MangaAllMangaDotNativeCoverageTest", 4)):
               reports = list(Path("domain/build/test-results/testDebugUnitTest").glob(f"*{name}*.xml"))
               assert len(reports) == 1
               root = ET.parse(reports[0]).getroot()
-              assert int(root.attrib["tests"]) >= minimum
+              assert int(root.attrib["tests"]) == minimum
+              names = {case.attrib["name"] for case in root.findall("testcase")}
+              if name == "CollectProviderReadingEvidenceTest":
+                  assert any("explicit PT and ES research scopes every cursor to MangaDex" in n for n in names)
+              if name == "MangaAllReadingIdentityTest":
+                  assert any("new MangaDex facets require exact source work chapter and reported language" in n for n in names)
               assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
               print("MANGAALL_PT_ES_HOST|" + name + "|tests=" + root.attrib["tests"])
           PY
