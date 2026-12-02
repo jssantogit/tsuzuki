@@ -1,0 +1,39 @@
+package eu.kanade.tachiyomi.data.track.kitsu
+
+import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Test
+
+class KitsuRestCreatorCreditsTest {
+    private val fixture = """
+        {
+          "data": {
+            "type":"manga", "id":"35", "attributes":{"subtype":"manga"},
+            "relationships":{"staff":{"data":[{"type":"mangaStaff","id":"a"}]}}
+          },
+          "included":[
+            {"type":"mangaStaff","id":"a","attributes":{"role":"Story & Art"},
+             "relationships":{"manga":{"data":{"type":"manga","id":"35"}},
+             "person":{"data":{"type":"people","id":"b"}}}},
+            {"type":"people","id":"b","attributes":{"name":"Masashi Kishimoto"}},
+            {"type":"people","id":"c","attributes":{"name":"Unlinked Person"}}
+          ]
+        }
+    """.trimIndent()
+
+    @Test
+    fun `only linked native credits are accepted`() {
+        val credits = Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35")
+        credits?.staff?.nodes?.map { it.person.name } shouldBe listOf("Masashi Kishimoto")
+        credits?.staff?.nodes?.single()?.role shouldBe "Story & Art"
+    }
+
+    @Test
+    fun `wrong work or missing relationship cannot supply credits`() {
+        Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("99") shouldBe null
+        val wrongOwner = fixture.replace("\"manga\",\"id\":\"35\"", "\"manga\",\"id\":\"99\"")
+        Json.decodeFromString<KitsuRestCreatorDocument>(wrongOwner).toPublicCredits("35") shouldBe null
+        val wrongPerson = fixture.replace("\"people\",\"id\":\"b\"}}", "\"people\",\"id\":\"missing\"}}")
+        Json.decodeFromString<KitsuRestCreatorDocument>(wrongPerson).toPublicCredits("35") shouldBe null
+    }
+}
