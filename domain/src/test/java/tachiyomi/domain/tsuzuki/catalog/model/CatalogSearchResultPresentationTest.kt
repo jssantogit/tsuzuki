@@ -231,15 +231,23 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `native creator aliases bridge romanization for presentation without replacing credits`() {
         val kitsu = CatalogItem(
-            "kitsu", "38", "One Piece", format = CatalogItemFormat.MANGA,
-            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"),
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
         )
         val updates = kitsu.copy(
-            provider = "mangaupdates", providerId = "55099564912",
-            startDate = "1997", authors = listOf("ODA Eiichiro"),
+            provider = "mangaupdates",
+            providerId = "55099564912",
+            startDate = "1997",
+            authors = listOf("ODA Eiichiro"),
         )
         val bangumi = kitsu.copy(
-            provider = "bangumi", providerId = "3510", authors = listOf("尾田栄一郎"),
+            provider = "bangumi",
+            providerId = "3510",
+            authors = listOf("尾田栄一郎"),
         )
         val rows = listOf(kitsu, updates, bangumi)
         collapseCorroboratedSearchDuplicates(rows) shouldBe rows
@@ -252,7 +260,9 @@ class CatalogSearchResultPresentationTest {
         projected.single().authors shouldBe kitsu.authors
         projected.single().externalIds shouldBe emptyMap()
         applySearchDuplicateEvidence(
-            rows, emptyMap(), collapse = true,
+            rows,
+            emptyMap(),
+            collapse = true,
             creatorAliases = aliases + ((bangumi.provider to bangumi.providerId) to listOf(setOf("Unrelated", "Oda Eiichirou"))),
         ) shouldBe rows
     }

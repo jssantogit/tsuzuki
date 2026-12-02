@@ -18,12 +18,12 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
-import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
-import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
-import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
+import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
@@ -864,15 +864,23 @@ class SearchIntegrationsTest {
     @Test
     fun `verified creator aliases are anchored to each native work and never displayed as extra authors`() = runTest {
         val kitsu = CatalogItem(
-            "kitsu", "38", "One Piece", format = CatalogItemFormat.MANGA,
-            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"),
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
         )
         val updates = kitsu.copy(
-            provider = "mangaupdates", providerId = "55099564912",
-            startDate = "1997", authors = listOf("ODA Eiichiro"),
+            provider = "mangaupdates",
+            providerId = "55099564912",
+            startDate = "1997",
+            authors = listOf("ODA Eiichiro"),
         )
         val bangumi = kitsu.copy(
-            provider = "bangumi", providerId = "3510", authors = listOf("尾田栄一郎"),
+            provider = "bangumi",
+            providerId = "3510",
+            authors = listOf("尾田栄一郎"),
         )
         val rows = listOf(kitsu, updates, bangumi)
         fun provider(item: CatalogItem, aliases: List<String>, workId: String = item.providerId): CreatorAliasProvider =
