@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.putJsonObject
 import logcat.LogPriority
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
@@ -479,6 +481,29 @@ class KitsuApi(
 
     override suspend fun getPublicCreatorCredits(id: String): KitsuPublicMangaCredits? {
         require(id.matches(Regex("[1-9][0-9]*")))
+        val graphql = try {
+            getGraphqlCreatorCredits(id)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        if (graphql?.staff?.nodes?.any { it.role.trim().lowercase() in setOf("story", "art", "story & art") } == true) {
+            return graphql
+        }
+        return withIOContext {
+            val request = Request.Builder()
+                .url("https://kitsu.app/api/edge/manga/$id?include=staff.person")
+                .header("Accept", "application/vnd.api+json")
+                .build()
+            with(json) {
+                val response = client.newCall(request).awaitSuccess().parseAs<KitsuRestCreatorDocument>()
+                response.toPublicCredits(id) ?: graphql
+            }
+        }
+    }
+
+    private suspend fun getGraphqlCreatorCredits(id: String): KitsuPublicMangaCredits? {
         val query = $"""
             |query Credits($id: ID!) {
               |findMangaById(id: $id) {
