@@ -1,0 +1,45 @@
+name: Canonical V2 — consolidated pending language coverage
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangaall_pending_facets_consolidated.py', '.github/workflows/canonical-v2-pending-facets-consolidated.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable prior evidence
+        run: |
+          set -euo pipefail
+          while read -r dir run head artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e --arg head "$head" '.head_sha==$head and .conclusion=="success"'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          matrix 46855895552 61e2361046367c66dd65f2f9eac02c53de5bb37b 15591470987 canonical-v2-pending-matrix 32c9baf4f5bfdefa35b3819174f70b9a2e204892fd0b23932a94386874f52dc3
+          first 46774002920 0071d1f3afd989f312f59903524af692a12fbe7b 15552479430 canonical-v2-mangadex-facet-coverage 786864e4d8e85b7870a7f2004fe830997798636442336839a3ee2a4db77866b4
+          second 46870718725 c7027b4154468ba0fda7d85c9e3432099fd76071 15598098090 canonical-v2-mangadex-facet-coverage-second ad4f31d47b88a64f611e0ceb5d87eb075f73dd115c70ddd90ae1e0165ce04264
+          lovely 46871004366 7aa106cd1b37ed833e19fc04a4cb603b0ea9d2c3 15597858775 lovely-editorial-reconciliation 49e3ae07164407a4c677aaf1d66717e4bbe12b8edd2669434262072d408e6ddd
+          EOF
+      - name: Reconcile all observed pairs without provider traffic
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_mangaall_pending_facets_consolidated.py --selftest
+          python3 .github/scripts/audit_mangaall_pending_facets_consolidated.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-facets-consolidated
+          path: pending-facets-consolidated.json
+          if-no-files-found: error
