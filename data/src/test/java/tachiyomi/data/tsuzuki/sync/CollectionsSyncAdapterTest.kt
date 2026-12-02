@@ -82,7 +82,9 @@ class CollectionsSyncAdapterTest {
     fun `legacy cloud document cannot erase or export local cover references`() = runBlocking {
         val source = FakeCollectionStore()
         source.upsertCollection(collection("collection-1", "Updated").copy(coverAssetId = "a".repeat(64)))
-        source.upsertFolder(folder("folder-1", "collection-1", null, "Updated folder").copy(coverAssetId = "b".repeat(64)))
+        source.upsertFolder(
+            folder("folder-1", "collection-1", null, "Updated folder").copy(coverAssetId = "b".repeat(64)),
+        )
         val exported = adapter(source).exportDocument()
         exported.records.getValue(collectionRecordId("collection-1")).fields.containsKey("coverAssetId") shouldBe false
         exported.records.getValue(folderRecordId("folder-1")).fields.containsKey("coverAssetId") shouldBe false

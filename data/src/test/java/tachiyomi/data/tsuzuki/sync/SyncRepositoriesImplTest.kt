@@ -157,6 +157,7 @@ class SyncRepositoriesImplTest {
             createdAt = 10L,
             updatedAt = 10L,
             deletedAt = null,
+            coverAssetId = null,
         )
         outbox.get(SyncDocumentKind.COLLECTIONS)?.documentKind shouldBe SyncDocumentKind.COLLECTIONS
     }
@@ -257,6 +258,7 @@ class SyncRepositoriesImplTest {
             createdAt = 10L,
             updatedAt = 20L,
             deletedAt = null,
+            coverAssetId = null,
         )
         database.tsuzuki_collectionsQueries.upsertTsuzukiCollection(
             id = "collection-1",
@@ -268,6 +270,7 @@ class SyncRepositoriesImplTest {
             createdAt = 10L,
             updatedAt = 30L,
             deletedAt = null,
+            coverAssetId = null,
         )
 
         outbox.get(SyncDocumentKind.COLLECTIONS) shouldBe SyncOutboxEntry(
