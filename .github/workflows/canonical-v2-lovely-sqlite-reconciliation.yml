@@ -1,0 +1,46 @@
+name: Canonical V2 — Lovely Complex exact SQLite reconciliation
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangaall_lovely_sqlite.py', '.github/workflows/canonical-v2-lovely-sqlite-reconciliation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable prior evidence
+        run: |
+          set -euo pipefail
+          while read -r dir run head artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e --arg head "$head" '.head_sha==$head and .conclusion=="success"'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          matrix 46874132756 2242cffcf0bc04fc40b0a04be7aed26db39bde50 15600190354 pending-facets-consolidated b22d27cd0c935c4e5ef811c748a6343e69e8252037a5743774c237c7d2e52edb
+          editorial 46871004366 7aa106cd1b37ed833e19fc04a4cb603b0ea9d2c3 15597858775 lovely-editorial-reconciliation 49e3ae07164407a4c677aaf1d66717e4bbe12b8edd2669434262072d408e6ddd
+          live 46873890474 ec5a72bd43079c57b10c52d5d5717a80a9ea61e5 15598338721 lovely-ptbr-exact-sqlite-verdict f5b0ccfcf6b63dddf64acb7e7ce46fb068257d4230583c35140babe1d7a5855b
+          EOF
+      - name: Correlate exact receipt without new source access
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_mangaall_lovely_sqlite.py --selftest
+          python3 .github/scripts/audit_mangaall_lovely_sqlite.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lovely-sqlite-reconciliation
+          path: |
+            lovely-sqlite-report.json
+            pending-facets-updated.json
+          if-no-files-found: error
