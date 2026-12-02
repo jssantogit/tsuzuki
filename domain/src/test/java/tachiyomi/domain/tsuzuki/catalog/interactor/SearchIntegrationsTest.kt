@@ -861,8 +861,12 @@ class SearchIntegrationsTest {
     @Test
     fun `detail response for a different native ID cannot corroborate search identity`() = runTest {
         val original = CatalogItem(
-            "kitsu", "35", "Naruto", format = CatalogItemFormat.MANGA,
-            startDate = "1999", authors = listOf("Masashi Kishimoto"),
+            "kitsu",
+            "35",
+            "Naruto",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1999",
+            authors = listOf("Masashi Kishimoto"),
         )
         val sparse = original.copy(provider = "mangaupdates", providerId = "17360452316", authors = emptyList())
         val native = object : MetadataProvider {

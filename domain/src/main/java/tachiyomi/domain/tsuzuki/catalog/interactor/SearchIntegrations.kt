@@ -76,7 +76,9 @@ class SearchIntegrations(
                 val details = gate.withPermit {
                     withTimeoutOrNull(8_000L) {
                         try {
-                            providers.getValue(item.provider).getDetails(item.providerId).getOrNullPreservingCancellation()
+                            providers.getValue(
+                                item.provider,
+                            ).getDetails(item.providerId).getOrNullPreservingCancellation()
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Throwable) {
