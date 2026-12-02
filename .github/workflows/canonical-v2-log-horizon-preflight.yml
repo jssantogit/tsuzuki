@@ -1,0 +1,44 @@
+name: Canonical V2 — Log Horizon publisher and catalog preflight
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangaall_log_horizon_preflight.py', '.github/workflows/canonical-v2-log-horizon-preflight.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download immutable metadata and historical candidate plan
+        run: |
+          set -euo pipefail
+          while read -r dir run artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e '.conclusion=="success"'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          metadata 46891702609 15610810114 log-horizon-release-metadata 7edeba7992496981a6cca78c6a98ee6e2023b189816805f93ae6a9868c6f6d85
+          plan 46145136795 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
+          EOF
+      - name: Verify publisher chapter mapping and frozen owner without promotion
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_mangaall_log_horizon_preflight.py --selftest
+          python3 .github/scripts/audit_mangaall_log_horizon_preflight.py --stage
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: log-horizon-editorial-preflight
+          path: log-horizon-preflight.json
+          if-no-files-found: error
+          retention-days: 90
