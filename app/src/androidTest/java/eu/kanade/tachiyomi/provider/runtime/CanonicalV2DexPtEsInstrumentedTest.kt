@@ -108,6 +108,7 @@ class CanonicalV2DexPtEsInstrumentedTest {
             facet: String,
             cursor: String? = null,
             source: String = "mangadex",
+            work: String = WORK,
         ): String? {
             val id = "dex-pt-es:" + UUID.randomUUID()
             val policy = ProviderHostInvocationPolicy(
@@ -126,7 +127,7 @@ class CanonicalV2DexPtEsInstrumentedTest {
                         buildJsonObject {
                             put("providerId", manifest.id)
                             put("facetId", facet)
-                            put("externalWorkId", if (source == "mangadex") "$source:$WORK" else "$source:317")
+                            put("externalWorkId", if (source == "mangadex") "$source:$work" else "$source:317")
                         },
                     )
                 }
@@ -177,10 +178,12 @@ class CanonicalV2DexPtEsInstrumentedTest {
                 assertEquals(facet, item.getValue("language").jsonPrimitive.content)
                 assertEquals("mangadex:$CHAPTER_ONE", item.getValue("providerChapterId").jsonPrimitive.content)
                 val chapterCursor = requireNotNull(cursor(inventory))
-                assertEquals("chapters:$facet:1", chapterCursor)
+                assertEquals("chapters:$facet:$WORK:1", chapterCursor)
                 val beforeChapter = requests.get()
                 assertEquals(null, invoke("reading.chapters", other, chapterCursor))
                 assertEquals(null, invoke("reading.chapters", facet, "1"))
+                assertEquals(null, invoke("reading.chapters", facet, chapterCursor, work = CHAPTER_ONE))
+                assertEquals(null, invoke("reading.chapters", facet, "chapters:$facet:1"))
                 assertEquals(null, invoke("reading.chapters", facet, source = "mangadot"))
                 assertEquals(null, invoke("reading.chapters", facet, source = "mangafire"))
                 assertEquals(beforeChapter, requests.get())
@@ -201,7 +204,7 @@ class CanonicalV2DexPtEsInstrumentedTest {
                         putString(
                             "stream",
                             "DEX_PT_ES_ANDROID|facet=$facet|lookup=PASS|cursor=PASS" +
-                                "|chapters=PASS|pages=PASS|network=MOCK_ONLY",
+                                "|chapters=PASS|pages=PASS|hid=PASS|network=MOCK_ONLY",
                         )
                     },
                 )

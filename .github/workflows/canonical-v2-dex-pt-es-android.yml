@@ -19,13 +19,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: jssantogit/providers-tsuzuki
-          ref: 99c6a50e1dd2c8e2b50869e00b786e5f32cdd4e5
+          ref: 123b17359cb2e55ca9b99a548c68d8fb0b9728b4
           path: pinned-provider
           persist-credentials: false
       - name: Stage exact nonshipping fixture and verify JS contracts
         run: |
           set -euo pipefail
-          test "$(git -C pinned-provider rev-parse HEAD)" = "99c6a50e1dd2c8e2b50869e00b786e5f32cdd4e5"
+          test "$(git -C pinned-provider rev-parse HEAD)" = "123b17359cb2e55ca9b99a548c68d8fb0b9728b4"
           dir="$(mktemp -d)"
           python3 pinned-provider/tooling/stage_mangaall_dex_pt_es_research.py "$dir/fixture"
           node pinned-provider/tooling/test_mangaall_dex_pt_es_research.mjs "$dir/fixture"
@@ -51,6 +51,7 @@ jobs:
       - name: Compile Android wire contract
         run: |
           set -euo pipefail
+          python3 .github/scripts/run_canonical_v2_dex_pt_es_android.py --selftest
           python3 -m py_compile .github/scripts/run_canonical_v2_dex_pt_es_android.py
           bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Enable KVM

@@ -2,11 +2,54 @@
 """Run isolated real Android/QuickJS contract against entirely mocked transport."""
 import json
 from pathlib import Path
-import subprocess
+import sys
+import unittest
 
 from run_mangaall_frozen30_canonical_persistence import APP, RUNNER, adb
 
 TEST = "eu.kanade.tachiyomi.provider.runtime.CanonicalV2DexPtEsInstrumentedTest"
+
+PREFIX = "DEX_PT_ES_ANDROID|"
+EXPECTED = [f"{PREFIX}facet={facet}|lookup=PASS|cursor=PASS|chapters=PASS|pages=PASS|hid=PASS|network=MOCK_ONLY"
+            for facet in ("pt", "es")]
+
+
+def assess(raw, returncode):
+    rows = []
+    malformed = False
+    for line in raw.splitlines():
+        if PREFIX not in line:
+            continue
+        if line.startswith("INSTRUMENTATION_STATUS: stream=" + PREFIX):
+            rows.append(line.removeprefix("INSTRUMENTATION_STATUS: stream="))
+        elif line.startswith(PREFIX):
+            rows.append(line)
+        else:
+            malformed = True
+    passed = (returncode == 0 and "INSTRUMENTATION_CODE: -1" in raw
+              and "OK (1 test)" in raw and "FAILURES!!!" not in raw
+              and not malformed and rows == EXPECTED)
+    return passed, rows
+
+
+class VerdictTest(unittest.TestCase):
+    def setUp(self):
+        self.log = "\n".join("INSTRUMENTATION_STATUS: stream=" + row for row in EXPECTED)
+        self.log += "\nOK (1 test)\nINSTRUMENTATION_CODE: -1"
+
+    def test_real_android_stream_prefix(self):
+        self.assertEqual(assess(self.log, 0), (True, EXPECTED))
+
+    def test_duplicate_rejected(self):
+        self.assertFalse(assess(self.log + "\n" + EXPECTED[0], 0)[0])
+
+    def test_missing_hid_rejected(self):
+        self.assertFalse(assess(self.log.replace("|hid=PASS", ""), 0)[0])
+
+    def test_failed_instrumentation_rejected(self):
+        self.assertFalse(assess(self.log, 1)[0])
+        self.assertFalse(assess(self.log.replace("CODE: -1", "CODE: 0"), 0)[0])
+
 
 def main():
     assert adb("shell", "getprop", "ro.kernel.qemu").stdout.strip() == "1"
@@ -26,11 +69,7 @@ def main():
         result = adb("shell", "am", "instrument", "-w", "-r", "-e", "class", TEST, RUNNER,
                      check=False, timeout=240)
         raw = result.stdout
-        rows = [line.strip() for line in raw.splitlines() if line.startswith("DEX_PT_ES_ANDROID|")]
-        expected = [f"DEX_PT_ES_ANDROID|facet={facet}|lookup=PASS|cursor=PASS|chapters=PASS|pages=PASS|network=MOCK_ONLY"
-                    for facet in ("pt", "es")]
-        passed = (result.returncode == 0 and "INSTRUMENTATION_CODE: -1" in raw and
-                  "OK (1 test)" in raw and rows == expected)
+        passed, rows = assess(raw, result.returncode)
         (out / "verdict.json").write_text(json.dumps(dict(outcome="PASS" if passed else "RED",
             facets=["pt", "es"], observations=rows, synthetic=True, providerRequests=0,
             canonicalPromotion=False), indent=2) + "\n")
@@ -43,4 +82,9 @@ def main():
         adb("shell", "cmd", "connectivity", "airplane-mode", "disable", check=False)
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--selftest"]:
+        unittest.main(argv=[sys.argv[0]])
+    elif not sys.argv[1:]:
+        main()
+    else:
+        raise SystemExit("unexpected arguments")
