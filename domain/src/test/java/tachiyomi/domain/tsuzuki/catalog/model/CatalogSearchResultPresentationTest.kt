@@ -264,7 +264,7 @@ class CatalogSearchResultPresentationTest {
             emptyMap(),
             collapse = true,
             creatorAliases =
-                aliases + ((bangumi.provider to bangumi.providerId) to listOf(setOf("Unrelated", "Oda Eiichirou"))),
+            aliases + ((bangumi.provider to bangumi.providerId) to listOf(setOf("Unrelated", "Oda Eiichirou"))),
         ) shouldBe rows
     }
 
