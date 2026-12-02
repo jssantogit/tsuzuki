@@ -11,18 +11,36 @@ private fun searchTitleKey(value: String): String =
 
 private fun CatalogItem.searchNames(): List<String> = listOf(title) + titles.values
 
-/** Display relevance only: never infer a canonical identity or discard a provider result. */
+private fun CatalogItem.searchNameKeys(): Set<String> =
+    searchNames().map(::searchTitleKey).filter(String::isNotBlank).toSet()
+
+private fun searchRelevance(key: String, item: CatalogItem): Int {
+    val names = item.searchNameKeys()
+    if (key in names) return 0
+    if (names.any { it.startsWith("$key ") }) return 1
+    val words = key.split(' ').filter(String::isNotBlank)
+    if (words.isNotEmpty() && names.any { name ->
+            val tokens = name.split(' ')
+            words.all { word -> tokens.any { it == word || (word.length >= 3 && it.startsWith(word)) } }
+        }
+    ) {
+        return 2
+    }
+    return 3
+}
+
+/** Results without title/alias support stay accessible separately, not mixed with the main list. */
+fun secondaryUnrelatedSearchResults(query: String, items: List<CatalogItem>): List<CatalogItem> {
+    val key = searchTitleKey(query)
+    if (key.isBlank()) return emptyList()
+    return items.filter { searchRelevance(key, it) == 3 }
+}
+
+/** Stable relevance order, independent of provider ranking and completion order. */
 fun prioritizeCatalogSearchResults(query: String?, items: List<CatalogItem>): List<CatalogItem> {
     val key = searchTitleKey(query.orEmpty())
     if (key.isEmpty()) return items
-    return items.sortedBy { item ->
-        val names = item.searchNames().map(::searchTitleKey)
-        when {
-            key in names -> 0
-            names.any { it.startsWith("$key ") } -> 1
-            else -> 2
-        }
-    }
+    return items.sortedBy { searchRelevance(key, it) }
 }
 
 private val NUMBERED_SUFFIX = Regex("\\s*\\(\\s*([0-9]{1,3})\\s*\\)\\s*$")
@@ -91,20 +109,43 @@ fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<Catalog
     return items.filterIndexed { index, _ -> index !in suppressed }
 }
 
-/** Only ambiguous cross-provider title/format/year groups qualify for bounded detail lookup. */
-internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List<Int>> =
-    items.indices.groupBy { index ->
+private fun CatalogItem.searchYear(): Int? =
+    startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
+
+private fun sharesSearchName(left: CatalogItem, right: CatalogItem): Boolean =
+    left.searchNameKeys().intersect(right.searchNameKeys()).isNotEmpty()
+
+/**
+ * Group exact aliases, not just the display title. Sparse years are allowed for detail lookup,
+ * but a known year/format conflict can never be used to suppress a different work.
+ */
+internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List<Int>> {
+    val groups = mutableListOf<MutableList<Int>>()
+    items.indices.forEach { index ->
         val item = items[index]
-        val title = searchTitleKey(item.preferredDisplayTitle())
-        val year = item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
-        if (title.isBlank() || year == null || item.format == CatalogItemFormat.UNKNOWN) {
-            null
-        } else {
-            Triple(title, item.format, year)
+        if (item.format == CatalogItemFormat.UNKNOWN || item.searchNameKeys().isEmpty()) return@forEach
+        val matching = groups.indices.filter { groupIndex ->
+            groups[groupIndex].any { other ->
+                val peer = items[other]
+                item.format == peer.format &&
+                    (item.searchYear() == null || peer.searchYear() == null || item.searchYear() == peer.searchYear()) &&
+                    sharesSearchName(item, peer)
+            }
         }
-    }.filter { (key, indices) ->
-        key != null && indices.map { items[it].provider }.distinct().size > 1
-    }.values.toList()
+        if (matching.isEmpty()) {
+            groups += mutableListOf(index)
+        } else {
+            val first = groups[matching.first()]
+            first += index
+            matching.drop(1).asReversed().forEach { other ->
+                first += groups.removeAt(other)
+            }
+        }
+    }
+    return groups.map { it.sorted() }.filter { indices ->
+        indices.map { items[it].provider }.distinct().size > 1
+    }
+}
 
 private fun searchCreatorKey(value: String): String =
     searchTitleKey(value).split(' ').filter(String::isNotBlank).sorted().joinToString(" ")
@@ -113,7 +154,10 @@ private fun CatalogItem.searchCreators(): Set<String> =
     (authors + artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
 
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
-    if (left.provider == right.provider) return true
+    if (left.provider == right.provider || left.format != right.format) return true
+    val leftYear = left.searchYear()
+    val rightYear = right.searchYear()
+    if (leftYear != null && rightYear != null && leftYear != rightYear) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)
     val rightIds = right.externalIds + (right.provider to right.providerId)
     if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
@@ -131,15 +175,17 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
 }
 
 private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
-    if (contradictsSearchDuplicate(left, right)) return false
+    if (contradictsSearchDuplicate(left, right) || !sharesSearchName(left, right)) return false
     val sharedCreator = left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
     val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
     val fullDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     val sameDate = fullDate != null && fullDate == right.startDate
     val sameChapters = left.chapterCount?.let { it > 0 && it == right.chapterCount } == true
     val sameVolumes = left.volumeCount?.let { it > 0 && it == right.volumeCount } == true
-    return sharedCreator || sameCover || (sameDate && (sameChapters || sameVolumes)) ||
-        (sameChapters && sameVolumes)
+    val sameYear = left.searchYear()?.let { it == right.searchYear() } == true
+    return (sharedCreator && (sameYear || sameCover || sameChapters || sameVolumes)) ||
+        (sameCover && sameYear) || (sameDate && (sameChapters || sameVolumes)) ||
+        (sameChapters && sameVolumes && sameYear)
 }
 
 private val FULL_SEARCH_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -192,6 +238,7 @@ private fun acceptsNativeSearchEvidence(
 ): Boolean {
     if (item.provider != response.provider || item.providerId != response.providerId) return false
     if (response.format != CatalogItemFormat.UNKNOWN && response.format != item.format) return false
+    if (!sharesSearchName(item, response)) return false
     val originalDate = item.startDate
     val responseDate = response.startDate
     if (originalDate != null && responseDate != null &&

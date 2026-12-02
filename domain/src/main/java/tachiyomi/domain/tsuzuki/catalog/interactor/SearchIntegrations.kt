@@ -68,7 +68,10 @@ class SearchIntegrations(
                 collapseCorroboratedSearchDuplicates(indices.map { items[it] }).size > 1
             }
             val candidates = groups.flatten().distinct().map { items[it] }.filter { item ->
-                item.provider in providers && (item.authors + item.artists).isEmpty()
+                item.provider in providers && (
+                    (item.authors + item.artists).isEmpty() || item.startDate.isNullOrBlank() ||
+                        (item.chapterCount == null && item.volumeCount == null)
+                    )
             }.distinctBy { it.provider to it.providerId }.take(8)
             val gate = Semaphore(3)
             candidates.map { item ->

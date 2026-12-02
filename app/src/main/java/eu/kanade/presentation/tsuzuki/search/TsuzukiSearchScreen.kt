@@ -50,7 +50,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +96,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.catalog.model.secondaryNumberedSearchResults
+import tachiyomi.domain.tsuzuki.catalog.model.secondaryUnrelatedSearchResults
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
@@ -145,6 +145,7 @@ private fun SearchContent(
         mutableStateOf<CatalogItemFormat?>(null)
     }
     var numberedExpanded by rememberSaveable((state as? SearchState.Results)?.query) { mutableStateOf(false) }
+    var unrelatedExpanded by rememberSaveable((state as? SearchState.Results)?.query) { mutableStateOf(false) }
     val currentFormats = resultItems.map { it.format }.distinct()
     var filters by remember { mutableStateOf(CatalogViewFilters()) }
     var showFilters by remember { mutableStateOf(false) }
@@ -333,8 +334,12 @@ private fun SearchContent(
                         val visibleGroups = resultGroups.filter {
                             effectiveFormat == null || it.first == effectiveFormat
                         }
-                        val secondary = secondaryNumberedSearchResults(state.query, visibleGroups.flatMap { it.second })
-                        val secondaryIds = secondary.map { it.provider to it.providerId }.toSet()
+                        val visibleItems = visibleGroups.flatMap { it.second }
+                        val secondary = secondaryNumberedSearchResults(state.query, visibleItems)
+                        val numberedIds = secondary.map { it.provider to it.providerId }.toSet()
+                        val unrelated = secondaryUnrelatedSearchResults(state.query, visibleItems)
+                            .filterNot { (it.provider to it.providerId) in numberedIds }
+                        val secondaryIds = numberedIds + unrelated.map { it.provider to it.providerId }
                         catalogItems(
                             visibleGroups.mapNotNull { (format, rows) ->
                                 rows.filterNot { (it.provider to it.providerId) in secondaryIds }
@@ -345,6 +350,39 @@ private fun SearchContent(
                             onResultClick,
                             onSaveResult,
                         )
+                        if (unrelated.isNotEmpty()) {
+                            item(key = "unrelated_results_toggle") {
+                                DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                    DefaultSkinListActionRow(onClick = { unrelatedExpanded = !unrelatedExpanded }) {
+                                        Text(
+                                            stringResource(MR.strings.tsuzuki_search_unrelated_results, unrelated.size),
+                                            modifier = Modifier.weight(1f),
+                                            color = colors.foreground,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Icon(
+                                            if (unrelatedExpanded) {
+                                                MaterialSymbols.Rounded.ExpandLess
+                                            } else {
+                                                MaterialSymbols.Rounded.ExpandMore
+                                            },
+                                            contentDescription = null,
+                                        )
+                                    }
+                                }
+                            }
+                            if (unrelatedExpanded) {
+                                items(unrelated, key = { "unrelated:${it.provider}:${it.providerId}" }) { result ->
+                                    SearchResultRow(
+                                        item = result,
+                                        highlightQuery = state.query,
+                                        onClick = { onResultClick(result) },
+                                        onSave = onSaveResult?.let { save -> { save(result) } },
+                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                    )
+                                }
+                            }
+                        }
                         if (secondary.isNotEmpty()) {
                             item(key = "numbered_results_toggle") {
                                 DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {

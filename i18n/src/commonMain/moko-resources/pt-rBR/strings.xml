@@ -1391,4 +1391,5 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_reader_chapter_number_hint">Número do capítulo</string>
     <string name="tsuzuki_reader_unidentified_source">Fonte não identificada</string>
     <string name="tsuzuki_search_numbered_results">Outros resultados numerados (%1$d)</string>
+    <string name="tsuzuki_search_unrelated_results">Outros resultados (%1$d)</string>
 </resources>

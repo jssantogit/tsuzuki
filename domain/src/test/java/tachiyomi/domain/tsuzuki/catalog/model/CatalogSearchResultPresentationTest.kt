@@ -138,4 +138,36 @@ class CatalogSearchResultPresentationTest {
             collapse = true,
         ).size shouldBe 3
     }
+
+    @Test
+    fun `unrelated titles are separated while genuine aliases and partial queries stay accessible`() {
+        val gaiden = sequel.copy(title = "Gaiden", titles = mapOf("en" to "Naruto Gaiden"))
+        val unrelated = naruto.copy(providerId = "different", title = "A Selfish Man")
+        val related = sequel.copy(title = "Boruto: Naruto Next Generations")
+        val rows = listOf(unrelated, related, gaiden, naruto)
+        prioritizeCatalogSearchResults("Naruto", rows) shouldBe listOf(naruto, gaiden, related, unrelated)
+        secondaryUnrelatedSearchResults("Naruto", rows) shouldBe listOf(unrelated)
+        secondaryUnrelatedSearchResults("Naru", rows) shouldBe listOf(unrelated)
+    }
+
+    @Test
+    fun `alternate names corroborate duplicate records without requiring same display title`() {
+        val first = naruto.copy(startDate = "1999", authors = listOf("Masashi Kishimoto"))
+        val alternate = first.copy(
+            provider = "kitsu",
+            providerId = "35",
+            title = "ナルト",
+            titles = mapOf("en" to "Naruto"),
+        )
+        collapseCorroboratedSearchDuplicates(listOf(first, alternate)) shouldBe listOf(first)
+
+        val unknownYear = alternate.copy(startDate = null)
+        collapseCorroboratedSearchDuplicates(listOf(first, unknownYear)) shouldBe listOf(first, unknownYear)
+        val detailed = unknownYear.copy(startDate = "1999")
+        applySearchDuplicateEvidence(
+            listOf(first, unknownYear),
+            mapOf((unknownYear.provider to unknownYear.providerId) to detailed),
+            collapse = true,
+        ) shouldBe listOf(first)
+    }
 }
