@@ -97,7 +97,7 @@ fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<Catalog
 }
 
 /**
- * Keep the original all-compatible, directly anchored rule. A conflicting outsider may not
+ * Keep the original all-compatible, directly anchored rule. A date-conflicting outsider may not
  * veto an independently corroborated subgroup, but an unresolved (merely sparse) outsider
  * or a competing corroborated association still makes that subgroup ambiguous.
  */
@@ -116,7 +116,7 @@ private fun corroboratedSearchDuplicateClusters(candidates: List<CatalogItem>): 
         all.filter { peer -> anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer]) }
     }.distinct().filter { cluster ->
         cluster.size > 1 && compatible(cluster) && all.filterNot(cluster::contains).all { outsider ->
-            cluster.any { member -> contradictsSearchDuplicate(candidates[member], candidates[outsider]) } &&
+            cluster.any { member -> conflictsSearchPublicationDate(candidates[member], candidates[outsider]) } &&
                 cluster.none { member -> corroboratesSearchDuplicate(candidates[member], candidates[outsider]) }
         }
     }
@@ -174,9 +174,7 @@ private fun CatalogItem.searchCreators(): Set<String> =
 
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.provider == right.provider || left.format != right.format) return true
-    val leftYear = left.searchYear()
-    val rightYear = right.searchYear()
-    if (leftYear != null && rightYear != null && leftYear != rightYear) return true
+    if (conflictsSearchPublicationDate(left, right)) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)
     val rightIds = right.externalIds + (right.provider to right.providerId)
     if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
@@ -188,6 +186,13 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
     ) {
         return true
     }
+    return false
+}
+
+private fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftYear = left.searchYear()
+    val rightYear = right.searchYear()
+    if (leftYear != null && rightYear != null && leftYear != rightYear) return true
     val leftDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     val rightDate = right.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     return leftDate != null && rightDate != null && leftDate != rightDate
