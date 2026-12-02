@@ -21,6 +21,7 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
@@ -341,6 +342,85 @@ class TsuzukiSearchScreenModelTest {
         results.first().externalIds["kitsu"] shouldBe "fixture-k"
         results.first().externalIds["bangumi"] shouldBe "fixture-b"
         results.last().providerId shouldBe "fixture-sequel"
+    }
+
+    @Test
+    fun `native details collapse rows before ratings finish and late contradictions restore rows`() = runTest(dispatcher) {
+        val releaseRatings = CompletableDeferred<Unit>()
+        val original = CatalogItem(
+            "kitsu",
+            "35",
+            "Naruto",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1999",
+            authors = listOf("Masashi Kishimoto"),
+        )
+        val sparse = original.copy(
+            provider = "mangaupdates",
+            providerId = "17360452316",
+            authors = emptyList(),
+        )
+        fun source(row: CatalogItem): SearchProvider = object : SearchProvider {
+            override val integrationId = IntegrationId(row.provider)
+
+            override suspend fun search(query: tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery) =
+                Result.success(CatalogPage(items = listOf(row), hasNextPage = false))
+        }
+
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId(sparse.provider)
+
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> =
+                Result.success(
+                    sparse.copy(
+                        authors = listOf("Kishimoto Masashi"),
+                        externalIds = mapOf("mal" to "11"),
+                    ),
+                )
+        }
+        val mapper = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> {
+                releaseRatings.await()
+                return Result.success(if (item.provider == original.provider) mapOf("mal" to "99") else emptyMap())
+            }
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val registry = object : IntegrationRegistry {
+            override fun searchProviders(): List<SearchProvider> = listOf(source(original), source(sparse))
+            override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+            override fun metadataProviders(): List<MetadataProvider> = listOf(metadata)
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = listOf(mapper)
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            registry = registry,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+        )
+        dispatcher.scheduler.runCurrent()
+        val operation = model.search("Naruto")
+        dispatcher.scheduler.runCurrent()
+        operation.isCompleted shouldBe false
+        val before = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
+        before.map(CatalogItem::providerId) shouldBe listOf("35")
+        before.single().externalIds["mal"] shouldBe null
+
+        releaseRatings.complete(Unit)
+        advanceUntilIdle()
+        operation.isCompleted shouldBe true
+        val after = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
+        after.map(CatalogItem::providerId) shouldBe listOf("35", "17360452316")
+        after.first().externalIds["mal"] shouldBe "99"
+        after.last().externalIds["mal"] shouldBe null
     }
 
     @Test
