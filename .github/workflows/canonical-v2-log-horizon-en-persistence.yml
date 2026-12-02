@@ -2,7 +2,7 @@ name: Canonical V2 — Log Horizon exact EN SQLite and Reader restart
 on:
   push:
     branches: ['research/canonical-v2-pending-matrix-20261201']
-    paths: ['.github/scripts/run_canonical_v2_log_horizon_en_persistence.py', '.github/workflows/canonical-v2-log-horizon-en-persistence.yml']
+    paths: ['.github/scripts/run_canonical_v2_log_horizon_en_persistence.py', '.github/workflows/canonical-v2-log-horizon-en-persistence.yml', 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/CanonicalV2PendingCaptureInstrumentedTest.kt', 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt']
 permissions:
   contents: read
   actions: read
