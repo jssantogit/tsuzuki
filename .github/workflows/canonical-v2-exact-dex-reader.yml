@@ -1,0 +1,120 @@
+name: Canonical V2 — exact PT-BR MangaDex Reader diagnostic
+on:
+  push:
+    branches: ['research/canonical-v2-dex-ptbr-reader-20261201']
+    paths: ['.github/workflows/canonical-v2-exact-dex-reader.yml', '.github/scripts/run_canonical_v2_exact_dex_reader.py', 'app/src/androidTest/java/eu/kanade/tachiyomi/provider/runtime/CanonicalV2ExactDexReaderInstrumentedTest.kt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: canonical-v2-exact-dex-reader
+  cancel-in-progress: false
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify historical package and exact release evidence
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46491646272 | jq -e '.head_sha=="02e8193b7aba1b52cb0a9ff15655d1efa4a32df0"'
+          gh api repos/$GH_REPO/actions/jobs/142105515323 | jq -e '.run_id==46491646272 and .name=="compile" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15413281379 | jq -e '.expired==false and .workflow_run.id==46491646272 and .name=="pending-source-packages" and .digest=="sha256:af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4"'
+          gh api repos/$GH_REPO/actions/artifacts/15413281379/zip > /tmp/pinned-source.zip
+          echo 'af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4  /tmp/pinned-source.zip' | sha256sum -c -
+          mkdir -p source-package app/src/androidTest/assets
+          unzip -q /tmp/pinned-source.zip -d source-package
+          gh api repos/$GH_REPO/actions/runs/46774002920 | jq -e '.head_sha=="0071d1f3afd989f312f59903524af692a12fbe7b" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15552479430 | jq -e '.expired==false and .workflow_run.id==46774002920 and .name=="canonical-v2-mangadex-facet-coverage" and .digest=="sha256:786864e4d8e85b7870a7f2004fe830997798636442336839a3ee2a4db77866b4"'
+          gh api repos/$GH_REPO/actions/artifacts/15552479430/zip > /tmp/facet.zip
+          echo '786864e4d8e85b7870a7f2004fe830997798636442336839a3ee2a4db77866b4  /tmp/facet.zip' | sha256sum -c -
+          unzip -q /tmp/facet.zip -d prior-facet
+          gh api repos/$GH_REPO/actions/runs/46774759217 | jq -e '.head_sha=="8e8f546b27a9e27bef25a020c763f61fda3193dd" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15554953027 | jq -e '.expired==false and .workflow_run.id==46774759217 and .name=="exact-dex-ptbr-metadata-receipt" and .digest=="sha256:1e471121fc0f2bd912024afb002d7c164306fdc361cadfb657eda76a1a14b8e5"'
+          gh api repos/$GH_REPO/actions/artifacts/15554953027/zip > /tmp/android-facet.zip
+          echo '1e471121fc0f2bd912024afb002d7c164306fdc361cadfb657eda76a1a14b8e5  /tmp/android-facet.zip' | sha256sum -c -
+          unzip -q /tmp/android-facet.zip -d prior-android
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import shutil
+          matches = list(Path("source-package").rglob("mangaall-fv30-ja-unsigned-research.zip"))
+          assert len(matches) == 1
+          assert hashlib.sha256(matches[0].read_bytes()).hexdigest() == "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+          shutil.copyfile(matches[0], Path("app/src/androidTest/assets") / matches[0].name)
+          report = json.loads(Path("prior-facet/facet-report.json").read_text())
+          assert report["mangaDotRequests"] == report["imageRequests"] == report["canonicalPromotions"] == 0
+          rows = [x for x in report["rows"] if x["caseId"] == "fv30a-10" and x["facet"] == "pt-br"]
+          assert len(rows) == 1
+          row = rows[0]
+          assert row["hid"] == "mangadex:23b51846-bec4-41e4-a9a2-a034064d01eb"
+          assert row["state"] == "TERMINAL" and row["observed"] == row["chapterOne"] == 1
+          assert row["chapterOneReleaseDigests"] == ["bb9f149b05def04d672cb08e7b4aeec661a754079d78b688b90cb5513f58fe83"]
+          android = json.loads(Path("prior-android/receipt.json").read_text())
+          assert android["outcome"] == "EXACT_RELEASE_OBSERVED"
+          assert android["case"] == "fv30a-10" and android["facet"] == "pt-br"
+          assert android["terminal"] == android["expectedMatch"] == "true"
+          assert android["observed"] == android["chapterOne"] == "1"
+          assert android["reader"] == android["canonical"] == "NOT_EXECUTED"
+          PY
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile isolated metadata probe
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/run_canonical_v2_exact_dex_reader.py
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+          printf '%s\n' "$GITHUB_SHA" > app/build/outputs/apk/capture-head.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: exact-dex-reader-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error
+  reader:
+    if: github.run_attempt == 1
+    needs: compile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: exact-dex-reader-apks
+          path: app/build/outputs/apk/
+      - name: Verify APK provenance and enable KVM
+        run: |
+          set -euo pipefail
+          test "$(cat app/build/outputs/apk/capture-head.txt)" = "$GITHUB_SHA"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Read one exact release after process restart
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_exact_dex_reader.py
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: exact-dex-ptbr-reader-receipt
+          path: exact-reader/
+          if-no-files-found: ignore
+          retention-days: 90
