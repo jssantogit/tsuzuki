@@ -886,7 +886,7 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `catalog and library covers use the shared standard and compact variants`() {
         val collections = readSource("collections/CollectionBrowseScreens.kt")
-        val catalogTile = sourceBlockStartingAt(collections, "private fun CatalogGridItem(")
+        val catalogTile = sourceBlockStartingAt(collections, "internal fun CatalogGridItem(")
         val library = readSource("library/CanonicalLibraryScreen.kt")
         val libraryList = sourceBlockStartingAt(library, "private fun CanonicalLibraryList(")
 
@@ -1419,7 +1419,7 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `content grids preserve display identity and do not invent publication years`() {
         val browse = readSource("collections/CollectionBrowseScreens.kt")
-        val grid = browse.substringAfter("private fun CatalogGridItem(").substringBefore("private fun BrowseLoading(")
+        val grid = browse.substringAfter("internal fun CatalogGridItem(").substringBefore("private fun BrowseLoading(")
         grid shouldContain "val title = item.preferredDisplayTitle()"
         grid shouldContain "contentDescription = title"
         grid shouldContain "metadataStartYear(item.startDate)?.let"

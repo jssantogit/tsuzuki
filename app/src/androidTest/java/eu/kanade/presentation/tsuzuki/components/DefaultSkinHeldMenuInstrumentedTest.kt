@@ -18,9 +18,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.presentation.tsuzuki.collections.CatalogGridItem
 import eu.kanade.presentation.tsuzuki.search.SearchCompactCard
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.tachiyomi.DefaultSkinValidationActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
