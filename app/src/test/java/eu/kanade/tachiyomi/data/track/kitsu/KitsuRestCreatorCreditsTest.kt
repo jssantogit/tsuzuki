@@ -9,10 +9,10 @@ class KitsuRestCreatorCreditsTest {
         {
           "data": {
             "type":"manga", "id":"35", "attributes":{"subtype":"manga"},
-            "relationships":{"staff":{"data":[{"type":"mangaStaff","id":"a"}]}}
+            "relationships":{"staff":{"data":[{"type":"mediaStaff","id":"a"}]}}
           },
           "included":[
-            {"type":"mangaStaff","id":"a","attributes":{"role":"Story & Art"},
+            {"type":"mediaStaff","id":"a","attributes":{"role":"Story & Art"},
              "relationships":{"manga":{"data":{"type":"manga","id":"35"}},
              "person":{"data":{"type":"people","id":"b"}}}},
             {"type":"people","id":"b","attributes":{"name":"Masashi Kishimoto"}},

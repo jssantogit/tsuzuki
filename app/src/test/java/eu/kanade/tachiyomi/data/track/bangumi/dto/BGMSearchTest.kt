@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.data.track.bangumi.dto
 
+import eu.kanade.tachiyomi.data.tsuzuki.integration.toIntegrationCatalogItem
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
 
 class BGMSearchTest {
@@ -29,9 +31,37 @@ class BGMSearchTest {
         track.total_volumes shouldBe 18L
         track.publishing_type shouldBe "Manga"
         track.start_date shouldBe "2020-01-01"
+        track.toIntegrationCatalogItem("bangumi").startDate shouldBe null
         track.score shouldBe 8.7
         track.score_votes shouldBe 2400
         track.tags shouldContainExactly listOf("悬疑", "漫画")
+    }
+
+    @Test
+    fun `serialization start is distinct from first volume release`() {
+        val subject = BGMSubject(
+            id = 10134L,
+            nameCn = "死神",
+            name = "BLEACH",
+            summary = null,
+            date = "2002-01-05",
+            images = null,
+            rating = null,
+            platform = "漫画",
+            infobox = listOf(
+                BGMSubjectInfobox("发售日", JsonPrimitive("2002-01-05")),
+                BGMSubjectInfobox("开始", JsonPrimitive("2001-08-07 (2001年36/37号)")),
+            ),
+        )
+        val track = subject.toTrackSearch(5L)
+        track.start_date shouldBe "2002-01-05"
+        track.toIntegrationCatalogItem("bangumi").startDate shouldBe "2001-08-07"
+        val conflicting = subject.copy(
+            infobox = subject.infobox + BGMSubjectInfobox("開始", JsonPrimitive("2001-08-08")),
+        )
+        conflicting.toTrackSearch(5L).toIntegrationCatalogItem("bangumi").startDate shouldBe null
+        val malformed = subject.copy(infobox = listOf(BGMSubjectInfobox("开始", JsonPrimitive("2001-02-30"))))
+        malformed.toTrackSearch(5L).toIntegrationCatalogItem("bangumi").startDate shouldBe null
     }
 
     @Test

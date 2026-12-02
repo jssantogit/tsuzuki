@@ -30,7 +30,7 @@ internal data class KitsuRestCreatorDocument(
             val link = ref as? JsonObject ?: return null
             val type = link.string("type") ?: return null
             val id = link.string("id") ?: return null
-            if (type !in setOf("mangaStaff", "manga-staff") || !seen.add(type to id)) return null
+            if (type !in setOf("mediaStaff", "mangaStaff", "manga-staff") || !seen.add(type to id)) return null
             val credit = resources[type to id]?.singleOrNull() ?: return null
             val role = credit.attributes?.string("role") ?: return null
             val owner = (credit.relationships?.get("manga") as? JsonObject)?.get("data")
