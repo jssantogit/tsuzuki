@@ -96,12 +96,14 @@ class CollectionsSyncAdapterTest {
             folder("folder-1", "collection-1", null, "Old folder").copy(
                 coverAssetId = "d".repeat(64),
                 tileFormat = CollectionTileFormat.POSTER,
+                hideTitle = true,
             ),
         )
         adapter(target).applyDocument(exported)
         target.getCollection("collection-1")!!.coverAssetId shouldBe "c".repeat(64)
         target.getFolder("folder-1")!!.coverAssetId shouldBe "d".repeat(64)
         target.getFolder("folder-1")!!.tileFormat shouldBe CollectionTileFormat.POSTER
+        target.getFolder("folder-1")!!.hideTitle shouldBe true
         target.getCollection("collection-1")!!.title shouldBe "Updated"
     }
 

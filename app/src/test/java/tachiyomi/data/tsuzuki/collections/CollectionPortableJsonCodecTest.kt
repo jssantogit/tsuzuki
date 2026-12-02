@@ -105,6 +105,7 @@ class CollectionPortableJsonCodecTest {
         val folder = folder("f", collection.id).copy(
             coverAssetId = "b".repeat(64),
             tileFormat = CollectionTileFormat.SQUARE,
+            hideTitle = true,
         )
         val document = PortableCollectionsDocument(
             collections = listOf(collection),
@@ -115,6 +116,7 @@ class CollectionPortableJsonCodecTest {
         restored.collections.single().coverAssetId shouldBe null
         restored.folders.single().coverAssetId shouldBe null
         restored.folders.single().tileFormat shouldBe CollectionTileFormat.SQUARE
+        restored.folders.single().hideTitle shouldBe true
     }
 
     @Test
@@ -194,6 +196,7 @@ class CollectionPortableJsonCodecTest {
 
         decoded.schemaVersion shouldBe 1
         decoded.folders.single().tileFormat shouldBe CollectionTileFormat.WIDE
+        decoded.folders.single().hideTitle shouldBe false
         decoded.lists.single().sort shouldBe CollectionSortSelection(
             CollectionSortKey.Standard.RATING,
             CollectionSortDirection.DESC,

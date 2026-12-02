@@ -1287,6 +1287,9 @@ class DefaultSkinVisualContractTest {
         tile shouldContain ".clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })"
         tile shouldNotContain "MaterialSymbols.Rounded.Folder"
         tile shouldNotContain "DefaultSkinCard("
+        tile shouldContain "val showTitle = !folder.hideTitle || !coverLoaded"
+        tile shouldContain "if (showTitle && coverLoaded)"
+        tile shouldContain "if (!showTitle) contentDescription = folder.title"
         home shouldContain "DefaultSkinContinueReadingCard("
     }
 

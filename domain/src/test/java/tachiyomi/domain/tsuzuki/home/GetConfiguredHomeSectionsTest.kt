@@ -74,13 +74,14 @@ class GetConfiguredHomeSectionsTest {
             requireNotNull(store.getFolder("folder-1")).copy(
                 coverAssetId = folderAsset,
                 tileFormat = CollectionTileFormat.POSTER,
+                hideTitle = true,
             ),
         )
         val interactor = GetConfiguredHomeSections(store)
         val expected = HomeSection.CollectionSection(
             collectionId = "collection-1",
             title = "My Home",
-            folders = listOf(HomeFolderTile("folder-1", "Rows", folderAsset, CollectionTileFormat.POSTER)),
+            folders = listOf(HomeFolderTile("folder-1", "Rows", folderAsset, CollectionTileFormat.POSTER, hideTitle = true)),
             coverAssetId = collectionAsset,
         )
         interactor.execute() shouldBe listOf(expected)
