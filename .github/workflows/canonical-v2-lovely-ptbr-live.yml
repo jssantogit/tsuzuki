@@ -1,0 +1,99 @@
+name: Canonical V2 — Lovely Complex exact PT-BR SQLite and Reader
+on:
+  push:
+    branches: ['research/canonical-v2-lovely-ptbr-persistence-20261202']
+    paths: ['.github/workflows/canonical-v2-lovely-ptbr-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lovely-exact-ptbr-sqlite
+  cancel-in-progress: false
+jobs:
+  exact-case:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable compiled APKs, exact preflight, and runner contracts
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46871556658 | jq -e '.head_sha=="866463d22fe540ec4387aa0922d0ea9b5a8caa13" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46871776626 | jq -e '.head_sha=="95ce39be6a2dc88a2e1b8c8dc74f7438443234b9" and .conclusion=="success"'
+          while read -r dir run artifact name digest; do
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "$dir"
+            unzip -q "/tmp/$artifact.zip" -d "$dir"
+          done <<'EOF'
+          inputs/staged 46871556658 15598313672 lovely-ptbr-exact-preflight 930df1e0960bd930df80dab9b565775407fcf117b4c6d963d23e9d5ff39f9884
+          app/build/outputs/apk 46871556658 15598387143 lovely-ptbr-exact-research-apks b37c27ec9023db13e9bd77f95375cf7050644f3895044f87ebf5af60385e5d23
+          inputs/package 46851082111 15589302149 native-host-air-gear-package af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4
+          EOF
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import shutil
+          def one(root, name):
+              matches = list(Path(root).rglob(name))
+              assert len(matches) == 1
+              return matches[0]
+          def sha(p):
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          assets = Path("app/src/androidTest/assets")
+          out = Path("lovely-ptbr-preflight")
+          assets.mkdir(parents=True, exist_ok=True)
+          out.mkdir(exist_ok=True)
+          p = one("inputs/staged", "preflight.json")
+          doc = json.loads(p.read_bytes())
+          assert doc["caseId"] == "fv30b-17" and doc["facet"] == "pt-br"
+          assert doc["catalog"] == "shikimori" and doc["expectedObservations"] == 62
+          assert doc["eligible"] == 1 and doc["baseline"] == 99 and doc["canonicalPromotion"] is False
+          assert doc["editionBinding"] == doc["ownerCrosswalk"] == "NOT_ESTABLISHED"
+          for name in ("lock", "plan", "receipts"):
+              f = one("inputs/staged", "mangaall-fv30b-reading-" + name + ".json")
+              shutil.copyfile(f, assets / f.name)
+          assert sha(assets / "mangaall-fv30b-reading-lock.json") == doc["corpusSha256"]
+          assert sha(assets / "mangaall-fv30b-reading-plan.json") == doc["planSha256"]
+          plan = json.loads((assets / "mangaall-fv30b-reading-plan.json").read_bytes())
+          receipt = json.loads((assets / "mangaall-fv30b-reading-receipts.json").read_bytes())
+          assert [r["index"] for r in plan["works"] if r["eligible"]] == [17]
+          assert receipt["planSha256"] == doc["planSha256"]
+          assert receipt["works"][16]["identityDigest"] == doc["ownerDigest"]
+          package = one("inputs/package", "mangaall-fv30-ja-unsigned-research.zip")
+          assert sha(package) == "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+          shutil.copyfile(package, assets / package.name)
+          shutil.copyfile(p, out / p.name)
+          PY
+          python3 .github/scripts/run_canonical_v2_lovely_ptbr_live.py --selftest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Collect only Lovely PT-BR and restore exact first page if eligible
+        env:
+          MANGAALL_LOVELY_LIVE: I_ACCEPT_EXACT_LOVELY_PTBR
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_lovely_ptbr_live.py --run
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lovely-ptbr-exact-sqlite-verdict
+          path: lovely-ptbr-preflight/
+          if-no-files-found: error
+          retention-days: 90
