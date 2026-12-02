@@ -118,10 +118,17 @@ class CollectProviderReadingEvidence private constructor(
     private val researchTitleQueryBatch: Int,
     private val researchCreatorReferences: List<ReviewedCreatorAliasReference>,
     private val researchRequiredCreatorGroups: List<Set<String>>,
+    researchSourceIds: Set<String>?,
     @Suppress("UNUSED_PARAMETER") constructorMarker: Unit,
 ) {
 
+    private val researchSourceIds = researchSourceIds?.toSet()
+
     init {
+        require(this.researchSourceIds == null || nativeMangaDotPortfolioResearch)
+        this.researchSourceIds?.let { sources ->
+            require(sources.isNotEmpty() && sources.all { it in PORTFOLIO_RESEARCH_SOURCES })
+        }
         require(researchTitleQueryBatch in 0..3)
         require(researchTitleQueryBatch == 0 || nativeMangaDotPortfolioResearch)
         require(researchCreatorReferences.isEmpty() || nativeMangaDotPortfolioResearch)
@@ -159,6 +166,7 @@ class CollectProviderReadingEvidence private constructor(
         researchTitleQueryBatch = 0,
         researchCreatorReferences = emptyList(),
         researchRequiredCreatorGroups = emptyList(),
+        researchSourceIds = null,
         constructorMarker = Unit,
     )
 
@@ -180,6 +188,7 @@ class CollectProviderReadingEvidence private constructor(
         researchTitleQueryBatch: Int = 0,
         researchCreatorReferences: List<ReviewedCreatorAliasReference> = emptyList(),
         researchRequiredCreatorGroups: List<Set<String>> = emptyList(),
+        researchSourceIds: Set<String>? = null,
     ) : this(
         canonicalTitleRepository = canonicalTitleRepository,
         providerRegistry = providerRegistry,
@@ -198,6 +207,7 @@ class CollectProviderReadingEvidence private constructor(
         researchTitleQueryBatch = researchTitleQueryBatch,
         researchCreatorReferences = researchCreatorReferences,
         researchRequiredCreatorGroups = researchRequiredCreatorGroups,
+        researchSourceIds = researchSourceIds,
         constructorMarker = Unit,
     )
 
@@ -2265,9 +2275,13 @@ class CollectProviderReadingEvidence private constructor(
                     registration.descriptor.version.code == 11L &&
                     facetId in setOf("en", "pt-br")
                 ) {
-                    sequenceOf("mangadex", "mangadot").map { ReadingTarget(registration, facetId, it) }
-                } else {
+                    PORTFOLIO_RESEARCH_SOURCES.asSequence()
+                        .filter { researchSourceIds == null || it in researchSourceIds }
+                        .map { ReadingTarget(registration, facetId, it) }
+                } else if (researchSourceIds == null) {
                     sequenceOf(ReadingTarget(registration, facetId))
+                } else {
+                    emptySequence()
                 }
             }
         }
@@ -2890,6 +2904,7 @@ class CollectProviderReadingEvidence private constructor(
     )
 
     private companion object {
+        val PORTFOLIO_RESEARCH_SOURCES = setOf("mangadex", "mangadot")
         // ICE only needs work lookup and chapter observations. ReadingPagesV1
         // belongs to the Reader path, not the independent evidence collector.
         val REQUIRED_CAPABILITIES = setOf(

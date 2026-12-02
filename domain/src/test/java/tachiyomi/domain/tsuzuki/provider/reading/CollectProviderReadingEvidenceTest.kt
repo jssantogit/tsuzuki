@@ -3888,6 +3888,35 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaDex-only research never schedules a MangaDot lookup in either facet`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        for (facet in listOf("en", "pt-br")) {
+            val cursors = mutableListOf<String>()
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll, versionCode = 11, facetId = facet),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        request.requestedLanguage shouldBe facet
+                        cursors += requireNotNull(request.cursor).value
+                        ProviderCallResult.Success(ProviderPage(emptyList(), nextCursor = null))
+                    },
+                    chaptersHandler = { error("No match must not open a chapter inventory") },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = MemoryBindingRepository(),
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                nativeMangaDotPortfolioResearch = true,
+                researchSourceIds = setOf("mangadex"),
+            )
+            collector.execute(canonicalTitle.id)
+            cursors.isNotEmpty() shouldBe true
+            cursors.all { it.contains("\"mangadex\"") && !it.contains("\"mangadot\"") } shouldBe true
+        }
+    }
+
+    @Test
     fun `unsigned research lanes retain native MangaDot evidence despite a slow MangaDex lookup`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")

@@ -108,8 +108,10 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderSourceEditionQualification
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourcePortfolio
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkVerification
@@ -174,14 +176,18 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val creditAudit = phase == "CREDIT_AUDIT"
         val readingFacet = args.getString("mangaAllCanonicalReadingFacet") ?: "en"
         require(readingFacet in setOf("en", "pt-br"))
-        val exactPtbrIndex = when {
-            readingFacet == "en" -> null
-            creditAudit || profile != "ja" -> error("Invalid exact PT-BR research scope")
-            cohort == "fv30a" &&
-                args.getString("mangaAllCanonicalFacetOptIn") == "I_ACCEPT_EXACT_OREGAIRU_PTBR" -> 10
-            cohort == "fv30b" &&
-                args.getString("mangaAllCanonicalFacetOptIn") == "I_ACCEPT_EXACT_LOVELY_PTBR" -> 17
-            else -> error("Unsupported exact PT-BR research scope")
+        val exactCase = when (args.getString("mangaAllCanonicalFacetOptIn")) {
+            null -> null
+            "I_ACCEPT_EXACT_OREGAIRU_PTBR" -> ExactCase("fv30a", "pt-br", 10, OREGAIRU_HID, OREGAIRU_RELEASE)
+            "I_ACCEPT_EXACT_LOVELY_PTBR" -> ExactCase("fv30b", "pt-br", 17, LOVELY_HID, LOVELY_RELEASE)
+            "I_ACCEPT_EXACT_AIR_GEAR_PTBR" -> ExactCase("fv30c", "pt-br", 14, AIR_GEAR_HID, AIR_GEAR_RELEASE)
+            "I_ACCEPT_EXACT_LOG_HORIZON_EN" -> ExactCase("fv30c", "en", 2, LOG_HORIZON_HID, LOG_HORIZON_RELEASE)
+            else -> error("Unsupported exact research opt-in")
+        }
+        require(readingFacet == "en" || exactCase != null)
+        if (exactCase != null) {
+            require(!creditAudit && profile == "ja" && catalogScope == "explicit_plan")
+            require(exactCase.cohort == cohort && exactCase.facet == readingFacet)
         }
         require(!creditAudit || args.getString("mangaAllCreditAuditOptIn") == "PUBLIC_CREDITS_ONLY")
         val shard = requireNotNull(args.getString("mangaAllFrozen30Shard")).toInt()
@@ -303,9 +309,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         } else {
             profileIndices
         }
-        val indices = if (exactPtbrIndex == null) eligibleIndices else eligibleIndices.filter { it == exactPtbrIndex }
+        val indices = if (exactCase == null) eligibleIndices else eligibleIndices.filter { it == exactCase.index }
         require(indices.isNotEmpty())
-        require(exactPtbrIndex == null || indices == listOf(exactPtbrIndex))
+        require(exactCase == null || indices == listOf(exactCase.index))
 
         fun ownerScope(index: Int): String = if (catalogScope == "explicit_plan") {
             plan[index - 1].getValue("catalog").jsonPrimitive.content.also {
@@ -419,10 +425,10 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             },
             invokePackage = ProviderPackageCapabilityInvoker { request, packageBytes, inputJson, hostPolicy ->
-                val policy = if (readingFacet == "en") {
+                val policy = if (exactCase == null) {
                     hostPolicy
                 } else {
-                    // The PT-BR lane must never contact MangaDot, including through native Host services.
+                    // An exact MangaDex lane must never contact MangaDot, including through native Host services.
                     hostPolicy.copy(
                         networkOrigins = hostPolicy.networkOrigins.intersect(setOf("https://api.mangadex.org")),
                         browserOrigins = emptySet(),
@@ -447,11 +453,29 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 providerId: ProviderId,
                 request: ProviderReadingChaptersRequest,
             ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+                if (exactCase != null) {
+                    require(request.binding.externalWorkId == exactCase.hid && request.binding.facetId == exactCase.facet) {
+                        "Unexpected inventory scope in exact research lane"
+                    }
+                }
                 val result = actualGateway.chapters(providerId, request)
                 if (inventoryMode == "1" && phase == "COLLECT" && result is ProviderCallResult.Success) {
                     inventoryAudit.observe(request.binding, request.cursor, result.value)
                 }
                 return result
+            }
+
+            override suspend fun pages(
+                providerId: ProviderId,
+                request: ProviderReadingPagesRequest,
+            ): ProviderCallResult<ProviderReadingDelivery> {
+                if (exactCase != null) {
+                    require(
+                        request.binding.externalWorkId == exactCase.hid && request.binding.facetId == exactCase.facet &&
+                            hash(request.providerChapterId) == exactCase.releaseDigest,
+                    ) { "Unexpected release in exact research lane" }
+                }
+                return actualGateway.pages(providerId, request)
             }
         }
         val app = context.applicationContext as App
@@ -648,7 +672,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 workSourceAssociationRepository = associations,
                 provisionalCursorRepository = cursors,
                 nativeMangaDotPortfolioResearch = catalogScope == "explicit_plan",
-                researchSourceIds = if (readingFacet == "en") setOf("mangadex", "mangadot") else setOf("mangadex"),
+                researchSourceIds = if (exactCase == null) null else setOf("mangadex"),
                 researchTitleQueryBatch = batch,
                 researchCreatorReferences = references,
                 researchRequiredCreatorGroups = creatorGroups,
@@ -688,13 +712,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
 
         suspend fun verifiedOption(titleId: String, option: ProviderChapterReadingOption): Boolean {
             if (option.facetId != readingFacet) return false
-            val exactTarget = when (exactPtbrIndex) {
-                10 -> OREGAIRU_HID to OREGAIRU_RELEASE
-                17 -> LOVELY_HID to LOVELY_RELEASE
-                else -> null
-            }
-            if (exactTarget != null &&
-                (option.externalWorkId != exactTarget.first || hash(option.providerChapterId) != exactTarget.second)
+            if (exactCase != null &&
+                (option.externalWorkId != exactCase.hid || hash(option.providerChapterId) != exactCase.releaseDigest)
             ) {
                 return false
             }
@@ -1716,7 +1735,19 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray())
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
+    private data class ExactCase(
+        val cohort: String,
+        val facet: String,
+        val index: Int,
+        val hid: String,
+        val releaseDigest: String,
+    )
+
     private companion object {
+        const val AIR_GEAR_HID = "mangadex:15b458ec-71fc-40b0-af60-656d0904490e"
+        const val AIR_GEAR_RELEASE = "95039a93b87c406bab65c3fe325299e00b1512d779e70f43450786eca6f64b5a"
+        const val LOG_HORIZON_HID = "mangadex:fead53e5-f3b5-4793-b19f-b483208ad04e"
+        const val LOG_HORIZON_RELEASE = "3b4a31450331afe99e475616f061ca859ce947864fc4ff566e6cb45a32c39230"
         const val OREGAIRU_HID = "mangadex:23b51846-bec4-41e4-a9a2-a034064d01eb"
         const val OREGAIRU_RELEASE = "bb9f149b05def04d672cb08e7b4aeec661a754079d78b688b90cb5513f58fe83"
         const val LOVELY_HID = "mangadex:7a1c6e41-6c2d-401e-90fe-baccb637a63e"
