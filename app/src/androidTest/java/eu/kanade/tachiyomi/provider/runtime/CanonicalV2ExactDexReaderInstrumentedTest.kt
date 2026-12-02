@@ -268,7 +268,8 @@ class CanonicalV2ExactDexReaderInstrumentedTest {
                 networkOrigins = setOf(ORIGIN),
                 maxHostOperations = 16,
             )
-            val input = """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangadex:$WORK","facetId":"pt-br"},"providerChapterId":"$release","diagnosticsVersion":2}"""
+            val input = """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangadex:$WORK",""" +
+                """"facetId":"pt-br"},"providerChapterId":"$release","diagnosticsVersion":2}"""
             val reply = runtime.invokePackage(
                 ProviderRuntimeInvocationRequest(
                     protocolVersion = ProviderRuntimeProtocol.VERSION,
@@ -312,13 +313,14 @@ class CanonicalV2ExactDexReaderInstrumentedTest {
                         allowedOrigins = setOf("https://$host"),
                         allowLocalNetwork = false,
                     )
+                    val exactUrl = okhttp3.Request.Builder().url(url).build().url
                     val imageHttp = OkHttpClient.Builder()
                         .retryOnConnectionFailure(false)
                         .followRedirects(false)
                         .followSslRedirects(false)
                         .addInterceptor { chain ->
                             val request = chain.request()
-                            if (request.method != "GET" || request.url != okhttp3.Request.Builder().url(url).build().url ||
+                            if (request.method != "GET" || request.url != exactUrl ||
                                 blocked.get() || imageRequests.incrementAndGet() != 1
                             ) {
                                 rejected.incrementAndGet()
