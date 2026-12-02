@@ -18,19 +18,15 @@ import urllib.parse
 import urllib.request
 
 TARGETS = {
-    "fv30a-10": "23b51846-bec4-41e4-a9a2-a034064d01eb",
-    "fv30a-28": "e499ff53-68d3-4c1a-8dbf-3cea42fca501",
-    "fv30c-26": "52ed62f8-2baf-4d7d-8948-dad4041fbab6",
-    "mk30-25": "06393a20-e247-4e4d-9f12-2a160f464f87",
-    "mk30-26": "b2df3b97-06b4-4544-8ec3-79bc41dfa03b",
-    "mk30-27": "eb22200f-2167-4dbe-8e4e-3f2966437771",
-    "mk30-28": "922d3987-3cb9-4c42-a510-db10795cafc0",
+    "fv30b-17": "7a1c6e41-6c2d-401e-90fe-baccb637a63e",
+    "fv30c-07": "3fba42cf-2ad6-4c30-a7ab-46cb8149208a",
+    "fv30c-14": "15b458ec-71fc-40b0-af60-656d0904490e",
 }
 FACETS = ("pt-br", "pt", "es")
 RATINGS = ("safe",)
 PAGE_SIZE = 100
 PAGE_BUDGET = 6
-REQUEST_BUDGET = 60
+REQUEST_BUDGET = 27
 MAX_BODY = 2_000_000
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 NUMBER = re.compile(r"[0-9]{1,7}(?:\.[0-9]{1,9})?")
@@ -243,6 +239,25 @@ class Tests(unittest.TestCase):
         r = self.run_audit(lambda *x: ("HTTP200", self.response([self.chapter()], total=2)), budget=1)
         self.assertEqual(r["rows"][0]["finding"], "INCOMPLETE_NOT_ABSENCE")
 
+    def test_duplicate_across_pages_rejected(self):
+        def fetch(work, facet, offset):
+            return "HTTP200", self.response([self.chapter()], total=2, offset=offset)
+        r = self.run_audit(fetch)
+        self.assertEqual(r["rows"][0]["state"], "INVALID_OR_CHANGED_INVENTORY")
+        self.assertEqual(r["rows"][0]["observed"], 1)
+        self.assertEqual(r["rows"][0]["finding"], "INCOMPLETE_NOT_ABSENCE")
+
+    def test_distinct_pages_complete(self):
+        def fetch(work, facet, offset):
+            row = self.chapter(number=str(offset + 1))
+            if offset:
+                row["id"] = "33333333-3333-3333-3333-333333333333"
+            return "HTTP200", self.response([row], total=2, offset=offset)
+        r = self.run_audit(fetch)
+        self.assertEqual(r["rows"][0]["state"], "TERMINAL")
+        self.assertEqual(r["rows"][0]["observed"], 2)
+        self.assertEqual(r["rows"][0]["chapterOne"], 1)
+
     def test_changed_total(self):
         def fetch(work, facet, offset):
             return "HTTP200", self.response([self.chapter()], total=2 if offset == 0 else 3, offset=offset)
@@ -251,7 +266,7 @@ class Tests(unittest.TestCase):
 
     def test_all_pairs_present_when_stopped(self):
         r = audit(lambda *x: ("HTTP403", None))
-        self.assertEqual(len(r["rows"]), 21)
+        self.assertEqual(len(r["rows"]), 9)
         self.assertEqual(r["requests"], 1)
 
 

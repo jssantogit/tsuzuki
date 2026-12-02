@@ -1,10 +1,11 @@
-name: Canonical V2 — bounded MangaDex language facets
+name: Canonical V2 — bounded MangaDex language facets — second exact cohort
 on:
   push:
-    branches: ['research/canonical-v2-mangadex-facets-20261201']
+    branches: ['research/canonical-v2-mangadex-facets-second-20261202']
     paths: ['.github/workflows/canonical-v2-mangadex-facets.yml', '.github/scripts/audit_mangadex_pending_facets.py']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: canonical-v2-mangadex-facets
   cancel-in-progress: false
@@ -12,18 +13,39 @@ jobs:
   metadata:
     if: github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Verify prior exact HID provenance
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46855895552 | jq -e '.head_sha=="61e2361046367c66dd65f2f9eac02c53de5bb37b" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15591470987 | jq -e '.expired==false and .workflow_run.id==46855895552 and .name=="canonical-v2-pending-matrix" and .digest=="sha256:32c9baf4f5bfdefa35b3819174f70b9a2e204892fd0b23932a94386874f52dc3"'
+          gh api repos/$GH_REPO/actions/artifacts/15591470987/zip > /tmp/matrix.zip
+          echo '32c9baf4f5bfdefa35b3819174f70b9a2e204892fd0b23932a94386874f52dc3  /tmp/matrix.zip' | sha256sum -c -
+          unzip -q /tmp/matrix.zip -d prior
+          python3 - <<'PY'
+          import json, sys
+          sys.path.insert(0, ".github/scripts")
+          from audit_mangadex_pending_facets import TARGETS
+          doc = json.load(open("prior/numbering-report.json"))
+          for case, hid in TARGETS.items():
+              records = [r for r in doc["snapshots"] if r["caseId"] == case]
+              assert any(i["hid"] == "mangadex:" + hid and i["stop"] == "TERMINAL"
+                         for r in records for i in r["inventories"])
+          PY
       - name: Verify scope and stop conditions
         run: python3 .github/scripts/audit_mangadex_pending_facets.py --selftest
       - name: Observe official public metadata only (no pages or alternate host)
         run: python3 .github/scripts/audit_mangadex_pending_facets.py --metadata-only
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: canonical-v2-mangadex-facet-coverage
+          name: canonical-v2-mangadex-facet-coverage-second
           path: facet-report.json
           if-no-files-found: error
           retention-days: 90
