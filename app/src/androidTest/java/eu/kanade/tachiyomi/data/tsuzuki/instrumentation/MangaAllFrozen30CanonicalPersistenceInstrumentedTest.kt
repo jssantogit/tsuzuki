@@ -1244,7 +1244,11 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             val chapterRows = chapters.getByCanonicalTitleId(titleId)
             val chapterOnes = exactChapterOnes()
             val one = chapterOnes.singleOrNull()
-            val options = if (one == null) emptyList() else resolver.options(one.id).filter { it.facetId == readingFacet }
+            val options = if (one == null) {
+                emptyList()
+            } else {
+                resolver.options(one.id).filter { it.facetId == readingFacet }
+            }
             val sourceRows = associations.getByTitle(titleId)
             val mappedRows = evidence.getByCanonicalTitleId(titleId)
             val verifiedSources = sourceRows.filter {
