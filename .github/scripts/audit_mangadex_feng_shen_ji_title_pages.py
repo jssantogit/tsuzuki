@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 
 CASE="fv30c-29"
-QUERIES=(("Feng Shen Ji",6),("The Legend and the Hero",3),("封神記",2),("封神纪",2),("Fengshenji",1),("Chronicles of the Gods Order",2),("Fung San Gei",1))
+QUERIES=(("Feng Shen Ji",6),("The Legend and the Hero",3),("封神記",2),("封神纪",2),("Fengshenji",1),("Chronicles of the God's Order",2),("Fung San Gei",1))
 PAGE_SIZE=100
 REQUEST_BUDGET=17
 MAX_BODY=2_000_000
