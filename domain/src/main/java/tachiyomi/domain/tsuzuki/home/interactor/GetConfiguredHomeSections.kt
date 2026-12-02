@@ -23,7 +23,7 @@ class GetConfiguredHomeSections(
     suspend fun execute(): List<HomeSection> {
         return store.getCollections()
             .filter { it.origin == CollectionOrigin.USER }
-            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            .sortedWith(compareBy<TsuzukiCollection>({ !it.pinnedOnHome }, { it.sortOrder }, { it.id }))
             .map { collection ->
                 HomeSection.CollectionSection(
                     collectionId = collection.id,
@@ -41,7 +41,7 @@ class GetConfiguredHomeSections(
         return store.observeCollections().flatMapLatest { collections ->
             val userCollections = collections
                 .filter { it.origin == CollectionOrigin.USER }
-                .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+                .sortedWith(compareBy<TsuzukiCollection>({ !it.pinnedOnHome }, { it.sortOrder }, { it.id }))
 
             if (userCollections.isEmpty()) {
                 flowOf(emptyList())

@@ -18,6 +18,7 @@ data class TsuzukiCollection(
     val updatedAt: Long,
     val deletedAt: Long? = null,
     val coverAssetId: String? = null,
+    val pinnedOnHome: Boolean = false,
 ) {
     init {
         require(coverAssetId == null || isCollectionArtworkId(coverAssetId)) { "Invalid collection artwork ID" }

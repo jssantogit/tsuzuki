@@ -105,6 +105,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
         put("title", collection.title)
         put("origin", collection.origin.name)
         put("sortOrder", collection.sortOrder)
+        put("pinnedOnHome", collection.pinnedOnHome)
         put("schemaVersion", collection.schemaVersion)
         put("revision", collection.revision)
         put("createdAt", collection.createdAt)
@@ -123,6 +124,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
             createdAt = jsonObject.long("createdAt"),
             updatedAt = jsonObject.long("updatedAt"),
             deletedAt = jsonObject.longOrNull("deletedAt"),
+            pinnedOnHome = jsonObject["pinnedOnHome"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
 

@@ -89,11 +89,13 @@ sealed interface CollectionsAction {
         val title: String,
         val folders: List<CollectionFolderDraft> = emptyList(),
         val coverAssetId: String? = null,
+        val pinnedOnHome: Boolean = false,
     ) : CollectionsAction
     data class RenameCollection(
         val collection: TsuzukiCollection,
         val title: String,
         val coverAssetId: String? = collection.coverAssetId,
+        val pinnedOnHome: Boolean = collection.pinnedOnHome,
     ) : CollectionsAction
     data class DuplicateCollection(val collectionId: String) : CollectionsAction
     data class DeleteCollection(val collectionId: String) : CollectionsAction
@@ -321,11 +323,17 @@ class CollectionsScreenModel(
 
     fun dispatch(action: CollectionsAction) {
         when (action) {
-            is CollectionsAction.CreateCollection -> createCollection(action.title, action.folders, action.coverAssetId)
+            is CollectionsAction.CreateCollection -> createCollection(
+                action.title,
+                action.folders,
+                action.coverAssetId,
+                action.pinnedOnHome,
+            )
             is CollectionsAction.RenameCollection -> renameCollection(
                 action.collection,
                 action.title,
                 action.coverAssetId,
+                action.pinnedOnHome,
             )
             is CollectionsAction.DuplicateCollection -> duplicateCollection(action.collectionId)
             is CollectionsAction.DeleteCollection -> deleteCollection(action.collectionId)
@@ -501,6 +509,7 @@ class CollectionsScreenModel(
         title: String,
         folders: List<CollectionFolderDraft>,
         coverAssetId: String? = null,
+        pinnedOnHome: Boolean = false,
     ) = launchAction {
         val nextOrder = currentCollections()
             .maxOfOrNull { it.collection.sortOrder }
@@ -510,6 +519,7 @@ class CollectionsScreenModel(
             title = title,
             sortOrder = nextOrder,
             coverAssetId = coverAssetId,
+            pinnedOnHome = pinnedOnHome,
         )
         folders.forEachIndexed { folderIndex, folderDraft ->
             val folder = manager.createUserFolder(
@@ -539,10 +549,13 @@ class CollectionsScreenModel(
         collection: TsuzukiCollection,
         title: String,
         coverAssetId: String? = collection.coverAssetId,
+        pinnedOnHome: Boolean = collection.pinnedOnHome,
     ) = launchAction {
         val current = requireNotNull(store.getCollection(collection.id))
         require(current.deletedAt == null)
-        manager.updateUserCollection(current.copy(title = title, coverAssetId = coverAssetId))
+        manager.updateUserCollection(
+            current.copy(title = title, coverAssetId = coverAssetId, pinnedOnHome = pinnedOnHome),
+        )
     }
 
     fun duplicateCollection(collectionId: String) = launchAction {

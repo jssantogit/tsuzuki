@@ -324,6 +324,7 @@ class CanonicalCoreBackupImporter(
                     updatedAt = it.updatedAt,
                     deletedAt = it.deletedAt,
                     coverAssetId = null,
+                    pinnedOnHome = false,
                 )
             }
             // Folder parents have foreign keys. Insert them before descendants

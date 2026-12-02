@@ -118,6 +118,7 @@ class CollectionsSyncAdapter(
                 deletedAt = null,
                 // The current cloud protocol does not transport image objects yet.
                 coverAssetId = existing?.coverAssetId,
+                pinnedOnHome = existing?.pinnedOnHome ?: false,
             ),
         )
     }

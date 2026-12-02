@@ -72,6 +72,7 @@ class CollectionStoreImpl(
             updatedAt = collection.updatedAt,
             deletedAt = collection.deletedAt,
             coverAssetId = collection.coverAssetId,
+            pinnedOnHome = collection.pinnedOnHome,
         )
     }
 
@@ -251,6 +252,7 @@ class CollectionStoreImpl(
         updatedAt: Long,
         deletedAt: Long?,
         coverAssetId: String?,
+        pinnedOnHome: Boolean,
     ): TsuzukiCollection = TsuzukiCollection(
         id = id,
         title = title,
@@ -262,6 +264,7 @@ class CollectionStoreImpl(
         updatedAt = updatedAt,
         deletedAt = deletedAt,
         coverAssetId = coverAssetId,
+        pinnedOnHome = pinnedOnHome,
     )
 
     private fun mapFolder(

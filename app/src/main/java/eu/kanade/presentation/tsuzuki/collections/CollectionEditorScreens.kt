@@ -77,6 +77,7 @@ internal fun CollectionEditorScreen(
 ) {
     val collection = graph?.collection
     val artwork = rememberCollectionArtworkPicker(collection?.coverAssetId)
+    var pinnedOnHome by rememberSaveable(collection?.id) { mutableStateOf(collection?.pinnedOnHome ?: false) }
     var title by remember(collection?.id) { mutableStateOf(collection?.title.orEmpty()) }
     var draftFolders by remember(collection?.id) { mutableStateOf(emptyList<DraftFolderEntry>()) }
     var folderEditor by remember(collection?.id) { mutableStateOf<CollectionFolderEditorRoute?>(null) }
@@ -229,12 +230,15 @@ internal fun CollectionEditorScreen(
         footerEnabled = title.isNotBlank() && !artwork.busy,
         onFooterClick = {
             if (persistentMode) {
-                if (title.trim() != collection.title || artwork.assetId != collection.coverAssetId) {
+                if (title.trim() != collection.title || artwork.assetId != collection.coverAssetId ||
+                    pinnedOnHome != collection.pinnedOnHome
+                ) {
                     onAction(
                         CollectionsAction.RenameCollection(
                             collection = collection,
                             title = title.trim(),
                             coverAssetId = artwork.assetId,
+                            pinnedOnHome = pinnedOnHome,
                         ),
                     )
                 }
@@ -244,6 +248,7 @@ internal fun CollectionEditorScreen(
                         title = title.trim(),
                         folders = draftFolders.map(DraftFolderEntry::draft),
                         coverAssetId = artwork.assetId,
+                        pinnedOnHome = pinnedOnHome,
                     ),
                 )
             }
@@ -271,6 +276,21 @@ internal fun CollectionEditorScreen(
                         label = stringResource(MR.strings.tsuzuki_collections_admin_collection_name),
                     )
                     CollectionArtworkEditor(artwork)
+                    EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_home_position))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DefaultSkinChoiceChip(
+                            text = stringResource(MR.strings.tsuzuki_collection_home_regular),
+                            selected = !pinnedOnHome,
+                            onClick = { pinnedOnHome = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        DefaultSkinChoiceChip(
+                            text = stringResource(MR.strings.tsuzuki_collection_home_pinned),
+                            selected = pinnedOnHome,
+                            onClick = { pinnedOnHome = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 

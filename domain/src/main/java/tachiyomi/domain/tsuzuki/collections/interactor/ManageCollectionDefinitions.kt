@@ -90,6 +90,7 @@ class ManageCollectionDefinitions internal constructor(
         title: String,
         sortOrder: Long,
         coverAssetId: String? = null,
+        pinnedOnHome: Boolean = false,
     ): TsuzukiCollection {
         val now = clock()
         return TsuzukiCollection(
@@ -100,6 +101,7 @@ class ManageCollectionDefinitions internal constructor(
             createdAt = now,
             updatedAt = now,
             coverAssetId = coverAssetId,
+            pinnedOnHome = pinnedOnHome,
         ).also { store.upsertCollection(it) }
     }
 

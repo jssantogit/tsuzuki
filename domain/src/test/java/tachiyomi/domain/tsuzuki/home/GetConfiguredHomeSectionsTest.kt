@@ -81,11 +81,28 @@ class GetConfiguredHomeSectionsTest {
         val expected = HomeSection.CollectionSection(
             collectionId = "collection-1",
             title = "My Home",
-            folders = listOf(HomeFolderTile("folder-1", "Rows", folderAsset, CollectionTileFormat.POSTER, hideTitle = true)),
+            folders = listOf(
+                HomeFolderTile("folder-1", "Rows", folderAsset, CollectionTileFormat.POSTER, hideTitle = true),
+            ),
             coverAssetId = collectionAsset,
         )
         interactor.execute() shouldBe listOf(expected)
         interactor.subscribe().first() shouldBe listOf(expected)
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
+    fun `pinned collections precede regular collections while preserving order within each group`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
+        val original = requireNotNull(store.getCollection("collection-1"))
+        store.upsertCollection(original.copy(id = "regular-2", sortOrder = 1))
+        store.upsertCollection(original.copy(id = "pinned-2", sortOrder = 3, pinnedOnHome = true))
+        store.upsertCollection(original.copy(id = "pinned-1", sortOrder = 2, pinnedOnHome = true))
+        val interactor = GetConfiguredHomeSections(store)
+        val expected = listOf("pinned-1", "pinned-2", "collection-1", "regular-2")
+        interactor.execute().filterIsInstance<HomeSection.CollectionSection>().map { it.collectionId } shouldBe expected
+        interactor.subscribe().first().filterIsInstance<HomeSection.CollectionSection>()
+            .map { it.collectionId } shouldBe expected
         store.getListsCalls shouldBe 0
     }
 

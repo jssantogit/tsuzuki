@@ -1428,4 +1428,7 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_collection_tile_title">Título do card</string>
     <string name="tsuzuki_collection_tile_title_show">Mostrar</string>
     <string name="tsuzuki_collection_tile_title_hide">Ocultar</string>
+    <string name="tsuzuki_collection_home_position">Posição na Home</string>
+    <string name="tsuzuki_collection_home_regular">Normal</string>
+    <string name="tsuzuki_collection_home_pinned">Fixada</string>
 </resources>

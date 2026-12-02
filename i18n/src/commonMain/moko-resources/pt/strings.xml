@@ -1017,4 +1017,7 @@
     <string name="tsuzuki_collection_tile_title">Título do cartão</string>
     <string name="tsuzuki_collection_tile_title_show">Mostrar</string>
     <string name="tsuzuki_collection_tile_title_hide">Ocultar</string>
+    <string name="tsuzuki_collection_home_position">Posição na página inicial</string>
+    <string name="tsuzuki_collection_home_regular">Normal</string>
+    <string name="tsuzuki_collection_home_pinned">Fixada</string>
 </resources>

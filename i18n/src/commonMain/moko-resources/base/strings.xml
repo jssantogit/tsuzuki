@@ -1693,4 +1693,7 @@
     <string name="tsuzuki_collection_tile_title">Card title</string>
     <string name="tsuzuki_collection_tile_title_show">Show</string>
     <string name="tsuzuki_collection_tile_title_hide">Hide</string>
+    <string name="tsuzuki_collection_home_position">Home position</string>
+    <string name="tsuzuki_collection_home_regular">Regular</string>
+    <string name="tsuzuki_collection_home_pinned">Pinned</string>
 </resources>
