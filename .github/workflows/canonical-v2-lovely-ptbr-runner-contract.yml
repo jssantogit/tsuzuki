@@ -1,0 +1,22 @@
+name: Canonical V2 — Lovely Complex offline runner contract
+on:
+  push:
+    branches: ['research/canonical-v2-lovely-ptbr-persistence-20261202']
+    paths: ['.github/scripts/run_canonical_v2_lovely_ptbr_live.py', '.github/workflows/canonical-v2-lovely-ptbr-runner-contract.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise strict inventory and release correlation contracts
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/run_canonical_v2_lovely_ptbr_live.py --selftest
+          python3 .github/scripts/run_canonical_v2_lovely_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py --selftest
+          python3 -m py_compile .github/scripts/run_canonical_v2_lovely_ptbr_live.py
