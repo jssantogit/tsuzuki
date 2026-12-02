@@ -111,9 +111,12 @@ class DefaultSkinSearchLiveInstrumentedTest {
                     receipts += facts
                 }
                 if (!complete || exact != 1) failures += "$profile/$query: incomplete=${!complete}, exactManga=$exact"
-                assertTrue("Presentation cannot introduce a new native identity", projected.all { result ->
-                    base.any { it.provider == result.provider && it.providerId == result.providerId }
-                })
+                assertTrue(
+                    "Presentation cannot introduce a new native identity",
+                    projected.all { result ->
+                        base.any { it.provider == result.provider && it.providerId == result.providerId }
+                    },
+                )
                 delay(1_000L)
             }
         }
