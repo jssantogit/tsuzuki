@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.tsuzuki.instrumentation
 
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -59,6 +60,7 @@ class HomeHeroLiveInstrumentedTest {
             MalIntegrationProvider(trackerManager),
             ShikimoriIntegrationProvider(trackerManager, ShikimoriRequestGate()),
         )
+        val failures = mutableListOf<String>()
         val summaries = providers.map { provider ->
             val recorder = RecordingDiagnosticRecorder()
             val heroes = withTimeout(90_000L) {
@@ -74,23 +76,24 @@ class HomeHeroLiveInstrumentedTest {
                 (event.attributes["candidate_count"] as? DiagnosticAttributeValue.Number)?.value
             }
             val id = provider.integrationId.value
-            Log.i(
-                "HomeHeroLive",
-                "HOME_HERO_LIVE|provider=$id|heroes=${heroes.size}|" +
-                    "sources=${sources.joinToString(",")}|candidates=${candidateCounts.joinToString(",")}",
-            )
-            if (id in setOf("bangumi", "mal", "shikimori")) {
-                assertTrue("$id must try the popular fallback", DiagnosticHomeHeroDiscoverySource.POPULAR in sources)
+            val outcomes = providerEvents.map { it.outcome }
+            val receipt = "HOME_HERO_LIVE|provider=$id|heroes=${heroes.size}|" +
+                "sources=${sources.joinToString(",")}|candidates=${candidateCounts.joinToString(",")}|" +
+                "outcomes=${outcomes.joinToString(",")}"
+            instrument.sendStatus(1, Bundle().apply { putString("stream", "$receipt\n") })
+            Log.i("HomeHeroLive", receipt)
+            if (id in setOf("bangumi", "mal", "shikimori") && DiagnosticHomeHeroDiscoverySource.POPULAR !in sources) {
+                failures += "$id did not try the popular fallback"
             }
-            assertTrue("$id returned no Home Hero candidates", heroes.isNotEmpty())
-            assertTrue(
-                "$id returned a hero without artwork",
-                heroes.all { !it.bannerUrl.isNullOrBlank() || !it.coverUrl.isNullOrBlank() },
-            )
+            if (heroes.isEmpty()) failures += "$id returned no Home Hero candidates"
+            if (heroes.any { it.bannerUrl.isNullOrBlank() && it.coverUrl.isNullOrBlank() }) {
+                failures += "$id returned a hero without artwork"
+            }
             id to heroes.size
         }
         assertEquals(providers.size, summaries.size)
         Log.i("HomeHeroLive", "HOME_HERO_LIVE_COMPLETE|providers=${summaries.size}|summaries=$summaries")
+        assertTrue("Home Hero failures: $failures; summaries=$summaries", failures.isEmpty())
         Unit
     }
 
