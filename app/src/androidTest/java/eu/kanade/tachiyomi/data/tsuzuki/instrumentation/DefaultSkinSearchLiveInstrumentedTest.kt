@@ -94,11 +94,28 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 val secondary = secondaryUnrelatedSearchResults(query, projected)
                 val heroQuery = query == "Boku no Hero"
                 val expectedNames = if (heroQuery) {
-                    setOf("Boku no Hero Academia", "My Hero Academia", "僕のヒーローアカデミア")
+                    setOf("Boku no Hero Academia", "My Hero Academia")
                 } else {
                     setOf(query)
                 }
+                // Kitsu Volume Zero shares the original Japanese alias of the series.
+                // A shared alias cannot turn a distinct numbered volume into the main work.
                 val exact = projected.count { item -> expectedNames.any { item.isExactManga(it) } }
+                if (heroQuery) {
+                    val main = projected.singleOrNull { item -> expectedNames.any { item.isExactManga(it) } }
+                    val distinctVolume = base.firstOrNull { it.provider == "kitsu" && it.providerId == "41032" }
+                    if (distinctVolume != null && projected.none {
+                            it.provider == distinctVolume.provider && it.providerId == distinctVolume.providerId
+                        }
+                    ) {
+                        failures += "$query: distinct Volume Zero was suppressed"
+                    }
+                    if (main != null && main.externalIds["kitsu"] != "26004" &&
+                        !(main.provider == "kitsu" && main.providerId == "26004")
+                    ) {
+                        failures += "$query: wrong series identity"
+                    }
+                }
                 val secondaryKeys = secondary.map { it.provider to it.providerId }.toSet()
                 val firstManga = projected.firstOrNull {
                     it.format == CatalogItemFormat.MANGA && (it.provider to it.providerId) !in secondaryKeys

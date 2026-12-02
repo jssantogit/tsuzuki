@@ -27,6 +27,26 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `shared Japanese alias must not suppress the distinct Hero volume zero`() {
+        val main = CatalogItem(
+            "kitsu", "26004", "Boku no Hero Academia",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-07-07",
+            volumeCount = 42,
+            titles = mapOf("ja" to "僕のヒーローアカデミア"),
+        )
+        val zero = main.copy(
+            providerId = "41032",
+            title = "Boku no Hero Academia Volume Zero",
+            startDate = "2018-08-03",
+            volumeCount = 1,
+        )
+        val rows = listOf(zero, main)
+        collapseCorroboratedSearchDuplicates(rows) shouldBe rows
+        prioritizeCatalogSearchResults("Boku no Hero Academia", rows) shouldBe listOf(main, zero)
+    }
+
+    @Test
     fun `repeated numbered Bangumi candidates move to secondary presentation only`() {
         secondaryNumberedSearchResults("Naruto", listOf(eight, sequel, naruto, nine)) shouldBe listOf(eight, nine)
         secondaryNumberedSearchResults("Naruto 08", listOf(eight, naruto, nine)) shouldBe emptyList()

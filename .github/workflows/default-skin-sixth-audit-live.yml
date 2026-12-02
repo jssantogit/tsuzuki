@@ -1,4 +1,4 @@
-name: Default Skin — sixth audit search + creator aliases (LIVE Android)
+name: Default Skin — search relevance and held-menu (Android)
 
 on:
   push:
@@ -14,6 +14,15 @@ concurrency:
 
 jobs:
   live-search:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: search
+            test-class: eu.kanade.tachiyomi.data.tsuzuki.instrumentation.DefaultSkinSearchLiveInstrumentedTest
+          - suite: held-menu
+            test-class: eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuInstrumentedTest
+    name: Android — ${{ matrix.suite }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -42,14 +51,29 @@ jobs:
           disable-animations: true
           script: >-
             ./gradlew :app:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.instrumentation.DefaultSkinSearchLiveInstrumentedTest,eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuInstrumentedTest
+            -Pandroid.testInstrumentationRunnerArguments.class=${{ matrix.test-class }}
             -Pandroid.testInstrumentationRunnerArguments.defaultSkinLiveSearchOptIn=true
             --stacktrace
+      - name: Print test outcomes
+        if: always()
+        run: |
+          python - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml"))
+          for file in files:
+              root = ET.parse(file).getroot()
+              print("ANDROID_TEST_RESULT", root.attrib)
+              for case in root.iter("testcase"):
+                  errors = list(case.findall("failure")) + list(case.findall("error"))
+                  print("FAIL" if errors else "PASS", case.get("classname"), case.get("name"))
+                  for error in errors:
+                      print((error.text or "")[:1800])
+          PY
       - name: Preserve instrumentation reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: default-skin-sixth-audit-live
+          name: default-skin-${{ matrix.suite }}-android
           path: |
             app/build/outputs/androidTest-results/connected/**
             app/build/reports/androidTests/connected/**
