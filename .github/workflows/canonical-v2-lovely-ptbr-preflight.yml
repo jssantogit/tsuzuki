@@ -1,0 +1,72 @@
+name: Canonical V2 — Lovely Complex PT-BR exact preflight
+on:
+  push:
+    branches: ['research/canonical-v2-lovely-ptbr-persistence-20261202']
+    paths: ['.github/workflows/canonical-v2-lovely-ptbr-preflight.yml', '.github/scripts/run_canonical_v2_lovely_ptbr_persistence.py', 'app/src/androidTest/**/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify all independently observed receipts
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46871004366 | jq -e '.head_sha=="7aa106cd1b37ed833e19fc04a4cb603b0ea9d2c3" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46870718725 | jq -e '.head_sha=="c7027b4154468ba0fda7d85c9e3432099fd76071" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46136665066 | jq -e '.head_sha=="1fc216da90ed13b45a564fcdb702ebe5488304d6" and .status=="completed"'
+          while read -r dir run artifact name digest; do
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          editorial 46871004366 15597858775 lovely-editorial-reconciliation 49e3ae07164407a4c677aaf1d66717e4bbe12b8edd2669434262072d408e6ddd
+          facets 46870718725 15598098090 canonical-v2-mangadex-facet-coverage-second ad4f31d47b88a64f611e0ceb5d87eb075f73dd115c70ddd90ae1e0165ce04264
+          plan 46145136795 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
+          owner 46136665066 15260605129 fv30b-first-pass-shard-1 c556f8297485c4d0196a3ffad3f67e7350fecadcf157dd13355806cd50f76682
+          package 46851082111 15589302149 native-host-air-gear-package af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4
+          EOF
+          python3 .github/scripts/run_canonical_v2_lovely_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_lovely_ptbr_persistence.py --stage
+          python3 - <<'PY'
+          import hashlib, shutil
+          from pathlib import Path
+          matches = list(Path("inputs/package").rglob("mangaall-fv30-ja-unsigned-research.zip"))
+          assert len(matches) == 1
+          assert hashlib.sha256(matches[0].read_bytes()).hexdigest() == "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+          shutil.copyfile(matches[0], Path("app/src/androidTest/assets") / matches[0].name)
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lovely-ptbr-exact-preflight
+          path: |
+            lovely-ptbr-preflight/preflight.json
+            app/src/androidTest/assets/mangaall-fv30b-reading-lock.json
+            app/src/androidTest/assets/mangaall-fv30b-reading-plan.json
+            app/src/androidTest/assets/mangaall-fv30b-reading-receipts.json
+          if-no-files-found: error
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile isolated exact-target instrumentation, no live access
+        run: bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lovely-ptbr-exact-research-apks
+          path: app/build/outputs/apk/
+          if-no-files-found: error

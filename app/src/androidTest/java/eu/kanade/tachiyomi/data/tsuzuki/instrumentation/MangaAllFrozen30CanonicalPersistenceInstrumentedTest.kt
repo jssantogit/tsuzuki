@@ -174,13 +174,15 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         val creditAudit = phase == "CREDIT_AUDIT"
         val readingFacet = args.getString("mangaAllCanonicalReadingFacet") ?: "en"
         require(readingFacet in setOf("en", "pt-br"))
-        require(
-            readingFacet == "en" ||
-                (
-                    !creditAudit && cohort == "fv30a" && profile == "ja" &&
-                        args.getString("mangaAllCanonicalFacetOptIn") == "I_ACCEPT_EXACT_OREGAIRU_PTBR"
-                    ),
-        )
+        val exactPtbrIndex = when {
+            readingFacet == "en" -> null
+            creditAudit || profile != "ja" -> error("Invalid exact PT-BR research scope")
+            cohort == "fv30a" &&
+                args.getString("mangaAllCanonicalFacetOptIn") == "I_ACCEPT_EXACT_OREGAIRU_PTBR" -> 10
+            cohort == "fv30b" &&
+                args.getString("mangaAllCanonicalFacetOptIn") == "I_ACCEPT_EXACT_LOVELY_PTBR" -> 17
+            else -> error("Unsupported exact PT-BR research scope")
+        }
         require(!creditAudit || args.getString("mangaAllCreditAuditOptIn") == "PUBLIC_CREDITS_ONLY")
         val shard = requireNotNull(args.getString("mangaAllFrozen30Shard")).toInt()
         require(shard in 0..2)
@@ -301,9 +303,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         } else {
             profileIndices
         }
-        val indices = if (readingFacet == "en") eligibleIndices else eligibleIndices.filter { it == 10 }
+        val indices = if (exactPtbrIndex == null) eligibleIndices else eligibleIndices.filter { it == exactPtbrIndex }
         require(indices.isNotEmpty())
-        require(readingFacet == "en" || indices == listOf(10))
+        require(exactPtbrIndex == null || indices == listOf(exactPtbrIndex))
 
         fun ownerScope(index: Int): String = if (catalogScope == "explicit_plan") {
             plan[index - 1].getValue("catalog").jsonPrimitive.content.also {
@@ -686,8 +688,13 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
 
         suspend fun verifiedOption(titleId: String, option: ProviderChapterReadingOption): Boolean {
             if (option.facetId != readingFacet) return false
-            if (readingFacet == "pt-br" &&
-                (option.externalWorkId != OREGAIRU_HID || hash(option.providerChapterId) != OREGAIRU_RELEASE)
+            val exactTarget = when (exactPtbrIndex) {
+                10 -> OREGAIRU_HID to OREGAIRU_RELEASE
+                17 -> LOVELY_HID to LOVELY_RELEASE
+                else -> null
+            }
+            if (exactTarget != null &&
+                (option.externalWorkId != exactTarget.first || hash(option.providerChapterId) != exactTarget.second)
             ) {
                 return false
             }
@@ -1712,6 +1719,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
     private companion object {
         const val OREGAIRU_HID = "mangadex:23b51846-bec4-41e4-a9a2-a034064d01eb"
         const val OREGAIRU_RELEASE = "bb9f149b05def04d672cb08e7b4aeec661a754079d78b688b90cb5513f58fe83"
+        const val LOVELY_HID = "mangadex:7a1c6e41-6c2d-401e-90fe-baccb637a63e"
+        const val LOVELY_RELEASE = "06b282ca796f707497a62ff47047dadaecb667e2f0c30019ab75901850a98c75"
         const val CORPUS_SHA = "19996790a934514c7877447610ee09a9e0dd2bd8fe8b2c42ff46a7a5cfe64bd1"
         const val JAPANESE_CORPUS_SHA = "5fbf70722e1ed87e2d9847f6b138728115b77be14dae64ac9730cb72c9d1dcc9"
     }
