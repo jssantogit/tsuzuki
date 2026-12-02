@@ -772,7 +772,7 @@ class MangaAllFutureHostChapterSnapshotTest {
     }
 
     @Test
-    fun snapshot_http_403_is_correlated_to_the_host_snapshot_operation_without_leaking_request_data(): Unit = runBlocking {
+    fun snapshot_http_403_correlates_operation_without_leaking_request_data(): Unit = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse.Builder().code(403).body("refused").build())
         server.start()

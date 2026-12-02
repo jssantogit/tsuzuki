@@ -23,6 +23,8 @@ import eu.kanade.tachiyomi.ui.reader.loader.ProviderHttpPageLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -106,6 +108,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
@@ -113,6 +116,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderSourceEditionQualification
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkCandidate
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourcePortfolio
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkVerification
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveMangaAllSelectedChapter
@@ -448,17 +452,51 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             },
         )
         val inventoryAudit = CanonicalHidInventoryAudit()
+        val exactLane = Mutex()
+        var exactRefusal: ProviderCallResult.Failure? = null
+
+        // A refusal in one exact lane must not initiate another alias, cursor or operation.
+        suspend fun <T> exactCall(invoke: suspend () -> ProviderCallResult<T>): ProviderCallResult<T> {
+            if (exactCase == null) return invoke()
+            return exactLane.withLock {
+                exactRefusal?.let { return@withLock it }
+                invoke().also { result ->
+                    val error = (result as? ProviderCallResult.Failure)?.error
+                    if (error != null && (
+                            error.httpStatus in setOf(401, 403, 429) ||
+                                error.sourceFailureCode == ProviderLookupFailureCode.CHALLENGE_BLOCKED ||
+                                error.code in setOf(
+                                    ProviderErrorCode.AUTH_REQUIRED,
+                                    ProviderErrorCode.PERMISSION_DENIED,
+                                    ProviderErrorCode.NETWORK_POLICY,
+                                )
+                            )
+                    ) {
+                        exactRefusal = result as? ProviderCallResult.Failure
+                    }
+                }
+            }
+        }
+
         val gateway = object : ProviderReadingGateway by actualGateway {
+            override suspend fun lookup(
+                providerId: ProviderId,
+                request: ProviderReadingLookupRequest,
+            ): ProviderCallResult<ProviderPage<ProviderWorkCandidate>> =
+                exactCall { actualGateway.lookup(providerId, request) }
+
             override suspend fun chapters(
                 providerId: ProviderId,
                 request: ProviderReadingChaptersRequest,
             ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
                 if (exactCase != null) {
-                    require(request.binding.externalWorkId == exactCase.hid && request.binding.facetId == exactCase.facet) {
+                    require(
+                        request.binding.externalWorkId == exactCase.hid && request.binding.facetId == exactCase.facet,
+                    ) {
                         "Unexpected inventory scope in exact research lane"
                     }
                 }
-                val result = actualGateway.chapters(providerId, request)
+                val result = exactCall { actualGateway.chapters(providerId, request) }
                 if (inventoryMode == "1" && phase == "COLLECT" && result is ProviderCallResult.Success) {
                     inventoryAudit.observe(request.binding, request.cursor, result.value)
                 }
@@ -475,7 +513,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                             hash(request.providerChapterId) == exactCase.releaseDigest,
                     ) { "Unexpected release in exact research lane" }
                 }
-                return actualGateway.pages(providerId, request)
+                return exactCall { actualGateway.pages(providerId, request) }
             }
         }
         val app = context.applicationContext as App
@@ -1242,9 +1280,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     it.baseNumber == 1 && it.part == null && it.alphaSuffix == null &&
                     it.decimalFraction == null && it.confirmation != CanonicalChapterConfirmation.CONFLICTED
             }
-            if (refreshForBatch(0, references, creatorGroups).execute(titleId, forceRefresh = true).isFailure) {
-                return "REFRESH_FAILED"
-            }
+            val initial = refreshForBatch(0, references, creatorGroups).execute(titleId, forceRefresh = true)
+            if (initial.isFailure || exactRefusal != null) return "REFRESH_FAILED"
             if (catalogScope == "explicit_plan") {
                 for (batch in 1..3) {
                     val observed = exactChapterOnes()
@@ -1262,9 +1299,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     // bounded window of independently observed names changes.
                     val result = refreshForBatch(batch, references, creatorGroups)
                         .execute(titleId, forceRefresh = true)
-                    if (result.isFailure) {
-                        return "REFRESH_FAILED"
-                    }
+                    if (result.isFailure || exactRefusal != null) return "REFRESH_FAILED"
                 }
             }
             val chapterRows = chapters.getByCanonicalTitleId(titleId)

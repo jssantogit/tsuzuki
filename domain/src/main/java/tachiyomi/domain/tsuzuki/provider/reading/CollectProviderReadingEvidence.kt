@@ -2905,6 +2905,7 @@ class CollectProviderReadingEvidence private constructor(
 
     private companion object {
         val PORTFOLIO_RESEARCH_SOURCES = setOf("mangadex", "mangadot")
+
         // ICE only needs work lookup and chapter observations. ReadingPagesV1
         // belongs to the Reader path, not the independent evidence collector.
         val REQUIRED_CAPABILITIES = setOf(
