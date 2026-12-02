@@ -408,7 +408,10 @@ class TsuzukiSearchScreenModel(
                         if (block.items.isNotEmpty()) {
                             publishBlock(block)
                             enrichmentJobs += launch {
-                                val enriched = searchIntegrations.enrichRatingsProgressively(block.items) { index, item ->
+                                val enriched = searchIntegrations.enrichRatingsProgressively(block.items) {
+                                    index,
+                                    item,
+                                    ->
                                     publishItem(block.kind, index, item)
                                 }
                                 publishBlock(block.copy(items = enriched))
