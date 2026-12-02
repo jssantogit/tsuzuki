@@ -65,6 +65,7 @@ import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
@@ -470,7 +471,13 @@ private fun CollectionHomeSection(
                 val coverFile = rememberCollectionArtworkFile(folder.coverAssetId)
                 // The tile is the editorial surface, not an icon nested in a second card.
                 Box(
-                    modifier = Modifier.width(188.dp)
+                    modifier = Modifier.width(
+                        when (folder.tileFormat) {
+                            CollectionTileFormat.WIDE -> 188.dp
+                            CollectionTileFormat.SQUARE -> 112.dp
+                            CollectionTileFormat.POSTER -> 80.dp
+                        },
+                    )
                         .height(112.dp)
                         .clip(DefaultSkinShape.Card)
                         .background(

@@ -1421,4 +1421,8 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_collection_cover_remove">Remover capa</string>
     <string name="tsuzuki_collection_cover_loading">Importando imagem…</string>
     <string name="tsuzuki_collection_cover_error">Não foi possível importar a imagem. Escolha JPEG, PNG ou WebP de até 8 MB.</string>
+    <string name="tsuzuki_collection_tile_format">Formato do card</string>
+    <string name="tsuzuki_collection_tile_wide">Horizontal</string>
+    <string name="tsuzuki_collection_tile_square">Quadrado</string>
+    <string name="tsuzuki_collection_tile_poster">Pôster</string>
 </resources>

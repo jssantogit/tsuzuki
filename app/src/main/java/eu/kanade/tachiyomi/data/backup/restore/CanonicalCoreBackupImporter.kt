@@ -349,6 +349,7 @@ class CanonicalCoreBackupImporter(
                         updatedAt = it.updatedAt,
                         deletedAt = it.deletedAt,
                         coverAssetId = null,
+                        tileFormat = "WIDE",
                     )
                     insertedFolders += it.id
                 }

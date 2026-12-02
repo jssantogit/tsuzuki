@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
@@ -55,6 +57,7 @@ import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescrip
 import tachiyomi.domain.tsuzuki.collections.capability.ProviderQueryCapabilities
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -411,6 +414,9 @@ internal fun FolderEditorScreen(
     val creatingPersisted = existing == null && collectionId != null && onSubmitDraft == null
     val titleSeed = existing?.folder?.title ?: initialDraft?.title.orEmpty()
     val artwork = rememberCollectionArtworkPicker(existing?.folder?.coverAssetId ?: initialDraft?.coverAssetId)
+    var tileFormat by rememberSaveable(existing?.folder?.id, initialDraft) {
+        mutableStateOf(existing?.folder?.tileFormat ?: initialDraft?.tileFormat ?: CollectionTileFormat.WIDE)
+    }
     var title by remember(existing?.folder?.id, initialDraft) { mutableStateOf(titleSeed) }
     var draftLists by remember(existing?.folder?.id, initialDraft) {
         mutableStateOf(
@@ -523,12 +529,15 @@ internal fun FolderEditorScreen(
             val normalizedTitle = title.trim()
             when {
                 editingPersisted -> {
-                    if (normalizedTitle != existing.folder.title || artwork.assetId != existing.folder.coverAssetId) {
+                    if (normalizedTitle != existing.folder.title ||
+                        artwork.assetId != existing.folder.coverAssetId || tileFormat != existing.folder.tileFormat
+                    ) {
                         onAction(
                             CollectionsAction.RenameFolder(
                                 folder = existing.folder,
                                 title = normalizedTitle,
                                 coverAssetId = artwork.assetId,
+                                tileFormat = tileFormat,
                             ),
                         )
                     }
@@ -542,6 +551,7 @@ internal fun FolderEditorScreen(
                             title = normalizedTitle,
                             lists = draftLists.map(DraftListEntry::draft),
                             coverAssetId = artwork.assetId,
+                            tileFormat = tileFormat,
                         ),
                     )
                 }
@@ -552,6 +562,7 @@ internal fun FolderEditorScreen(
                             title = normalizedTitle,
                             lists = draftLists.map(DraftListEntry::draft),
                             coverAssetId = artwork.assetId,
+                            tileFormat = tileFormat,
                         ),
                     )
                 }
@@ -580,6 +591,23 @@ internal fun FolderEditorScreen(
                         label = stringResource(MR.strings.tsuzuki_collections_admin_folder_name),
                     )
                     CollectionArtworkEditor(artwork)
+                    EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_format))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CollectionTileFormat.entries.forEach { format ->
+                            DefaultSkinChoiceChip(
+                                text = stringResource(
+                                    when (format) {
+                                        CollectionTileFormat.WIDE -> MR.strings.tsuzuki_collection_tile_wide
+                                        CollectionTileFormat.SQUARE -> MR.strings.tsuzuki_collection_tile_square
+                                        CollectionTileFormat.POSTER -> MR.strings.tsuzuki_collection_tile_poster
+                                    },
+                                ),
+                                selected = tileFormat == format,
+                                onClick = { tileFormat = format },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             }
 

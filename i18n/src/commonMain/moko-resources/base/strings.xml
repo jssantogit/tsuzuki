@@ -1686,4 +1686,8 @@
     <string name="tsuzuki_collection_cover_remove">Remove cover</string>
     <string name="tsuzuki_collection_cover_loading">Importing image…</string>
     <string name="tsuzuki_collection_cover_error">Unable to import this image. Choose a JPEG, PNG or WebP up to 8 MB.</string>
+    <string name="tsuzuki_collection_tile_format">Tile format</string>
+    <string name="tsuzuki_collection_tile_wide">Wide</string>
+    <string name="tsuzuki_collection_tile_square">Square</string>
+    <string name="tsuzuki_collection_tile_poster">Poster</string>
 </resources>

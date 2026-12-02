@@ -29,6 +29,7 @@ CREATE TABLE tsuzuki_folders(
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
     cover_asset_id TEXT,
+    tile_format TEXT NOT NULL DEFAULT 'WIDE',
     FOREIGN KEY(collection_id) REFERENCES tsuzuki_collections(id) ON DELETE CASCADE,
     FOREIGN KEY(parent_folder_id) REFERENCES tsuzuki_folders(id) ON DELETE CASCADE,
     CHECK(parent_folder_id IS NULL OR parent_folder_id != id)
@@ -155,7 +156,8 @@ INSERT INTO tsuzuki_folders(
     created_at,
     updated_at,
     deleted_at,
-    cover_asset_id
+    cover_asset_id,
+    tile_format
 )
 VALUES (
     :id,
@@ -169,7 +171,8 @@ VALUES (
     :createdAt,
     :updatedAt,
     :deletedAt,
-    :coverAssetId
+    :coverAssetId,
+    :tileFormat
 )
 ON CONFLICT(id) DO UPDATE SET
     collection_id = excluded.collection_id,
@@ -181,7 +184,8 @@ ON CONFLICT(id) DO UPDATE SET
     revision = excluded.revision,
     updated_at = excluded.updated_at,
     deleted_at = excluded.deleted_at,
-    cover_asset_id = excluded.cover_asset_id;
+    cover_asset_id = excluded.cover_asset_id,
+    tile_format = excluded.tile_format;
 
 getTsuzukiListById:
 SELECT *

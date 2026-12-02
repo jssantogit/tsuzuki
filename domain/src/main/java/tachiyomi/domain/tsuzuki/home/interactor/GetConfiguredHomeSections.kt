@@ -129,5 +129,6 @@ class GetConfiguredHomeSections(
         folderId = id,
         title = title,
         coverAssetId = coverAssetId,
+        tileFormat = tileFormat,
     )
 }

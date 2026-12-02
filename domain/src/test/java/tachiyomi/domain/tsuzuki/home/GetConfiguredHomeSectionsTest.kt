@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
@@ -69,12 +70,17 @@ class GetConfiguredHomeSectionsTest {
         val collectionAsset = "a".repeat(64)
         val folderAsset = "b".repeat(64)
         store.upsertCollection(requireNotNull(store.getCollection("collection-1")).copy(coverAssetId = collectionAsset))
-        store.upsertFolder(requireNotNull(store.getFolder("folder-1")).copy(coverAssetId = folderAsset))
+        store.upsertFolder(
+            requireNotNull(store.getFolder("folder-1")).copy(
+                coverAssetId = folderAsset,
+                tileFormat = CollectionTileFormat.POSTER,
+            ),
+        )
         val interactor = GetConfiguredHomeSections(store)
         val expected = HomeSection.CollectionSection(
             collectionId = "collection-1",
             title = "My Home",
-            folders = listOf(HomeFolderTile("folder-1", "Rows", folderAsset)),
+            folders = listOf(HomeFolderTile("folder-1", "Rows", folderAsset, CollectionTileFormat.POSTER)),
             coverAssetId = collectionAsset,
         )
         interactor.execute() shouldBe listOf(expected)

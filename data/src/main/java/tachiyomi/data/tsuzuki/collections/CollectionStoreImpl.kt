@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
@@ -132,6 +133,7 @@ class CollectionStoreImpl(
                 updatedAt = folder.updatedAt,
                 deletedAt = folder.deletedAt,
                 coverAssetId = folder.coverAssetId,
+                tileFormat = folder.tileFormat.name,
             )
         }
     }
@@ -274,6 +276,7 @@ class CollectionStoreImpl(
         updatedAt: Long,
         deletedAt: Long?,
         coverAssetId: String?,
+        tileFormat: String,
     ): CollectionFolder = CollectionFolder(
         id = id,
         collectionId = collectionId,
@@ -287,6 +290,7 @@ class CollectionStoreImpl(
         updatedAt = updatedAt,
         deletedAt = deletedAt,
         coverAssetId = coverAssetId,
+        tileFormat = CollectionTileFormat.valueOf(tileFormat),
     )
 
     private fun mapList(

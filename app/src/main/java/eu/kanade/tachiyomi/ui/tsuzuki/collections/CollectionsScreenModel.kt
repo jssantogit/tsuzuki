@@ -44,6 +44,7 @@ import tachiyomi.domain.tsuzuki.collections.interactor.ImportCollections
 import tachiyomi.domain.tsuzuki.collections.interactor.ImportCollectionsResult
 import tachiyomi.domain.tsuzuki.collections.interactor.ManageCollectionDefinitions
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
@@ -79,6 +80,7 @@ data class CollectionFolderDraft(
     val title: String,
     val lists: List<CollectionListDraft> = emptyList(),
     val coverAssetId: String? = null,
+    val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
 )
 
 sealed interface CollectionsAction {
@@ -102,12 +104,14 @@ sealed interface CollectionsAction {
         val title: String,
         val lists: List<CollectionListDraft> = emptyList(),
         val coverAssetId: String? = null,
+        val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
     ) : CollectionsAction
 
     data class RenameFolder(
         val folder: CollectionFolder,
         val title: String,
         val coverAssetId: String? = folder.coverAssetId,
+        val tileFormat: CollectionTileFormat = folder.tileFormat,
     ) : CollectionsAction
     data class DeleteFolder(val folderId: String) : CollectionsAction
     data class MoveFolder(val folder: CollectionFolder, val delta: Long) : CollectionsAction
@@ -325,8 +329,9 @@ class CollectionsScreenModel(
                 title = action.title,
                 lists = action.lists,
                 coverAssetId = action.coverAssetId,
+                tileFormat = action.tileFormat,
             )
-            is CollectionsAction.RenameFolder -> renameFolder(action.folder, action.title, action.coverAssetId)
+            is CollectionsAction.RenameFolder -> renameFolder(action.folder, action.title, action.coverAssetId, action.tileFormat)
             is CollectionsAction.DeleteFolder -> deleteFolder(action.folderId)
             is CollectionsAction.MoveFolder -> moveFolder(action.folder, action.delta)
             is CollectionsAction.ReorderFolders -> reorderFolders(
@@ -498,6 +503,7 @@ class CollectionsScreenModel(
                 title = folderDraft.title,
                 sortOrder = folderIndex.toLong(),
                 coverAssetId = folderDraft.coverAssetId,
+                tileFormat = folderDraft.tileFormat,
             )
             folderDraft.lists.forEachIndexed { listIndex, listDraft ->
                 manager.createUserList(
@@ -545,6 +551,7 @@ class CollectionsScreenModel(
         title: String,
         lists: List<CollectionListDraft>,
         coverAssetId: String? = null,
+        tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
     ) = launchAction {
         val collection = currentCollections().first { it.collection.id == collectionId }
         val siblingMax = collection.folders
@@ -558,6 +565,7 @@ class CollectionsScreenModel(
             sortOrder = siblingMax + 1,
             parentFolderId = parentFolderId,
             coverAssetId = coverAssetId,
+            tileFormat = tileFormat,
         )
         lists.forEachIndexed { index, listDraft ->
             manager.createUserList(
@@ -577,10 +585,11 @@ class CollectionsScreenModel(
         folder: CollectionFolder,
         title: String,
         coverAssetId: String? = folder.coverAssetId,
+        tileFormat: CollectionTileFormat = folder.tileFormat,
     ) = launchAction {
         val current = requireNotNull(store.getFolder(folder.id))
         require(current.deletedAt == null)
-        manager.updateUserFolder(current.copy(title = title, coverAssetId = coverAssetId))
+        manager.updateUserFolder(current.copy(title = title, coverAssetId = coverAssetId, tileFormat = tileFormat))
     }
 
     fun deleteFolder(folderId: String) = launchAction {

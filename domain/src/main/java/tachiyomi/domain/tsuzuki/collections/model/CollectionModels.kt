@@ -29,6 +29,12 @@ data class TsuzukiCollection(
     }
 }
 
+enum class CollectionTileFormat {
+    WIDE,
+    SQUARE,
+    POSTER,
+}
+
 data class CollectionFolder(
     val id: String,
     val collectionId: String,
@@ -42,6 +48,7 @@ data class CollectionFolder(
     val updatedAt: Long,
     val deletedAt: Long? = null,
     val coverAssetId: String? = null,
+    val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
 ) {
     init {
         require(coverAssetId == null || isCollectionArtworkId(coverAssetId)) { "Invalid collection artwork ID" }

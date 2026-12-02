@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.home.model
 
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 
 data class HomeContinueReadingItem(
     val canonicalTitleId: String,
@@ -23,6 +24,7 @@ data class HomeFolderTile(
     val folderId: String,
     val title: String,
     val coverAssetId: String? = null,
+    val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
 )
 
 data class HomeCollectionBrowse(

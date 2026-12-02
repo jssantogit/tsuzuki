@@ -18,6 +18,7 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
@@ -129,6 +130,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
         put("collectionId", folder.collectionId)
         folder.parentFolderId?.let { put("parentFolderId", it) }
         put("title", folder.title)
+        put("tileFormat", folder.tileFormat.name)
         put("origin", folder.origin.name)
         put("sortOrder", folder.sortOrder)
         put("schemaVersion", folder.schemaVersion)
@@ -151,6 +153,8 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
             createdAt = jsonObject.long("createdAt"),
             updatedAt = jsonObject.long("updatedAt"),
             deletedAt = jsonObject.longOrNull("deletedAt"),
+            tileFormat = jsonObject.stringOrNull("tileFormat")?.let(CollectionTileFormat::valueOf)
+                ?: CollectionTileFormat.WIDE,
         )
     }
 

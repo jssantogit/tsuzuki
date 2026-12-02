@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.collections.interactor
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortDirection
@@ -108,6 +109,7 @@ class ManageCollectionDefinitions internal constructor(
         sortOrder: Long,
         parentFolderId: String? = null,
         coverAssetId: String? = null,
+        tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
     ): CollectionFolder {
         val collection = requireNotNull(store.getCollection(collectionId)) {
             "Collection $collectionId does not exist"
@@ -142,6 +144,7 @@ class ManageCollectionDefinitions internal constructor(
             createdAt = now,
             updatedAt = now,
             coverAssetId = coverAssetId,
+            tileFormat = tileFormat,
         ).also { store.upsertFolder(it) }
     }
 
