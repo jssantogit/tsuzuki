@@ -39,6 +39,8 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/reader/**'
       - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshot.kt'
       - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/ProviderStateHostServices.kt'
+      - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/ProviderHttpHostService.kt'
+      - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/ProviderHttpDiagnosticsTest.kt'
       - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshotTest.kt'
   workflow_dispatch:
 
