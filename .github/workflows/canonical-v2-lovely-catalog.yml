@@ -1,0 +1,60 @@
+name: Canonical V2 — Lovely Complex independent bibliography
+on:
+  push:
+    branches: ['research/canonical-v2-lovely-catalog-20261202']
+    paths: ['.github/workflows/canonical-v2-lovely-catalog.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [fv30b-17]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reuse previously validated APK and exact pending manifest
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46475588278 | jq -e '.head_sha=="58ffec4df546d5add4384a0d15ff1da8b54136c9" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15404704009 | jq -e '.expired==false and .workflow_run.id==46475588278 and .name=="pending-apks" and .digest=="sha256:89f9ee9980a96d1ec29e09fe3f2c94a8311b557e2d8d5baa81063aa81a201973"'
+          gh api repos/$GH_REPO/actions/artifacts/15404704009/zip > /tmp/apks.zip
+          echo '89f9ee9980a96d1ec29e09fe3f2c94a8311b557e2d8d5baa81063aa81a201973  /tmp/apks.zip' | sha256sum -c -
+          mkdir -p app/build/outputs/apk
+          unzip -q /tmp/apks.zip -d app/build/outputs/apk
+          gh api repos/$GH_REPO/actions/runs/46312303593 | jq -e '.head_sha=="8df60a88fdb5fbbb69447c8fad31b748d18fc829" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15329693786 | jq -e '.expired==false and .workflow_run.id==46312303593 and .digest=="sha256:b47cd7eb847bec2f6eea1e4b04a86b3e03fb793a50423bb73e6dd7a12cd42f4b"'
+          gh api repos/$GH_REPO/actions/artifacts/15329693786/zip > /tmp/history.zip
+          echo 'b47cd7eb847bec2f6eea1e4b04a86b3e03fb793a50423bb73e6dd7a12cd42f4b  /tmp/history.zip' | sha256sum -c -
+          unzip -q /tmp/history.zip -d canonical-v2-history
+          python3 .github/scripts/stage_canonical_v2_replay.py --receipt canonical-v2-history/consolidated-summary.json --output canonical-v2-replay/manifest.json
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture catalog evidence only
+        if: github.run_attempt == 1
+        env:
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_capture.py --manifest canonical-v2-replay/manifest.json --case ${{ matrix.case }}
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pending-catalog-${{ matrix.case }}
+          path: canonical-v2-captures/${{ matrix.case }}/
+          if-no-files-found: error
+          retention-days: 90
