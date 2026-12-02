@@ -222,18 +222,15 @@ class TsuzukiIntegrationsSettingsScreenModelTest {
             val item = items.single { it.id.value == integrationId }
 
             item.supportsTracking shouldBe true
-            item.configurableCapabilities shouldBe setOf(
-                IntegrationCapability.SEARCH,
-                IntegrationCapability.METADATA_BASIC,
-                IntegrationCapability.METADATA_ARTWORK,
-                IntegrationCapability.RATINGS,
-            )
-            item.capabilities shouldContainExactly listOf(
-                IntegrationCapability.SEARCH,
-                IntegrationCapability.METADATA_BASIC,
-                IntegrationCapability.METADATA_ARTWORK,
-                IntegrationCapability.RATINGS,
-            )
+            val expected = buildList {
+                add(IntegrationCapability.SEARCH)
+                if (integrationId == "shikimori") add(IntegrationCapability.DISCOVERY)
+                add(IntegrationCapability.METADATA_BASIC)
+                add(IntegrationCapability.METADATA_ARTWORK)
+                add(IntegrationCapability.RATINGS)
+            }
+            item.configurableCapabilities shouldBe expected.toSet()
+            item.capabilities shouldContainExactly expected
             item.restrictedCapabilities shouldBe emptyMap()
         }
     }
