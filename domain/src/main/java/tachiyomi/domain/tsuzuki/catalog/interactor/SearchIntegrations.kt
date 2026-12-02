@@ -115,8 +115,9 @@ class SearchIntegrations(
                     val names = gate.withPermit {
                         withTimeoutOrNull(8_000L) {
                             try {
-                                val evidence = provider.creatorAliases(item.providerId).getOrNullPreservingCancellation()
-                                    ?: return@withTimeoutOrNull emptyList()
+                                val evidence =
+                                    provider.creatorAliases(item.providerId).getOrNullPreservingCancellation()
+                                        ?: return@withTimeoutOrNull emptyList()
                                 val credits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
                                     item.artists.map { CreatorCreditRole.ARTIST to it }
                                 verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence).map { it.names }
