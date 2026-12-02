@@ -70,7 +70,7 @@ def check_evidence(discovery, metadata, editorial, lock, plan, receipts):
     assert candidate["historicalHidMatch"] is True and candidate["exactAlias"] is True
     assert {(c["role"], c["name"]) for c in source["credits"]} == {
         ("AUTHOR", "Touno Mamare"), ("ARTIST", "Hara Kazuhiro")}
-    assert candidate["canonicalPromotion"] is False and candidate["editionBinding"] == "NOT_ESTABLISHED"
+    assert case["canonicalPromotion"] is False and candidate["editionBinding"] == "NOT_ESTABLISHED"
     assert metadata["caseId"] == CASE and metadata["hid"] == HID
     assert metadata["requests"] == 4 and metadata["stopReason"] is None
     assert metadata["chapterBodies"] == metadata["imageRequests"] == metadata["externalUrlRequests"] == 0
