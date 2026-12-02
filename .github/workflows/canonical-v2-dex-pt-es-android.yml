@@ -1,0 +1,75 @@
+name: Canonical V2 — MangaDex PT ES Android offline wire
+on:
+  push:
+    branches: ['research/canonical-v2-dex-pt-es-host-20261202']
+    paths:
+      - '.github/workflows/canonical-v2-dex-pt-es-android.yml'
+      - '.github/scripts/run_canonical_v2_dex_pt_es_android.py'
+      - 'app/src/androidTest/**/CanonicalV2DexPtEsInstrumentedTest.kt'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: 99c6a50e1dd2c8e2b50869e00b786e5f32cdd4e5
+          path: pinned-provider
+          persist-credentials: false
+      - name: Stage exact nonshipping fixture and verify JS contracts
+        run: |
+          set -euo pipefail
+          test "$(git -C pinned-provider rev-parse HEAD)" = "99c6a50e1dd2c8e2b50869e00b786e5f32cdd4e5"
+          dir="$(mktemp -d)"
+          python3 pinned-provider/tooling/stage_mangaall_dex_pt_es_research.py "$dir/fixture"
+          node pinned-provider/tooling/test_mangaall_dex_pt_es_research.mjs "$dir/fixture"
+          mkdir -p app/src/androidTest/assets
+          python3 - "$dir/fixture" <<'PY'
+          from pathlib import Path
+          import sys
+          import zipfile
+          root = Path(sys.argv[1])
+          with zipfile.ZipFile("app/src/androidTest/assets/mangaall-pt-es-offline-research.zip", "w", compression=zipfile.ZIP_DEFLATED) as archive:
+              for file in sorted(root.rglob("*")):
+                  if file.is_file() and file.name != "package.json":
+                      archive.write(file, file.relative_to(root).as_posix())
+          PY
+          rm -rf "$dir"
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile Android wire contract
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/run_canonical_v2_dex_pt_es_android.py
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual QuickJS runtime with synthetic responses only
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_dex_pt_es_android.py
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: dex-pt-es-android-offline-verdict
+          path: dex-pt-es-android/
+          if-no-files-found: ignore
