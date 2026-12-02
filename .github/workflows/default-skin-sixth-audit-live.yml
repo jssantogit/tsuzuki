@@ -1,8 +1,8 @@
-name: Default Skin — sixth audit search + creator aliases (LIVE Android)
+name: Default Skin — Naruto relevance diagnostic (LIVE Android)
 
 on:
   push:
-    branches: ['tsuzuki/default-skin-sixth-audit-20261202']
+    branches: ['validation/default-skin-search-relevance-20261202']
   workflow_dispatch:
 
 permissions:

@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.secondaryNumberedSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.secondaryUnrelatedSearchResults
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -60,7 +61,7 @@ class DefaultSkinSearchLiveInstrumentedTest {
             listOf(kitsu, updates),
             listOf(kitsu, updates, bangumi),
         )
-        val queries = listOf("Naruto", "Bleach", "One Piece")
+        val queries = listOf("Naruto")
         val failures = mutableListOf<String>()
         val receipts = mutableListOf<String>()
         for (providers in profiles) {
@@ -90,16 +91,35 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 val evidence = withTimeout(60_000L) { search.fetchSearchDuplicateEvidence(base) }
                 val details = evidence.details
                 val projected = search.projectSearchResults(base, evidence)
-                val secondary = secondaryUnrelatedSearchResults(query, projected)
+                val numbered = secondaryNumberedSearchResults(query, projected)
+                val unrelated = secondaryUnrelatedSearchResults(query, projected)
+                    .filterNot { candidate -> numbered.any { it.provider == candidate.provider && it.providerId == candidate.providerId } }
+                val secondaryIds = (numbered + unrelated).map { it.provider to it.providerId }.toSet()
+                val primary = projected.filterNot { (it.provider to it.providerId) in secondaryIds }
                 val exact = projected.count { it.isExactManga(query) }
                 val profile = providers.joinToString("+") { it.integrationId.value }
                 val complete = providers.all { (outcomes[it.integrationId.value] ?: -1) > 0 }
                 val line = "DEFAULT_SKIN_LIVE|profile=$profile|query=$query" +
                     "|providers=${outcomes.toSortedMap()}|base=${base.size}|details=${details.size}" +
                     "|aliases=${evidence.creatorAliases.mapValues { it.value.size }}" +
-                    "|projected=${projected.size}|secondary=${secondary.size}|exactManga=$exact"
+                    "|projected=${projected.size}|primary=${primary.size}|numbered=${numbered.size}|unrelated=${unrelated.size}|exactManga=$exact"
                 instrument.sendStatus(1, Bundle().apply { putString("stream", "$line\n") })
                 Log.i("DefaultSkinLive", line)
+                primary.forEachIndexed { index, row ->
+                    Log.i(
+                        "DefaultSkinLive",
+                        "DEFAULT_SKIN_PRIMARY|profile=$profile|query=$query|position=$index|" +
+                            "provider=${row.provider}|id=${row.providerId}|title=${row.title.take(100)}|" +
+                            "aliases=${row.titles.values.take(4)}|format=${row.format}|date=${row.startDate}|" +
+                            "authors=${row.authors.take(3)}|artists=${row.artists.take(3)}",
+                    )
+                }
+                numbered.forEach { row ->
+                    Log.i("DefaultSkinLive", "DEFAULT_SKIN_NUMBERED|provider=${row.provider}|id=${row.providerId}|title=${row.title}")
+                }
+                unrelated.forEach { row ->
+                    Log.i("DefaultSkinLive", "DEFAULT_SKIN_UNRELATED|provider=${row.provider}|id=${row.providerId}|title=${row.title}")
+                }
                 receipts += line
                 base.filter { it.isExactManga(query) }.forEach { row ->
                     val native = details[row.provider to row.providerId]
