@@ -15,11 +15,13 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -178,7 +180,8 @@ internal fun DefaultSkinContextMenu(
             ) {
                 val shape = RoundedCornerShape(16.dp)
                 Surface(
-                    modifier = Modifier.widthIn(min = 208.dp, max = if (compact) 280.dp else 320.dp)
+                    modifier = Modifier.widthIn(min = 144.dp, max = if (compact) 280.dp else 320.dp)
+                        .width(IntrinsicSize.Max)
                         .shadow(
                             elevation = 24.dp,
                             shape = shape,

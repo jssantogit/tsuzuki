@@ -45,7 +45,6 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import mihon.app.di.appGraph
@@ -430,7 +429,7 @@ private fun TrackingSummary(
                     color = colors.secondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_profile_open_tracking),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onClick,

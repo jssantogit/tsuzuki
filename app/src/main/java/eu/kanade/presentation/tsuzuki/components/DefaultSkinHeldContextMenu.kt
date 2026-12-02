@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -339,6 +341,7 @@ internal fun <T : Any> HeldContextMenu(
                 Modifier
                     // Taps between rows land on the menu, not the scrim under it.
                     .pointerInput(Unit) {}
+                    .width(IntrinsicSize.Max)
                     .clip(menuShape)
                     .background(plate)
                     .border(0.5.dp, hairline, menuShape)
@@ -369,7 +372,7 @@ internal fun <T : Any> HeldContextMenu(
         val plateW = previewFrame.width
         val plateH = previewFrame.height
         val card = measurables[1].measure(Constraints.fixed(plateW, plateH))
-        val menuWidth = (width - margin * 2).coerceAtMost(280.dp.roundToPx()).coerceAtLeast(0)
+        val maxMenuWidth = (width - margin * 2).coerceAtMost(280.dp.roundToPx()).coerceAtLeast(0)
         val availableHeight = (bottom - top).coerceAtLeast(0)
         val visualW = itemBounds.width
         val visualH = itemBounds.height
@@ -389,11 +392,12 @@ internal fun <T : Any> HeldContextMenu(
         )
         val menu = measurables[2].measure(
             Constraints(
-                minWidth = menuWidth,
-                maxWidth = menuWidth,
+                minWidth = 144.dp.roundToPx().coerceAtMost(maxMenuWidth),
+                maxWidth = maxMenuWidth,
                 maxHeight = placement.menuMaxHeight,
             ),
         )
+        val menuWidth = menu.width
         val visualCenterX = visualLeft + visualW / 2f
         val alignEnd = visualCenterX > width / 2f
         val menuX = (if (alignEnd) visualLeft + visualW - menuWidth else visualLeft).roundToInt()
