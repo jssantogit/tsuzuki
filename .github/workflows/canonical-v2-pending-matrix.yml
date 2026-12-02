@@ -2,7 +2,7 @@ name: Canonical V2 — all thirteen pending evidence matrix
 on:
   push:
     branches: ['research/canonical-v2-pending-matrix-*']
-    paths: ['.github/workflows/canonical-v2-pending-matrix.yml', '.github/scripts/audit_mangaall_pending_matrix.py', '.github/scripts/audit_mangaall_pending_numbering.py', '.github/scripts/audit_mangaall_oregairu_editorial.py', '.github/scripts/audit_mangaall_oregairu_reader.py']
+    paths: ['.github/workflows/canonical-v2-pending-matrix.yml', '.github/scripts/audit_mangaall_pending_matrix.py', '.github/scripts/audit_mangaall_pending_numbering.py', '.github/scripts/audit_mangaall_oregairu_editorial.py', '.github/scripts/audit_mangaall_oregairu_reader.py', '.github/scripts/audit_mangaall_oregairu_sqlite.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,6 +35,7 @@ jobs:
           gh api repos/$GH_REPO/actions/runs/46482413397 | jq -e '.head_sha=="63c6caf63424d702ce0a0da8af2c4c92f2363677" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/runs/46774759217 | jq -e '.head_sha=="8e8f546b27a9e27bef25a020c763f61fda3193dd" and .conclusion=="success"'
           gh api repos/$GH_REPO/actions/runs/46781605631 | jq -e '.head_sha=="18a8f1c22f1029636d140d7e96705d1ffa8c2e87" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46853107949 | jq -e '.head_sha=="c39fdd7320c333349fc5736b7a1edc41258a3496" and .conclusion=="success"'
           while read -r dir run artifact name digest; do
             gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
             gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
@@ -57,6 +58,7 @@ jobs:
           oregairu-catalog 46482413397 15408377934 pending-catalog-fv30a-10 f36e54ad13d26faf515e0ece32dfb52a2a08515ca199e25f9a68e8095487589c
           oregairu-android 46774759217 15554953027 exact-dex-ptbr-metadata-receipt 1e471121fc0f2bd912024afb002d7c164306fdc361cadfb657eda76a1a14b8e5
           oregairu-reader 46781605631 15557960970 exact-dex-ptbr-reader-receipt 7bd44fef2ec0302389a96251420bacf55747206afd8c4e010fa4029998ca8743
+          oregairu-sqlite 46853107949 15588659550 oregairu-ptbr-exact-sqlite-verdict 5f1d263c580a117960f5d1b6503b0a0fa09259e87f737391a63513baeb77f41e
           EOF
       - name: Reconcile all thirteen without source access
         run: |
@@ -68,6 +70,8 @@ jobs:
           python3 .github/scripts/audit_mangaall_oregairu_editorial.py
           python3 .github/scripts/audit_mangaall_oregairu_reader.py --selftest
           python3 .github/scripts/audit_mangaall_oregairu_reader.py
+          python3 .github/scripts/audit_mangaall_oregairu_sqlite.py --selftest
+          python3 .github/scripts/audit_mangaall_oregairu_sqlite.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: canonical-v2-pending-matrix
@@ -76,5 +80,6 @@ jobs:
             numbering-report.json
             oregairu-editorial-report.json
             oregairu-reader-report.json
+            oregairu-sqlite-report.json
           if-no-files-found: error
           retention-days: 90
