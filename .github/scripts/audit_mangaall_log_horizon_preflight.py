@@ -69,6 +69,7 @@ def validate(metadata, lock, plan, receipts):
     assert candidate["catalog"] == receipt["catalog"]
     assert candidate["catalog"] in ("mal","kitsu","shikimori","mangaupdates")
     assert receipt.get("identityDigest") and receipt.get("creatorDigests")
+    assert receipt["identityDigest"] == sha(b"shikimori:45893")
     assert receipt["creatorDigests"] == candidate["creatorDigests"]
     return dict(
         caseId=CASE,hid=HID, publisherChapterCount=7,
@@ -79,7 +80,8 @@ def validate(metadata, lock, plan, receipts):
                       pt=dict(observed=0),es=dict(observed=4,chapterOneDigest=EXPECTED_ES,numberedRange=[1,4])),
         missingPublisherChapterNumbers=[5,6,7],
         plan=dict(catalog=candidate["catalog"],identityDigest=receipt["identityDigest"],
-                  creatorDigests=receipt["creatorDigests"],eligible=True),
+                  creatorDigests=receipt["creatorDigests"],eligible=True,
+                  candidateRow=candidate,receiptRow=receipt),
         editionBinding="NOT_ESTABLISHED",fullSeriesCoverage="NOT_ESTABLISHED",
         reader="NOT_EXECUTED",canonicalPromotion=False,providerRequests=0)
 
