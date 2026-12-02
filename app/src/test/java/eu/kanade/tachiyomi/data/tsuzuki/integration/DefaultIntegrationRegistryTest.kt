@@ -188,6 +188,9 @@ class DefaultIntegrationRegistryTest {
             settings = MutableStateFlow(emptyList()),
         )
 
+        registry.manifests().single { it.integrationId.value == "shikimori" }
+            .capabilities.containsKey(IntegrationCapability.DISCOVERY) shouldBe true
+
         registry.manifests().map { it.integrationId.value }.toSet() shouldBe setOf(
             "tsuzuki",
             "kitsu",

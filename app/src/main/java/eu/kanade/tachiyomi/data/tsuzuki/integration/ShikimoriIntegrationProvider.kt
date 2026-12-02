@@ -16,6 +16,7 @@ import tachiyomi.domain.tsuzuki.collections.execution.PageCatalogFetcher
 import tachiyomi.domain.tsuzuki.collections.execution.PageIndexOrigin
 import tachiyomi.domain.tsuzuki.collections.execution.PageOffsetNormalizer
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
@@ -28,11 +29,12 @@ import kotlin.coroutines.cancellation.CancellationException
 @SingleIn(AppScope::class)
 @ContributesIntoSet(AppScope::class, binding = binding<SearchProvider>())
 @ContributesIntoSet(AppScope::class, binding = binding<MetadataProvider>())
+@ContributesIntoSet(AppScope::class, binding = binding<DiscoveryProvider>())
 @ContributesIntoSet(AppScope::class, binding = binding<RatingsProvider>())
 class ShikimoriIntegrationProvider private constructor(
     private val api: ShikimoriIntegrationApi,
     private val requestGate: ShikimoriRequestGate,
-) : SearchProvider, CreatorAliasProvider, RatingsProvider {
+) : SearchProvider, CreatorAliasProvider, DiscoveryProvider, RatingsProvider {
 
     @Inject
     constructor(
@@ -82,6 +84,43 @@ class ShikimoriIntegrationProvider private constructor(
             },
         )
     }
+
+    /** Shikimori exposes popularity ranking, not a dedicated trending endpoint. */
+    override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> =
+        Result.success(CatalogPage(emptyList(), hasNextPage = false))
+
+    override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> {
+        if (offset < 0 || limit <= 0) {
+            return Result.success(CatalogPage(emptyList(), hasNextPage = false))
+        }
+        return PageOffsetNormalizer.load(
+            rawOffset = offset,
+            limit = limit,
+            upstreamPageSize = limit.coerceAtMost(SHIKIMORI_PAGE_SIZE),
+            pageOrigin = PageIndexOrigin.ONE,
+            fetcher = PageCatalogFetcher { page, pageSize ->
+                capture {
+                    val response = requestGate.withPermit {
+                        api.collectionSearch(
+                            ShikimoriCollectionQuery(
+                                page = page,
+                                limit = pageSize,
+                                order = DEFAULT_SEARCH_ORDER,
+                                kind = MANGA_KIND_EXCLUSIONS,
+                            ),
+                        )
+                    }
+                    CatalogPage(
+                        items = response.items.map { it.toIntegrationCatalogItem(integrationId.value) },
+                        hasNextPage = response.hasNextPage,
+                    )
+                }
+            },
+        )
+    }
+
+    override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
+        Result.success(CatalogPage(emptyList(), hasNextPage = false))
 
     override suspend fun getDetails(externalId: String): Result<CatalogItem> = capture {
         val details = requestGate.withPermit {

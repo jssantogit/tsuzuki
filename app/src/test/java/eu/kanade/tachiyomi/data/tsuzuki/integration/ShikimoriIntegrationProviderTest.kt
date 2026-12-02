@@ -10,11 +10,50 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 
 class ShikimoriIntegrationProviderTest {
+
+    @Test
+    fun `shikimori popular discovery uses the public manga ranking and preserves artwork`() = runTest {
+        val requests = mutableListOf<ShikimoriCollectionQuery>()
+        val result = track(
+            id = 42,
+            title = "Star Embracing Swordmaster",
+            score = 7.6,
+            year = "2023-09-19",
+        ).apply {
+            cover_url = "https://example.test/shikimori-cover.jpg"
+        }
+        val api = object : ShikimoriIntegrationApi {
+            override suspend fun searchPublic(query: String): List<TrackSearch> = emptyList()
+
+            override suspend fun getMangaDetailsPublic(id: Int): TrackSearch? = null
+
+            override suspend fun collectionSearch(query: ShikimoriCollectionQuery): ShikimoriCollectionPage {
+                requests += query
+                return ShikimoriCollectionPage(
+                    items = listOf(result),
+                    page = query.page,
+                    limit = query.limit,
+                    hasNextPage = false,
+                )
+            }
+        }
+        val provider = ShikimoriIntegrationProvider.forTest(api)
+
+        (provider as Any is DiscoveryProvider) shouldBe true
+        provider.trending(offset = 0, limit = 4).getOrThrow().items shouldBe emptyList()
+        val popular = provider.popular(offset = 0, limit = 4).getOrThrow()
+
+        popular.items.single().provider shouldBe "shikimori"
+        popular.items.single().coverUrl shouldBe "https://example.test/shikimori-cover.jpg"
+        requests.single().order shouldBe "popularity"
+        requests.single().kind shouldBe "!light_novel,!novel"
+    }
 
     @Test
     fun `shikimori exposes public community rating without unlocking catalog identity`() = runTest {

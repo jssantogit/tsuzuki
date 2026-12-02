@@ -10,6 +10,10 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/home/GetHomeHeroTest.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/diagnostics/StructuredDiagnosticEvent.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/diagnostics/StructuredDiagnosticEventTest.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/ShikimoriIntegrationProvider.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationManifests.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/ShikimoriIntegrationProviderTest.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationRegistryTest.kt'
 
 permissions:
   contents: read

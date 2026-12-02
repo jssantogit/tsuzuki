@@ -7,6 +7,8 @@ on:
       - '.github/workflows/home-hero-live.yml'
       - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/HomeHeroLiveInstrumentedTest.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/home/interactor/GetHomeHero.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/ShikimoriIntegrationProvider.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationManifests.kt'
   workflow_dispatch:
 
 permissions:

@@ -9,6 +9,8 @@ import eu.kanade.tachiyomi.data.tsuzuki.integration.BangumiIntegrationProvider
 import eu.kanade.tachiyomi.data.tsuzuki.integration.KitsuIntegrationProvider
 import eu.kanade.tachiyomi.data.tsuzuki.integration.MalIntegrationProvider
 import eu.kanade.tachiyomi.data.tsuzuki.integration.MangaUpdatesIntegrationProvider
+import eu.kanade.tachiyomi.data.tsuzuki.integration.ShikimoriIntegrationProvider
+import eu.kanade.tachiyomi.data.tsuzuki.integration.ShikimoriRequestGate
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -55,6 +57,7 @@ class HomeHeroLiveInstrumentedTest {
             MangaUpdatesIntegrationProvider(trackerManager),
             BangumiIntegrationProvider(trackerManager),
             MalIntegrationProvider(trackerManager),
+            ShikimoriIntegrationProvider(trackerManager, ShikimoriRequestGate()),
         )
         val summaries = providers.map { provider ->
             val recorder = RecordingDiagnosticRecorder()
@@ -76,7 +79,7 @@ class HomeHeroLiveInstrumentedTest {
                 "HOME_HERO_LIVE|provider=$id|heroes=${heroes.size}|" +
                     "sources=${sources.joinToString(",")}|candidates=${candidateCounts.joinToString(",")}",
             )
-            if (id in setOf("bangumi", "mal")) {
+            if (id in setOf("bangumi", "mal", "shikimori")) {
                 assertTrue("$id must try the popular fallback", DiagnosticHomeHeroDiscoverySource.POPULAR in sources)
             }
             assertTrue("$id returned no Home Hero candidates", heroes.isNotEmpty())
@@ -88,6 +91,7 @@ class HomeHeroLiveInstrumentedTest {
         }
         assertEquals(providers.size, summaries.size)
         Log.i("HomeHeroLive", "HOME_HERO_LIVE_COMPLETE|providers=${summaries.size}|summaries=$summaries")
+        Unit
     }
 
     private fun registry(provider: DiscoveryProvider): IntegrationRegistry =
