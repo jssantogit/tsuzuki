@@ -1,0 +1,74 @@
+name: Canonical V2 — Log Horizon exact EN SQLite and Reader restart
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/run_canonical_v2_log_horizon_en_persistence.py', '.github/workflows/canonical-v2-log-horizon-en-persistence.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: log-horizon-exact-en-sqlite
+  cancel-in-progress: false
+jobs:
+  exact-case:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable source, release and plan evidence
+        run: |
+          set -euo pipefail
+          while read -r dir run head artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e --arg head "$head" '.head_sha==$head and .status=="completed"'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          discovery 46887959252 ac90ccec62e673262ac536eceb72049cb2f2f0d8 15607722568 missing-dex-hids-followup adf701198e0beba935ef69c37c5f46ee07ed1550139350a3e0542cfb38bfb679
+          metadata 46891702609 6aa57d4543715f3e31080e82710b6b460768b448 15610810114 log-horizon-release-metadata 7edeba7992496981a6cca78c6a98ee6e2023b189816805f93ae6a9868c6f6d85
+          editorial 46892695895 4d7c36caefe38bf83bcc742e9fc002b4142649e8 15610686098 log-horizon-editorial-preflight a0d119ef2cbe4f8ffdcacef672d5cbccd50cf6fff00a5fbc7a91adc97bdeb03d
+          plan 46145136795 6f5bd6d82929a679ac88b64feafa711cf9c98d54 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
+          package 46851082111 96358f49d50a369aaf84a59cb33af6de2c378c05 15589302149 native-host-air-gear-package af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4
+          EOF
+          python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --stage
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile one-case nonshipping Android app and instrumentation
+        run: bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable KVM
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Collect exact Log Horizon EN, restore SQLite and decode first page
+        env:
+          MANGAALL_LOG_HORIZON_LIVE: I_ACCEPT_EXACT_LOG_HORIZON_EN
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --run
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: log-horizon-en-exact-sqlite-verdict
+          path: log-horizon-en-persistence/
+          if-no-files-found: error
+          retention-days: 90

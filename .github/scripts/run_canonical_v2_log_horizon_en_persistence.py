@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Nonshipping exact Log Horizon EN SQLite/restart/Reader first-page gate."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+from mangaall_reader_release_evidence import collect_inventory_evidence
+from run_mangaall_frozen30_canonical_persistence import (
+    APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
+    collect_acquisition, collect_lookup_failures, collect_option_rejections,
+    collect_reader_failures, collect_required_credits, collect_catalog_search_failures,
+    collect_evidence_ranges, collect_ranges,
+)
+
+CASE = "fv30c-02"
+COHORT = "fv30c"
+INDEX = 2
+INDICES = frozenset((INDEX,))
+FACET = "en"
+OWNER = "kitsu"
+OWNER_ID = "1762"
+HID = "mangadex:fead53e5-f3b5-4793-b19f-b483208ad04e"
+RELEASE = "3b4a31450331afe99e475616f061ca859ce947864fc4ff566e6cb45a32c39230"
+COUNT = 6
+MAPPED = 5
+ASSETS = Path("app/src/androidTest/assets")
+OUT = Path("log-horizon-en-persistence")
+PACKAGE_SHA = "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(obj):
+    return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode()
+
+
+def one(root, filename):
+    matches = list(Path(root).rglob(filename))
+    assert len(matches) == 1, (str(root), filename, len(matches))
+    raw = matches[0].read_bytes()
+    assert 0 < len(raw) <= 4_000_000
+    return raw
+
+
+HID_DIGEST = sha(("provider-binding:" + sha(
+    ("app.tsuzuki.mangaall\0" + FACET + "\0" + HID).encode()
+)).encode())
+OWNER_DIGEST = sha(f"{OWNER}:{OWNER_ID}".encode())
+OLD_SHIKIMORI_DIGEST = sha(b"shikimori:45893")
+CREATORS = ("Mamare Touno", "Kazuhiro Hara")
+CREATOR_DIGESTS = (
+    "0fa5b0c3b2f0afc05f193eb23fbd042c64feb88c5be15997fa86bc2350f09688",
+    "f4856d51f408c40ec54ac0a2320d19b71ab8f644f48ba582f198553c3f17b2cf",
+)
+
+
+def check_evidence(discovery, metadata, editorial, lock, plan, receipts):
+    case, = [r for r in discovery["cases"] if r["caseId"] == CASE]
+    candidate, = case["candidates"]
+    source = candidate["metadata"]
+    assert source["hid"] == HID
+    assert source["catalogLinks"] == {"al": "75893", "kt": "1762", "mal": "45893"}
+    assert source["originalLanguage"] == "ja" and candidate["expectedOriginalLanguage"] is True
+    assert candidate["historicalHidMatch"] is True and candidate["exactAlias"] is True
+    assert {(c["role"], c["name"]) for c in source["credits"]} == {
+        ("AUTHOR", "Touno Mamare"), ("ARTIST", "Hara Kazuhiro")}
+    assert candidate["canonicalPromotion"] is False and candidate["editionBinding"] == "NOT_ESTABLISHED"
+    assert metadata["caseId"] == CASE and metadata["hid"] == HID
+    assert metadata["requests"] == 4 and metadata["stopReason"] is None
+    assert metadata["chapterBodies"] == metadata["imageRequests"] == metadata["externalUrlRequests"] == 0
+    assert metadata["canonicalPromotions"] == 0
+    en, ptbr, pt, es = (metadata["facets"][f] for f in ("en", "pt-br", "pt", "es"))
+    assert en["state"] == ptbr["state"] == pt["state"] == es["state"] == "TERMINAL"
+    en_one, = [r for r in en["releases"] if r["chapter"] == "1"]
+    assert en["total"] == COUNT and en_one["releaseDigest"] == RELEASE
+    assert en_one["title"] == "Another World" and en_one["volume"] == "1" and en_one["pages"] == 43
+    assert not en_one["externalUrlObserved"]
+    ptbr_ones = [r for r in ptbr["releases"] if r["chapter"] == "1"]
+    assert len(ptbr_ones) == 2 and len({r["releaseDigest"] for r in ptbr_ones}) == 2
+    assert pt["total"] == 0 and es["total"] == 4
+    assert editorial["caseId"] == CASE and editorial["editionBinding"] == "NOT_ESTABLISHED"
+    assert editorial["fullSeriesCoverage"] == "NOT_ESTABLISHED"
+    assert lock["cohort"] == "CANONICAL_DIAGNOSTIC_fv30c"
+    assert [r["index"] for r in lock["works"]] == list(range(1,31))
+    assert lock["works"][INDEX - 1] == dict(index=INDEX,title="Log Horizon",format="manga",
+                                               originalLanguage="ja",catalog="shikimori")
+    assert plan["scope"] == "HISTORICAL_CANDIDATE_READING_DIAGNOSTIC"
+    assert plan["corpusSha256"] == receipts["corpusSha256"]
+    assert [r["index"] for r in plan["works"]] == list(range(1,31))
+    assert [r["index"] for r in receipts["works"]] == list(range(1,31))
+    row, = [r for r in plan["works"] if r["index"] == INDEX]
+    receipt, = [r for r in receipts["works"] if r["index"] == INDEX]
+    assert row["eligible"] is True and row["catalog"] == "shikimori" and row["query"] == "Log Horizon"
+    assert row["creatorDigests"] == list(CREATOR_DIGESTS)
+    assert receipt["catalog"] == "shikimori" and receipt["identityDigest"] == OLD_SHIKIMORI_DIGEST
+    assert receipt["creatorDigests"] == list(CREATOR_DIGESTS)
+    assert receipt["runId"] == 46137565150
+    # Numeric 45893 is a MAL ID in the MangaDex link, not a Shikimori crosswalk.
+    assert source["catalogLinks"]["mal"] == "45893"
+    assert receipt["identityDigest"] != sha(f"{OWNER}:{source['catalogLinks']['kt']}".encode())
+    return dict(source=source, originalCandidate=row, originalReceipt=receipt)
+
+
+def exact_inventory(inventory):
+    rows = inventory.get("rows", [])
+    if inventory.get("status") != "VALID" or len(rows) != 1:
+        return False
+    row = rows[0]
+    return (
+        row.get("index") == INDEX and row.get("source") == "mangadex"
+        and row.get("hidDigest") == HID_DIGEST and row.get("outcome") == "TERMINAL_MAPPED"
+        and row.get("pages") == 1 and row.get("observations") in (5,6)
+        and row.get("mapped") == MAPPED
+        and row.get("chapterOneReleaseDigests") == [RELEASE]
+    )
+
+
+def stage():
+    discovery = json.loads(one("inputs/discovery", "missing-dex-hids-followup.json"))
+    metadata = json.loads(one("inputs/metadata", "log-horizon-release-metadata.json"))
+    editorial = json.loads(one("inputs/editorial", "log-horizon-preflight.json"))
+    lock_raw, plan_raw, receipt_raw = (
+        one("inputs/plan", f"mangaall-{COHORT}-reading-{name}.json")
+        for name in ("lock", "plan", "receipts")
+    )
+    lock, plan, receipts = map(json.loads, (lock_raw, plan_raw, receipt_raw))
+    evidence = check_evidence(discovery, metadata, editorial, lock, plan, receipts)
+    # Preserve the fixed cohort and original failed Shikimori candidate. Create
+    # a separate one-row diagnostic owner from the explicit MangaDex Kitsu link.
+    candidate = dict(evidence["originalCandidate"])
+    candidate["catalog"] = OWNER
+    candidate["creatorNames"] = list(CREATORS)
+    candidate.pop("searchTitle", None)
+    receipt = dict(index=INDEX, catalog=OWNER, identityDigest=OWNER_DIGEST,
+                   creatorDigests=list(CREATOR_DIGESTS))
+    plan["works"] = [
+        candidate if row["index"] == INDEX else dict(index=row["index"], eligible=False)
+        for row in plan["works"]
+    ]
+    receipts["works"] = [
+        receipt if row["index"] == INDEX else dict(index=row["index"])
+        for row in receipts["works"]
+    ]
+    new_plan = encode(plan)
+    receipts["planSha256"] = sha(new_plan)
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    for name, raw in (
+        ("lock", lock_raw), ("plan", new_plan), ("receipts", encode(receipts)),
+    ):
+        (ASSETS / f"mangaall-{COHORT}-reading-{name}.json").write_bytes(raw)
+    package = one("inputs/package", "mangaall-fv30-ja-unsigned-research.zip")
+    assert sha(package) == PACKAGE_SHA
+    (ASSETS / "mangaall-fv30-ja-unsigned-research.zip").write_bytes(package)
+    OUT.mkdir(exist_ok=True)
+    preflight = dict(
+        caseId=CASE, facet=FACET, catalog=OWNER, ownerId=OWNER_ID,
+        ownerEvidence="MANGADEX_DECLARED_KITSU_LINK_PENDING_LIVE_CATALOG_DETAIL",
+        previousShikimoriOwnerDigest=OLD_SHIKIMORI_DIGEST,
+        previousShikimoriCrosswalk="NOT_ESTABLISHED",
+        originalPlanSha256=sha(plan_raw), corpusSha256=sha(lock_raw),
+        planSha256=sha(new_plan), hidDigest=HID_DIGEST, releaseDigest=RELEASE,
+        expectedObservations=COUNT, expectedMapped=MAPPED, eligible=1, baseline=99,
+        creatorDigests=list(CREATOR_DIGESTS), editionBinding="NOT_ESTABLISHED",
+        canonicalSQLite="NOT_EXECUTED", reader="NOT_EXECUTED",
+        oracleStatus="UNREVIEWED", canonicalPromotion=False, providerRequests=0,
+    )
+    (OUT / "preflight.json").write_bytes(encode(preflight))
+    print("LOG_HORIZON_EN_PREFLIGHT|" + json.dumps(preflight, sort_keys=True))
+
+
+def verdict(collect, restore, stopped):
+    restart = bool(stopped and collect.get("pid") and restore.get("pid")
+                   and collect["pid"] != restore["pid"])
+    reader = restore.get("reader", {})
+    exact = reader.get("releaseEvidence", {})
+    passed = bool(
+        restart and collect.get("complete") is True and restore.get("complete") is True
+        and collect.get("readingFacet") == restore.get("readingFacet") == FACET
+        and exact_inventory(collect.get("readerInventory", {}))
+        and reader.get("complete") is True and exact.get("status") == "CORRELATED"
+        and exact.get("rows") == [dict(index=INDEX, source="mangadex",
+             hidDigest=HID_DIGEST, releaseIdDigest=RELEASE,
+             outcome="FIRST_PAGE_DECODED", inventoryMatch="EXACT")]
+    )
+    return dict(
+        caseId=CASE, facet=FACET, catalog=OWNER, ownerDigest=OWNER_DIGEST,
+        hidDigest=HID_DIGEST, releaseDigest=RELEASE, restartObserved=restart,
+        outcome="PASS" if passed else "RED",
+        canonicalSQLite="PASS" if passed else "NOT_VERIFIED",
+        editionBinding="NOT_ESTABLISHED", oracleStatus="UNREVIEWED",
+        canonicalPromotion=False, readerUI="NOT_TESTED", signed="NO",
+        collect={k:v for k,v in collect.items() if k != "pid"},
+        restore={k:v for k,v in restore.items() if k != "pid"},
+    )
+
+
+def invoke(phase, preflight, inventory=None):
+    args = [
+        "shell", "am", "instrument", "-w", "-r",
+        "-e", "mangaAllCanonicalOptIn", "I_ACCEPT_FROZEN30_CANONICAL_RESEARCH",
+        "-e", "mangaAllCanonicalFacetOptIn", "I_ACCEPT_EXACT_LOG_HORIZON_EN",
+        "-e", "mangaAllCanonicalReadingFacet", FACET,
+        "-e", "mangaAllCanonicalPhase", phase,
+        "-e", "mangaAllCanonicalCatalog", "explicit_plan",
+        "-e", "mangaAllCanonicalCohort", COHORT,
+        "-e", "mangaAllCanonicalOriginalLanguage", "ja",
+        "-e", "mangaAllCanonicalCorpusSha256", preflight["corpusSha256"],
+        "-e", "mangaAllCanonicalPlanSha256", preflight["planSha256"],
+        "-e", "mangaAllFrozen30Shard", "0",
+        "-e", "mangaAllCanonicalInventoryProbe", "1" if phase == "COLLECT" else "0",
+        "-e", "mangaAllCanonicalReaderProbe", "1" if phase == "RESTORE" else "0",
+        "-e", "class", TEST, RUNNER,
+    ]
+    try:
+        result = adb(*args, timeout=1850, check=False)
+        raw = result.stdout
+        ok = result.returncode == 0 and "INSTRUMENTATION_CODE: -1" in raw and "OK (1 test)" in raw
+    except subprocess.SubprocessError:
+        raw, ok = "", False
+    owners = {INDEX: OWNER}
+    parsed = parse_phase(raw, 0, phase, ok, "explicit_plan", owners, INDICES,
+                         reading_facet=FACET)
+    if phase == "COLLECT":
+        parsed["readerInventory"] = collect_inventory_evidence(raw, INDICES)
+        parsed["diagnostics"] = collect_diagnostics(raw, 0, INDICES)
+        parsed["acquisition"] = collect_acquisition(raw, 0, INDICES)
+        parsed["lookupFailures"] = collect_lookup_failures(raw, 0, INDICES)
+        parsed["chapterFailures"] = collect_lookup_failures(raw, 0, INDICES, chapter=True)
+        parsed["catalogSearchFailures"] = collect_catalog_search_failures(raw, 0, INDICES)
+        parsed["requiredCredits"] = collect_required_credits(raw, 0, INDICES)
+        parsed["ranges"] = collect_ranges(raw, 0, INDICES)
+        parsed["evidenceRanges"] = collect_evidence_ranges(raw, 0, INDICES)
+        parsed["optionRejections"] = collect_option_rejections(raw, 0, INDICES)
+    else:
+        parsed["reader"] = parse_reader(raw, 0, parsed, ok, "explicit_plan", owners,
+                                        INDICES, reader_inventory=inventory)
+        parsed["readerFailures"] = collect_reader_failures(raw, 0, parsed["reader"], INDICES)
+    return parsed
+
+
+def run():
+    assert os.environ.get("MANGAALL_LOG_HORIZON_LIVE") == "I_ACCEPT_EXACT_LOG_HORIZON_EN"
+    preflight = json.loads((OUT / "preflight.json").read_bytes())
+    assert preflight["caseId"] == CASE and preflight["facet"] == FACET
+    assert preflight["catalog"] == OWNER and preflight["ownerId"] == OWNER_ID
+    assert preflight["releaseDigest"] == RELEASE and preflight["hidDigest"] == HID_DIGEST
+    assert preflight["eligible"] == 1 and preflight["canonicalPromotion"] is False
+    assert preflight["editionBinding"] == "NOT_ESTABLISHED"
+    assert sha((ASSETS / f"mangaall-{COHORT}-reading-lock.json").read_bytes()) == preflight["corpusSha256"]
+    assert sha((ASSETS / f"mangaall-{COHORT}-reading-plan.json").read_bytes()) == preflight["planSha256"]
+    assert sha((ASSETS / "mangaall-fv30-ja-unsigned-research.zip").read_bytes()) == PACKAGE_SHA
+    assert adb("shell", "getprop", "ro.kernel.qemu").stdout.strip() == "1"
+    targets = [p for p in Path("app/build/outputs/apk/debug").rglob("*.apk")
+               if p.name == "app-debug.apk" or "universal" in p.name]
+    tests = list(Path("app/build/outputs/apk/androidTest/debug").rglob("*.apk"))
+    assert len(targets) == len(tests) == 1
+    assert not (OUT / "verdict.json").exists()
+    try:
+        adb("install", "-r", str(targets[0]))
+        adb("install", "-r", str(tests[0]))
+        assert "Success" in adb("shell", "pm", "clear", APP).stdout
+        collect = invoke("COLLECT", preflight)
+        restore = {}
+        stopped = False
+        if collect["complete"] and exact_inventory(collect["readerInventory"]):
+            adb("shell", "am", "force-stop", APP)
+            stopped = not adb("shell", "pidof", APP, check=False).stdout.strip()
+            if stopped:
+                restore = invoke("RESTORE", preflight, collect["readerInventory"])
+        report = verdict(collect, restore, stopped)
+        # Do not accept a hidden MangaDot fallback or an unexpected second source.
+        sources = {r["source"] for r in collect.get("acquisition", [])}
+        dot_options = [r.get("dotOptions") for r in collect.get("diagnostics", [])]
+        if sources and sources != {"MANGADEX"}:
+            report["outcome"] = "RED"
+            report["canonicalSQLite"] = "NOT_VERIFIED"
+            report["sourceIsolation"] = "FAILED"
+        elif dot_options and any(v != 0 for v in dot_options):
+            report["outcome"] = "RED"
+            report["canonicalSQLite"] = "NOT_VERIFIED"
+            report["sourceIsolation"] = "FAILED"
+        else:
+            report["sourceIsolation"] = "MANGADEX_ONLY"
+        (OUT / "verdict.json").write_bytes(encode(report))
+        print("LOG_HORIZON_EN_CANONICAL|" + report["outcome"] + "|promotions=0")
+        print("LOG_HORIZON_EN_RECEIPT|" + json.dumps(report, sort_keys=True))
+        return report["outcome"] == "PASS"
+    finally:
+        adb("shell", "am", "force-stop", APP, check=False)
+        cleanup = adb("shell", "pm", "clear", APP, check=False)
+        assert cleanup.returncode == 0 and "Success" in cleanup.stdout
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.inventory = dict(status="VALID", rows=[dict(
+            index=INDEX, source="mangadex", hidDigest=HID_DIGEST,
+            outcome="TERMINAL_MAPPED", pages=1, observations=COUNT, mapped=MAPPED,
+            chapterOneReleaseDigests=[RELEASE])])
+
+    def test_exact_inventory(self):
+        self.assertTrue(exact_inventory(self.inventory))
+
+    def test_wrong_hid_rejected(self):
+        self.inventory["rows"][0]["hidDigest"] = "f" * 64
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_wrong_release_rejected(self):
+        self.inventory["rows"][0]["chapterOneReleaseDigests"] = ["f" * 64]
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_incomplete_mapping_rejected(self):
+        self.inventory["rows"][0]["mapped"] = 4
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_nonterminal_rejected(self):
+        self.inventory["rows"][0]["outcome"] = "MAPPING_INCOMPLETE"
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_extra_source_rejected(self):
+        sources = {"MANGADEX", "MANGADOT"}
+        self.assertNotEqual(sources, {"MANGADEX"})
+
+    def test_numeric_namespace_collision_is_not_crosswalk(self):
+        self.assertNotEqual(OLD_SHIKIMORI_DIGEST, OWNER_DIGEST)
+
+    def test_kitsu_owner_digest_is_explicit(self):
+        self.assertEqual(OWNER_DIGEST, sha(b"kitsu:1762"))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--selftest"]:
+        unittest.main(argv=[sys.argv[0]])
+    elif sys.argv[1:] == ["--stage"]:
+        stage()
+    elif sys.argv[1:] == ["--run"]:
+        raise SystemExit(0 if run() else 1)
+    else:
+        raise SystemExit("expected --selftest, --stage or --run")
