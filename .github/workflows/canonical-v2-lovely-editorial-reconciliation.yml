@@ -1,0 +1,44 @@
+name: Canonical V2 — Lovely Complex independent evidence reconciliation
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangaall_lovely_editorial.py', '.github/workflows/canonical-v2-lovely-editorial-reconciliation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned independent artifacts
+        run: |
+          set -euo pipefail
+          while read -r dir run head artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e --arg head "$head" '.head_sha==$head and .conclusion=="success"'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          catalog 46870267473 4144ce375e73781b7009958107f9312635559009 15598705419 pending-catalog-fv30b-17 66a1924249168f0b695cdfaa12fb21ee6cff6dfc28c03dddc0ca57fa80235f2b
+          source 46861181317 f96123a3419563f51bfd016d3562228913db671d 15594181110 lovely-work-identity 1a1eeab644f1050b1baeebf56045347602f2d24387c39e8e60c552eb170a79b0
+          matrix 46855895552 61e2361046367c66dd65f2f9eac02c53de5bb37b 15591470987 canonical-v2-pending-matrix 32c9baf4f5bfdefa35b3819174f70b9a2e204892fd0b23932a94386874f52dc3
+          EOF
+      - name: Replay evidence without provider traffic
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/audit_mangaall_lovely_editorial.py --selftest
+          python3 .github/scripts/audit_mangaall_lovely_editorial.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: lovely-editorial-reconciliation
+          path: lovely-editorial-report.json
+          if-no-files-found: error
