@@ -23,6 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           gh api repos/$GH_REPO/actions/runs/46145136795 | jq -e '.head_sha=="6f5bd6d82929a679ac88b64feafa711cf9c98d54" and .status=="completed"'
+          gh api repos/$GH_REPO/actions/runs/46107669239 | jq -e '.head_sha=="8738bb9fd6f4bcb4fbd00bed9dbfb85885d2ada8" and .status=="completed"'
           gh api repos/$GH_REPO/actions/runs/46785275391 | jq -e '.head_sha=="d8b84d37ba465c072ed111fc2882523911fae2d5" and .conclusion=="success"'
           while read -r dir run artifact name digest; do
             gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
@@ -31,6 +32,7 @@ jobs:
             mkdir -p "inputs/$dir"
             unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
           done <<'EOF'
+          oregairu-original-owner 46107669239 15248885094 fv30-first-pass-shard-0 fa9912fad1fe2e8d7dd65277d1d1b73e5c42b1e7e44ff435a46ed03da84d9056
           oregairu-prior-plan 46145136795 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
           oregairu-matrix 46785275391 15557912858 canonical-v2-pending-matrix 675c317acd7acbed19fd405e5f5891af5c67d8a88302356812eb2442b5aba863
           EOF

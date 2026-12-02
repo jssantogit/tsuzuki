@@ -25,6 +25,11 @@ RELEASE = "bb9f149b05def04d672cb08e7b4aeec661a754079d78b688b90cb5513f58fe83"
 ASSETS = Path("app/src/androidTest/assets")
 OUT = Path("oregairu-ptbr-persistence")
 PACKAGE_SHA = "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+HISTORICAL_RUN = 46107669239
+HISTORICAL_OWNER = "shikimori"
+HISTORICAL_ID = "80091"
+HISTORICAL_TITLE = "Yahari Ore no Seishun Love Comedy wa Machigatteiru. @comic"
+HISTORICAL_PROOF = "HISTORICAL_OWNER_CORROBORATED_FOR_DIAGNOSTIC"
 
 
 def sha(data):
@@ -63,6 +68,38 @@ def check_matrix(matrix, editorial, reader):
     for row in (editorial, reader):
         assert row["canonicalPromotion"] is False
         assert row["editionBinding"] == "NOT_ESTABLISHED"
+
+
+def check_historical_owner(lock_row, candidate, receipt, editorial, historical):
+    """Corroboration of the original owner, never a published Shikimori crosswalk."""
+    from mangaall_research_cohort import creator_key
+    assert lock_row == dict(index=INDEX, title=HISTORICAL_TITLE, format="manga",
+                            originalLanguage="ja", catalog=HISTORICAL_OWNER)
+    assert historical["schemaVersion"] == 1
+    assert historical["scope"] == "FV30_CATALOG_FIRST_PASS_ONLY"
+    assert historical["shard"] == 0 and historical["processOk"] is True
+    assert historical["invalidAttestations"] == 0
+    assert [r["index"] for r in historical["works"]] == list(range(1, 11))
+    row = historical["works"][INDEX - 1]
+    assert row["status"] == "CATALOG_IDENTITY_ATTESTED"
+    assert candidate["catalog"] == receipt["catalog"] == row["catalog"] == HISTORICAL_OWNER
+    assert receipt["runId"] == HISTORICAL_RUN
+    expected_digest = sha(f"{HISTORICAL_OWNER}:{HISTORICAL_ID}".encode())
+    assert row["identityDigest"] == receipt["identityDigest"] == expected_digest
+    credits = {(role, name) for role, name in editorial["catalog"]["credits"]}
+    assert credits == {("AUTHOR", "Wataru Watari"), ("ARTIST", "Naomichi Io")}
+    expected_creators = sorted(sha(" ".join(creator_key(name)).encode()) for _, name in credits)
+    assert sorted(row["creatorDigests"]) == sorted(receipt["creatorDigests"]) == expected_creators
+    assert sorted(candidate["creatorDigests"]) == expected_creators
+    assert editorial["catalog"]["mal"] == HISTORICAL_ID
+    assert editorial["catalog"]["publishedCrosswalk"] is True
+    # Keep the original owner, credits and plan. A shared numerical ID and
+    # corroborated creators justify this isolated diagnostic, not an asserted
+    # Shikimori-published crosswalk, new binding or canonical promotion.
+    return dict(ownerEvidence=HISTORICAL_PROOF,
+                historicalRunId=HISTORICAL_RUN,
+                publishedShikimoriCrosswalk="NOT_ESTABLISHED",
+                ownerDigest=expected_digest, canonicalPromotion=False)
 
 
 def stage():
@@ -115,9 +152,16 @@ def stage():
         expected_owner = sha(f"{owner}:{editorial['catalog'][owner]}".encode())
         if receipt["identityDigest"] == expected_owner:
             report["ownerCrosswalk"] = "EXACT_ATTESTED_OWNER"
+    if owner == HISTORICAL_OWNER:
+        raw_historical = single("inputs/oregairu-original-owner", "verdict.json")
+        report.update(check_historical_owner(lock["works"][INDEX - 1], candidate, receipt,
+                                             editorial, json.loads(raw_historical)))
+        report["historicalArtifactSha256"] = sha(raw_historical)
+    else:
+        assert report["ownerCrosswalk"] == "EXACT_ATTESTED_OWNER"
+        report["ownerEvidence"] = "EXACT_ATTESTED_OWNER"
     (OUT / "owner-diagnostic.json").write_bytes(encode(report))
     print("OREGAIRU_OWNER_DIAGNOSTIC|" + json.dumps(report, sort_keys=True))
-    assert report["ownerCrosswalk"] == "EXACT_ATTESTED_OWNER", "Historical owner requires independent crosswalk review"
     expected_owner = receipt["identityDigest"]
     # Never rewrite the attested identity, creator requirements or the locked corpus.
     plan["works"] = [r if r["index"] == INDEX else dict(index=r["index"], eligible=False)
@@ -135,6 +179,7 @@ def stage():
         corpusSha256=sha(lock_raw), planSha256=sha(new_plan), ownerDigest=expected_owner,
         hidDigest=HID_DIGEST, releaseDigest=RELEASE, eligible=1,
         baseline=99, canonicalPromotion=False, editionBinding="NOT_ESTABLISHED",
+        ownerEvidence=report["ownerEvidence"], ownerCrosswalk=report["ownerCrosswalk"],
     )))
     print("OREGAIRU_PTBR_PREFLIGHT|eligible=1|catalog=" + owner + "|promotions=0")
 
@@ -206,7 +251,13 @@ def run():
     assert preflight["caseId"] == CASE and preflight["facet"] == FACET
     assert preflight["releaseDigest"] == RELEASE and preflight["hidDigest"] == HID_DIGEST
     assert preflight["eligible"] == 1 and preflight["canonicalPromotion"] is False
-    assert preflight["catalog"] in ("mal", "kitsu")
+    assert (preflight["catalog"], preflight["ownerEvidence"]) in (
+        ("mal", "EXACT_ATTESTED_OWNER"), ("kitsu", "EXACT_ATTESTED_OWNER"),
+        (HISTORICAL_OWNER, HISTORICAL_PROOF),
+    )
+    if preflight["catalog"] == HISTORICAL_OWNER:
+        assert preflight["ownerDigest"] == sha(f"{HISTORICAL_OWNER}:{HISTORICAL_ID}".encode())
+        assert preflight["ownerCrosswalk"] == "NOT_ESTABLISHED"
     assert sha((ASSETS / "mangaall-fv30a-reading-lock.json").read_bytes()) == preflight["corpusSha256"]
     assert sha((ASSETS / "mangaall-fv30a-reading-plan.json").read_bytes()) == preflight["planSha256"]
     assert sha((ASSETS / "mangaall-fv30-ja-unsigned-research.zip").read_bytes()) == PACKAGE_SHA
@@ -239,6 +290,58 @@ def run():
         adb("shell", "am", "force-stop", APP, check=False)
         cleanup = adb("shell", "pm", "clear", APP, check=False)
         assert cleanup.returncode == 0 and "Success" in cleanup.stdout
+
+
+class HistoricalOwnerTests(unittest.TestCase):
+    def setUp(self):
+        from mangaall_research_cohort import creator_key
+        self.lock = dict(index=INDEX, title=HISTORICAL_TITLE, format="manga",
+                         originalLanguage="ja", catalog=HISTORICAL_OWNER)
+        credits = [("AUTHOR", "Wataru Watari"), ("ARTIST", "Naomichi Io")]
+        digests = sorted(sha(" ".join(creator_key(name)).encode()) for _, name in credits)
+        self.editorial = dict(catalog=dict(mal=HISTORICAL_ID, credits=credits, publishedCrosswalk=True))
+        self.candidate = dict(catalog=HISTORICAL_OWNER, creatorDigests=digests)
+        self.receipt = dict(self.candidate, runId=HISTORICAL_RUN,
+                            identityDigest=sha(b"shikimori:80091"))
+        self.historical = dict(schemaVersion=1, scope="FV30_CATALOG_FIRST_PASS_ONLY",
+                               shard=0, processOk=True, invalidAttestations=0,
+                               works=[dict(index=i) for i in range(1, INDEX)] +
+                               [dict(self.receipt, index=INDEX, status="CATALOG_IDENTITY_ATTESTED")])
+
+    def check(self):
+        return check_historical_owner(self.lock, self.candidate, self.receipt,
+                                      self.editorial, self.historical)
+
+    def test_corroborated_owner_does_not_assert_published_crosswalk(self):
+        result = self.check()
+        self.assertEqual(result["ownerEvidence"], HISTORICAL_PROOF)
+        self.assertEqual(result["publishedShikimoriCrosswalk"], "NOT_ESTABLISHED")
+        self.assertFalse(result["canonicalPromotion"])
+
+    def test_rival_title(self):
+        self.lock["title"] = "Monologue"
+        with self.assertRaises(AssertionError):
+            self.check()
+
+    def test_same_id_wrong_namespace(self):
+        self.receipt["identityDigest"] = sha(b"mal:80091")
+        with self.assertRaises(AssertionError):
+            self.check()
+
+    def test_wrong_artifact_run(self):
+        self.receipt["runId"] = 1
+        with self.assertRaises(AssertionError):
+            self.check()
+
+    def test_missing_artist(self):
+        self.historical["works"][-1]["creatorDigests"] = self.receipt["creatorDigests"][:1]
+        with self.assertRaises(AssertionError):
+            self.check()
+
+    def test_unattested_owner(self):
+        self.historical["works"][-1]["status"] = "AMBIGUOUS"
+        with self.assertRaises(AssertionError):
+            self.check()
 
 
 class Tests(unittest.TestCase):
