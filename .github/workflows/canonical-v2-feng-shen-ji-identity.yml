@@ -1,0 +1,49 @@
+name: Canonical V2 — Feng Shen Ji original MangaDex identity and facets
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangadex_feng_shen_ji_identity.py', '.github/workflows/canonical-v2-feng-shen-ji-identity.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify earlier distinct Feng Shen Ji II evidence
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46887959252 | jq -e '.head_sha=="ac90ccec62e673262ac536eceb72049cb2f2f0d8" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15607722568 | jq -e '.expired==false and .workflow_run.id==46887959252 and .name=="missing-dex-hids-followup" and .digest=="sha256:adf701198e0beba935ef69c37c5f46ee07ed1550139350a3e0542cfb38bfb679"'
+          gh api repos/$GH_REPO/actions/artifacts/15607722568/zip > /tmp/previous.zip
+          echo 'adf701198e0beba935ef69c37c5f46ee07ed1550139350a3e0542cfb38bfb679  /tmp/previous.zip' | sha256sum -c -
+          mkdir -p inputs/previous
+          unzip -q /tmp/previous.zip -d inputs/previous
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          doc=json.loads(Path("inputs/previous/missing-dex-hids-followup.json").read_bytes())
+          case,=[r for r in doc["cases"] if r["caseId"]=="fv30c-29"]
+          rival,=case["candidates"]
+          assert rival["metadata"]["hid"]=="mangadex:01e01102-53d1-4bdf-847b-90cfe5b6415d"
+          assert rival["metadata"]["catalogLinks"]=={"al":"73915","kt":"23924","mal":"43915"}
+          assert doc["canonicalPromotions"]==0
+          PY
+      - name: Validate fail-closed MangaDex metadata and pagination contracts
+        run: python3 .github/scripts/audit_mangadex_feng_shen_ji_identity.py --selftest
+      - name: Verify exact original MangaDex HID and four language facets
+        run: python3 .github/scripts/audit_mangadex_feng_shen_ji_identity.py --live
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: feng-shen-ji-original-mangadex-identity
+          path: feng-shen-ji-mangadex-identity.json
+          if-no-files-found: error
+          retention-days: 90
