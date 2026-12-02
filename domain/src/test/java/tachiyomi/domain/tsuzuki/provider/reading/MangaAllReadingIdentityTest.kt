@@ -88,6 +88,32 @@ class MangaAllReadingIdentityTest {
     }
 
     @Test
+    fun `new MangaDex facets require exact source work chapter and reported language`() {
+        val work = "11111111-2222-4333-8444-555555555555"
+        val chapter = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        for (facet in listOf("pt", "es")) {
+            val binding = ProviderBindingRef(mangaAllId, facet, "mangadex:$work")
+            MangaAllReadingIdentity.supportsRequestedLanguage(binding) shouldBe true
+            MangaAllReadingIdentity.accepts(binding, "mangadex:$chapter", facet) shouldBe true
+            for (foreign in listOf("en", "pt-br", "pt", "es", null).filter { it != facet }) {
+                MangaAllReadingIdentity.accepts(binding, "mangadex:$chapter", foreign) shouldBe false
+            }
+            MangaAllReadingIdentity.accepts(binding, "mangadex:invalid", facet) shouldBe false
+            MangaAllReadingIdentity.accepts(binding.copy(externalWorkId = "mangadex:invalid"), "mangadex:$chapter", facet) shouldBe
+                false
+            for ((source, hid, key) in listOf(
+                Triple("mangadot", "317", "uploads:1"),
+                Triple("mangafire", "729pj", "1234"),
+            )) {
+                val foreign = binding.copy(externalWorkId = "$source:$hid")
+                MangaAllReadingIdentity.supportsRequestedLanguage(foreign) shouldBe false
+                MangaAllReadingIdentity.accepts(foreign, "$source:$key", facet) shouldBe false
+                MangaAllReadingIdentity.accepts(binding, "$source:$key", facet) shouldBe false
+            }
+        }
+    }
+
+    @Test
     fun `identity contract scales independently of source count and order`() {
         for (size in listOf(3, 5, 10)) {
             val contracts = (1..size).map { index ->

@@ -72,7 +72,7 @@ object MangaAllReadingIdentity {
     private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     private val policy = MangaAllSourceIdentityPolicy(
         listOf(
-            MangaAllSourceIdentityContract("mangadex", setOf("en", "pt-br"), true, uuid, uuid),
+            MangaAllSourceIdentityContract("mangadex", setOf("en", "pt-br", "pt", "es"), true, uuid, uuid),
             MangaAllSourceIdentityContract(
                 "mangadot",
                 setOf("en", "pt-br"),

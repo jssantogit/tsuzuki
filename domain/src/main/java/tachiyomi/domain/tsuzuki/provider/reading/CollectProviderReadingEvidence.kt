@@ -723,7 +723,12 @@ class CollectProviderReadingEvidence private constructor(
         }
         val discovered = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativeChapterPreview>()
-        val initialCursor = ProviderCursor("""{"v":1,"remaining":{"$source":{"c":null,"o":0}}}""")
+        val initialCursor = if (target.facetId in setOf("pt", "es")) {
+            require(source == "mangadex")
+            ProviderCursor("""{"v":3,"facet":"${target.facetId}","remaining":{"$source":{"c":null,"o":0}}}""")
+        } else {
+            ProviderCursor("""{"v":1,"remaining":{"$source":{"c":null,"o":0}}}""")
+        }
 
         // One page per independently observed title in round-robin order.
         // Broad primary-name pagination must not consume the entire alias
@@ -2269,9 +2274,14 @@ class CollectProviderReadingEvidence private constructor(
                 if (nativeMangaDotPortfolioResearch &&
                     registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
                     registration.descriptor.version.code == 11L &&
-                    facetId in setOf("en", "pt-br")
+                    facetId in setOf("en", "pt-br", "pt", "es")
                 ) {
-                    researchSourceIds.sorted().asSequence().map { ReadingTarget(registration, facetId, it) }
+                    val allowedSources = if (facetId in setOf("pt", "es")) {
+                        researchSourceIds.intersect(setOf("mangadex"))
+                    } else {
+                        researchSourceIds
+                    }
+                    allowedSources.sorted().asSequence().map { ReadingTarget(registration, facetId, it) }
                 } else {
                     sequenceOf(ReadingTarget(registration, facetId))
                 }

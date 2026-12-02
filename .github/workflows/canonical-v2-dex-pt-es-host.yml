@@ -1,0 +1,46 @@
+name: Canonical V2 — MangaDex PT ES Host contracts
+on:
+  push:
+    branches: ['research/canonical-v2-dex-pt-es-host-20261202']
+    paths:
+      - '.github/workflows/canonical-v2-dex-pt-es-host.yml'
+      - 'domain/src/**/MangaAllReadingIdentity*.kt'
+      - 'domain/src/**/CollectProviderReadingEvidence*.kt'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Offline exact-language identity and collector contracts
+        run: |
+          set -euo pipefail
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest --tests '*MangaAllReadingIdentityTest' --tests '*CollectProviderReadingEvidenceTest' --tests '*MangaAllMangaDotNativeCoverageTest' --stacktrace
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for name, minimum in (("MangaAllReadingIdentityTest", 6), ("CollectProviderReadingEvidenceTest", 100), ("MangaAllMangaDotNativeCoverageTest", 1)):
+              reports = list(Path("domain/build/test-results/testDebugUnitTest").glob(f"*{name}*.xml"))
+              assert len(reports) == 1
+              root = ET.parse(reports[0]).getroot()
+              assert int(root.attrib["tests"]) >= minimum
+              assert all(int(root.attrib.get(k, 0)) == 0 for k in ("failures", "errors", "skipped"))
+              print("MANGAALL_PT_ES_HOST|" + name + "|tests=" + root.attrib["tests"])
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: mangaall-pt-es-host-contracts
+          path: domain/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
