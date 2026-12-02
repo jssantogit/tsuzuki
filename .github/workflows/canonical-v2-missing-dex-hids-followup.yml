@@ -1,0 +1,37 @@
+name: Canonical V2 — unresolved native-title metadata continuation
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangadex_missing_hids_followup.py', '.github/workflows/canonical-v2-missing-dex-hids-followup.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify prior stopped search and retained candidate
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46887402453 | jq -e '.head_sha=="c4bd62aa4070476b5958468b7d7f42d1358aa3a1" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15606452411 | jq -e '.expired==false and .workflow_run.id==46887402453 and .name=="missing-dex-hids" and .digest=="sha256:63b42d7907d3965d27dead85eda0477e289823799863a40ff2f46db581ce788c"'
+          gh api repos/$GH_REPO/actions/artifacts/15606452411/zip > /tmp/prior.zip
+          echo '63b42d7907d3965d27dead85eda0477e289823799863a40ff2f46db581ce788c  /tmp/prior.zip' | sha256sum -c -
+          unzip -q /tmp/prior.zip -d inputs/prior
+      - name: Test exact candidate validation and fail-closed pagination
+        run: python3 .github/scripts/audit_mangadex_missing_hids_followup.py --selftest
+      - name: Consult only previously unattempted queries
+        run: python3 .github/scripts/audit_mangadex_missing_hids_followup.py --metadata-only
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: missing-dex-hids-followup
+          path: missing-dex-hids-followup.json
+          if-no-files-found: error
