@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -23,6 +24,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -163,12 +165,12 @@ class GetHomeHero(
     }
 
     private suspend fun loadProviderPage(
-        provider: tachiyomi.domain.tsuzuki.integration.DiscoveryProvider,
+        provider: DiscoveryProvider,
         source: DiagnosticHomeHeroDiscoverySource,
         limit: Int,
         trace: DiagnosticTrace,
         attempt: Int,
-        fetch: suspend () -> Result<tachiyomi.domain.tsuzuki.catalog.model.CatalogPage>,
+        fetch: suspend () -> Result<CatalogPage>,
     ): ProviderPageResult {
         var failure = DiagnosticOutcome.TIMEOUT
         val items = try {

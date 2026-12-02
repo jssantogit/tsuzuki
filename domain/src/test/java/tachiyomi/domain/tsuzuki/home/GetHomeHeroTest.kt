@@ -14,9 +14,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticHomeHeroDiscoverySource
-import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.home.interactor.GetHomeHero
@@ -88,9 +88,10 @@ class GetHomeHeroTest {
         heroes.map(CatalogItem::providerId) shouldBe listOf("popular-banner", "popular-cover")
         provider.trendingCalls shouldBe 1
         provider.popularCalls shouldBe 1
-        recorder.events
+        val sources = recorder.events
             .filter { it.name == DiagnosticEventName.HOME_HERO_PROVIDER_RESULT }
-            .mapNotNull { (it.attributes["home_hero_discovery_source"] as? DiagnosticAttributeValue.Code)?.value } shouldBe
+            .mapNotNull { (it.attributes["home_hero_discovery_source"] as? DiagnosticAttributeValue.Code)?.value }
+        sources shouldBe
             listOf(
                 DiagnosticHomeHeroDiscoverySource.TRENDING,
                 DiagnosticHomeHeroDiscoverySource.POPULAR,
