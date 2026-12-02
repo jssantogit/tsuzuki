@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.tsuzuki.collections
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -7,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -14,6 +16,8 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseEditorTarget
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreen
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseScreen as CollectionBrowseScreenContent
 import eu.kanade.presentation.tsuzuki.collections.CollectionsScreen as CollectionsScreenContent
 import eu.kanade.presentation.tsuzuki.collections.FolderCatalogScreen as FolderCatalogScreenContent
@@ -100,6 +104,9 @@ private fun FolderBrowseContent(
     preferredListId: String? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
+    val context = LocalContext.current
+    val savedMessage = stringResource(MR.strings.manga_added_library)
+    val failedMessage = stringResource(MR.strings.tsuzuki_details_library_error)
     val screenModel = metroViewModel<FolderCatalogScreenModel>()
     val state by screenModel.state.collectAsStateWithLifecycle()
 
@@ -124,6 +131,7 @@ private fun FolderBrowseContent(
         },
         onSelectList = screenModel::selectList,
         onCatalogItem = screenModel::openCatalogItem,
+        onSaveCatalogItem = { screenModel.saveCatalogItem(it) },
         onLoadMore = screenModel::loadMore,
         onRetry = screenModel::retry,
         preferredListId = preferredListId,
@@ -132,6 +140,13 @@ private fun FolderBrowseContent(
     LaunchedEffect(screenModel) {
         screenModel.events.collect { event ->
             when (event) {
+                is FolderCatalogEvent.LibraryFeedback -> {
+                    Toast.makeText(
+                        context,
+                        if (event.success) savedMessage else failedMessage,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
                 is FolderCatalogEvent.OpenCanonicalTitle -> {
                     navigator.push(
                         CanonicalTitleScreen(event.canonicalTitleId),

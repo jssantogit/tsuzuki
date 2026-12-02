@@ -36,6 +36,7 @@ import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
+import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 
@@ -109,6 +110,7 @@ class CollectionBrowseScreenModelTest {
             getConfiguredHomeSections = interactor,
             executeCollectionList = executor,
             materializeCanonicalTitleFromCatalog = mockk(relaxed = true),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
@@ -154,6 +156,7 @@ class CollectionBrowseScreenModelTest {
             getConfiguredHomeSections = interactor,
             executeCollectionList = executor,
             materializeCanonicalTitleFromCatalog = mockk(relaxed = true),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
@@ -188,11 +191,47 @@ class CollectionBrowseScreenModelTest {
             getConfiguredHomeSections = interactor,
             executeCollectionList = mockk(relaxed = true),
             materializeCanonicalTitleFromCatalog = materializer,
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         model.openCatalogItem(catalogItem)
         advanceUntilIdle()
 
         model.events.first() shouldBe FolderCatalogEvent.OpenCanonicalTitle("canonical-1")
+    }
+
+    @Test
+    fun `folder work saves through canonical library without navigation`() = runTest(dispatcher) {
+        val save = mockk<AddCatalogItemToLibrary>()
+        val work = item("save-work")
+        coEvery { save.execute(work) } returns mockk()
+        val materializer = mockk<MaterializeCanonicalTitleFromCatalog>()
+        val model = FolderCatalogScreenModel(
+            getConfiguredHomeSections = mockk(relaxed = true),
+            executeCollectionList = mockk(relaxed = true),
+            materializeCanonicalTitleFromCatalog = materializer,
+            addCatalogItemToLibrary = save,
+        )
+        model.saveCatalogItem(work)
+        advanceUntilIdle()
+        model.events.first() shouldBe FolderCatalogEvent.LibraryFeedback(true)
+        coVerify(exactly = 1) { save.execute(work) }
+        coVerify(exactly = 0) { materializer.execute(any()) }
+    }
+
+    @Test
+    fun `folder save failure reports feedback without opening details`() = runTest(dispatcher) {
+        val save = mockk<AddCatalogItemToLibrary>()
+        val work = item("save-failed")
+        coEvery { save.execute(work) } throws IllegalStateException("Unavailable")
+        val model = FolderCatalogScreenModel(
+            getConfiguredHomeSections = mockk(relaxed = true),
+            executeCollectionList = mockk(relaxed = true),
+            materializeCanonicalTitleFromCatalog = mockk(relaxed = true),
+            addCatalogItemToLibrary = save,
+        )
+        model.saveCatalogItem(work)
+        advanceUntilIdle()
+        model.events.first() shouldBe FolderCatalogEvent.LibraryFeedback(false)
     }
 
     @Test
@@ -323,7 +362,7 @@ class CollectionBrowseScreenModelTest {
         }
         coEvery { executor.execute(match { it.listId == "second" }) } returns
             ExecuteCollectionListResult.Page(second, LogicalCatalogPage(listOf(item("second")), null))
-        val model = FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true))
+        val model = FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true), mockk(relaxed = true))
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
         model.bind("collection-1", "folder-2")
@@ -340,7 +379,7 @@ class CollectionBrowseScreenModelTest {
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(null)
         val materializer = mockk<MaterializeCanonicalTitleFromCatalog>()
         coEvery { materializer.execute(any()) } throws IllegalStateException("Unavailable")
-        val model = FolderCatalogScreenModel(interactor, mockk(relaxed = true), materializer)
+        val model = FolderCatalogScreenModel(interactor, mockk(relaxed = true), materializer, mockk(relaxed = true))
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
         val events = mutableListOf<FolderCatalogEvent>()
@@ -376,7 +415,7 @@ class CollectionBrowseScreenModelTest {
             val id = firstArg<ExecuteCollectionListRequest>().listId
             ExecuteCollectionListResult.Page(lists.first { it.id == id }, LogicalCatalogPage(listOf(item(id)), null))
         }
-        return FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true)) to executor
+        return FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true), mockk(relaxed = true)) to executor
     }
 
     private fun item(id: String) = CatalogItem(

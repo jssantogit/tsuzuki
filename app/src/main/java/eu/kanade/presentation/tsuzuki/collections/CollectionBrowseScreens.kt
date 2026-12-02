@@ -1,7 +1,6 @@
 package eu.kanade.presentation.tsuzuki.collections
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -60,12 +60,14 @@ import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
+import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.BookmarkAdd
 import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Folder
@@ -152,6 +154,7 @@ fun FolderCatalogScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     preferredListId: String? = null,
+    onSaveCatalogItem: ((CatalogItem) -> Unit)? = null,
 ) {
     val ready = state as? FolderCatalogScreenState.Ready
     val requestedList = preferredListId ?: ready?.preferredListId
@@ -221,6 +224,7 @@ fun FolderCatalogScreen(
                 onLoadMore,
                 onRetry,
                 contentModifier,
+                onSaveCatalogItem,
             )
         }
     }
@@ -243,6 +247,7 @@ private fun FolderCatalogReady(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier,
+    onSaveCatalogItem: ((CatalogItem) -> Unit)?,
 ) {
     val colors = defaultSkinColors()
     val direct = state.preferredListId != null
@@ -376,7 +381,11 @@ private fun FolderCatalogReady(
                         }
                     } else {
                         items(visibleItems, key = { "${it.provider}:${it.providerId}" }) { item ->
-                            CatalogGridItem(item, { onCatalogItem(item) })
+                            CatalogGridItem(
+                                item = item,
+                                onClick = { onCatalogItem(item) },
+                                onSave = onSaveCatalogItem?.let { save -> { save(item) } },
+                            )
                         }
                     }
                     if (content.nextCursor != null) {
@@ -497,9 +506,10 @@ private fun BrowseFolderRow(
 }
 
 @Composable
-private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit) {
+private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit, onSave: (() -> Unit)?) {
     val colors = defaultSkinColors()
     val title = item.preferredDisplayTitle()
+    val saveLabel = stringResource(MR.strings.add_to_library)
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
@@ -507,7 +517,13 @@ private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit) {
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick),
+                .defaultSkinHeldMenuClickable(
+                    onClick = onClick,
+                    longClickLabel = saveLabel,
+                    actions = onSave?.let {
+                        listOf(DefaultSkinHeldAction(saveLabel, MaterialSymbols.Rounded.BookmarkAdd, it))
+                    }.orEmpty(),
+                ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TsuzukiDefaultSkinCover(

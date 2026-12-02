@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.collections.execution.CollectionCacheMode
 import tachiyomi.domain.tsuzuki.collections.execution.CollectionExecutionCachePolicy
@@ -36,6 +38,7 @@ import tachiyomi.domain.tsuzuki.home.interactor.GetConfiguredHomeSections
 import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderBrowse
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
+import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 
 @Immutable
 sealed interface CollectionBrowseScreenState {
@@ -135,6 +138,8 @@ sealed interface FolderCatalogScreenState {
 }
 
 sealed interface FolderCatalogEvent {
+    data class LibraryFeedback(val success: Boolean) : FolderCatalogEvent
+
     data class OpenCanonicalTitle(
         val canonicalTitleId: String,
     ) : FolderCatalogEvent
@@ -167,6 +172,7 @@ class FolderCatalogScreenModel(
     private val getConfiguredHomeSections: GetConfiguredHomeSections,
     private val executeCollectionList: ExecuteCollectionList,
     private val materializeCanonicalTitleFromCatalog: MaterializeCanonicalTitleFromCatalog,
+    private val addCatalogItemToLibrary: AddCatalogItemToLibrary,
 ) : ViewModel() {
 
     private val request = MutableStateFlow<FolderBrowseRequest?>(null)
@@ -174,6 +180,7 @@ class FolderCatalogScreenModel(
     private val content = MutableStateFlow<FolderCatalogContent>(FolderCatalogContent.Idle)
     private val eventChannel = Channel<FolderCatalogEvent>(Channel.BUFFERED)
     private var listJob: Job? = null
+    private val librarySaveGate = Mutex()
 
     val events = eventChannel.receiveAsFlow()
 
@@ -309,6 +316,20 @@ class FolderCatalogScreenModel(
             listId = listId,
             append = false,
         )
+    }
+
+    fun saveCatalogItem(item: CatalogItem): Job = viewModelScope.launch {
+        val success = librarySaveGate.withLock {
+            try {
+                addCatalogItemToLibrary.execute(item)
+                true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                false
+            }
+        }
+        eventChannel.send(FolderCatalogEvent.LibraryFeedback(success))
     }
 
     fun openCatalogItem(item: CatalogItem) {
