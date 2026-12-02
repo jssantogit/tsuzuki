@@ -1,0 +1,26 @@
+name: MangaALL — exact receipt regressions (OFFLINE)
+on:
+  push:
+    branches: ['research/srchat-mangaall-exact-receipts-offline-20261202']
+    paths:
+      - '.github/workflows/mangaall-exact-receipts-offline.yml'
+      - '.github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py'
+      - '.github/scripts/run_canonical_v2_log_horizon_en_persistence.py'
+      - '.github/scripts/run_mangaall_frozen30_canonical_persistence.py'
+permissions:
+  contents: read
+jobs:
+  receipt-selftests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify scope, attribution and restart gating without a device
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --selftest
+          python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
