@@ -1,0 +1,27 @@
+name: Canonical V2 — Air Gear PT-BR chapter one
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangadex_air_gear_ptbr_chapter1.py', '.github/workflows/canonical-v2-air-gear-ptbr-chapter1.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate structured chapter-one and external-delivery gates
+        run: python3 .github/scripts/audit_mangadex_air_gear_ptbr_chapter1.py --selftest
+      - name: Query PT-BR chapter inventory ordered by structured chapter number
+        run: python3 .github/scripts/audit_mangadex_air_gear_ptbr_chapter1.py --live
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: air-gear-ptbr-chapter-one
+          path: air-gear-ptbr-chapter1.json
+          if-no-files-found: error
+          retention-days: 90
