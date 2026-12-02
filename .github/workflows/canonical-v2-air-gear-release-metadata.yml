@@ -1,0 +1,27 @@
+name: Canonical V2 — Air Gear release metadata
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangadex_air_gear_release_metadata.py', '.github/workflows/canonical-v2-air-gear-release-metadata.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate exact Air Gear work and release contracts
+        run: python3 .github/scripts/audit_mangadex_air_gear_release_metadata.py --selftest
+      - name: Inspect exact MangaDex releases across four facets
+        run: python3 .github/scripts/audit_mangadex_air_gear_release_metadata.py --live
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: air-gear-release-metadata
+          path: air-gear-release-metadata.json
+          if-no-files-found: error
+          retention-days: 90
