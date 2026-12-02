@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flowOf
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
@@ -40,7 +41,7 @@ class BangumiIntegrationProvider private constructor(
     private val api: BangumiIntegrationApi,
     private val userLibraryApi: BangumiUserLibraryApi,
     override val connection: Flow<Boolean>,
-) : SearchProvider, DiscoveryProvider, MetadataProvider, RatingsProvider, UserListProvider {
+) : SearchProvider, DiscoveryProvider, CreatorAliasProvider, RatingsProvider, UserListProvider {
 
     @Inject
     constructor(trackerManager: TrackerManager) : this(
@@ -89,6 +90,10 @@ class BangumiIntegrationProvider private constructor(
     override suspend fun getDetails(externalId: String) = capture {
         api.getMangaDetails(externalId.requireBangumiId())
             .toIntegrationCatalogItem(integrationId.value)
+    }
+
+    override suspend fun creatorAliases(externalId: String) = capture {
+        api.getCreatorAliases(externalId.requireBangumiId())
     }
 
     override suspend fun ratings(externalId: String): Result<List<ExternalRating>> = capture {

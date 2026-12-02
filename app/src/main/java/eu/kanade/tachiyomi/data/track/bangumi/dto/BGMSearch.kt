@@ -56,6 +56,10 @@ data class BGMSubject(
         // Bangumi date is the release date (发售日); the work's serialization
         // start (开始) is separately published. Never promote a sale date to a work start.
         catalog_start_date = serializationStartDate().orEmpty()
+        authors = infobox.filter { it.key == "作者" }
+            .mapNotNull { (it.value as? JsonPrimitive)?.contentOrNull?.trim() }
+            .filter { it.isNotBlank() && it.length <= 128 }
+            .distinct()
     }
 
     private fun serializationStartDate(): String? {

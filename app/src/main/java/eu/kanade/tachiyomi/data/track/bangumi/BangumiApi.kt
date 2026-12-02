@@ -4,6 +4,8 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMCollectionPage
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMCollectionResponse
+import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMCreatorPerson
+import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMCreatorRelation
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSearchResult
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSubject
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMUser
@@ -25,6 +27,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import uy.kohesive.injekt.injectLazy
 
 class BangumiApi(
@@ -182,6 +186,37 @@ class BangumiApi(
                     .filter { it.platform == null || it.platform == "漫画" }
                     .map { it.toTrackSearch(trackerId) }
             }
+        }
+    }
+
+    /** Follow only exact work-linked author records; public catalog, not user tracking. */
+    suspend fun getCreatorAliases(id: Int): List<CatalogCreatorAliasEvidence> = withIOContext {
+        require(id > 0)
+        val relations = with(json) {
+            client.newCall(GET("$API_URL/v0/subjects/$id/persons"))
+                .awaitSuccess()
+                .parseAs<List<BGMCreatorRelation>>()
+        }.filter { it.relation == "作者" && it.id > 0 && it.name.isNotBlank() && it.name.length <= 128 }
+        if (relations.size > 8 || relations.map { it.id }.distinct().size != relations.size) {
+            return@withIOContext emptyList()
+        }
+        relations.mapNotNull { relation ->
+            val person = with(json) {
+                client.newCall(GET("$API_URL/v0/persons/${relation.id}"))
+                    .awaitSuccess()
+                    .parseAs<BGMCreatorPerson>()
+            }
+            if (person.id != relation.id || person.name != relation.name) return@mapNotNull null
+            val aliases = person.publishedAliases()
+            if (aliases.isEmpty() || aliases.size > 32) return@mapNotNull null
+            CatalogCreatorAliasEvidence(
+                workExternalId = id.toString(),
+                creatorExternalId = person.id.toString(),
+                role = CreatorCreditRole.AUTHOR,
+                creditedName = relation.name,
+                primaryName = person.name,
+                aliases = aliases,
+            )
         }
     }
 
