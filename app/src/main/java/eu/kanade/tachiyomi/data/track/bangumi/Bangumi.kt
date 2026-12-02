@@ -8,8 +8,8 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.personalTokenSessionActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import tachiyomi.i18n.MR
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
+import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 data class BangumiCollectionQuery(

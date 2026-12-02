@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.track.bangumi.dto
 import eu.kanade.tachiyomi.data.tsuzuki.integration.toIntegrationCatalogItem
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
 
@@ -62,6 +63,23 @@ class BGMSearchTest {
         conflicting.toTrackSearch(5L).toIntegrationCatalogItem("bangumi").startDate shouldBe null
         val malformed = subject.copy(infobox = listOf(BGMSubjectInfobox("开始", JsonPrimitive("2001-02-30"))))
         malformed.toTrackSearch(5L).toIntegrationCatalogItem("bangumi").startDate shouldBe null
+    }
+
+    @Test
+    fun `linked person aliases retain romanization and exclude nicknames`() {
+        val person = Json.decodeFromString<BGMCreatorPerson>(
+            """
+            {
+              "id":290,"name":"尾田栄一郎",
+              "infobox":[{"key":"别名","value":[
+                {"k":"罗马字","v":"Oda Eiichirou"},
+                {"k":"纯假名","v":"おだ えいいちろう"},
+                {"k":"昵称","v":"unreliable nickname"}
+              ]}]
+            }
+            """.trimIndent(),
+        )
+        person.publishedAliases() shouldBe listOf("Oda Eiichirou", "おだ えいいちろう")
     }
 
     @Test

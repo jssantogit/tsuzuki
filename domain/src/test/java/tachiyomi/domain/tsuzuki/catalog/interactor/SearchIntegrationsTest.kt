@@ -21,6 +21,9 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicat
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
+import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
@@ -856,6 +859,49 @@ class SearchIntegrationsTest {
         evidence[1].authors shouldBe listOf("Kishimoto Masashi")
         evidence[1].externalIds shouldBe emptyMap()
         collapseCorroboratedSearchDuplicates(evidence) shouldBe listOf(original, distinct)
+    }
+
+    @Test
+    fun `verified creator aliases are anchored to each native work and never displayed as extra authors`() = runTest {
+        val kitsu = CatalogItem(
+            "kitsu", "38", "One Piece", format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"),
+        )
+        val updates = kitsu.copy(
+            provider = "mangaupdates", providerId = "55099564912",
+            startDate = "1997", authors = listOf("ODA Eiichiro"),
+        )
+        val bangumi = kitsu.copy(
+            provider = "bangumi", providerId = "3510", authors = listOf("尾田栄一郎"),
+        )
+        val rows = listOf(kitsu, updates, bangumi)
+        fun provider(item: CatalogItem, aliases: List<String>, workId: String = item.providerId): CreatorAliasProvider =
+            object : CreatorAliasProvider {
+                override val integrationId = IntegrationId(item.provider)
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> = Result.success(item)
+                override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> =
+                    Result.success(
+                        listOf(
+                            CatalogCreatorAliasEvidence(
+                                workExternalId = workId,
+                                creatorExternalId = "person",
+                                role = CreatorCreditRole.AUTHOR,
+                                creditedName = item.authors.single(),
+                                primaryName = item.authors.single(),
+                                aliases = aliases,
+                            ),
+                        ),
+                    )
+            }
+        val mu = provider(updates, listOf("ODA Eiichirou"))
+        val bgm = provider(bangumi, listOf("Oda Eiichirou"))
+        val search = SearchIntegrations(registry(metadataProviders = listOf(mu, bgm)))
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        search.projectSearchResults(rows, evidence) shouldBe listOf(kitsu)
+
+        val wrong = provider(bangumi, listOf("Oda Eiichirou"), workId = "other")
+        val rejected = SearchIntegrations(registry(metadataProviders = listOf(mu, wrong)))
+        rejected.projectSearchResults(rows, rejected.fetchSearchDuplicateEvidence(rows)) shouldBe rows
     }
 
     @Test
