@@ -102,7 +102,8 @@ class DefaultSkinSearchLiveInstrumentedTest {
         // Only enrich the original-work candidates to bound the real HTTP rating lookups.
         val enriched = withTimeout(90_000L) { search.enrichRatings(base.filter { it.isMainWork() }) }
         val identityMerged = search.consolidateEnrichedResults(enriched)
-        val attested = search.enrichSearchDuplicateEvidence(identityMerged)
+        val nativeEvidence = search.fetchSearchDuplicateEvidence(base.filter { it.isMainWork() })
+        val attested = nativeEvidence.values.toList()
         attested.forEach { item ->
             Log.i(
                 "FifthAuditSearch",
@@ -111,7 +112,7 @@ class DefaultSkinSearchLiveInstrumentedTest {
                     "chapters=${item.chapterCount} volumes=${item.volumeCount}",
             )
         }
-        val consolidated = collapseCorroboratedSearchDuplicates(attested)
+        val consolidated = search.projectSearchResults(identityMerged, nativeEvidence)
         Log.i("FifthAuditSearch", "originalRaw=${main.size} base=${base.count { it.isMainWork() }} partial=${partial.count { it.isMainWork() }} final=${consolidated.size}")
         assertEquals("Expected one original Naruto after enrichment", 1, consolidated.size)
         val related = base.filterNot { it.isMainWork() }

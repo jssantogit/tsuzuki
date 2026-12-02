@@ -845,7 +845,7 @@ class SearchIntegrationsTest {
             override suspend fun getDetails(externalId: String): Result<CatalogItem> {
                 calls += externalId
                 return Result.success(
-                    sparse.copy(authors = listOf("Kishimoto Masashi"), externalIds = mapOf("mal" to "unexpected")),
+                    sparse.copy(authors = listOf("Kishimoto Masashi"), externalIds = mapOf("other" to "unrelated")),
                 )
             }
         }
@@ -876,6 +876,35 @@ class SearchIntegrationsTest {
         }
         val search = SearchIntegrations(registry(metadataProviders = listOf(native)))
         search.enrichSearchDuplicateEvidence(listOf(original, sparse)) shouldBe listOf(original, sparse)
+    }
+
+    @Test
+    fun `late contradictory mapping restores native search candidates`() = runTest {
+        val original = CatalogItem(
+            "kitsu",
+            "35",
+            "Naruto",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1999",
+            authors = listOf("Masashi Kishimoto"),
+        )
+        val sparse = original.copy(
+            provider = "mangaupdates",
+            providerId = "17360452316",
+            authors = emptyList(),
+        )
+        val detail = sparse.copy(
+            authors = listOf("Kishimoto Masashi"),
+            externalIds = mapOf("mal" to "11"),
+        )
+        val evidence = mapOf((sparse.provider to sparse.providerId) to detail)
+        val search = SearchIntegrations(registry())
+
+        search.projectSearchResults(listOf(original, sparse), evidence) shouldBe listOf(original)
+
+        val contradicted = original.copy(externalIds = mapOf("mal" to "99"))
+        search.projectSearchResults(listOf(contradicted, sparse), evidence) shouldBe
+            listOf(contradicted, sparse)
     }
 
     private fun page(vararg items: CatalogItem) = CatalogPage(
