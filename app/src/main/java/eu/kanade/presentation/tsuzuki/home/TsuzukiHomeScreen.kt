@@ -3,6 +3,7 @@ package eu.kanade.presentation.tsuzuki.home
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -61,8 +61,6 @@ import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.ui.tsuzuki.home.TsuzukiHomeScreenState
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Folder
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -460,36 +458,29 @@ private fun CollectionHomeSection(
                 items = section.folders,
                 key = { folder -> folder.folderId },
             ) { folder ->
-                DefaultSkinCard(
-                    modifier = Modifier.width(164.dp),
-                    onClick = { onFolder(folder.folderId) },
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(72.dp)
-                                .clip(DefaultSkinShape.Control)
-                                .background(colors.surfaceMuted),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.Folder,
-                                contentDescription = null,
-                                modifier = Modifier.size(36.dp),
-                                tint = colors.secondary,
-                            )
-                        }
-                        Text(
-                            text = folder.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.foreground,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                // The tile is the editorial surface, not an icon nested in a second card.
+                Box(
+                    modifier = Modifier.width(188.dp)
+                        .height(112.dp)
+                        .clip(DefaultSkinShape.Card)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(colors.surfaceMuted, colors.surface),
+                            ),
                         )
-                    }
+                        .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = folder.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.foreground,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

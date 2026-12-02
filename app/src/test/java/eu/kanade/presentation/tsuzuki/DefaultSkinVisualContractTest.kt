@@ -1282,7 +1282,11 @@ class DefaultSkinVisualContractTest {
         profile shouldContain "onClick = onAccount"
         home shouldContain "text = folder.title"
         home shouldContain "onClick = { onFolder(folder.folderId) }"
-        home shouldContain "MaterialSymbols.Rounded.Folder"
+        val tile = sourceBlockStartingAt(home, "private fun CollectionHomeSection(")
+        tile shouldContain "Brush.linearGradient("
+        tile shouldContain ".clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })"
+        tile shouldNotContain "MaterialSymbols.Rounded.Folder"
+        tile shouldNotContain "DefaultSkinCard("
         home shouldContain "DefaultSkinContinueReadingCard("
     }
 
