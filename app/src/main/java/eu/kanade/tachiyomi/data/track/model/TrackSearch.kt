@@ -59,6 +59,9 @@ class TrackSearch : Track {
 
     var start_date: String = ""
 
+    // null: adapter has no separate semantics; empty: native work start is unknown.
+    var catalog_start_date: String? = null
+
     var end_date: String = ""
 
     override fun equals(other: Any?): Boolean {
