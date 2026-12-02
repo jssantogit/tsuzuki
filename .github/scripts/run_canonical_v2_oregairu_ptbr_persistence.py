@@ -12,6 +12,9 @@ import unittest
 from mangaall_reader_release_evidence import collect_inventory_evidence
 from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader,
+    collect_diagnostics, collect_acquisition, collect_lookup_failures,
+    collect_option_rejections, collect_reader_failures, collect_required_credits,
+    collect_catalog_search_failures, collect_evidence_ranges, collect_ranges,
 )
 from run_mangaall_malkitsu30 import stage_mal_client_id
 
@@ -239,9 +242,19 @@ def invoke(phase, preflight, inventory=None):
                          reading_facet=FACET)
     if phase == "COLLECT":
         parsed["readerInventory"] = collect_inventory_evidence(raw, INDICES)
+        parsed["diagnostics"] = collect_diagnostics(raw, 0, INDICES)
+        parsed["acquisition"] = collect_acquisition(raw, 0, INDICES)
+        parsed["lookupFailures"] = collect_lookup_failures(raw, 0, INDICES)
+        parsed["chapterFailures"] = collect_lookup_failures(raw, 0, INDICES, chapter=True)
+        parsed["catalogSearchFailures"] = collect_catalog_search_failures(raw, 0, INDICES)
+        parsed["requiredCredits"] = collect_required_credits(raw, 0, INDICES)
+        parsed["ranges"] = collect_ranges(raw, 0, INDICES)
+        parsed["evidenceRanges"] = collect_evidence_ranges(raw, 0, INDICES)
+        parsed["optionRejections"] = collect_option_rejections(raw, 0, INDICES)
     else:
         parsed["reader"] = parse_reader(raw, 0, parsed, ok, "explicit_plan", owners,
                                         INDICES, reader_inventory=inventory)
+        parsed["readerFailures"] = collect_reader_failures(raw, 0, parsed["reader"], INDICES)
     return parsed
 
 
@@ -285,6 +298,7 @@ def run():
         report = verdict(collect, restore, stopped)
         (OUT / "verdict.json").write_bytes(encode(report))
         print("OREGAIRU_PTBR_CANONICAL|" + report["outcome"] + "|promotions=0")
+        print("OREGAIRU_PTBR_RECEIPT|" + json.dumps(report, sort_keys=True))
         return report["outcome"] == "PASS"
     finally:
         adb("shell", "am", "force-stop", APP, check=False)

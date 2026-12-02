@@ -1,0 +1,107 @@
+name: Canonical V2 — Oregairu exact PT-BR SQLite and Reader
+on:
+  push:
+    branches: ['research/canonical-v2-reader-release-correlation-multilingual-20261202']
+    paths: ['.github/workflows/canonical-v2-oregairu-ptbr-live.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: oregairu-exact-ptbr-sqlite
+  cancel-in-progress: false
+jobs:
+  exact-case:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify approved Kotlin contracts, exact owner preflight and immutable package
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46851082111 | jq -e '.head_sha=="96358f49d50a369aaf84a59cb33af6de2c378c05" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/runs/46852504250 | jq -e '.head_sha=="fe92c9938c7735f3f826c965a98186d9810600ca" and .conclusion=="success"'
+          while read -r dir run artifact name digest; do
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          staged 46852504250 15589673326 oregairu-ptbr-persistence-preflight 2a46d2b927619584f9f2fdb105ad0c5cf92e5b5c86a43f7ae0bb3be09eb6212c
+          package 46851082111 15589302149 native-host-air-gear-package af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4
+          EOF
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import shutil
+          def one(root, name):
+              matches = list(Path(root).rglob(name))
+              assert len(matches) == 1
+              return matches[0]
+          def sha(p):
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          assets = Path("app/src/androidTest/assets")
+          out = Path("oregairu-ptbr-persistence")
+          assets.mkdir(parents=True, exist_ok=True)
+          out.mkdir(exist_ok=True)
+          preflight = one("inputs/staged", "preflight.json")
+          doc = json.loads(preflight.read_bytes())
+          assert doc["caseId"] == "fv30a-10" and doc["facet"] == "pt-br"
+          assert doc["catalog"] == "shikimori" and doc["ownerEvidence"] == "HISTORICAL_OWNER_CORROBORATED_FOR_DIAGNOSTIC"
+          assert doc["eligible"] == 1 and doc["baseline"] == 99 and doc["canonicalPromotion"] is False
+          assert doc["ownerCrosswalk"] == "NOT_ESTABLISHED"
+          for name in ("lock", "plan", "receipts"):
+              path = one("inputs/staged", "mangaall-fv30a-reading-" + name + ".json")
+              shutil.copyfile(path, assets / path.name)
+          assert sha(assets / "mangaall-fv30a-reading-lock.json") == doc["corpusSha256"]
+          assert sha(assets / "mangaall-fv30a-reading-plan.json") == doc["planSha256"]
+          plan = json.loads((assets / "mangaall-fv30a-reading-plan.json").read_bytes())
+          receipt = json.loads((assets / "mangaall-fv30a-reading-receipts.json").read_bytes())
+          assert [r["index"] for r in plan["works"] if r["eligible"]] == [10]
+          assert receipt["planSha256"] == doc["planSha256"]
+          assert receipt["works"][9]["identityDigest"] == doc["ownerDigest"]
+          package = one("inputs/package", "mangaall-fv30-ja-unsigned-research.zip")
+          assert sha(package) == "f8e5940edfe7b365c5ff7804225f851d9e8ca9bd900f884b3de1c01868b2d9cd"
+          shutil.copyfile(package, assets / package.name)
+          shutil.copyfile(preflight, out / preflight.name)
+          PY
+          python3 .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py --selftest
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile nonshipping APKs with the single-case plan
+        run: bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable KVM
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Collect only Oregairu PT-BR, restore real SQLite and decode exact first page
+        env:
+          MANGAALL_OREGAIRU_LIVE: I_ACCEPT_EXACT_OREGAIRU_PTBR
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py --run
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: oregairu-ptbr-exact-sqlite-verdict
+          path: oregairu-ptbr-persistence/
+          if-no-files-found: error
+          retention-days: 90
