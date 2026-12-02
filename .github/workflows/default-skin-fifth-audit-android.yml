@@ -54,5 +54,7 @@ jobs:
             app/build/outputs/androidTest-results/connected/**
             app/build/reports/androidTests/connected/**
             fifth-audit-search.log
+            fifth-audit-results.txt
+            fifth-audit-instrumentation.txt
           if-no-files-found: ignore
           retention-days: 3

@@ -85,6 +85,7 @@ class CatalogSearchResultPresentationTest {
         )
         collapseCorroboratedSearchDuplicates(listOf(kitsu, mangaUpdates, shikimori)) shouldBe listOf(kitsu)
         val missing = mangaUpdates.copy(authors = emptyList())
-        collapseCorroboratedSearchDuplicates(listOf(kitsu, missing, shikimori)) shouldBe listOf(kitsu, missing, shikimori)
+        collapseCorroboratedSearchDuplicates(listOf(kitsu, missing, shikimori)) shouldBe
+            listOf(kitsu, missing, shikimori)
     }
 }
