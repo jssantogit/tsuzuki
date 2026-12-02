@@ -1,0 +1,46 @@
+name: Canonical V2 — bounded independent MangaDex HID discovery
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangadex_missing_hids.py', '.github/workflows/canonical-v2-missing-dex-hids.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify prior exact corpus and unresolved captures
+        run: |
+          set -euo pipefail
+          while read -r dir run artifact name digest; do
+            gh api repos/$GH_REPO/actions/runs/$run | jq -e '.conclusion=="success"'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          matrix 46874667002 15599983552 lovely-sqlite-reconciliation 711417dd0ee05d2255b1ffdc5831c39dbdc3aaf5c6af9cc89bb6adffb4dddf96
+          ngnl 46423188740 15380620964 canonical-v2-editorial-fv30c-01 9b9f417c7e87b2c5a611f2cef08480d2bb88f0aac4a75fc97100d91db2606faa
+          log 46423188740 15380616070 canonical-v2-editorial-fv30c-02 e135a37883ec4ce167248474d71fce70f186a40ae85a33b083f33749d4879a04
+          feng 46482413397 15408091579 pending-catalog-fv30c-29 4796a49076e0cca70899f0db9fca4ddcb96a73302bcd84a36a7b74cb169a2338
+          EOF
+      - name: Check bounded metadata contracts
+        run: python3 .github/scripts/audit_mangadex_missing_hids.py --selftest
+      - name: Observe only public work metadata; stop on refusal
+        run: python3 .github/scripts/audit_mangadex_missing_hids.py --metadata-only
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: missing-dex-hids
+          path: missing-dex-hids.json
+          if-no-files-found: error
+          retention-days: 90
