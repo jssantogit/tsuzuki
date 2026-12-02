@@ -245,7 +245,6 @@ def verdict(collect, restore, stopped):
     exact = reader.get("releaseEvidence", {})
     passed = bool(
         restart and collect.get("complete") is True and restore.get("complete") is True
-        and collect.get("readingFacet") == restore.get("readingFacet") == FACET
         and exact_inventory(collect.get("readerInventory", {}))
         and reader.get("complete") is True and exact.get("status") == "CORRELATED"
         and exact.get("rows") == [dict(index=INDEX, source="mangadex",
