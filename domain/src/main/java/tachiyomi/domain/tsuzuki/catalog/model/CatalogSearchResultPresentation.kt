@@ -88,25 +88,42 @@ fun secondaryNumberedSearchResults(query: String, items: List<CatalogItem>): Lis
  * to the representative. Unknown or conflicting evidence leaves the candidates separate.
  */
 fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<CatalogItem> {
-    val suppressed = mutableSetOf<Int>()
-    val groups = searchDuplicateCandidateGroups(items)
-    groups.forEach { indices ->
-        val candidates = indices.map { items[it] }
-        // Require one directly corroborated anchor, not an arbitrary chain of weak matches.
-        // Sparse peers need not corroborate one another, but no pair may contradict.
-        val compatible = candidates.indices.all { left ->
-            (left + 1 until candidates.size).all { right ->
-                !contradictsSearchDuplicate(candidates[left], candidates[right])
-            }
+    val suppressed = searchDuplicateCandidateGroups(items).flatMap { indices ->
+        corroboratedSearchDuplicateClusters(indices.map { items[it] }).flatMap { cluster ->
+            cluster.drop(1).map { indices[it] }
         }
-        val anchored = candidates.indices.any { anchor ->
-            candidates.indices.all { peer ->
-                anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer])
-            }
-        }
-        if (compatible && anchored) suppressed.addAll(indices.drop(1))
-    }
+    }.toSet()
     return items.filterIndexed { index, _ -> index !in suppressed }
+}
+
+/**
+ * Keep the original all-compatible, directly anchored rule. A conflicting outsider may not
+ * veto an independently corroborated subgroup, but an unresolved (merely sparse) outsider
+ * or a competing corroborated association still makes that subgroup ambiguous.
+ */
+private fun corroboratedSearchDuplicateClusters(candidates: List<CatalogItem>): List<List<Int>> {
+    fun compatible(indices: List<Int>): Boolean = indices.all { left ->
+        indices.all { right -> left == right || !contradictsSearchDuplicate(candidates[left], candidates[right]) }
+    }
+    fun anchored(indices: List<Int>): Boolean = indices.any { anchor ->
+        indices.all { peer -> anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer]) }
+    }
+    val all = candidates.indices.toList()
+    if (all.size < 2) return emptyList()
+    if (compatible(all)) return if (anchored(all)) listOf(all) else emptyList()
+
+    val possible = all.map { anchor ->
+        all.filter { peer -> anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer]) }
+    }.distinct().filter { cluster ->
+        cluster.size > 1 && compatible(cluster) && all.filterNot(cluster::contains).all { outsider ->
+            cluster.any { member -> contradictsSearchDuplicate(candidates[member], candidates[outsider]) } &&
+                cluster.none { member -> corroboratesSearchDuplicate(candidates[member], candidates[outsider]) }
+        }
+    }
+    // Multiple overlapping clusters are not a deterministic identity decision.
+    return possible.filter { cluster ->
+        possible.none { other -> other != cluster && other.any(cluster::contains) }
+    }
 }
 
 private fun CatalogItem.searchYear(): Int? =
@@ -226,8 +243,10 @@ internal fun applySearchDuplicateEvidence(
             )
         }
         indices.forEachIndexed { offset, index -> projected[index] = attested[offset] }
-        if (collapse && collapseCorroboratedSearchDuplicates(attested).size == 1) {
-            suppressed.addAll(indices.drop(1))
+        if (collapse) {
+            corroboratedSearchDuplicateClusters(attested).forEach { cluster ->
+                suppressed.addAll(cluster.drop(1).map { indices[it] })
+            }
         }
     }
     return projected.filterIndexed { index, _ -> index !in suppressed }
