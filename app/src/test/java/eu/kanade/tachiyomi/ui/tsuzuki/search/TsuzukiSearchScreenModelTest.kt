@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -23,6 +24,7 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -38,6 +40,7 @@ import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
+import kotlin.coroutines.ContinuationInterceptor
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TsuzukiSearchScreenModelTest {
@@ -626,6 +629,53 @@ class TsuzukiSearchScreenModelTest {
         advanceUntilIdle()
 
         model.state.value.shouldBeInstanceOf<SearchState.Discover>()
+    }
+
+    @Test
+    fun `new query cancels old results and provider work uses the computation dispatcher`() = runTest(dispatcher) {
+        val computation = StandardTestDispatcher(testScheduler)
+        val oldRelease = CompletableDeferred<Unit>()
+        val enteredOld = CompletableDeferred<Unit>()
+        val provider = object : SearchProvider {
+            override val integrationId = IntegrationId("fixture")
+
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                currentCoroutineContext()[ContinuationInterceptor] shouldBe computation
+                if (query.query == "old") {
+                    enteredOld.complete(Unit)
+                    oldRelease.await()
+                }
+                val name = requireNotNull(query.query)
+                return Result.success(CatalogPage(listOf(CatalogItem("fixture", name, name)), false))
+            }
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun searchProviders(): List<SearchProvider> = listOf(provider)
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            registry = registry,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = computation,
+        )
+        dispatcher.scheduler.runCurrent()
+        val old = model.search("old")
+        dispatcher.scheduler.runCurrent()
+        enteredOld.isCompleted shouldBe true
+        val latest = model.search("new")
+        advanceUntilIdle()
+        oldRelease.complete(Unit)
+        advanceUntilIdle()
+        old.isCancelled shouldBe true
+        latest.isCompleted shouldBe true
+        val state = model.state.value.shouldBeInstanceOf<SearchState.Results>()
+        state.query shouldBe "new"
+        state.items.map(CatalogItem::providerId) shouldBe listOf("new")
     }
 
     @Test

@@ -14,8 +14,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -193,6 +195,15 @@ class TsuzukiSearchScreenModel(
                             publishResults(searchIntegrations.projectSearchResults(rows, details))
                         }
                         publish()
+                        // Native identity changes must be reflected immediately. Rating-only
+                        // updates can arrive in bursts; coalesce their expensive full projection.
+                        val ratingSignals = Channel<Unit>(Channel.CONFLATED)
+                        val ratingPublisher = launch {
+                            for (signal in ratingSignals) {
+                                delay(RATING_PUBLICATION_WINDOW_MS)
+                                publicationGate.withLock { publish() }
+                            }
+                        }
                         launch {
                             val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems)
                             publicationGate.withLock {
@@ -203,11 +214,20 @@ class TsuzukiSearchScreenModel(
                         val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
                             if (index !in candidates.indices) return@enrichRatingsProgressively
                             publicationGate.withLock {
+                                val identityChanged = candidates[index].externalIds != item.externalIds
                                 candidates[index] = item
                                 ratingsStarted = true
-                                publish()
+                                if (identityChanged) {
+                                    publish()
+                                } else {
+                                    ratingSignals.trySend(Unit)
+                                }
                             }
                         }
+                        // The final immutable snapshot always contains all ratings, including
+                        // changes that arrived inside the last coalescing window.
+                        ratingSignals.close()
+                        ratingPublisher.cancelAndJoin()
                         publicationGate.withLock {
                             enriched.forEachIndexed { index, item -> candidates[index] = item }
                             ratingsStarted = true
@@ -531,6 +551,7 @@ class TsuzukiSearchScreenModel(
     )
 
     private companion object {
+        const val RATING_PUBLICATION_WINDOW_MS = 80L
         const val DISCOVER_LIMIT = 20
         const val DISCOVER_REQUEST_COUNT = 5
         const val DISCOVER_NETWORK_CONCURRENCY = 4
