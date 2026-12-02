@@ -24,7 +24,7 @@ class StructuredDiagnosticEventTest {
             ),
         )
         requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes shouldBe mapOf(
-            "home_hero_discovery_source" to DiagnosticAttributeValue.Code(
+            DiagnosticAttribute.HOME_HERO_DISCOVERY_SOURCE to DiagnosticAttributeValue.Code(
                 DiagnosticHomeHeroDiscoverySource.POPULAR,
             ),
         )
