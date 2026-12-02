@@ -65,6 +65,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
 
         dispatcher.scheduler.runCurrent()
@@ -123,6 +124,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
 
         advanceUntilIdle()
@@ -204,6 +206,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
 
         advanceUntilIdle()
@@ -260,6 +263,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         dispatcher.scheduler.runCurrent()
 
@@ -327,6 +331,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         dispatcher.scheduler.runCurrent()
         val operation = model.search("Naruto")
@@ -407,6 +412,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         dispatcher.scheduler.runCurrent()
         val operation = model.search("Naruto")
@@ -469,6 +475,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
 
         dispatcher.scheduler.runCurrent()
@@ -541,6 +548,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
 
         dispatcher.scheduler.runCurrent()
@@ -598,6 +606,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
 
         dispatcher.scheduler.runCurrent()
@@ -621,6 +630,7 @@ class TsuzukiSearchScreenModelTest {
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                 mockk(relaxed = true),
             ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         advanceUntilIdle()
 

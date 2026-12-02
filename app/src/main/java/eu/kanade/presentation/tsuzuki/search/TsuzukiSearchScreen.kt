@@ -62,6 +62,8 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinFeedbackHost
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
@@ -76,6 +78,7 @@ import eu.kanade.presentation.tsuzuki.components.catalogViewFiltersAvailable
 import eu.kanade.presentation.tsuzuki.components.catalogViewFormatLabel
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
+import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import eu.kanade.presentation.tsuzuki.components.defaultSkinSearchHighlight
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
@@ -84,6 +87,7 @@ import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverBlock
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverKind
 import eu.kanade.tachiyomi.ui.tsuzuki.search.SearchState
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.BookmarkAdd
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
@@ -110,6 +114,29 @@ fun TsuzukiSearchScreen(
     onRetry: () -> Unit,
     onOpenIntegrations: () -> Unit,
     modifier: Modifier = Modifier,
+    onSaveResult: ((CatalogItem) -> Unit)? = null,
+) {
+    DefaultSkinHeldMenuHost {
+        SearchContent(
+            state, query, onQueryChange, onSearch, onRecentSearch, onResultClick,
+            onClearRecent, onRetry, onOpenIntegrations, modifier, onSaveResult,
+        )
+    }
+}
+
+@Composable
+private fun SearchContent(
+    state: SearchState,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: (String) -> Unit,
+    onRecentSearch: (String) -> Unit,
+    onResultClick: (CatalogItem) -> Unit,
+    onClearRecent: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenIntegrations: () -> Unit,
+    modifier: Modifier,
+    onSaveResult: ((CatalogItem) -> Unit)?,
 ) {
     val colors = defaultSkinColors()
     val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
@@ -266,6 +293,7 @@ fun TsuzukiSearchScreen(
                             onClearRecent()
                         },
                         onResultClick,
+                        onSaveResult,
                     )
                     if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {
                         item(key = "filtered_empty") {
@@ -315,6 +343,7 @@ fun TsuzukiSearchScreen(
                             },
                             state.query,
                             onResultClick,
+                            onSaveResult,
                         )
                         if (secondary.isNotEmpty()) {
                             item(key = "numbered_results_toggle") {
@@ -343,6 +372,7 @@ fun TsuzukiSearchScreen(
                                         item = result,
                                         highlightQuery = state.query,
                                         onClick = { onResultClick(result) },
+                                        onSave = onSaveResult?.let { save -> { save(result) } },
                                         modifier = Modifier.padding(horizontal = 20.dp),
                                     )
                                 }
@@ -541,6 +571,7 @@ private fun LazyListScope.discoverContent(
     onRecentSearch: (String) -> Unit,
     onClearRecent: () -> Unit,
     onResultClick: (CatalogItem) -> Unit,
+    onSaveResult: ((CatalogItem) -> Unit)?,
 ) {
     if (state.recentSearches.isNotEmpty()) {
         item {
@@ -555,7 +586,7 @@ private fun LazyListScope.discoverContent(
         items = state.blocks.filter { it.items.isNotEmpty() },
         key = DiscoverBlock::kind,
     ) { block ->
-        DiscoverSection(block = block, onResultClick = onResultClick)
+        DiscoverSection(block = block, onResultClick = onResultClick, onSaveResult = onSaveResult)
     }
 }
 
@@ -635,6 +666,7 @@ private fun RecentSearches(
 private fun DiscoverSection(
     block: DiscoverBlock,
     onResultClick: (CatalogItem) -> Unit,
+    onSaveResult: ((CatalogItem) -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DefaultSkinSectionLabel(
@@ -655,7 +687,11 @@ private fun DiscoverSection(
                 items = block.items,
                 key = { "${it.provider}:${it.providerId}" },
             ) { item ->
-                SearchCompactCard(item = item, onClick = { onResultClick(item) })
+                SearchCompactCard(
+                    item = item,
+                    onClick = { onResultClick(item) },
+                    onSave = onSaveResult?.let { save -> { save(item) } },
+                )
             }
         }
     }
@@ -665,6 +701,7 @@ private fun LazyListScope.catalogItems(
     groups: List<Pair<CatalogItemFormat, List<CatalogItem>>>,
     query: String,
     onResultClick: (CatalogItem) -> Unit,
+    onSaveResult: ((CatalogItem) -> Unit)?,
 ) {
     groups.forEach { (format, groupedItems) ->
         item(key = "result_format_$format", contentType = "result_format") {
@@ -682,6 +719,7 @@ private fun LazyListScope.catalogItems(
                 item = result,
                 highlightQuery = query,
                 onClick = { onResultClick(result) },
+                onSave = onSaveResult?.let { save -> { save(result) } },
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
@@ -694,11 +732,15 @@ private fun SearchResultRow(
     highlightQuery: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSave: (() -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
     val title = item.preferredDisplayTitle()
     val highlightedTitle = remember(title, highlightQuery) { defaultSkinSearchHighlight(title, highlightQuery) }
-    DefaultSkinCard(modifier = modifier.fillMaxWidth().testTag("search_result_row"), onClick = onClick) {
+    DefaultSkinCard(
+        modifier = modifier.fillMaxWidth().testTag("search_result_row")
+            .searchWorkActions(onClick, onSave),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -745,12 +787,13 @@ internal fun SearchCompactCard(
     onForegroundLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
     onAtmosphereLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
     highlightQuery: String = "",
+    onSave: (() -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
     Column(
         modifier = Modifier
             .width(TsuzukiDefaultSkinCoverSize.Standard.width)
-            .clickable(role = Role.Button, onClick = onClick)
+            .searchWorkActions(onClick, onSave)
             .testTag("search_compact_card"),
     ) {
         SearchCompactArtwork(
@@ -786,6 +829,18 @@ internal fun SearchCompactCard(
             )
         }
     }
+}
+
+@Composable
+private fun Modifier.searchWorkActions(onClick: () -> Unit, onSave: (() -> Unit)?): Modifier {
+    val label = stringResource(MR.strings.add_to_library)
+    return defaultSkinHeldMenuClickable(
+        onClick = onClick,
+        longClickLabel = label,
+        actions = onSave?.let {
+            listOf(DefaultSkinHeldAction(label, MaterialSymbols.Rounded.BookmarkAdd, it))
+        }.orEmpty(),
+    )
 }
 
 @Composable

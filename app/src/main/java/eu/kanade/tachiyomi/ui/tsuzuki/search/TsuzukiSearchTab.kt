@@ -1,11 +1,13 @@
 package eu.kanade.tachiyomi.ui.tsuzuki.search
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.screen.Screen
@@ -40,6 +42,9 @@ data object TsuzukiSearchTab : Tab {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
+        val savedMessage = stringResource(MR.strings.manga_added_library)
+        val failedMessage = stringResource(MR.strings.tsuzuki_details_library_error)
         val screenModel = metroViewModel<TsuzukiSearchScreenModel>()
         val state by screenModel.state.collectAsStateWithLifecycle()
         var query by rememberSaveable { mutableStateOf("") }
@@ -47,6 +52,9 @@ data object TsuzukiSearchTab : Tab {
         LaunchedEffect(screenModel) {
             screenModel.events.collect { event ->
                 when (event) {
+                    is TsuzukiSearchEvent.LibraryFeedback -> {
+                        Toast.makeText(context, if (event.success) savedMessage else failedMessage, Toast.LENGTH_SHORT).show()
+                    }
                     is TsuzukiSearchEvent.OpenCanonicalTitle -> {
                         navigator.push(
                             CanonicalTitleScreen(event.canonicalTitleId),
@@ -73,6 +81,7 @@ data object TsuzukiSearchTab : Tab {
                 screenModel.search(it)
             },
             onResultClick = screenModel::openResult,
+            onSaveResult = { screenModel.saveResult(it) },
             onClearRecent = screenModel::clearRecentSearches,
             onRetry = screenModel::loadDiscover,
             onOpenIntegrations = {

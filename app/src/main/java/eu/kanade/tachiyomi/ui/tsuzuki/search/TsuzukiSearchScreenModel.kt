@@ -36,6 +36,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentit
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
+import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 
 @Immutable
 sealed interface SearchState {
@@ -80,6 +81,8 @@ enum class DiscoverKind {
 }
 
 sealed interface TsuzukiSearchEvent {
+    data class LibraryFeedback(val success: Boolean) : TsuzukiSearchEvent
+
     data class OpenCanonicalTitle(
         val canonicalTitleId: String,
     ) : TsuzukiSearchEvent
@@ -93,6 +96,7 @@ class TsuzukiSearchScreenModel(
     private val registry: IntegrationRegistry,
     private val searchPreferences: TsuzukiSearchPreferences,
     private val materializeCanonicalTitleFromCatalog: MaterializeCanonicalTitleFromCatalog,
+    private val addCatalogItemToLibrary: AddCatalogItemToLibrary,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<SearchState>(SearchState.Loading)
@@ -215,6 +219,22 @@ class TsuzukiSearchScreenModel(
             loadDiscoverNow(generation)
         }
         return operation!!
+    }
+
+    private val librarySaveGate = Mutex()
+
+    fun saveResult(item: CatalogItem): Job = viewModelScope.launch {
+        val success = librarySaveGate.withLock {
+            try {
+                addCatalogItemToLibrary.execute(item)
+                true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                false
+            }
+        }
+        eventChannel.send(TsuzukiSearchEvent.LibraryFeedback(success))
     }
 
     fun openResult(item: CatalogItem): Job? {
