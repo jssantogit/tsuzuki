@@ -5125,6 +5125,72 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `source scoped lookup stops refused aliases without suppressing an independent lane`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val catalog = IntegrationId("mal")
+        val integrations = mockk<IntegrationRegistry>(relaxed = true)
+        every { integrations.isGlobalCapabilityActive(catalog, IntegrationCapability.METADATA_BASIC) } returns true
+        val names = mockk<TitleNameObservationRepository>()
+        coEvery { names.getByTitle(canonicalTitle.id) } returns listOf(
+            TitleNameObservation(canonicalTitle.id, "mal", "english", "Alternative", 42L),
+        )
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Verified Author"), catalog, externalId = "verified"),
+                externalIds = mapOf(catalog to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+
+        for (status in listOf(401, 403, 429)) {
+            val dexQueries = mutableListOf<String>()
+            val dotQueries = mutableListOf<String>()
+            val result = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll, versionCode = 11),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        val cursor = requireNotNull(request.cursor).value
+                        if (cursor.contains("\"mangadex\"")) {
+                            dexQueries += request.titles.single()
+                            ProviderCallResult.Failure(
+                                ProviderError(
+                                    ProviderErrorCode.SOURCE_READ_ERROR,
+                                    retryable = true,
+                                    sourceFailureCode = ProviderLookupFailureCode.HTTP_ERROR,
+                                    httpStatus = status,
+                                ),
+                            )
+                        } else {
+                            check(cursor.contains("\"mangadot\""))
+                            dotQueries += request.titles.single()
+                            ProviderCallResult.Success(ProviderPage(emptyList(), nextCursor = null))
+                        }
+                    },
+                    chaptersHandler = { error("No accepted work may open a chapter inventory") },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = MemoryBindingRepository(),
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                titleNameObservationRepository = names,
+                integrationRegistry = integrations,
+                canonicalMetadataSnapshotRepository = metadata,
+                nativeMangaDotPortfolioResearch = true,
+                researchSourceIds = setOf("mangadex", "mangadot"),
+            ).execute(canonicalTitle.id)
+            dexQueries shouldBe listOf(canonicalTitle.displayTitle)
+            dotQueries shouldBe listOf(canonicalTitle.displayTitle, "Alternative")
+            result.complete shouldBe false
+            result.evidence shouldBe emptyList()
+            result.partialEvidence shouldBe emptyList()
+        }
+    }
+
+    @Test
     fun `MangaAll partial lookup never promotes a lone candidate to an exact edition binding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val bindings = MemoryBindingRepository()

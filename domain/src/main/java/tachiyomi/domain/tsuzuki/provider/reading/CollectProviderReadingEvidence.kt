@@ -747,7 +747,7 @@ class CollectProviderReadingEvidence private constructor(
         // Negative work evidence remains decisive throughout this lookup
         // invocation, even if another alias returns an apparently valid record.
         val workConflicts = mutableSetOf<String>()
-        withTimeoutOrNull(MAX_RESEARCH_LOOKUP_MILLIS) {
+        val laneRefused = withTimeoutOrNull(MAX_RESEARCH_LOOKUP_MILLIS) {
             while (queries.any { !it.done } && discovered.isEmpty() && nativeLookup == null) {
                 for (query in queries) {
                     if (query.done) continue
@@ -905,6 +905,8 @@ class CollectProviderReadingEvidence private constructor(
                                 malformedStage = result.error.malformedStage,
                                 httpStatus = result.error.httpStatus,
                             )
+                            // No new alias or inventory request may follow a refusal in this exact lane.
+                            if (isExplicitSourceRefusal(result.error)) return@withTimeoutOrNull true
                         }
                         null -> {
                             query.done = true
@@ -920,7 +922,9 @@ class CollectProviderReadingEvidence private constructor(
                     if (discovered.isNotEmpty() || nativeLookup != null) break
                 }
             }
+            false
         }
+        if (laneRefused == true) return ProviderReadingEvidenceCollection(complete = false)
         // Native work attestation is a separate stage, not a search page.
         // The existing outer provider deadline still bounds the whole lane.
         nativeLookup?.let { (title, candidates) ->
@@ -2868,12 +2872,18 @@ class CollectProviderReadingEvidence private constructor(
     // Do not repeat access refusals, rate limits, malformed/policy failures,
     // or a source's explicit authorization challenge.
     private fun canContinueAliasLookup(error: ProviderError): Boolean =
-        error.retryable && error.httpStatus !in setOf(401, 403, 429) &&
-            error.sourceFailureCode !in setOf(
-                ProviderLookupFailureCode.CHALLENGE_BLOCKED,
-                ProviderLookupFailureCode.INVALID_RESPONSE,
-            ) &&
+        error.retryable && !isExplicitSourceRefusal(error) &&
+            error.sourceFailureCode != ProviderLookupFailureCode.INVALID_RESPONSE &&
             error.code in RECOVERABLE_LOOKUP_ERRORS
+
+    private fun isExplicitSourceRefusal(error: ProviderError): Boolean =
+        error.httpStatus in setOf(401, 403, 429) ||
+            error.sourceFailureCode == ProviderLookupFailureCode.CHALLENGE_BLOCKED ||
+            error.code in setOf(
+                ProviderErrorCode.AUTH_REQUIRED,
+                ProviderErrorCode.PERMISSION_DENIED,
+                ProviderErrorCode.NETWORK_POLICY,
+            )
 
     private fun canRetainProvisionalPages(error: ProviderError): Boolean =
         error.code in RECOVERABLE_LOOKUP_ERRORS &&
