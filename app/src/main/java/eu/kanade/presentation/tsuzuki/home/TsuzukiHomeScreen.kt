@@ -475,7 +475,7 @@ private fun CollectionHomeSection(
                         when (folder.tileFormat) {
                             CollectionTileFormat.WIDE -> 188.dp
                             CollectionTileFormat.SQUARE -> 112.dp
-                            CollectionTileFormat.POSTER -> 80.dp
+                            CollectionTileFormat.POSTER -> 75.dp
                         },
                     )
                         .height(112.dp)

@@ -9,6 +9,7 @@ import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortDirection
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortKey
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.portable.PortableCollectionsDocument
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
@@ -99,6 +100,24 @@ class CollectionPortableJsonCodecTest {
     }
 
     @Test
+    fun `portable collection exports layout but never includes a device local artwork reference`() {
+        val collection = collection("c").copy(coverAssetId = "a".repeat(64))
+        val folder = folder("f", collection.id).copy(
+            coverAssetId = "b".repeat(64),
+            tileFormat = CollectionTileFormat.SQUARE,
+        )
+        val document = PortableCollectionsDocument(
+            collections = listOf(collection),
+            folders = listOf(folder),
+            lists = emptyList(),
+        )
+        val restored = codec.decode(codec.encode(document))
+        restored.collections.single().coverAssetId shouldBe null
+        restored.folders.single().coverAssetId shouldBe null
+        restored.folders.single().tileFormat shouldBe CollectionTileFormat.SQUARE
+    }
+
+    @Test
     fun `encoding is deterministic regardless of input order`() {
         val first = collection("a", sortOrder = 1)
         val second = collection("b", sortOrder = 0)
@@ -174,6 +193,7 @@ class CollectionPortableJsonCodecTest {
         val decoded = codec.decode(encoded)
 
         decoded.schemaVersion shouldBe 1
+        decoded.folders.single().tileFormat shouldBe CollectionTileFormat.WIDE
         decoded.lists.single().sort shouldBe CollectionSortSelection(
             CollectionSortKey.Standard.RATING,
             CollectionSortDirection.DESC,

@@ -44,10 +44,10 @@ import tachiyomi.domain.tsuzuki.collections.interactor.ImportCollections
 import tachiyomi.domain.tsuzuki.collections.interactor.ImportCollectionsResult
 import tachiyomi.domain.tsuzuki.collections.interactor.ManageCollectionDefinitions
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
-import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
 import tachiyomi.domain.tsuzuki.collections.repository.CollectionStore
@@ -319,7 +319,11 @@ class CollectionsScreenModel(
     fun dispatch(action: CollectionsAction) {
         when (action) {
             is CollectionsAction.CreateCollection -> createCollection(action.title, action.folders, action.coverAssetId)
-            is CollectionsAction.RenameCollection -> renameCollection(action.collection, action.title, action.coverAssetId)
+            is CollectionsAction.RenameCollection -> renameCollection(
+                action.collection,
+                action.title,
+                action.coverAssetId,
+            )
             is CollectionsAction.DuplicateCollection -> duplicateCollection(action.collectionId)
             is CollectionsAction.DeleteCollection -> deleteCollection(action.collectionId)
             is CollectionsAction.ReorderCollections -> reorderCollections(action.orderedCollectionIds)
@@ -331,7 +335,12 @@ class CollectionsScreenModel(
                 coverAssetId = action.coverAssetId,
                 tileFormat = action.tileFormat,
             )
-            is CollectionsAction.RenameFolder -> renameFolder(action.folder, action.title, action.coverAssetId, action.tileFormat)
+            is CollectionsAction.RenameFolder -> renameFolder(
+                action.folder,
+                action.title,
+                action.coverAssetId,
+                action.tileFormat,
+            )
             is CollectionsAction.DeleteFolder -> deleteFolder(action.folderId)
             is CollectionsAction.MoveFolder -> moveFolder(action.folder, action.delta)
             is CollectionsAction.ReorderFolders -> reorderFolders(

@@ -12,6 +12,7 @@ import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortDirection
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortKey
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
 import tachiyomi.domain.tsuzuki.collections.query.QueryField
@@ -91,10 +92,16 @@ class CollectionsSyncAdapterTest {
 
         val target = FakeCollectionStore()
         target.upsertCollection(collection("collection-1", "Old").copy(coverAssetId = "c".repeat(64)))
-        target.upsertFolder(folder("folder-1", "collection-1", null, "Old folder").copy(coverAssetId = "d".repeat(64)))
+        target.upsertFolder(
+            folder("folder-1", "collection-1", null, "Old folder").copy(
+                coverAssetId = "d".repeat(64),
+                tileFormat = CollectionTileFormat.POSTER,
+            ),
+        )
         adapter(target).applyDocument(exported)
         target.getCollection("collection-1")!!.coverAssetId shouldBe "c".repeat(64)
         target.getFolder("folder-1")!!.coverAssetId shouldBe "d".repeat(64)
+        target.getFolder("folder-1")!!.tileFormat shouldBe CollectionTileFormat.POSTER
         target.getCollection("collection-1")!!.title shouldBe "Updated"
     }
 
