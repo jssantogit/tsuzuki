@@ -121,3 +121,71 @@ private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): 
 }
 
 private val FULL_SEARCH_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+/**
+ * Revalidate native details against the latest group, including late verified mappings.
+ * A contradictory detail blocks presentation-only suppression for the entire group.
+ * Detail crosswalks never become canonical identity through this path.
+ */
+internal fun applySearchDuplicateEvidence(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+    collapse: Boolean,
+): List<CatalogItem> {
+    val projected = items.toMutableList()
+    val suppressed = mutableSetOf<Int>()
+    searchDuplicateCandidateGroups(items).forEach { indices ->
+        val candidates = indices.map { items[it] }
+        val responses = candidates.map { details[it.provider to it.providerId] }
+        val invalid = candidates.indices.any { index ->
+            val item = candidates[index]
+            val response = responses[index] ?: return@any false
+            val peers = candidates.filterIndexed { other, _ -> other != index } +
+                responses.filterIndexed { other, _ -> other != index }.filterNotNull()
+            !acceptsNativeSearchEvidence(item, response, peers)
+        }
+        if (invalid) return@forEach
+        val attested = candidates.mapIndexed { index, item ->
+            val response = responses[index] ?: return@mapIndexed item
+            item.copy(
+                authors = item.authors.ifEmpty { response.authors },
+                artists = item.artists.ifEmpty { response.artists },
+                startDate = item.startDate?.takeIf { it.length > 4 } ?: response.startDate ?: item.startDate,
+                chapterCount = item.chapterCount ?: response.chapterCount?.takeIf { it > 0 },
+                volumeCount = item.volumeCount ?: response.volumeCount?.takeIf { it > 0 },
+            )
+        }
+        indices.forEachIndexed { offset, index -> projected[index] = attested[offset] }
+        if (collapse && collapseCorroboratedSearchDuplicates(attested).size == 1) {
+            suppressed.addAll(indices.drop(1))
+        }
+    }
+    return projected.filterIndexed { index, _ -> index !in suppressed }
+}
+
+private fun acceptsNativeSearchEvidence(
+    item: CatalogItem,
+    response: CatalogItem,
+    peers: List<CatalogItem>,
+): Boolean {
+    if (item.provider != response.provider || item.providerId != response.providerId) return false
+    if (response.format != CatalogItemFormat.UNKNOWN && response.format != item.format) return false
+    val originalDate = item.startDate
+    val responseDate = response.startDate
+    if (originalDate != null && responseDate != null &&
+        !originalDate.startsWith(responseDate) && !responseDate.startsWith(originalDate)
+    ) return false
+
+    val responseIds = response.externalIds + (response.provider to response.providerId)
+    if (response.externalIds[response.provider]?.let { it != response.providerId } == true) return false
+    if ((listOf(item) + peers).any { peer ->
+            val ids = peer.externalIds + (peer.provider to peer.providerId)
+            responseIds.any { (provider, id) -> ids[provider]?.let { it != id } == true }
+        }
+    ) return false
+
+    val originalCreators = (item.authors + item.artists).map(::searchCreatorKey).filter(String::isNotBlank)
+    val responseCreators = (response.authors + response.artists).map(::searchCreatorKey).filter(String::isNotBlank)
+    return originalCreators.isEmpty() || responseCreators.isEmpty() ||
+        originalCreators.intersect(responseCreators.toSet()).isNotEmpty()
+}

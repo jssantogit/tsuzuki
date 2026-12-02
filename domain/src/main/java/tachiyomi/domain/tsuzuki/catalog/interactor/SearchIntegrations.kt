@@ -15,10 +15,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.cache.BaseCatalogSearchCache
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
@@ -58,53 +58,43 @@ class SearchIntegrations(
      * Missing bibliographic facts are filled for presentation, never crosswalked by title.
      * Requests are bounded, independent of rating capability, and preserve cancellation.
      */
-    suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> = coroutineScope {
-        val providers = registry.metadataProviders().associateBy { it.integrationId.value }
-        val groups = searchDuplicateCandidateGroups(items).filter { indices ->
-            collapseCorroboratedSearchDuplicates(indices.map { items[it] }).size > 1
-        }
-        val lookupIndices = groups.flatten().distinct().filter { index ->
-            val item = items[index]
-            item.provider in providers && (item.authors + item.artists).isEmpty()
-        }.take(8)
-        if (lookupIndices.isEmpty()) return@coroutineScope items
-        val result = items.toMutableList()
-        val gate = Semaphore(3)
-        lookupIndices.map { index ->
-            async {
-                val item = items[index]
-                val details = gate.withPermit {
-                    withTimeoutOrNull(8_000L) {
-                        try {
-                            providers.getValue(
-                                item.provider,
-                            ).getDetails(item.providerId).getOrNullPreservingCancellation()
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (_: Throwable) {
-                            null
+    suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> =
+        applySearchDuplicateEvidence(items, fetchSearchDuplicateEvidence(items), collapse = false)
+
+    suspend fun fetchSearchDuplicateEvidence(items: List<CatalogItem>): Map<Pair<String, String>, CatalogItem> =
+        coroutineScope {
+            val providers = registry.metadataProviders().associateBy { it.integrationId.value }
+            val groups = searchDuplicateCandidateGroups(items).filter { indices ->
+                collapseCorroboratedSearchDuplicates(indices.map { items[it] }).size > 1
+            }
+            val candidates = groups.flatten().distinct().map { items[it] }.filter { item ->
+                item.provider in providers && (item.authors + item.artists).isEmpty()
+            }.distinctBy { it.provider to it.providerId }.take(8)
+            val gate = Semaphore(3)
+            candidates.map { item ->
+                async {
+                    val details = gate.withPermit {
+                        withTimeoutOrNull(8_000L) {
+                            try {
+                                providers.getValue(
+                                    item.provider,
+                                ).getDetails(item.providerId).getOrNullPreservingCancellation()
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Throwable) {
+                                null
+                            }
                         }
                     }
+                    details?.let { (item.provider to item.providerId) to it }
                 }
-                index to if (
-                    details != null && details.provider == item.provider && details.providerId == item.providerId &&
-                    (details.format == item.format || details.format == CatalogItemFormat.UNKNOWN) &&
-                    (details.startDate == null || item.startDate?.take(4) == details.startDate.take(4))
-                ) {
-                    item.copy(
-                        authors = item.authors.ifEmpty { details.authors },
-                        artists = item.artists.ifEmpty { details.artists },
-                        startDate = item.startDate?.takeIf { it.length > 4 } ?: details.startDate ?: item.startDate,
-                        chapterCount = item.chapterCount ?: details.chapterCount,
-                        volumeCount = item.volumeCount ?: details.volumeCount,
-                    )
-                } else {
-                    item
-                }
-            }
-        }.awaitAll().forEach { (index, item) -> result[index] = item }
-        result
-    }
+            }.awaitAll().filterNotNull().toMap()
+        }
+
+    fun projectSearchResults(
+        items: List<CatalogItem>,
+        details: Map<Pair<String, String>, CatalogItem>,
+    ): List<CatalogItem> = applySearchDuplicateEvidence(items, details, collapse = true)
 
     suspend fun executeBase(query: CatalogQuery): List<CatalogItem> {
         val providers = registry.searchProviders()

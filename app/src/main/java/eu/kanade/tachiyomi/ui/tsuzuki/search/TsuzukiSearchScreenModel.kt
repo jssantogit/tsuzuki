@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -152,26 +154,47 @@ class TsuzukiSearchScreenModel(
                     return@launch
                 }
 
-                // Enrichment can discover verified external IDs after the initial merge.
-                // Keep callback indices in the original candidate list, never in the collapsed UI list.
-                val candidates = baseItems.toMutableList()
-                _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(candidates))
-                val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
-                    if (generation != operationGeneration || index !in candidates.indices) {
-                        return@enrichRatingsProgressively
+                // Native details and ratings are independent. Each publication revalidates
+                // the same stable native rows against all evidence received so far.
+                coroutineScope {
+                    val candidates = baseItems.toMutableList()
+                    var details = emptyMap<Pair<String, String>, CatalogItem>()
+                    val publicationGate = Mutex()
+                    var ratingsStarted = false
+                    fun publish() {
+                        if (generation != operationGeneration) return
+                        val rows = if (ratingsStarted) {
+                            searchIntegrations.consolidateEnrichedResults(candidates)
+                        } else {
+                            candidates.toList()
+                        }
+                        _state.value = SearchState.Results(
+                            normalized,
+                            searchIntegrations.projectSearchResults(rows, details),
+                        )
                     }
-                    candidates[index] = item
-                    _state.value = SearchState.Results(
-                        normalized,
-                        collapseCorroboratedSearchDuplicates(searchIntegrations.consolidateEnrichedResults(candidates)),
-                    )
-                }
-                if (generation == operationGeneration) {
-                    val consolidated = searchIntegrations.consolidateEnrichedResults(enriched)
-                    _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(consolidated))
-                    val attested = searchIntegrations.enrichSearchDuplicateEvidence(consolidated)
-                    if (generation == operationGeneration) {
-                        _state.value = SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(attested))
+                    publish()
+                    launch {
+                        val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems)
+                        publicationGate.withLock {
+                            details = fetched
+                            publish()
+                        }
+                    }
+                    val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
+                        if (generation != operationGeneration || index !in candidates.indices) {
+                            return@enrichRatingsProgressively
+                        }
+                        publicationGate.withLock {
+                            candidates[index] = item
+                            ratingsStarted = true
+                            publish()
+                        }
+                    }
+                    publicationGate.withLock {
+                        enriched.forEachIndexed { index, item -> candidates[index] = item }
+                        ratingsStarted = true
+                        publish()
                     }
                 }
             } catch (error: CancellationException) {
