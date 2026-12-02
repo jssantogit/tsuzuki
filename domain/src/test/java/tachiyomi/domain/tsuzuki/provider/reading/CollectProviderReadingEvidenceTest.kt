@@ -3976,6 +3976,49 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `explicit Portuguese MangaDex research does not start a MangaDot lookup`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val lookups = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 11, facetId = "pt-br"),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    request.requestedLanguage shouldBe "pt-br"
+                    val cursor = requireNotNull(request.cursor).value
+                    check(cursor.contains("\"mangadex\"") && !cursor.contains("\"mangadot\""))
+                    lookups += cursor
+                    ProviderCallResult.Success(ProviderPage(emptyList(), nextCursor = null))
+                },
+                chaptersHandler = { error("Empty inventory must not request chapters") },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = MemoryBindingRepository(),
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+            nativeMangaDotPortfolioResearch = true,
+            researchSourceIds = setOf("mangadex"),
+        )
+        val result = collector.execute(canonicalTitle.id)
+        lookups.isNotEmpty() shouldBe true
+        result.partialEvidence shouldBe emptyList()
+        result.snapshots shouldBe emptyList()
+    }
+
+    @Test
     fun `empty preferred binding reuses native alternative in each supported facet`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")

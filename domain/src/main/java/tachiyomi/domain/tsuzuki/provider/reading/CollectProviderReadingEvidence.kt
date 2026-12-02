@@ -115,6 +115,7 @@ class CollectProviderReadingEvidence private constructor(
     private val workSourceAssociationRepository: ProviderWorkSourceAssociationRepository?,
     private val provisionalCursorRepository: ProviderProvisionalCursorRepository?,
     private val nativeMangaDotPortfolioResearch: Boolean,
+    private val researchSourceIds: Set<String>,
     private val researchTitleQueryBatch: Int,
     private val researchCreatorReferences: List<ReviewedCreatorAliasReference>,
     private val researchRequiredCreatorGroups: List<Set<String>>,
@@ -123,6 +124,8 @@ class CollectProviderReadingEvidence private constructor(
 
     init {
         require(researchTitleQueryBatch in 0..3)
+        require(researchSourceIds.isNotEmpty() && researchSourceIds.all { it in setOf("mangadex", "mangadot") })
+        require(nativeMangaDotPortfolioResearch || researchSourceIds == setOf("mangadex", "mangadot"))
         require(researchTitleQueryBatch == 0 || nativeMangaDotPortfolioResearch)
         require(researchCreatorReferences.isEmpty() || nativeMangaDotPortfolioResearch)
         require(researchRequiredCreatorGroups.isEmpty() || nativeMangaDotPortfolioResearch)
@@ -156,6 +159,7 @@ class CollectProviderReadingEvidence private constructor(
         workSourceAssociationRepository = workSourceAssociationRepository,
         provisionalCursorRepository = provisionalCursorRepository,
         nativeMangaDotPortfolioResearch = false,
+        researchSourceIds = setOf("mangadex", "mangadot"),
         researchTitleQueryBatch = 0,
         researchCreatorReferences = emptyList(),
         researchRequiredCreatorGroups = emptyList(),
@@ -177,6 +181,7 @@ class CollectProviderReadingEvidence private constructor(
         workSourceAssociationRepository: ProviderWorkSourceAssociationRepository? = null,
         provisionalCursorRepository: ProviderProvisionalCursorRepository? = null,
         nativeMangaDotPortfolioResearch: Boolean = false,
+        researchSourceIds: Set<String> = setOf("mangadex", "mangadot"),
         researchTitleQueryBatch: Int = 0,
         researchCreatorReferences: List<ReviewedCreatorAliasReference> = emptyList(),
         researchRequiredCreatorGroups: List<Set<String>> = emptyList(),
@@ -195,6 +200,7 @@ class CollectProviderReadingEvidence private constructor(
         workSourceAssociationRepository = workSourceAssociationRepository,
         provisionalCursorRepository = provisionalCursorRepository,
         nativeMangaDotPortfolioResearch = nativeMangaDotPortfolioResearch,
+        researchSourceIds = researchSourceIds.toSet(),
         researchTitleQueryBatch = researchTitleQueryBatch,
         researchCreatorReferences = researchCreatorReferences,
         researchRequiredCreatorGroups = researchRequiredCreatorGroups,
@@ -2265,7 +2271,7 @@ class CollectProviderReadingEvidence private constructor(
                     registration.descriptor.version.code == 11L &&
                     facetId in setOf("en", "pt-br")
                 ) {
-                    sequenceOf("mangadex", "mangadot").map { ReadingTarget(registration, facetId, it) }
+                    researchSourceIds.sorted().asSequence().map { ReadingTarget(registration, facetId, it) }
                 } else {
                     sequenceOf(ReadingTarget(registration, facetId))
                 }
