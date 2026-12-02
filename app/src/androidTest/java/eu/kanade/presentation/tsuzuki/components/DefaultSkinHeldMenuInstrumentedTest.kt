@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -88,6 +91,21 @@ class DefaultSkinHeldMenuInstrumentedTest {
     }
 
     @Test
+    fun edgeHoldIsRejectedButCenterHoldStillWorks() {
+        showCard(dark = true, nearBottom = false)
+        val card = rule.onNodeWithTag("held-test-source")
+        val menu = rule.onNodeWithTag("held-context-actions", useUnmergedTree = true)
+        card.performTouchInput { longClick(Offset(1f, center.y)) }
+        menu.assertDoesNotExist()
+        assertEquals(0, opened.get())
+        card.performTouchInput { longClick(Offset(center.x, height - 1f)) }
+        menu.assertDoesNotExist()
+        assertEquals(0, edited.get())
+        card.performTouchInput { longClick() }
+        menu.assertExists()
+    }
+
+    @Test
     fun searchWorkMenuSavesWithoutNavigating() {
         assertWorkMenuSave(inCollection = false)
     }
@@ -156,6 +174,7 @@ class DefaultSkinHeldMenuInstrumentedTest {
         card.performTouchInput { longClick() }
         val menu = rule.onNodeWithTag("held-context-actions", useUnmergedTree = true)
         menu.assertExists()
+        rule.onAllNodesWithTag("default-skin-menu-trailing-icon", useUnmergedTree = true).assertCountEquals(2)
         assertEquals(0, opened.get())
         rule.onNodeWithText(readLabel).assertHasClickAction().performClick()
         rule.waitForIdle()
@@ -220,7 +239,10 @@ class DefaultSkinHeldMenuInstrumentedTest {
             rule.activity.setValidationContent(sceneId = "held-menu", dark = dark) {
                 DefaultSkinHeldMenuHost {
                     val colors = defaultSkinColors()
-                    Box(Modifier.fillMaxSize().background(colors.canvas).padding(vertical = 100.dp)) {
+                    Box(
+                        Modifier.fillMaxSize().background(colors.canvas)
+                            .padding(top = 100.dp, bottom = if (nearBottom) 32.dp else 100.dp),
+                    ) {
                         Box(
                             modifier = Modifier
                                 .align(if (nearBottom) Alignment.BottomCenter else Alignment.TopCenter)

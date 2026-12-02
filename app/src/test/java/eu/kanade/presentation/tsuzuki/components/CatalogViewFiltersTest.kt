@@ -35,6 +35,17 @@ class CatalogViewFiltersTest {
     }
 
     @Test
+    fun `manga editorial genres take priority over generic facets without altering native values`() {
+        val native = listOf("Adventure", "School", "Seinen", "Romance", "Unlisted native facet")
+        native.sortedBy(::genrePresentationPriority) shouldBe
+            listOf("School", "Romance", "Seinen", "Adventure", "Unlisted native facet")
+        genrePresentationPriority("School Life") shouldBe genrePresentationPriority("School")
+        genrePresentationPriority("Unlisted native facet") shouldBe Int.MAX_VALUE
+        CatalogViewFilters(genres = setOf("School")).matches(manga.copy(genres = listOf("School"))) shouldBe true
+        CatalogViewFilters(genres = setOf("School")).matches(manga.copy(genres = listOf("School Life"))) shouldBe false
+    }
+
+    @Test
     fun `visible search matches highlight all literal occurrences without changing title`() {
         val title = "Golden Time: GOLDEN"
         val highlighted = defaultSkinSearchHighlight(title, " golden ")

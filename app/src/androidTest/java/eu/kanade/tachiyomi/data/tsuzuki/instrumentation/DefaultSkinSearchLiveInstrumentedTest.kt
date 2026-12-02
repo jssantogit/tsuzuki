@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.secondaryUnrelatedSearchResults
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -60,7 +61,7 @@ class DefaultSkinSearchLiveInstrumentedTest {
             listOf(kitsu, updates),
             listOf(kitsu, updates, bangumi),
         )
-        val queries = listOf("Naruto", "Bleach", "One Piece")
+        val queries = listOf("Naruto", "Bleach", "One Piece", "Boku no Hero")
         val failures = mutableListOf<String>()
         val receipts = mutableListOf<String>()
         for (providers in profiles) {
@@ -89,9 +90,22 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 }
                 val evidence = withTimeout(60_000L) { search.fetchSearchDuplicateEvidence(base) }
                 val details = evidence.details
-                val projected = search.projectSearchResults(base, evidence)
+                val projected = prioritizeCatalogSearchResults(query, search.projectSearchResults(base, evidence))
                 val secondary = secondaryUnrelatedSearchResults(query, projected)
-                val exact = projected.count { it.isExactManga(query) }
+                val heroQuery = query == "Boku no Hero"
+                val expectedNames = if (heroQuery) {
+                    setOf("Boku no Hero Academia", "My Hero Academia", "僕のヒーローアカデミア")
+                } else {
+                    setOf(query)
+                }
+                val exact = projected.count { item -> expectedNames.any { item.isExactManga(it) } }
+                val secondaryKeys = secondary.map { it.provider to it.providerId }.toSet()
+                val firstManga = projected.firstOrNull {
+                    it.format == CatalogItemFormat.MANGA && (it.provider to it.providerId) !in secondaryKeys
+                }
+                if (heroQuery && (firstManga == null || expectedNames.none { firstManga.isExactManga(it) })) {
+                    failures += "$query: primary manga did not lead the relevant results"
+                }
                 val profile = providers.joinToString("+") { it.integrationId.value }
                 val complete = providers.all { (outcomes[it.integrationId.value] ?: -1) > 0 }
                 val line = "DEFAULT_SKIN_LIVE|profile=$profile|query=$query" +
@@ -101,7 +115,7 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 instrument.sendStatus(1, Bundle().apply { putString("stream", "$line\n") })
                 Log.i("DefaultSkinLive", line)
                 receipts += line
-                base.filter { it.isExactManga(query) }.forEach { row ->
+                base.filter { row -> expectedNames.any { row.isExactManga(it) } }.forEach { row ->
                     val native = details[row.provider to row.providerId]
                     val facts =
                         "$profile/$query base=${row.evidenceSummary()} " +

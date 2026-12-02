@@ -2,7 +2,7 @@ name: Default Skin — sixth audit search + creator aliases (LIVE Android)
 
 on:
   push:
-    branches: ['tsuzuki/default-skin-sixth-audit-20261202']
+    branches: ['tsuzuki/default-skin-sixth-audit-20261202', 'tsuzuki/default-skin-seventh-audit-20261202']
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Test bounded public catalog combinations without Shikimori
+      - name: Test public catalog relevance and held-menu touch contracts
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -42,7 +42,7 @@ jobs:
           disable-animations: true
           script: >-
             ./gradlew :app:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.instrumentation.DefaultSkinSearchLiveInstrumentedTest
+            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.instrumentation.DefaultSkinSearchLiveInstrumentedTest,eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuInstrumentedTest
             -Pandroid.testInstrumentationRunnerArguments.defaultSkinLiveSearchOptIn=true
             --stacktrace
       - name: Preserve instrumentation reports
