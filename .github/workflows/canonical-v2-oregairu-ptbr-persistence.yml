@@ -1,0 +1,50 @@
+name: Canonical V2 — Oregairu PT-BR persistence preflight
+on:
+  push:
+    branches: ['research/canonical-v2-reader-release-correlation-multilingual-20261202']
+    paths:
+      - '.github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py'
+      - '.github/workflows/canonical-v2-oregairu-ptbr-persistence.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable historical plan and exact Reader evidence
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46145136795 | jq -e '.head_sha=="6f5bd6d82929a679ac88b64feafa711cf9c98d54" and .status=="completed"'
+          gh api repos/$GH_REPO/actions/runs/46785275391 | jq -e '.head_sha=="d8b84d37ba465c072ed111fc2882523911fae2d5" and .conclusion=="success"'
+          while read -r dir run artifact name digest; do
+            gh api repos/$GH_REPO/actions/artifacts/$artifact | jq -e --argjson run "$run" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .workflow_run.id==$run and .name==$name and .digest==$digest'
+            gh api repos/$GH_REPO/actions/artifacts/$artifact/zip > "/tmp/$artifact.zip"
+            echo "$digest  /tmp/$artifact.zip" | sha256sum -c -
+            mkdir -p "inputs/$dir"
+            unzip -q "/tmp/$artifact.zip" -d "inputs/$dir"
+          done <<'EOF'
+          oregairu-prior-plan 46145136795 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
+          oregairu-matrix 46785275391 15557912858 canonical-v2-pending-matrix 675c317acd7acbed19fd405e5f5891af5c67d8a88302356812eb2442b5aba863
+          EOF
+      - name: Validate exact case and fail-closed contracts offline
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py --stage
+          python3 -m py_compile .github/scripts/run_canonical_v2_oregairu_ptbr_persistence.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: oregairu-ptbr-persistence-preflight
+          path: |
+            oregairu-ptbr-persistence/preflight.json
+            app/src/androidTest/assets/mangaall-fv30a-reading-*.json
+          if-no-files-found: error
+          retention-days: 90
