@@ -205,6 +205,27 @@ def summarize(facet,releases,total):
         releases=releases)
 
 
+
+def detail_diagnostic(body):
+    try:
+        data=body.get("data",{})
+        attrs=data.get("attributes",{})
+        rels=data.get("relationships",[])
+        credits=[]
+        for rel in rels:
+            if isinstance(rel,dict) and rel.get("type") in ("author","artist"):
+                name=(rel.get("attributes") or {}).get("name")
+                credits.append(dict(role=rel.get("type"),name=name))
+        return dict(
+            returnedId=data.get("id"),returnedType=data.get("type"),
+            titles=attrs.get("title"),altTitles=attrs.get("altTitles"),
+            links=attrs.get("links"),originalLanguage=attrs.get("originalLanguage"),
+            contentRating=attrs.get("contentRating"),credits=credits,
+        )
+    except (AttributeError,TypeError):
+        return dict(status="UNREADABLE_DETAIL")
+
+
 def audit(request):
     requests=0
     status,body=request("DETAIL",None)
@@ -216,7 +237,7 @@ def audit(request):
     try:
         work=parse_detail(body)
     except ValueError as exc:
-        return dict(caseId=CASE,hid="mangadex:"+HID,detailStatus="INVALID",detailError=str(exc),facets={},
+        return dict(caseId=CASE,hid="mangadex:"+HID,detailStatus="INVALID",detailError=str(exc),detailDiagnostic=detail_diagnostic(body),expectedLinks=EXPECTED_LINKS,facets={},
                     requests=requests,stopReason=str(exc),chapterBodies=0,imageRequests=0,
                     externalUrlRequests=0,mangaDotRequests=0,canonicalPromotions=0)
     facets={}
