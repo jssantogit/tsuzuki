@@ -16,6 +16,17 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `partial Boku no Hero title precedes unrelated results and alias-only prefix`() {
+        val main = CatalogItem("mal", "hero", "Boku no Hero Academia", format = CatalogItemFormat.MANGA)
+        val spinOff = main.copy(providerId = "smash", title = "Boku no Hero Academia Smash!!")
+        val unrelated = main.copy(providerId = "other", title = "Oumagadoki Doubutsuen")
+        val aliasOnly = unrelated.copy(providerId = "alias", titles = mapOf("alt" to "Boku no Hero companion"))
+        val rows = listOf(unrelated, aliasOnly, main, spinOff)
+        prioritizeCatalogSearchResults("Boku no hero", rows) shouldBe listOf(main, spinOff, aliasOnly, unrelated)
+        secondaryUnrelatedSearchResults("Boku no hero", rows) shouldBe listOf(unrelated)
+    }
+
+    @Test
     fun `repeated numbered Bangumi candidates move to secondary presentation only`() {
         secondaryNumberedSearchResults("Naruto", listOf(eight, sequel, naruto, nine)) shouldBe listOf(eight, nine)
         secondaryNumberedSearchResults("Naruto 08", listOf(eight, naruto, nine)) shouldBe emptyList()

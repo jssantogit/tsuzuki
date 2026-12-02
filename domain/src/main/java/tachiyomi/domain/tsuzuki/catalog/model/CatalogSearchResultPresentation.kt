@@ -3,10 +3,12 @@ package tachiyomi.domain.tsuzuki.catalog.model
 import java.text.Normalizer
 import java.util.Locale
 
+private val SEARCH_TITLE_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+
 private fun searchTitleKey(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFKC)
         .lowercase(Locale.ROOT)
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(SEARCH_TITLE_SEPARATORS, " ")
         .trim()
 
 private fun CatalogItem.searchNames(): List<String> = listOf(title) + titles.values
@@ -14,33 +16,39 @@ private fun CatalogItem.searchNames(): List<String> = listOf(title) + titles.val
 private fun CatalogItem.searchNameKeys(): Set<String> =
     searchNames().map(::searchTitleKey).filter(String::isNotBlank).toSet()
 
+private const val UNRELATED_SEARCH_RANK = 6
+
 private fun searchRelevance(key: String, item: CatalogItem): Int {
-    val names = item.searchNameKeys()
-    if (key in names) return 0
-    if (names.any { it.startsWith("$key ") }) return 1
+    val primary = setOf(searchTitleKey(item.title), searchTitleKey(item.preferredDisplayTitle()))
+    val aliases = item.searchNameKeys() - primary
+    if (key in primary) return 0
+    if (key in aliases) return 1
+    if (primary.any { it.startsWith("$key ") }) return 2
+    if (aliases.any { it.startsWith("$key ") }) return 3
     val words = key.split(' ').filter(String::isNotBlank)
-    if (words.isNotEmpty() && names.any { name ->
-            val tokens = name.split(' ')
-            words.all { word -> tokens.any { it == word || (word.length >= 3 && it.startsWith(word)) } }
+    fun matchesWords(name: String): Boolean {
+        val tokens = name.split(' ')
+        return words.isNotEmpty() && words.all { word ->
+            tokens.any { it == word || (word.length >= 3 && it.startsWith(word)) }
         }
-    ) {
-        return 2
     }
-    return 3
+    if (primary.any(::matchesWords)) return 4
+    if (aliases.any(::matchesWords)) return 5
+    return UNRELATED_SEARCH_RANK
 }
 
 /** Results without title/alias support stay accessible separately, not mixed with the main list. */
 fun secondaryUnrelatedSearchResults(query: String, items: List<CatalogItem>): List<CatalogItem> {
     val key = searchTitleKey(query)
     if (key.isBlank()) return emptyList()
-    return items.filter { searchRelevance(key, it) == 3 }
+    return items.filter { searchRelevance(key, it) == UNRELATED_SEARCH_RANK }
 }
 
-/** Stable relevance order, independent of provider ranking and completion order. */
+/** Stable relevance order. Normalize each row once, not once per sort comparison. */
 fun prioritizeCatalogSearchResults(query: String?, items: List<CatalogItem>): List<CatalogItem> {
     val key = searchTitleKey(query.orEmpty())
     if (key.isEmpty()) return items
-    return items.sortedBy { searchRelevance(key, it) }
+    return items.map { searchRelevance(key, it) to it }.sortedBy { it.first }.map { it.second }
 }
 
 private val NUMBERED_SUFFIX = Regex("\\s*\\(\\s*([0-9]{1,3})\\s*\\)\\s*$")
@@ -137,31 +145,38 @@ private fun sharesSearchName(left: CatalogItem, right: CatalogItem): Boolean =
  * but a known year/format conflict can never be used to suppress a different work.
  */
 internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List<Int>> {
-    val groups = mutableListOf<MutableList<Int>>()
-    items.indices.forEach { index ->
-        val item = items[index]
-        if (item.format == CatalogItemFormat.UNKNOWN || item.searchNameKeys().isEmpty()) return@forEach
-        val matching = groups.indices.filter { groupIndex ->
-            groups[groupIndex].any { other ->
-                val peer = items[other]
-                val year = item.searchYear()
-                val peerYear = peer.searchYear()
-                item.format == peer.format &&
-                    (year == null || peerYear == null || year == peerYear) &&
-                    sharesSearchName(item, peer)
-            }
+    val parents = IntArray(items.size) { it }
+    fun root(index: Int): Int {
+        var current = index
+        while (parents[current] != current) {
+            parents[current] = parents[parents[current]]
+            current = parents[current]
         }
-        if (matching.isEmpty()) {
-            groups += mutableListOf(index)
-        } else {
-            val first = groups[matching.first()]
-            first += index
-            matching.drop(1).asReversed().forEach { other ->
-                first += groups.removeAt(other)
+        return current
+    }
+    fun join(left: Int, right: Int) {
+        val a = root(left)
+        val b = root(right)
+        if (a != b) parents[maxOf(a, b)] = minOf(a, b)
+    }
+
+    // Exact aliases form a candidate graph, not an identity decision. Cache
+    // normalized names once and compare only rows that share an actual alias.
+    val years = items.map { it.searchYear() }
+    val buckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
+    items.forEachIndexed { index, item ->
+        if (item.format == CatalogItemFormat.UNKNOWN) return@forEachIndexed
+        item.searchNameKeys().forEach { name ->
+            val peers = buckets.getOrPut(item.format to name) { mutableListOf() }
+            val year = years[index]
+            peers.forEach { peer ->
+                val peerYear = years[peer]
+                if (year == null || peerYear == null || year == peerYear) join(index, peer)
             }
+            peers += index
         }
     }
-    return groups.map { it.sorted() }.filter { indices ->
+    return items.indices.groupBy(::root).values.filter { indices ->
         indices.map { items[it].provider }.distinct().size > 1
     }
 }

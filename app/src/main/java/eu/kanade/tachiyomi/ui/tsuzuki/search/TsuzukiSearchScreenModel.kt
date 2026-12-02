@@ -9,7 +9,9 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -26,6 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -34,6 +37,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
@@ -98,6 +102,7 @@ class TsuzukiSearchScreenModel(
     private val searchPreferences: TsuzukiSearchPreferences,
     private val materializeCanonicalTitleFromCatalog: MaterializeCanonicalTitleFromCatalog,
     private val addCatalogItemToLibrary: AddCatalogItemToLibrary,
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<SearchState>(SearchState.Loading)
@@ -145,61 +150,70 @@ class TsuzukiSearchScreenModel(
 
             _state.value = SearchState.Loading
             try {
-                val baseItems = searchIntegrations.executeBaseProgressively(
-                    query = CatalogQuery(query = normalized),
-                ) { partialItems ->
-                    if (generation == operationGeneration && partialItems.isNotEmpty()) {
-                        _state.value =
-                            SearchState.Results(normalized, collapseCorroboratedSearchDuplicates(partialItems))
+                // Keep provider decoding, normalization, identity reconciliation and ratings
+                // projection off the UI thread. Only immutable snapshots cross back to Main.
+                withContext(computationDispatcher) {
+                    suspend fun publishResults(items: List<CatalogItem>) {
+                        val ordered = prioritizeCatalogSearchResults(normalized, items)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (generation == operationGeneration) {
+                                _state.value = SearchState.Results(normalized, ordered)
+                            }
+                        }
                     }
-                }
-                if (generation != operationGeneration) return@launch
-                if (baseItems.isEmpty()) {
-                    _state.value = SearchState.Empty(normalized)
-                    return@launch
-                }
 
-                // Native details and ratings are independent. Each publication revalidates
-                // the same stable native rows against all evidence received so far.
-                coroutineScope {
-                    val candidates = baseItems.toMutableList()
-                    var details = SearchDuplicateEvidence()
-                    val publicationGate = Mutex()
-                    var ratingsStarted = false
-                    fun publish() {
-                        if (generation != operationGeneration) return
-                        val rows = if (ratingsStarted) {
-                            searchIntegrations.consolidateEnrichedResults(candidates)
-                        } else {
-                            candidates.toList()
-                        }
-                        _state.value = SearchState.Results(
-                            normalized,
-                            searchIntegrations.projectSearchResults(rows, details),
-                        )
-                    }
-                    publish()
-                    launch {
-                        val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems)
-                        publicationGate.withLock {
-                            details = fetched
-                            publish()
+                    val baseItems = searchIntegrations.executeBaseProgressively(
+                        query = CatalogQuery(query = normalized),
+                    ) { partialItems ->
+                        if (partialItems.isNotEmpty()) {
+                            publishResults(collapseCorroboratedSearchDuplicates(partialItems))
                         }
                     }
-                    val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
-                        if (generation != operationGeneration || index !in candidates.indices) {
-                            return@enrichRatingsProgressively
+                    if (baseItems.isEmpty()) {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (generation == operationGeneration) {
+                                _state.value = SearchState.Empty(normalized)
+                            }
+                        }
+                        return@withContext
+                    }
+
+                    // Native details and ratings remain independent. Serialize evidence updates;
+                    // never mutate the published list and never reorder the native candidate indices.
+                    coroutineScope {
+                        val candidates = baseItems.toMutableList()
+                        var details = SearchDuplicateEvidence()
+                        val publicationGate = Mutex()
+                        var ratingsStarted = false
+                        suspend fun publish() {
+                            val rows = if (ratingsStarted) {
+                                searchIntegrations.consolidateEnrichedResults(candidates)
+                            } else {
+                                candidates.toList()
+                            }
+                            publishResults(searchIntegrations.projectSearchResults(rows, details))
+                        }
+                        publish()
+                        launch {
+                            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems)
+                            publicationGate.withLock {
+                                details = fetched
+                                publish()
+                            }
+                        }
+                        val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
+                            if (index !in candidates.indices) return@enrichRatingsProgressively
+                            publicationGate.withLock {
+                                candidates[index] = item
+                                ratingsStarted = true
+                                publish()
+                            }
                         }
                         publicationGate.withLock {
-                            candidates[index] = item
+                            enriched.forEachIndexed { index, item -> candidates[index] = item }
                             ratingsStarted = true
                             publish()
                         }
-                    }
-                    publicationGate.withLock {
-                        enriched.forEachIndexed { index, item -> candidates[index] = item }
-                        ratingsStarted = true
-                        publish()
                     }
                 }
             } catch (error: CancellationException) {

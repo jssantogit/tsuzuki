@@ -66,6 +66,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
 
         dispatcher.scheduler.runCurrent()
@@ -125,6 +126,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
 
         advanceUntilIdle()
@@ -207,6 +209,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
 
         advanceUntilIdle()
@@ -264,6 +267,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
         dispatcher.scheduler.runCurrent()
 
@@ -332,6 +336,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
         dispatcher.scheduler.runCurrent()
         val operation = model.search("Naruto")
@@ -413,6 +418,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
         dispatcher.scheduler.runCurrent()
         val operation = model.search("Naruto")
@@ -476,6 +482,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
 
         dispatcher.scheduler.runCurrent()
@@ -549,6 +556,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
 
         dispatcher.scheduler.runCurrent()
@@ -607,6 +615,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
 
         dispatcher.scheduler.runCurrent()
@@ -631,6 +640,7 @@ class TsuzukiSearchScreenModelTest {
                 mockk(relaxed = true),
             ),
             addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
         )
         advanceUntilIdle()
 
