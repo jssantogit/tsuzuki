@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -624,6 +625,7 @@ private fun CollectionCard(
     onOpen: () -> Unit,
 ) {
     val collection = graph.collection
+    val coverFile = rememberCollectionArtworkFile(collection.coverAssetId)
     val colors = defaultSkinColors()
     val editAction = if (collection.origin == CollectionOrigin.USER) {
         listOf(
@@ -707,12 +709,16 @@ private fun CollectionCard(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = CollectionStackIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = colors.secondary,
-                    )
+                    if (coverFile != null) {
+                        CollectionArtworkImage(coverFile, Modifier.fillMaxWidth().height(100.dp))
+                    } else {
+                        Icon(
+                            imageVector = CollectionStackIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            tint = colors.secondary,
+                        )
+                    }
                     Box(Modifier.align(Alignment.TopEnd)) { CollectionsAdminReorderHandle(reorderHandleModifier) }
                 }
                 identity()
@@ -723,12 +729,16 @@ private fun CollectionCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = CollectionStackIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                    tint = colors.secondary,
-                )
+                if (coverFile != null) {
+                    CollectionArtworkImage(coverFile, Modifier.size(48.dp))
+                } else {
+                    Icon(
+                        imageVector = CollectionStackIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                        tint = colors.secondary,
+                    )
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),

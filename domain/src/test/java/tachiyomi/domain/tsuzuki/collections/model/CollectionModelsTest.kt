@@ -11,6 +11,14 @@ import tachiyomi.domain.tsuzuki.collections.query.QueryValue
 class CollectionModelsTest {
 
     @Test
+    fun `cover references contain only a stable lowercase sha256 identifier`() {
+        isCollectionArtworkId("a".repeat(64)) shouldBe true
+        isCollectionArtworkId("../secret") shouldBe false
+        isCollectionArtworkId("content://image") shouldBe false
+        isCollectionArtworkId("A".repeat(64)) shouldBe false
+    }
+
+    @Test
     fun `folder preserves nested parent relationship`() {
         val folder = CollectionFolder(
             id = "child",

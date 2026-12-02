@@ -1681,4 +1681,9 @@
     <string name="tsuzuki_catalog_genre_magical_girls">Magical girls</string>
     <string name="tsuzuki_catalog_genre_music">Music</string>
     <string name="tsuzuki_catalog_genre_otaku_culture">Otaku culture</string>
+    <string name="tsuzuki_collection_cover_label">Cover</string>
+    <string name="tsuzuki_collection_cover_choose">Choose image</string>
+    <string name="tsuzuki_collection_cover_remove">Remove cover</string>
+    <string name="tsuzuki_collection_cover_loading">Importing image…</string>
+    <string name="tsuzuki_collection_cover_error">Unable to import this image. Choose a JPEG, PNG or WebP up to 8 MB.</string>
 </resources>

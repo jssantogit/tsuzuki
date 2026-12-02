@@ -1005,4 +1005,9 @@
     <string name="tsuzuki_catalog_genre_magical_girls">Raparigas mágicas</string>
     <string name="tsuzuki_catalog_genre_music">Música</string>
     <string name="tsuzuki_catalog_genre_otaku_culture">Cultura otaku</string>
+    <string name="tsuzuki_collection_cover_label">Capa</string>
+    <string name="tsuzuki_collection_cover_choose">Escolher imagem</string>
+    <string name="tsuzuki_collection_cover_remove">Remover capa</string>
+    <string name="tsuzuki_collection_cover_loading">A importar imagem…</string>
+    <string name="tsuzuki_collection_cover_error">Não foi possível importar a imagem. Escolha JPEG, PNG ou WebP até 8 MB.</string>
 </resources>

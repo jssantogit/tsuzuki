@@ -73,6 +73,7 @@ internal fun CollectionEditorScreen(
     onClose: () -> Unit,
 ) {
     val collection = graph?.collection
+    val artwork = rememberCollectionArtworkPicker(collection?.coverAssetId)
     var title by remember(collection?.id) { mutableStateOf(collection?.title.orEmpty()) }
     var draftFolders by remember(collection?.id) { mutableStateOf(emptyList<DraftFolderEntry>()) }
     var folderEditor by remember(collection?.id) { mutableStateOf<CollectionFolderEditorRoute?>(null) }
@@ -222,14 +223,15 @@ internal fun CollectionEditorScreen(
                 MR.strings.tsuzuki_collections_admin_create_collection
             },
         ),
-        footerEnabled = title.isNotBlank(),
+        footerEnabled = title.isNotBlank() && !artwork.busy,
         onFooterClick = {
             if (persistentMode) {
-                if (title.trim() != collection.title) {
+                if (title.trim() != collection.title || artwork.assetId != collection.coverAssetId) {
                     onAction(
                         CollectionsAction.RenameCollection(
                             collection = collection,
                             title = title.trim(),
+                            coverAssetId = artwork.assetId,
                         ),
                     )
                 }
@@ -238,6 +240,7 @@ internal fun CollectionEditorScreen(
                     CollectionsAction.CreateCollection(
                         title = title.trim(),
                         folders = draftFolders.map(DraftFolderEntry::draft),
+                        coverAssetId = artwork.assetId,
                     ),
                 )
             }
@@ -258,11 +261,14 @@ internal fun CollectionEditorScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "basic") {
-                CollectionsAdminNameField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = stringResource(MR.strings.tsuzuki_collections_admin_collection_name),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CollectionsAdminNameField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = stringResource(MR.strings.tsuzuki_collections_admin_collection_name),
+                    )
+                    CollectionArtworkEditor(artwork)
+                }
             }
 
             item(key = "folders_header") {
@@ -404,6 +410,7 @@ internal fun FolderEditorScreen(
     val editingPersisted = existing != null
     val creatingPersisted = existing == null && collectionId != null && onSubmitDraft == null
     val titleSeed = existing?.folder?.title ?: initialDraft?.title.orEmpty()
+    val artwork = rememberCollectionArtworkPicker(existing?.folder?.coverAssetId ?: initialDraft?.coverAssetId)
     var title by remember(existing?.folder?.id, initialDraft) { mutableStateOf(titleSeed) }
     var draftLists by remember(existing?.folder?.id, initialDraft) {
         mutableStateOf(
@@ -511,16 +518,17 @@ internal fun FolderEditorScreen(
                 MR.strings.tsuzuki_collections_admin_create_folder
             },
         ),
-        footerEnabled = title.isNotBlank(),
+        footerEnabled = title.isNotBlank() && !artwork.busy,
         onFooterClick = {
             val normalizedTitle = title.trim()
             when {
                 editingPersisted -> {
-                    if (normalizedTitle != existing.folder.title) {
+                    if (normalizedTitle != existing.folder.title || artwork.assetId != existing.folder.coverAssetId) {
                         onAction(
                             CollectionsAction.RenameFolder(
                                 folder = existing.folder,
                                 title = normalizedTitle,
+                                coverAssetId = artwork.assetId,
                             ),
                         )
                     }
@@ -533,6 +541,7 @@ internal fun FolderEditorScreen(
                             parentFolderId = parentFolderId,
                             title = normalizedTitle,
                             lists = draftLists.map(DraftListEntry::draft),
+                            coverAssetId = artwork.assetId,
                         ),
                     )
                 }
@@ -542,6 +551,7 @@ internal fun FolderEditorScreen(
                         CollectionFolderDraft(
                             title = normalizedTitle,
                             lists = draftLists.map(DraftListEntry::draft),
+                            coverAssetId = artwork.assetId,
                         ),
                     )
                 }
@@ -563,12 +573,13 @@ internal fun FolderEditorScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item(key = "basic") {
-                Column(Modifier.padding(bottom = 10.dp)) {
+                Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     CollectionsAdminNameField(
                         value = title,
                         onValueChange = { title = it },
                         label = stringResource(MR.strings.tsuzuki_collections_admin_folder_name),
                     )
+                    CollectionArtworkEditor(artwork)
                 }
             }
 

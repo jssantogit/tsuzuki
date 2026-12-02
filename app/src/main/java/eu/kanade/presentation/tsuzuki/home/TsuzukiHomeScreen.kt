@@ -51,6 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
+import eu.kanade.presentation.tsuzuki.collections.CollectionArtworkImage
+import eu.kanade.presentation.tsuzuki.collections.rememberCollectionArtworkFile
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -443,13 +445,20 @@ private fun CollectionHomeSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            text = section.title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.foreground,
+        val collectionCover = rememberCollectionArtworkFile(section.coverAssetId)
+        Row(
             modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            collectionCover?.let { CollectionArtworkImage(it, Modifier.size(32.dp)) }
+            Text(
+                text = section.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.foreground,
+            )
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = DefaultSkinSpacing.PageHorizontal),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -458,6 +467,7 @@ private fun CollectionHomeSection(
                 items = section.folders,
                 key = { folder -> folder.folderId },
             ) { folder ->
+                val coverFile = rememberCollectionArtworkFile(folder.coverAssetId)
                 // The tile is the editorial surface, not an icon nested in a second card.
                 Box(
                     modifier = Modifier.width(188.dp)
@@ -468,14 +478,18 @@ private fun CollectionHomeSection(
                                 listOf(colors.surfaceMuted, colors.surface),
                             ),
                         )
-                        .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })
-                        .padding(16.dp),
+                        .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) }),
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (coverFile != null) {
+                        CollectionArtworkImage(coverFile, Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)))
+                    }
                     Text(
                         text = folder.title,
+                        modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.foreground,
+                        color = if (coverFile != null) Color.White else colors.foreground,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         maxLines = 3,

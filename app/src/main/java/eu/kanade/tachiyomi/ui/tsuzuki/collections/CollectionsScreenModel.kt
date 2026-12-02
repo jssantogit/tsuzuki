@@ -78,14 +78,20 @@ data class CollectionListDraft(
 data class CollectionFolderDraft(
     val title: String,
     val lists: List<CollectionListDraft> = emptyList(),
+    val coverAssetId: String? = null,
 )
 
 sealed interface CollectionsAction {
     data class CreateCollection(
         val title: String,
         val folders: List<CollectionFolderDraft> = emptyList(),
+        val coverAssetId: String? = null,
     ) : CollectionsAction
-    data class RenameCollection(val collection: TsuzukiCollection, val title: String) : CollectionsAction
+    data class RenameCollection(
+        val collection: TsuzukiCollection,
+        val title: String,
+        val coverAssetId: String? = collection.coverAssetId,
+    ) : CollectionsAction
     data class DuplicateCollection(val collectionId: String) : CollectionsAction
     data class DeleteCollection(val collectionId: String) : CollectionsAction
     data class ReorderCollections(val orderedCollectionIds: List<String>) : CollectionsAction
@@ -95,9 +101,14 @@ sealed interface CollectionsAction {
         val parentFolderId: String?,
         val title: String,
         val lists: List<CollectionListDraft> = emptyList(),
+        val coverAssetId: String? = null,
     ) : CollectionsAction
 
-    data class RenameFolder(val folder: CollectionFolder, val title: String) : CollectionsAction
+    data class RenameFolder(
+        val folder: CollectionFolder,
+        val title: String,
+        val coverAssetId: String? = folder.coverAssetId,
+    ) : CollectionsAction
     data class DeleteFolder(val folderId: String) : CollectionsAction
     data class MoveFolder(val folder: CollectionFolder, val delta: Long) : CollectionsAction
     data class ReorderFolders(
@@ -303,8 +314,8 @@ class CollectionsScreenModel(
 
     fun dispatch(action: CollectionsAction) {
         when (action) {
-            is CollectionsAction.CreateCollection -> createCollection(action.title, action.folders)
-            is CollectionsAction.RenameCollection -> renameCollection(action.collection, action.title)
+            is CollectionsAction.CreateCollection -> createCollection(action.title, action.folders, action.coverAssetId)
+            is CollectionsAction.RenameCollection -> renameCollection(action.collection, action.title, action.coverAssetId)
             is CollectionsAction.DuplicateCollection -> duplicateCollection(action.collectionId)
             is CollectionsAction.DeleteCollection -> deleteCollection(action.collectionId)
             is CollectionsAction.ReorderCollections -> reorderCollections(action.orderedCollectionIds)
@@ -313,8 +324,9 @@ class CollectionsScreenModel(
                 parentFolderId = action.parentFolderId,
                 title = action.title,
                 lists = action.lists,
+                coverAssetId = action.coverAssetId,
             )
-            is CollectionsAction.RenameFolder -> renameFolder(action.folder, action.title)
+            is CollectionsAction.RenameFolder -> renameFolder(action.folder, action.title, action.coverAssetId)
             is CollectionsAction.DeleteFolder -> deleteFolder(action.folderId)
             is CollectionsAction.MoveFolder -> moveFolder(action.folder, action.delta)
             is CollectionsAction.ReorderFolders -> reorderFolders(
@@ -469,6 +481,7 @@ class CollectionsScreenModel(
     fun createCollection(
         title: String,
         folders: List<CollectionFolderDraft>,
+        coverAssetId: String? = null,
     ) = launchAction {
         val nextOrder = currentCollections()
             .maxOfOrNull { it.collection.sortOrder }
@@ -477,12 +490,14 @@ class CollectionsScreenModel(
         val collection = manager.createUserCollection(
             title = title,
             sortOrder = nextOrder,
+            coverAssetId = coverAssetId,
         )
         folders.forEachIndexed { folderIndex, folderDraft ->
             val folder = manager.createUserFolder(
                 collectionId = collection.id,
                 title = folderDraft.title,
                 sortOrder = folderIndex.toLong(),
+                coverAssetId = folderDraft.coverAssetId,
             )
             folderDraft.lists.forEachIndexed { listIndex, listDraft ->
                 manager.createUserList(
@@ -502,8 +517,11 @@ class CollectionsScreenModel(
     fun renameCollection(
         collection: TsuzukiCollection,
         title: String,
+        coverAssetId: String? = collection.coverAssetId,
     ) = launchAction {
-        manager.updateUserCollection(collection.copy(title = title))
+        val current = requireNotNull(store.getCollection(collection.id))
+        require(current.deletedAt == null)
+        manager.updateUserCollection(current.copy(title = title, coverAssetId = coverAssetId))
     }
 
     fun duplicateCollection(collectionId: String) = launchAction {
@@ -526,6 +544,7 @@ class CollectionsScreenModel(
         parentFolderId: String?,
         title: String,
         lists: List<CollectionListDraft>,
+        coverAssetId: String? = null,
     ) = launchAction {
         val collection = currentCollections().first { it.collection.id == collectionId }
         val siblingMax = collection.folders
@@ -538,6 +557,7 @@ class CollectionsScreenModel(
             title = title,
             sortOrder = siblingMax + 1,
             parentFolderId = parentFolderId,
+            coverAssetId = coverAssetId,
         )
         lists.forEachIndexed { index, listDraft ->
             manager.createUserList(
@@ -556,8 +576,11 @@ class CollectionsScreenModel(
     fun renameFolder(
         folder: CollectionFolder,
         title: String,
+        coverAssetId: String? = folder.coverAssetId,
     ) = launchAction {
-        manager.updateUserFolder(folder.copy(title = title))
+        val current = requireNotNull(store.getFolder(folder.id))
+        require(current.deletedAt == null)
+        manager.updateUserFolder(current.copy(title = title, coverAssetId = coverAssetId))
     }
 
     fun deleteFolder(folderId: String) = launchAction {
