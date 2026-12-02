@@ -1,0 +1,52 @@
+name: Canonical V2 — No Game No Life exact four-language coverage
+on:
+  push:
+    branches: ['research/canonical-v2-pending-matrix-20261201']
+    paths: ['.github/scripts/audit_mangadex_ngnl_facets.py', '.github/workflows/canonical-v2-ngnl-facets.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify previously observed exact HID and scoped rating
+        run: |
+          set -euo pipefail
+          gh api repos/$GH_REPO/actions/runs/46887402453 | jq -e '.head_sha=="c4bd62aa4070476b5958468b7d7f42d1358aa3a1" and .conclusion=="success"'
+          gh api repos/$GH_REPO/actions/artifacts/15606452411 | jq -e '.expired==false and .workflow_run.id==46887402453 and .name=="missing-dex-hids" and .digest=="sha256:63b42d7907d3965d27dead85eda0477e289823799863a40ff2f46db581ce788c"'
+          gh api repos/$GH_REPO/actions/artifacts/15606452411/zip > /tmp/prior.zip
+          echo '63b42d7907d3965d27dead85eda0477e289823799863a40ff2f46db581ce788c  /tmp/prior.zip' | sha256sum -c -
+          mkdir -p inputs/prior
+          unzip -q /tmp/prior.zip -d inputs/prior
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          doc = json.loads(Path("inputs/prior/missing-dex-hids.json").read_bytes())
+          case, = [x for x in doc["cases"] if x["caseId"] == "fv30c-01"]
+          candidate, = case["candidates"]
+          item = candidate["metadata"]
+          assert item["hid"] == "mangadex:eb57cab2-b5bf-4317-9928-7215921a74d2"
+          assert item["contentRating"] == "suggestive"
+          assert item["originalLanguage"] == "ja"
+          assert item["catalogLinks"] == {"al":"78397","kt":"5923","mal":"48397"}
+          assert candidate["exactAlias"] and candidate["editionBinding"] == "NOT_ESTABLISHED"
+          assert case["canonicalPromotion"] is False
+          PY
+      - name: Validate metadata-only pagination and source isolation
+        run: python3 .github/scripts/audit_mangadex_ngnl_facets.py --selftest
+      - name: Audit exact four facets without image or external URL requests
+        run: python3 .github/scripts/audit_mangadex_ngnl_facets.py --metadata-only
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: ngnl-exact-facet-coverage
+          path: ngnl-facet-report.json
+          if-no-files-found: error
