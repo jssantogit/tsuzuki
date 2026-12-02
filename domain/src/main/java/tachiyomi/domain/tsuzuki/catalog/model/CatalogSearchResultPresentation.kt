@@ -73,12 +73,20 @@ fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<Catalog
     val suppressed = mutableSetOf<Int>()
     val groups = searchDuplicateCandidateGroups(items)
     groups.forEach { indices ->
-        val compatible = indices.indices.all { left ->
-            (left + 1 until indices.size).all { right ->
-                corroboratesSearchDuplicate(items[indices[left]], items[indices[right]])
+        val candidates = indices.map { items[it] }
+        // Require one directly corroborated anchor, not an arbitrary chain of weak matches.
+        // Sparse peers need not corroborate one another, but no pair may contradict.
+        val compatible = candidates.indices.all { left ->
+            (left + 1 until candidates.size).all { right ->
+                !contradictsSearchDuplicate(candidates[left], candidates[right])
             }
         }
-        if (compatible) suppressed.addAll(indices.drop(1))
+        val anchored = candidates.indices.any { anchor ->
+            candidates.indices.all { peer ->
+                anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer])
+            }
+        }
+        if (compatible && anchored) suppressed.addAll(indices.drop(1))
     }
     return items.filterIndexed { index, _ -> index !in suppressed }
 }
@@ -101,23 +109,37 @@ internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List
 private fun searchCreatorKey(value: String): String =
     searchTitleKey(value).split(' ').filter(String::isNotBlank).sorted().joinToString(" ")
 
-private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
-    if (left.provider == right.provider) return false
+private fun CatalogItem.searchCreators(): Set<String> =
+    (authors + artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
+
+private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+    if (left.provider == right.provider) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)
     val rightIds = right.externalIds + (right.provider to right.providerId)
-    if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return false
+    if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
 
-    val leftCreators = (left.authors + left.artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
-    val rightCreators = (right.authors + right.artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
-    val sharedCreator = leftCreators.intersect(rightCreators).isNotEmpty()
-    if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() && !sharedCreator) return false
+    val leftCreators = left.searchCreators()
+    val rightCreators = right.searchCreators()
+    if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() &&
+        leftCreators.intersect(rightCreators).isEmpty()
+    ) {
+        return true
+    }
+    val leftDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
+    val rightDate = right.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
+    return leftDate != null && rightDate != null && leftDate != rightDate
+}
 
+private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+    if (contradictsSearchDuplicate(left, right)) return false
+    val sharedCreator = left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
     val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
     val fullDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     val sameDate = fullDate != null && fullDate == right.startDate
-    val sameCounts = left.chapterCount?.let { it > 0 && it == right.chapterCount } == true &&
-        left.volumeCount?.let { it > 0 && it == right.volumeCount } == true
-    return sharedCreator || sameCover || sameDate || sameCounts
+    val sameChapters = left.chapterCount?.let { it > 0 && it == right.chapterCount } == true
+    val sameVolumes = left.volumeCount?.let { it > 0 && it == right.volumeCount } == true
+    return sharedCreator || sameCover || (sameDate && (sameChapters || sameVolumes)) ||
+        (sameChapters && sameVolumes)
 }
 
 private val FULL_SEARCH_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -174,7 +196,9 @@ private fun acceptsNativeSearchEvidence(
     val responseDate = response.startDate
     if (originalDate != null && responseDate != null &&
         !originalDate.startsWith(responseDate) && !responseDate.startsWith(originalDate)
-    ) return false
+    ) {
+        return false
+    }
 
     val responseIds = response.externalIds + (response.provider to response.providerId)
     if (response.externalIds[response.provider]?.let { it != response.providerId } == true) return false
@@ -182,7 +206,9 @@ private fun acceptsNativeSearchEvidence(
             val ids = peer.externalIds + (peer.provider to peer.providerId)
             responseIds.any { (provider, id) -> ids[provider]?.let { it != id } == true }
         }
-    ) return false
+    ) {
+        return false
+    }
 
     val originalCreators = (item.authors + item.artists).map(::searchCreatorKey).filter(String::isNotBlank)
     val responseCreators = (response.authors + response.artists).map(::searchCreatorKey).filter(String::isNotBlank)

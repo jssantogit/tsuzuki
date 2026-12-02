@@ -88,4 +88,54 @@ class CatalogSearchResultPresentationTest {
         collapseCorroboratedSearchDuplicates(listOf(kitsu, missing, shikimori)) shouldBe
             listOf(kitsu, missing, shikimori)
     }
+
+    @Test
+    fun `observed live Naruto rows consolidate around independent complementary evidence`() {
+        val kitsu = naruto.copy(
+            provider = "kitsu",
+            providerId = "35",
+            startDate = "1999-09-21",
+            chapterCount = 700,
+            volumeCount = 72,
+            externalIds = mapOf("mal" to "11"),
+        )
+        val mangaUpdates = naruto.copy(
+            provider = "mangaupdates",
+            providerId = "17360452316",
+            startDate = "1999",
+        )
+        val shikimori = naruto.copy(
+            provider = "shikimori",
+            providerId = "11",
+            startDate = "1999-09-21",
+            chapterCount = 700,
+            authors = listOf("Masashi Kishimoto"),
+            artists = listOf("Masashi Kishimoto"),
+        )
+        val native = mangaUpdates.copy(authors = listOf("Kishimoto Masashi", "KISHIMOTO Masashi"))
+        val details = mapOf((mangaUpdates.provider to mangaUpdates.providerId) to native)
+        val rows = listOf(kitsu, mangaUpdates, shikimori)
+        collapseCorroboratedSearchDuplicates(rows) shouldBe rows
+        rows.indices.forEach { first ->
+            val rotated = rows.drop(first) + rows.take(first)
+            val projected = applySearchDuplicateEvidence(rotated, details, collapse = true)
+            projected.size shouldBe 1
+            projected.single().providerId shouldBe rotated.first().providerId
+            projected.single().externalIds shouldBe rotated.first().externalIds
+        }
+        val contradictory = mangaUpdates.copy(externalIds = mapOf("mal" to "999"))
+        val badRows = listOf(kitsu, contradictory, shikimori)
+        applySearchDuplicateEvidence(badRows, details, collapse = true).size shouldBe 3
+
+        val incompleteAnchor = shikimori.copy(chapterCount = null)
+        val incompleteRows = listOf(kitsu, mangaUpdates, incompleteAnchor)
+        applySearchDuplicateEvidence(incompleteRows, details, collapse = true).size shouldBe 3
+
+        val wrongCreator = native.copy(authors = listOf("Other Creator"))
+        applySearchDuplicateEvidence(
+            rows,
+            mapOf((mangaUpdates.provider to mangaUpdates.providerId) to wrongCreator),
+            collapse = true,
+        ).size shouldBe 3
+    }
 }
