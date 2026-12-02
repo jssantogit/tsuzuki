@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.instrumentation
 
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.kanade.tachiyomi.App
@@ -61,6 +62,7 @@ class DefaultSkinSearchLiveInstrumentedTest {
         )
         val queries = listOf("Naruto", "Bleach", "One Piece")
         val failures = mutableListOf<String>()
+        val receipts = mutableListOf<String>()
         for (providers in profiles) {
             for (query in queries) {
                 val outcomes = ConcurrentHashMap<String, Int>()
@@ -95,6 +97,14 @@ class DefaultSkinSearchLiveInstrumentedTest {
                     "|providers=${outcomes.toSortedMap()}|base=${base.size}|details=${details.size}" +
                     "|projected=${projected.size}|secondary=${secondary.size}|exactManga=$exact"
                 instrument.sendStatus(1, Bundle().apply { putString("stream", "$line\n") })
+                Log.i("DefaultSkinLive", line)
+                receipts += line
+                base.filter { it.isExactManga(query) }.forEach { row ->
+                    val native = details[row.provider to row.providerId]
+                    val facts = "$profile/$query base=${row.evidenceSummary()} native=${native?.evidenceSummary() ?: "not-returned"}"
+                    Log.i("DefaultSkinLive", facts)
+                    receipts += facts
+                }
                 if (!complete || exact != 1) failures += "$profile/$query: incomplete=${!complete}, exactManga=$exact"
                 assertTrue("Presentation cannot introduce a new native identity", projected.all { result ->
                     base.any { it.provider == result.provider && it.providerId == result.providerId }
@@ -102,8 +112,25 @@ class DefaultSkinSearchLiveInstrumentedTest {
                 delay(1_000L)
             }
         }
-        assertTrue("Incomplete profiles or unresolved exact-title rows: $failures", failures.isEmpty())
+        assertTrue(
+            "Incomplete profiles or unresolved exact-title rows: $failures\n${receipts.joinToString("\n")}",
+            failures.isEmpty(),
+        )
     }
+
+    private fun CatalogItem.evidenceSummary(): String =
+        listOf(
+            "owner=$provider:$providerId",
+            "title=${title.take(120)}",
+            "aliases=${titles.values.take(8).map { it.take(120) }}",
+            "format=$format",
+            "date=$startDate",
+            "authors=${authors.take(8).map { it.take(120) }}",
+            "artists=${artists.take(8).map { it.take(120) }}",
+            "chapters=$chapterCount",
+            "volumes=$volumeCount",
+            "externalIds=$externalIds",
+        ).joinToString(";")
 
     private fun CatalogItem.isExactManga(query: String): Boolean =
         format == CatalogItemFormat.MANGA && (listOf(title) + titles.values).any { key(it) == key(query) }
