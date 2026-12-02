@@ -342,9 +342,13 @@ class CanonicalV2ExactDexReaderInstrumentedTest {
                             outcome = "BITMAP_FAILED"
                             val stream = requireNotNull(page.stream)
                             val bitmap = stream.invoke().use { source ->
-                                BitmapFactory.decodeStream(source, null, BitmapFactory.Options().apply {
-                                    inSampleSize = 8
-                                })
+                                BitmapFactory.decodeStream(
+                                    source,
+                                    null,
+                                    BitmapFactory.Options().apply {
+                                        inSampleSize = 8
+                                    },
+                                )
                             }
                             if (bitmap != null) {
                                 try {
