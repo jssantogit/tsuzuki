@@ -3890,6 +3890,17 @@ class CollectProviderReadingEvidenceTest {
     @Test
     fun `MangaDex-only research never schedules a MangaDot lookup in either facet`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("kitsu")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Verified Author"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
         for (facet in listOf("en", "pt-br")) {
             val cursors = mutableListOf<String>()
             val collector = CollectProviderReadingEvidence(
@@ -3907,6 +3918,7 @@ class CollectProviderReadingEvidenceTest {
                 bindingRepository = MemoryBindingRepository(),
                 evidenceAdapter = ProviderChapterEvidenceAdapter(),
                 clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
                 nativeMangaDotPortfolioResearch = true,
                 researchSourceIds = setOf("mangadex"),
             )
