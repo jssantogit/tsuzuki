@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from run_mangaall_malkitsu30 import stage_mal_client_id
+from mangaall_reader_release_evidence import collect_inventory_evidence
 from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
     collect_ranges, collect_lookup_failures, collect_reader_failures,
@@ -46,7 +47,7 @@ def slices(rows, owners):
                    and r["index"] in owners for r in rows)}
 
 
-def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
+def invoke(shard, lang, phase, digest, plan_digest, owners, indices, reader_inventory=None):
     args = ["shell", "am", "instrument", "-w", "-r",
             "-e", "mangaAllCanonicalOptIn", "I_ACCEPT_FROZEN30_CANONICAL_RESEARCH",
             "-e", "mangaAllCanonicalPhase", phase,
@@ -57,7 +58,7 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
             "-e", "mangaAllCanonicalPlanSha256", plan_digest,
             "-e", "mangaAllFrozen30Shard", str(shard),
             "-e", "mangaAllCanonicalReaderProbe", "1" if phase == "RESTORE" else "0",
-            "-e", "mangaAllCanonicalInventoryProbe", "1",
+            "-e", "mangaAllCanonicalInventoryProbe", "1" if phase == "COLLECT" else "0",
             "-e", "class", TEST, RUNNER]
     try:
         result = adb(*args, check=False, timeout=1850)
@@ -65,10 +66,10 @@ def invoke(shard, lang, phase, digest, plan_digest, owners, indices):
         ok = result.returncode == 0 and "INSTRUMENTATION_CODE: -1" in raw and "OK (1 test)" in raw
     except subprocess.SubprocessError:
         raw, ok = "", False
-    return parse_evidence(raw, shard, phase, ok, owners, indices)
+    return parse_evidence(raw, shard, phase, ok, owners, indices, reader_inventory)
 
 
-def parse_evidence(raw, shard, phase, ok, owners, indices):
+def parse_evidence(raw, shard, phase, ok, owners, indices, reader_inventory=None):
     parsed = parse_phase(raw, shard, phase, ok, "explicit_plan", owners, indices)
     if phase == "COLLECT":
         parsed["catalogVerdicts"] = [
@@ -100,20 +101,24 @@ def parse_evidence(raw, shard, phase, ok, owners, indices):
         for fact in parsed["acquisition"]:
             print("CANONICAL_ACQUISITION|" + "|".join(f"{k}={v}" for k,v in fact.items()))
         parsed["optionRejections"] = collect_option_rejections(raw, shard, indices)
+        parsed["readerInventory"] = collect_inventory_evidence(raw, indices)
         pattern = r"MANGAALL_HID_INVENTORY\|index=(\d+)\|source=(mangadex|mangadot)\|hid=([0-9a-f]{64})\|outcome=([A-Z_]+)\|pages=(\d+)\|observations=(\d+)\|mapped=(\d+)"
         parsed["hidInventory"] = [dict(index=int(i), source=src, hid=hid, outcome=status, pages=int(p), observations=int(o), mapped=int(m)) for i,src,hid,status,p,o,m in re.findall(pattern, raw) if int(i) in indices]
         for row in parsed["hidInventory"]:
             print("CANONICAL_HID|" + "|".join(f"{k}={v}" for k,v in row.items()))
     else:
-        parsed["reader"] = parse_reader(raw, shard, parsed, ok, "explicit_plan", owners, indices)
+        parsed["reader"] = parse_reader(raw, shard, parsed, ok, "explicit_plan", owners, indices,
+                                        reader_inventory=reader_inventory)
         parsed["readerFailures"] = collect_reader_failures(raw, shard, parsed["reader"], indices)
     return parsed
 
 
 def report(shard, lang, digest, plan_digest, collect, restore, stopped):
     restart = stopped and collect["pid"] is not None and restore["pid"] is not None and collect["pid"] != restore["pid"]
-    passed = restart and collect["complete"] and restore["complete"] and restore["reader"]["complete"]
-    return dict(schemaVersion=1, scope=SCOPE, cohort=COHORT, corpusSha256=digest, planSha256=plan_digest,
+    passed = (restart and collect["complete"] and restore["complete"] and restore["reader"]["complete"]
+              and collect.get("readerInventory", {}).get("status") == "VALID"
+              and restore["reader"].get("releaseEvidence", {}).get("status") == "CORRELATED")
+    return dict(schemaVersion=1, releaseCorrelationVersion=2, scope=SCOPE, cohort=COHORT, corpusSha256=digest, planSha256=plan_digest,
                 shard=shard, originalLanguage=lang, restartObserved=restart,
                 outcome="PASS" if passed else "RED",
                 collect={k: v for k, v in collect.items() if k != "pid"},
@@ -142,7 +147,8 @@ def run(rows, digest, plan_digest, owners, shard, lang):
         collect = invoke(shard, lang, "COLLECT", digest, plan_digest, owners, indices)
         adb("shell", "am", "force-stop", APP)
         stopped = not adb("shell", "pidof", APP, check=False).stdout.strip()
-        restore = invoke(shard, lang, "RESTORE", digest, plan_digest, owners, indices)
+        restore = invoke(shard, lang, "RESTORE", digest, plan_digest, owners, indices,
+                         reader_inventory=collect.get("readerInventory"))
         result = report(shard, lang, digest, plan_digest, collect, restore, stopped)
         (folder / "verdict.json").write_text(json.dumps(result, indent=2) + "\n")
         for stage in (collect, restore, restore["reader"]):
@@ -158,7 +164,8 @@ def run(rows, digest, plan_digest, owners, shard, lang):
 
 
 def verify_slice(doc, shard, lang, digest, plan_digest, owners, indices):
-    if not (doc.get("schemaVersion") == 1 and doc.get("scope") == SCOPE
+    if not (doc.get("schemaVersion") == 1 and doc.get("releaseCorrelationVersion") == 2
+            and doc.get("scope") == SCOPE
             and doc.get("cohort") == COHORT and doc.get("corpusSha256") == digest and doc.get("planSha256") == plan_digest
             and doc.get("shard") == shard and doc.get("originalLanguage") == lang
             and doc.get("restartObserved") is True and doc.get("outcome") == "PASS"
@@ -172,7 +179,44 @@ def verify_slice(doc, shard, lang, digest, plan_digest, owners, indices):
                 and [r.get("index") for r in rows] == sorted(indices)
                 and all(r.get("status") == status and r.get("catalog") == owners[r["index"]] for r in rows)):
             return False
-    return True
+    return correlated_indices(doc, indices) == set(indices)
+
+
+def correlated_indices(doc, indices):
+    """Recheck every selected release against its terminal chapter-one inventory."""
+    if doc.get("releaseCorrelationVersion") != 2 or doc.get("restartObserved") is not True:
+        return set()
+    c, r = doc.get("collect", {}), doc.get("restore", {})
+    inventory = c.get("readerInventory", {})
+    reader = r.get("reader", {}).get("releaseEvidence", {})
+    if inventory.get("status") != "VALID" or reader.get("status") not in ("CORRELATED", "INCOMPLETE", "MISMATCH"):
+        return set()
+    rows = reader.get("rows", [])
+    if len({row.get("index") for row in rows}) != len(rows):
+        return set()
+    by_key = {}
+    for row in inventory.get("rows", []):
+        key = (row.get("index"), row.get("source"), row.get("hidDigest"))
+        if key in by_key or key[0] not in indices:
+            return set()
+        by_key[key] = row
+    passed = set()
+    for row in rows:
+        index, source, hid, release = (row.get(k) for k in ("index", "source", "hidDigest", "releaseIdDigest"))
+        if index not in indices or source not in ("mangadex", "mangadot"):
+            return set()
+        if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in (hid, release)):
+            return set()
+        candidate = by_key.get((index, source, hid), {})
+        releases = candidate.get("chapterOneReleaseDigests", [])
+        if (row.get("outcome") == "FIRST_PAGE_DECODED" and row.get("inventoryMatch") == "EXACT"
+                and candidate.get("outcome") == "TERMINAL_MAPPED" and release in releases
+                and len(releases) == len(set(releases))
+                and isinstance(candidate.get("observations"), int)
+                and candidate.get("observations") == candidate.get("mapped") > 0
+                and isinstance(candidate.get("pages"), int) and candidate["pages"] > 0):
+            passed.add(index)
+    return passed
 
 
 def aggregate():
@@ -207,21 +251,22 @@ def aggregate():
                 stage_counts[status] += len(good)
                 status_rows.append(good)
             if doc.get("restartObserved") is True:
-                passed.update(set.intersection(*status_rows))
+                passed.update(set.intersection(*status_rows) & correlated_indices(doc, indices))
         results[COHORT] = dict(eligible=len(owners), observed=len(observed), passed=len(passed),
                               passedIndices=sorted(passed), pending=sorted(set(owners)-passed),
                               stageCounts=stage_counts)
         print(f"FV30_CANONICAL_LIVE|cohort={COHORT}|verified={len(passed)}/{len(owners)}|observed={len(observed)}")
     total = sum(r["passed"] for r in results.values())
-    assert sum(r["eligible"] for r in results.values()) == 1
+    eligible = sum(r["eligible"] for r in results.values())
+    assert 1 <= eligible <= 112
     root = Path("fv30-canonical-live-results")
     root.mkdir(exist_ok=True)
-    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, verified=total, eligible=1,
+    (root / "summary.json").write_text(json.dumps(dict(scope=SCOPE, releaseCorrelationVersion=2, verified=total, eligible=eligible,
         originalCorpus=120, cohorts=results, independentEditionOracle="PENDING",
         inventory="NOT_PROVEN", readerUI="NOT_TESTED"), indent=2) + "\n")
-    print(f"FV30_CANONICAL_LIVE|verified={total}/1|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
-    print(f"CANONICAL_FOCUSED|recovered={total}/1|historical_baseline=99|separate_receipt=TRUE|inventory=NOT_PROVEN")
-    return total == 1
+    print(f"FV30_CANONICAL_LIVE|verified={total}/{eligible}|originalCorpus=120|inventory=NOT_PROVEN|readerUI=NOT_TESTED")
+    print(f"CANONICAL_FOCUSED|recovered={total}/{eligible}|historical_baseline=99|separate_receipt=TRUE|inventory=NOT_PROVEN")
+    return total == eligible
 
 
 def main():

@@ -1,0 +1,25 @@
+name: Canonical V2 — mixed runner release correlation offline
+on:
+  push:
+    branches: ['research/canonical-v2-mixed-reader-correlation-20261202']
+    paths:
+      - '.github/scripts/run_mangaall_fv30_reading.py'
+      - '.github/scripts/test_mangaall_fv30_release_correlation.py'
+      - '.github/workflows/canonical-v2-mixed-reader-correlation.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test exact release inventory propagation and legacy receipt rejection
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/mangaall_reader_release_evidence.py
+          python3 .github/scripts/test_mangaall_fv30_release_correlation.py
+          python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
+          python3 -m py_compile .github/scripts/run_mangaall_fv30_reading.py
