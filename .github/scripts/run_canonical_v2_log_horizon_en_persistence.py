@@ -8,7 +8,6 @@ import subprocess
 import sys
 import unittest
 
-from mangaall_reader_release_evidence import collect_inventory_evidence
 from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
     collect_acquisition, collect_lookup_failures, collect_option_rejections,
@@ -105,6 +104,70 @@ def check_evidence(discovery, metadata, editorial, lock, plan, receipts):
     assert source["catalogLinks"]["mal"] == "45893"
     assert receipt["identityDigest"] != sha(f"{OWNER}:{source['catalogLinks']['kt']}".encode())
     return dict(source=source, originalCandidate=row, originalReceipt=receipt)
+
+
+
+INVENTORY_PATTERN = re.compile(
+    r"MANGAALL_HID_INVENTORY\|index=([1-9][0-9]?)\|source=(mangadex|mangadot)"
+    r"\|hid=([0-9a-f]{64})\|outcome=([A-Z_0-9]+)\|pages=(\d+)"
+    r"\|observations=(\d+)\|mapped=(\d+)\|chapterOneReleaseDigests=([0-9a-f,]*)(?=\s|$)"
+)
+READER_RELEASE_PATTERN = re.compile(
+    r"MANGAALL_READER_RELEASE\|index=([1-9][0-9]?)\|source=(mangadex|mangadot)"
+    r"\|hid=([0-9a-f]{64})\|release=([0-9a-f]{64})(?=\s|$)"
+)
+
+
+def collect_inventory_evidence(log, indices):
+    matches = list(INVENTORY_PATTERN.finditer(log))
+    marker_count = log.count("MANGAALL_HID_INVENTORY|")
+    if marker_count == 0:
+        return dict(status="NOT_OBSERVED", rows=[])
+    if marker_count != len(matches):
+        return dict(status="INVALID", rows=[])
+    expected = set(indices)
+    rows = {}
+    for match in matches:
+        raw_index, source, hid, outcome, pages, observations, mapped, digest_text = match.groups()
+        index = int(raw_index)
+        key = (index, source, hid)
+        digests = digest_text.split(",") if digest_text else []
+        if (index not in expected or key in rows or len(digests) != len(set(digests))
+                or any(re.fullmatch(r"[0-9a-f]{64}", d) is None for d in digests)):
+            return dict(status="INVALID", rows=[])
+        page_count, observation_count, mapped_count = map(int, (pages, observations, mapped))
+        if min(page_count, observation_count, mapped_count) < 0 or mapped_count > observation_count:
+            return dict(status="INVALID", rows=[])
+        rows[key] = dict(index=index,source=source,hidDigest=hid,outcome=outcome,pages=page_count,
+                         observations=observation_count,mapped=mapped_count,chapterOneReleaseDigests=digests)
+    return dict(status="VALID", rows=[rows[k] for k in sorted(rows)])
+
+
+def collect_release_evidence(log, indices, outcomes, restored, inventory):
+    matches = list(READER_RELEASE_PATTERN.finditer(log))
+    marker_count = log.count("MANGAALL_READER_RELEASE|")
+    if marker_count == 0:
+        return dict(status="INCOMPLETE" if any(v == "FIRST_PAGE_DECODED" for v in outcomes.values()) else "NOT_OBSERVED",rows=[])
+    if marker_count != len(matches) or inventory.get("status") != "VALID":
+        return dict(status="INVALID",rows=[])
+    rows = {}
+    mismatch = False
+    for match in matches:
+        raw_index, source, hid, release = match.groups()
+        index = int(raw_index)
+        if index not in set(indices) or index in rows or restored.get(index) != "RESTORED":
+            return dict(status="INVALID",rows=[])
+        candidates = [r for r in inventory["rows"] if r["index"] == index and r["source"] == source and r["hidDigest"] == hid]
+        if len(candidates) != 1:
+            return dict(status="MISMATCH",rows=[])
+        row = candidates[0]
+        exact = row["outcome"] == "TERMINAL_MAPPED" and release in row["chapterOneReleaseDigests"]
+        rows[index] = dict(index=index,source=source,hidDigest=hid,releaseIdDigest=release,
+                           outcome=outcomes.get(index,"NOT_OBSERVED"),
+                           inventoryMatch="EXACT" if exact else "RELEASE_NOT_IN_CHAPTER_ONE_INVENTORY")
+        mismatch = mismatch or not exact
+    return dict(status="MISMATCH" if mismatch else "CORRELATED",
+                rows=[rows[i] for i in sorted(rows)])
 
 
 def exact_inventory(inventory):
@@ -238,8 +301,11 @@ def invoke(phase, preflight, inventory=None):
         parsed["evidenceRanges"] = collect_evidence_ranges(raw, 0, INDICES)
         parsed["optionRejections"] = collect_option_rejections(raw, 0, INDICES)
     else:
-        parsed["reader"] = parse_reader(raw, 0, parsed, ok, "explicit_plan", owners,
-                                        INDICES, reader_inventory=inventory)
+        parsed["reader"] = parse_reader(raw, 0, parsed, ok, "explicit_plan", owners, INDICES)
+        outcomes = {r["index"]: r["status"] for r in parsed["reader"]["works"]}
+        restored = {r["index"]: r["status"] for r in parsed["works"]}
+        parsed["reader"]["releaseEvidence"] = collect_release_evidence(raw, INDICES, outcomes, restored, inventory)
+        parsed["reader"]["complete"] = parsed["reader"]["complete"] and parsed["reader"]["releaseEvidence"]["status"] == "CORRELATED"
         parsed["readerFailures"] = collect_reader_failures(raw, 0, parsed["reader"], INDICES)
     return parsed
 
@@ -277,11 +343,15 @@ def run():
         # Do not accept a hidden MangaDot fallback or an unexpected second source.
         sources = {r["source"] for r in collect.get("acquisition", [])}
         dot_options = [r.get("dotOptions") for r in collect.get("diagnostics", [])]
-        if sources and sources != {"MANGADEX"}:
+        if sources != {"MANGADEX"}:
             report["outcome"] = "RED"
             report["canonicalSQLite"] = "NOT_VERIFIED"
             report["sourceIsolation"] = "FAILED"
-        elif dot_options and any(v != 0 for v in dot_options):
+        elif dot_options != [0]:
+            report["outcome"] = "RED"
+            report["canonicalSQLite"] = "NOT_VERIFIED"
+            report["sourceIsolation"] = "FAILED"
+        elif any(x.get("source") == "MANGADOT" for x in collect.get("lookupFailures", []) + collect.get("chapterFailures", [])):
             report["outcome"] = "RED"
             report["canonicalSQLite"] = "NOT_VERIFIED"
             report["sourceIsolation"] = "FAILED"
