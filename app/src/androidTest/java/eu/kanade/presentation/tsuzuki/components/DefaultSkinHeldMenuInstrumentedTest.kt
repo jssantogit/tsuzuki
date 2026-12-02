@@ -132,7 +132,7 @@ class DefaultSkinHeldMenuInstrumentedTest {
             readingState = CanonicalLibraryReadingState.NOT_STARTED,
         )
         opened.set(0)
-        val readLabel = rule.activity.getString(MR.strings.tsuzuki_details_read.resourceId)
+        val readLabel = rule.activity.getString(MR.strings.tsuzuki_library_read_action.resourceId)
         val detailsLabel = rule.activity.getString(MR.strings.tsuzuki_details_title.resourceId)
         rule.runOnUiThread {
             rule.activity.setValidationContent(sceneId = "held-library", dark = true) {

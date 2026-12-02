@@ -2,6 +2,8 @@ package eu.kanade.presentation.tsuzuki.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
@@ -10,16 +12,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 
 /**
  * Provenance of a held item: its unchanged position in the real composition.
@@ -108,6 +113,16 @@ internal fun Modifier.longPressMenuClickable(
             if (!heldOriginFullyVisible(bounds, coordinates.size.width, coordinates.size.height)) {
                 return@longClick
             }
+            val down = capture.pointerDown
+            if (down != null && !heldOriginTouchInside(
+                    down,
+                    coordinates.size.width,
+                    coordinates.size.height,
+                    capture.edgeInsetPx,
+                )
+            ) {
+                return@longClick
+            }
             recording.value = paintedItem != null
             val origin = HeldItem(bounds, paintedItem) { recording.value = false }
             LongPressOrigin.record(origin)
@@ -173,11 +188,35 @@ internal fun Modifier.longPressMenuClickable(
                 drawContent()
             }
         }
+        .then(
+            if (longClick != null) {
+                Modifier.pointerInput(capture, enabled) {
+                    if (enabled) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            capture.pointerDown = down.position
+                            capture.edgeInsetPx = 2.dp.toPx()
+                            try {
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Final)
+                                } while (event.changes.any { it.pressed })
+                            } finally {
+                                capture.pointerDown = null
+                            }
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            },
+        )
         .then(gesture)
 }
 
 private class HoldOriginCoordinates {
     var coordinates: LayoutCoordinates? = null
+    var pointerDown: Offset? = null
+    var edgeInsetPx: Float = 0f
 }
 
 /**
@@ -192,3 +231,10 @@ internal fun heldOriginFullyVisible(
     bounds.width > 0f && bounds.height > 0f &&
     kotlin.math.abs(bounds.width - sourceWidth) <= 1f &&
     kotlin.math.abs(bounds.height - sourceHeight) <= 1f
+
+/** Pointer holds must start inside the painted target, not Compose's expanded hit area. */
+internal fun heldOriginTouchInside(position: Offset, width: Int, height: Int, insetPx: Float): Boolean {
+    val inset = insetPx.coerceAtLeast(0f)
+    return position.x >= inset && position.y >= inset &&
+        position.x < width - inset && position.y < height - inset
+}

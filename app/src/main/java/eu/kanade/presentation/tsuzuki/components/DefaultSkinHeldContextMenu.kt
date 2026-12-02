@@ -378,7 +378,7 @@ internal fun <T : Any> HeldContextMenu(
         val visualH = itemBounds.height
         val visualLeft = itemBounds.left
         val visualTop = itemBounds.top
-        val placement = heldMenuAnchoredVerticalPlacement(
+        val capacityPlacement = heldMenuAnchoredVerticalPlacement(
             sourceTop = visualTop,
             sourceHeight = visualH,
             viewportTop = top,
@@ -394,8 +394,18 @@ internal fun <T : Any> HeldContextMenu(
             Constraints(
                 minWidth = 144.dp.roundToPx().coerceAtMost(maxMenuWidth),
                 maxWidth = maxMenuWidth,
-                maxHeight = placement.menuMaxHeight,
+                maxHeight = capacityPlacement.menuMaxHeight,
             ),
+        )
+        // Prefer below when the actual measured plate fits, not only when the
+        // full maximum scrollable height fits. Never measure a child twice.
+        val placement = heldMenuAnchoredVerticalPlacement(
+            sourceTop = visualTop,
+            sourceHeight = visualH,
+            viewportTop = top,
+            viewportBottom = bottom,
+            gap = gap,
+            requestedMenuHeight = menu.height,
         )
         val menuWidth = menu.width
         val visualCenterX = visualLeft + visualW / 2f

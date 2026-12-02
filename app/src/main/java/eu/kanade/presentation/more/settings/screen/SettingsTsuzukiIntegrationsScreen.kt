@@ -797,6 +797,7 @@ private fun providerDescriptionRes(integrationId: String): StringResource? = whe
     "kitsu" -> MR.strings.tsuzuki_integration_provider_kitsu
     "mal" -> MR.strings.tsuzuki_integration_provider_mal
     "mangaupdates" -> MR.strings.tsuzuki_integration_provider_mangaupdates
+    "mangadex" -> MR.strings.tsuzuki_integration_provider_mangadex
     "bangumi" -> MR.strings.tsuzuki_integration_provider_bangumi
     "shikimori" -> MR.strings.tsuzuki_integration_provider_shikimori
     "hikka" -> MR.strings.tsuzuki_integration_provider_hikka

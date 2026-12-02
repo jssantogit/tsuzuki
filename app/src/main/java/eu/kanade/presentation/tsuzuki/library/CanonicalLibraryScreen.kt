@@ -49,7 +49,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -668,14 +670,15 @@ private fun CanonicalLibraryList(
                         subsystem = DiagnosticSubsystem.IMAGE,
                     )
                 }
-                val readLabel = stringResource(MR.strings.tsuzuki_details_read)
+                val readLabel = stringResource(MR.strings.tsuzuki_library_read_action)
+                val readIcon = ImageVector.vectorResource(R.drawable.ic_book_24dp)
                 val detailsLabel = stringResource(MR.strings.tsuzuki_details_title)
                 Column(
                     modifier = Modifier.fillMaxWidth().defaultSkinHeldMenuClickable(
                         onClick = { onOpenItem(item) },
                         longClickLabel = detailsLabel,
                         actions = buildList {
-                            onRead?.let { read -> add(DefaultSkinHeldAction(readLabel, null) { read(item) }) }
+                            onRead?.let { read -> add(DefaultSkinHeldAction(readLabel, readIcon) { read(item) }) }
                             add(DefaultSkinHeldAction(detailsLabel, MaterialSymbols.Rounded.Info) { onOpenItem(item) })
                         },
                     ),

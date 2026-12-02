@@ -36,6 +36,22 @@ class DefaultSkinContextMenuGeometryTest {
     }
 
     @Test
+    fun `short measured menu fits below even when the larger capacity is above`() {
+        val placement = heldMenuAnchoredVerticalPlacement(420f, 180f, 40, 780, 10, 48)
+        placement.menuBelow shouldBe true
+        placement.menuTop shouldBe 610
+    }
+
+    @Test
+    fun `pointer outside actual card and near bottom edge cannot open hold menu`() {
+        heldOriginTouchInside(Offset(50f, 50f), 100, 100, 2f) shouldBe true
+        heldOriginTouchInside(Offset(-1f, 50f), 100, 100, 2f) shouldBe false
+        heldOriginTouchInside(Offset(50f, 99f), 100, 100, 2f) shouldBe false
+        heldOriginTouchInside(Offset(100f, 50f), 100, 100, 2f) shouldBe false
+        heldOriginTouchInside(Offset(1f, 50f), 100, 100, 2f) shouldBe false
+    }
+
+    @Test
     fun `lower held card stays fixed and scrollable actions open above`() {
         val placement = heldMenuAnchoredVerticalPlacement(
             sourceTop = 670f,
