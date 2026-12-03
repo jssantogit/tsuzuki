@@ -121,6 +121,7 @@ class CollectionsSyncAdapter(
                 coverAssetId = existing?.coverAssetId,
                 pinnedOnHome = existing?.pinnedOnHome ?: false,
                 displayMode = existing?.displayMode ?: CollectionDisplayMode.ROWS,
+                showAllTab = existing?.showAllTab ?: false,
             ),
         )
     }

@@ -92,6 +92,7 @@ sealed interface CollectionsAction {
         val coverAssetId: String? = null,
         val pinnedOnHome: Boolean = false,
         val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+        val showAllTab: Boolean = false,
     ) : CollectionsAction
     data class RenameCollection(
         val collection: TsuzukiCollection,
@@ -99,6 +100,7 @@ sealed interface CollectionsAction {
         val coverAssetId: String? = collection.coverAssetId,
         val pinnedOnHome: Boolean = collection.pinnedOnHome,
         val displayMode: CollectionDisplayMode = collection.displayMode,
+        val showAllTab: Boolean = collection.showAllTab,
     ) : CollectionsAction
     data class DuplicateCollection(val collectionId: String) : CollectionsAction
     data class DeleteCollection(val collectionId: String) : CollectionsAction
@@ -332,6 +334,7 @@ class CollectionsScreenModel(
                 action.coverAssetId,
                 action.pinnedOnHome,
                 action.displayMode,
+                action.showAllTab,
             )
             is CollectionsAction.RenameCollection -> renameCollection(
                 action.collection,
@@ -339,6 +342,7 @@ class CollectionsScreenModel(
                 action.coverAssetId,
                 action.pinnedOnHome,
                 action.displayMode,
+                action.showAllTab,
             )
             is CollectionsAction.DuplicateCollection -> duplicateCollection(action.collectionId)
             is CollectionsAction.DeleteCollection -> deleteCollection(action.collectionId)
@@ -516,6 +520,7 @@ class CollectionsScreenModel(
         coverAssetId: String? = null,
         pinnedOnHome: Boolean = false,
         displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+        showAllTab: Boolean = false,
     ) = launchAction {
         val nextOrder = currentCollections()
             .maxOfOrNull { it.collection.sortOrder }
@@ -527,6 +532,7 @@ class CollectionsScreenModel(
             coverAssetId = coverAssetId,
             pinnedOnHome = pinnedOnHome,
             displayMode = displayMode,
+            showAllTab = showAllTab,
         )
         folders.forEachIndexed { folderIndex, folderDraft ->
             val folder = manager.createUserFolder(
@@ -558,6 +564,7 @@ class CollectionsScreenModel(
         coverAssetId: String? = collection.coverAssetId,
         pinnedOnHome: Boolean = collection.pinnedOnHome,
         displayMode: CollectionDisplayMode = collection.displayMode,
+        showAllTab: Boolean = collection.showAllTab,
     ) = launchAction {
         val current = requireNotNull(store.getCollection(collection.id))
         require(current.deletedAt == null)
@@ -567,6 +574,7 @@ class CollectionsScreenModel(
                 coverAssetId = coverAssetId,
                 pinnedOnHome = pinnedOnHome,
                 displayMode = displayMode,
+                showAllTab = showAllTab,
             ),
         )
     }

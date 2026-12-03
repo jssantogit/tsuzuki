@@ -75,6 +75,7 @@ class CollectionStoreImpl(
             coverAssetId = collection.coverAssetId,
             pinnedOnHome = collection.pinnedOnHome,
             displayMode = collection.displayMode.name,
+            showAllTab = collection.showAllTab,
         )
     }
 
@@ -256,6 +257,7 @@ class CollectionStoreImpl(
         coverAssetId: String?,
         pinnedOnHome: Boolean,
         displayMode: String,
+        showAllTab: Boolean,
     ): TsuzukiCollection = TsuzukiCollection(
         id = id,
         title = title,
@@ -269,6 +271,7 @@ class CollectionStoreImpl(
         coverAssetId = coverAssetId,
         pinnedOnHome = pinnedOnHome,
         displayMode = CollectionDisplayMode.valueOf(displayMode),
+        showAllTab = showAllTab,
     )
 
     private fun mapFolder(

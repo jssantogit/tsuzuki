@@ -43,6 +43,7 @@ class CollectionBrowseScreen(
         }
 
         var selectedFolderId by rememberSaveable(collectionId, initialFolderId) { mutableStateOf(initialFolderId) }
+        var allSelected by rememberSaveable(collectionId, initialFolderId) { mutableStateOf(initialFolderId == null) }
         var adminTarget by remember { mutableStateOf<CollectionBrowseEditorTarget?>(null) }
         val target = adminTarget
         if (target != null) {
@@ -67,6 +68,22 @@ class CollectionBrowseScreen(
         if (collection != null && collection.displayMode == CollectionDisplayMode.TABS &&
             collection.folders.isNotEmpty()
         ) {
+            val selectFolder: (String) -> Unit = {
+                selectedFolderId = it
+                allSelected = false
+            }
+            if (collection.showAllTab && allSelected) {
+                CollectionRowsContent(
+                    collection = collection,
+                    onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
+                    onEditFolder = { folderId ->
+                        adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, folderId)
+                    },
+                    onSelectFolder = selectFolder,
+                    onSelectAll = { allSelected = true },
+                )
+                return
+            }
             val activeFolder = collection.folders.firstOrNull { it.folderId == selectedFolderId }
                 ?: collection.folders.first()
             FolderBrowseContent(
@@ -74,7 +91,8 @@ class CollectionBrowseScreen(
                 folderId = activeFolder.folderId,
                 folderTabs = collection.folders,
                 collectionTitle = collection.title,
-                onSelectFolder = { selectedFolderId = it },
+                onSelectFolder = selectFolder,
+                onSelectAll = if (collection.showAllTab) ({ allSelected = true }) else null,
                 onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
                 onEditFolder = {
                     adminTarget =
@@ -143,19 +161,29 @@ private fun CollectionRowsContent(
     collection: HomeCollectionBrowse,
     onCreateFolder: () -> Unit,
     onEditFolder: (String) -> Unit,
+    onSelectFolder: ((String) -> Unit)? = null,
+    onSelectAll: (() -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val screenModel = metroViewModel<FolderCatalogScreenModel>()
-    val flow = remember(collection.collectionId) { screenModel.observeRows(collection.collectionId) }
-    val folders by flow.collectAsStateWithLifecycle(initialValue = null)
+    var reload by remember(collection.collectionId) { mutableStateOf(0) }
+    val flow = remember(collection.collectionId, reload) { screenModel.observeRows(collection.collectionId) }
+    val state by flow.collectAsStateWithLifecycle(initialValue = CollectionRowsProjection.Loading)
     CollectionRowsScreen(
         collection = collection,
-        folders = folders,
+        state = state,
+        onRetryProjection = { reload += 1 },
+        onSelectFolder = onSelectFolder,
+        onSelectAll = onSelectAll,
         navigateUp = navigator::pop,
         onCreateFolder = onCreateFolder,
         onEditFolder = onEditFolder,
         onFolder = { folderId ->
-            navigator.push(FolderCatalogScreen(collection.collectionId, folderId))
+            if (onSelectFolder != null) {
+                onSelectFolder(folderId)
+            } else {
+                navigator.push(FolderCatalogScreen(collection.collectionId, folderId))
+            }
         },
         onList = { folderId, listId ->
             navigator.push(DirectListScreen(collection.collectionId, folderId, listId))
@@ -175,6 +203,7 @@ private fun FolderBrowseContent(
     folderTabs: List<HomeFolderTile> = emptyList(),
     collectionTitle: String? = null,
     onSelectFolder: ((String) -> Unit)? = null,
+    onSelectAll: (() -> Unit)? = null,
     onCreateFolder: (() -> Unit)? = null,
     onEditFolder: (() -> Unit)? = null,
 ) {
@@ -217,6 +246,7 @@ private fun FolderBrowseContent(
         selectedFolderId = folderId,
         collectionTitle = collectionTitle,
         onSelectFolder = onSelectFolder,
+        onSelectAll = onSelectAll,
         onCreateFolder = onCreateFolder,
         onEditFolder = onEditFolder,
     )

@@ -25,6 +25,7 @@ data class TsuzukiCollection(
     val coverAssetId: String? = null,
     val pinnedOnHome: Boolean = false,
     val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+    val showAllTab: Boolean = false,
 ) {
     init {
         require(coverAssetId == null || isCollectionArtworkId(coverAssetId)) { "Invalid collection artwork ID" }

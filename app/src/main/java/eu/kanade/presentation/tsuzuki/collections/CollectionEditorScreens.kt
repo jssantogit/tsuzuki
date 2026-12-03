@@ -82,6 +82,7 @@ internal fun CollectionEditorScreen(
     var displayMode by rememberSaveable(collection?.id) {
         mutableStateOf(collection?.displayMode ?: CollectionDisplayMode.ROWS)
     }
+    var showAllTab by rememberSaveable(collection?.id) { mutableStateOf(collection?.showAllTab ?: false) }
     var title by remember(collection?.id) { mutableStateOf(collection?.title.orEmpty()) }
     var draftFolders by remember(collection?.id) { mutableStateOf(emptyList<DraftFolderEntry>()) }
     var folderEditor by remember(collection?.id) { mutableStateOf<CollectionFolderEditorRoute?>(null) }
@@ -235,7 +236,8 @@ internal fun CollectionEditorScreen(
         onFooterClick = {
             if (persistentMode) {
                 if (title.trim() != collection.title || artwork.assetId != collection.coverAssetId ||
-                    pinnedOnHome != collection.pinnedOnHome || displayMode != collection.displayMode
+                    pinnedOnHome != collection.pinnedOnHome || displayMode != collection.displayMode ||
+                    showAllTab != collection.showAllTab
                 ) {
                     onAction(
                         CollectionsAction.RenameCollection(
@@ -244,6 +246,7 @@ internal fun CollectionEditorScreen(
                             coverAssetId = artwork.assetId,
                             pinnedOnHome = pinnedOnHome,
                             displayMode = displayMode,
+                            showAllTab = showAllTab,
                         ),
                     )
                 }
@@ -255,6 +258,7 @@ internal fun CollectionEditorScreen(
                         coverAssetId = artwork.assetId,
                         pinnedOnHome = pinnedOnHome,
                         displayMode = displayMode,
+                        showAllTab = showAllTab,
                     ),
                 )
             }
@@ -296,6 +300,23 @@ internal fun CollectionEditorScreen(
                             onClick = { displayMode = CollectionDisplayMode.TABS },
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                    if (displayMode == CollectionDisplayMode.TABS) {
+                        EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_all_tab))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DefaultSkinChoiceChip(
+                                text = stringResource(MR.strings.tsuzuki_collection_tile_title_show),
+                                selected = showAllTab,
+                                onClick = { showAllTab = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                            DefaultSkinChoiceChip(
+                                text = stringResource(MR.strings.tsuzuki_collection_tile_title_hide),
+                                selected = !showAllTab,
+                                onClick = { showAllTab = false },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_home_position))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

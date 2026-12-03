@@ -105,6 +105,7 @@ class CollectionPortableJsonCodecTest {
         val collection = collection("c").copy(
             coverAssetId = "a".repeat(64),
             displayMode = CollectionDisplayMode.TABS,
+            showAllTab = true,
         )
         val folder = folder("f", collection.id).copy(
             coverAssetId = "b".repeat(64),
@@ -119,6 +120,7 @@ class CollectionPortableJsonCodecTest {
         val restored = codec.decode(codec.encode(document))
         restored.collections.single().coverAssetId shouldBe null
         restored.collections.single().displayMode shouldBe CollectionDisplayMode.TABS
+        restored.collections.single().showAllTab shouldBe true
         restored.folders.single().coverAssetId shouldBe null
         restored.folders.single().tileFormat shouldBe CollectionTileFormat.SQUARE
         restored.folders.single().hideTitle shouldBe true

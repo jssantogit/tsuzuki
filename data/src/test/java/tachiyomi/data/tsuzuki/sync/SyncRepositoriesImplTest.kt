@@ -160,6 +160,7 @@ class SyncRepositoriesImplTest {
             coverAssetId = null,
             pinnedOnHome = false,
             displayMode = "ROWS",
+            showAllTab = false,
         )
         outbox.get(SyncDocumentKind.COLLECTIONS)?.documentKind shouldBe SyncDocumentKind.COLLECTIONS
     }
@@ -263,6 +264,7 @@ class SyncRepositoriesImplTest {
             coverAssetId = null,
             pinnedOnHome = false,
             displayMode = "ROWS",
+            showAllTab = false,
         )
         database.tsuzuki_collectionsQueries.upsertTsuzukiCollection(
             id = "collection-1",
@@ -277,6 +279,7 @@ class SyncRepositoriesImplTest {
             coverAssetId = null,
             pinnedOnHome = false,
             displayMode = "ROWS",
+            showAllTab = false,
         )
 
         outbox.get(SyncDocumentKind.COLLECTIONS) shouldBe SyncOutboxEntry(

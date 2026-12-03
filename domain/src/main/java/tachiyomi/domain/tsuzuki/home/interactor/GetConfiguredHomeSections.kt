@@ -131,6 +131,7 @@ class GetConfiguredHomeSections(
                 collectionId = collection.id,
                 title = collection.title,
                 displayMode = collection.displayMode,
+                showAllTab = collection.showAllTab,
                 folders = folders
                     .rootFolders()
                     .map { it.asHomeTile() },

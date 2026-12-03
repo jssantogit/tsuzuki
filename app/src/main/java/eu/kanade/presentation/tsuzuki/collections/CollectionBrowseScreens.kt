@@ -65,6 +65,7 @@ import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreenState
+import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionRowsProjection
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -78,7 +79,6 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
-import tachiyomi.domain.tsuzuki.home.model.HomeFolderBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
@@ -151,7 +151,10 @@ fun CollectionBrowseScreen(
 @Composable
 internal fun CollectionRowsScreen(
     collection: HomeCollectionBrowse,
-    folders: List<HomeFolderBrowse>?,
+    state: CollectionRowsProjection,
+    onRetryProjection: () -> Unit,
+    onSelectFolder: ((String) -> Unit)?,
+    onSelectAll: (() -> Unit)?,
     navigateUp: () -> Unit,
     onCreateFolder: () -> Unit,
     onEditFolder: (String) -> Unit,
@@ -171,33 +174,46 @@ internal fun CollectionRowsScreen(
             }
         },
     ) { contentModifier ->
-        if (folders == null) {
-            BrowseLoading(contentModifier)
-        } else {
-            LazyColumn(
-                modifier = contentModifier,
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                collection.folders.forEach { tile ->
-                    item(key = "folder:${tile.folderId}") {
-                        Box(Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
-                            BrowseFolderRow(
-                                folder = tile,
-                                onClick = { onFolder(tile.folderId) },
-                                onEdit = { onEditFolder(tile.folderId) },
-                            )
+        Column(contentModifier) {
+            if (onSelectFolder != null && onSelectAll != null) {
+                CollectionFolderTabs(collection.folders, null, onSelectFolder, onSelectAll)
+            }
+            val bodyModifier = Modifier.fillMaxWidth().weight(1f)
+            when (state) {
+                CollectionRowsProjection.Loading -> BrowseLoading(bodyModifier)
+                CollectionRowsProjection.Error -> Box(bodyModifier, contentAlignment = Alignment.Center) {
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.action_retry),
+                        onClick = onRetryProjection,
+                    )
+                }
+                is CollectionRowsProjection.Ready -> {
+                    LazyColumn(
+                        modifier = bodyModifier,
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        collection.folders.forEach { tile ->
+                            item(key = "folder:${tile.folderId}") {
+                                Box(Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
+                                    BrowseFolderRow(
+                                        folder = tile,
+                                        onClick = { onFolder(tile.folderId) },
+                                        onEdit = { onEditFolder(tile.folderId) },
+                                    )
+                                }
+                            }
+                            val folder = state.folders.firstOrNull { it.folderId == tile.folderId }
+                            items(folder?.lists.orEmpty(), key = { "list:${it.id}" }) { list ->
+                                CollectionCatalogPreview(
+                                    list = list,
+                                    preview = preview,
+                                    onOpenList = { onList(tile.folderId, list.id) },
+                                    onCatalogItem = onCatalogItem,
+                                    onSaveCatalogItem = onSaveCatalogItem,
+                                )
+                            }
                         }
-                    }
-                    val folder = folders.firstOrNull { it.folderId == tile.folderId }
-                    items(folder?.lists.orEmpty(), key = { "list:${it.id}" }) { list ->
-                        CollectionCatalogPreview(
-                            list = list,
-                            preview = preview,
-                            onOpenList = { onList(tile.folderId, list.id) },
-                            onCatalogItem = onCatalogItem,
-                            onSaveCatalogItem = onSaveCatalogItem,
-                        )
                     }
                 }
             }
@@ -289,6 +305,7 @@ fun FolderCatalogScreen(
     selectedFolderId: String? = null,
     collectionTitle: String? = null,
     onSelectFolder: ((String) -> Unit)? = null,
+    onSelectAll: (() -> Unit)? = null,
     onCreateFolder: (() -> Unit)? = null,
     onEditFolder: (() -> Unit)? = null,
 ) {
@@ -348,32 +365,7 @@ fun FolderCatalogScreen(
     ) { contentModifier ->
         Column(contentModifier) {
             if (folderTabs.isNotEmpty() && onSelectFolder != null) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
-                    contentPadding = PaddingValues(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(folderTabs, key = { it.folderId }) { folder ->
-                        val selected = folder.folderId == selectedFolderId
-                        Box(
-                            modifier = Modifier.widthIn(max = 240.dp)
-                                .heightIn(min = 44.dp)
-                                .clip(DefaultSkinShape.Pill)
-                                .background(if (selected) colors.surfaceMuted else Color.Transparent)
-                                .selectable(selected, role = Role.Tab, onClick = { onSelectFolder(folder.folderId) })
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = folder.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (selected) colors.foreground else colors.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                CollectionFolderTabs(folderTabs, selectedFolderId, onSelectFolder, onSelectAll)
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (state) {
@@ -412,6 +404,51 @@ fun FolderCatalogScreen(
     }
     if (showFilters) {
         CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+    }
+}
+
+@Composable
+private fun CollectionFolderTabs(
+    folders: List<HomeFolderTile>,
+    selectedFolderId: String?,
+    onSelectFolder: (String) -> Unit,
+    onSelectAll: (() -> Unit)?,
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (onSelectAll != null) {
+            item(key = "all") {
+                CollectionFolderTab(stringResource(MR.strings.all), selectedFolderId == null, onSelectAll)
+            }
+        }
+        items(folders, key = { "folder:${it.folderId}" }) { folder ->
+            CollectionFolderTab(folder.title, folder.folderId == selectedFolderId) { onSelectFolder(folder.folderId) }
+        }
+    }
+}
+
+@Composable
+private fun CollectionFolderTab(title: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = defaultSkinColors()
+    Box(
+        modifier = Modifier.widthIn(max = 240.dp)
+            .heightIn(min = 44.dp)
+            .clip(DefaultSkinShape.Pill)
+            .background(if (selected) colors.surfaceMuted else Color.Transparent)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) colors.foreground else colors.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

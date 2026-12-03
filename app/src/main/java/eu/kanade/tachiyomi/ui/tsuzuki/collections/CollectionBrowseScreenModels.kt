@@ -11,6 +11,7 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -101,6 +103,15 @@ class CollectionBrowseScreenModel(
             this.collectionId.value = collectionId
         }
     }
+}
+
+@Immutable
+sealed interface CollectionRowsProjection {
+    data object Loading : CollectionRowsProjection
+
+    data class Ready(val folders: List<HomeFolderBrowse>) : CollectionRowsProjection
+
+    data object Error : CollectionRowsProjection
 }
 
 @Immutable
@@ -276,7 +287,14 @@ class FolderCatalogScreenModel(
         }
     }
 
-    fun observeRows(collectionId: String) = getConfiguredHomeSections.subscribeCollectionRows(collectionId)
+    fun observeRows(collectionId: String): Flow<CollectionRowsProjection> =
+        getConfiguredHomeSections.subscribeCollectionRows(collectionId)
+            .map<List<HomeFolderBrowse>, CollectionRowsProjection> { CollectionRowsProjection.Ready(it) }
+            .onStart { emit(CollectionRowsProjection.Loading) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(CollectionRowsProjection.Error)
+            }
 
     /** First-page preview only. The full list owns its own pagination and selection. */
     suspend fun previewList(list: CollectionList): FolderCatalogContent = previewGate.withPermit {

@@ -390,6 +390,7 @@ class CanonicalCoreBackupImporterTest {
             coverAssetId = null,
             pinnedOnHome = false,
             displayMode = "ROWS",
+            showAllTab = false,
         )
 
         shouldThrow<IllegalStateException> {
@@ -510,6 +511,7 @@ class CanonicalCoreBackupImporterTest {
             coverAssetId = null,
             pinnedOnHome = false,
             displayMode = "ROWS",
+            showAllTab = false,
         )
     }
 

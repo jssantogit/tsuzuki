@@ -35,6 +35,7 @@ data class HomeCollectionBrowse(
     val title: String,
     val folders: List<HomeFolderTile>,
     val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+    val showAllTab: Boolean = false,
 )
 
 data class HomeFolderBrowse(

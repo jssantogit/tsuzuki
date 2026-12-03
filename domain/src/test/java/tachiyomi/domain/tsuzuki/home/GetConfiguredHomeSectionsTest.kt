@@ -111,11 +111,12 @@ class GetConfiguredHomeSectionsTest {
     fun `collection display mode is projected without executing provider lists`() = runTest {
         val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
         val original = requireNotNull(store.getCollection("collection-1"))
-        store.upsertCollection(original.copy(displayMode = CollectionDisplayMode.TABS))
+        store.upsertCollection(original.copy(displayMode = CollectionDisplayMode.TABS, showAllTab = true))
         val interactor = GetConfiguredHomeSections(store)
         interactor.execute().filterIsInstance<HomeSection.CollectionSection>()
             .single().displayMode shouldBe CollectionDisplayMode.TABS
         interactor.subscribeCollection(original.id).first()?.displayMode shouldBe CollectionDisplayMode.TABS
+        interactor.subscribeCollection(original.id).first()?.showAllTab shouldBe true
         store.getListsCalls shouldBe 0
     }
 

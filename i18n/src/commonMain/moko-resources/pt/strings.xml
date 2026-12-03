@@ -1023,4 +1023,5 @@
     <string name="tsuzuki_collection_display_mode">Vista da coleção</string>
     <string name="tsuzuki_collection_display_rows">Linhas</string>
     <string name="tsuzuki_collection_display_tabs">Separadores</string>
+    <string name="tsuzuki_collection_all_tab">Separador Todos</string>
 </resources>
