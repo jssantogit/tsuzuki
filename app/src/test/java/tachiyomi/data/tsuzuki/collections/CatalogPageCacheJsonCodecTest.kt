@@ -9,6 +9,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 class CatalogPageCacheJsonCodecTest {
 
@@ -36,6 +37,7 @@ class CatalogPageCacheJsonCodecTest {
                     tags = listOf("Adventure"),
                     tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false)),
                     identityConflict = true,
+                    titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
                     startDate = "2026-01-01",
                     endDate = null,
                     chapterCount = 50,
