@@ -160,6 +160,24 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `unflagged transitive conflict cannot expose a foreign display alias`() {
+        val mal = row("mal", "1").copy(
+            format = CatalogItemFormat.MANGA,
+            titles = mapOf("en" to "Native English"),
+        )
+        val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(
+            titles = mapOf("romaji" to "Foreign Alias"),
+        )
+        val merged = mergeCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).single()
+        merged.preferredDisplayTitle() shouldBe "Foreign Alias"
+
+        val contradictory = merged.copy(externalIds = merged.externalIds + ("mal" to "9"))
+        contradictory.identityConflict shouldBe false
+        contradictory.safeExternalIdsOrNull() shouldBe null
+        contradictory.preferredDisplayTitle() shouldBe "mal:1"
+    }
+
+    @Test
     fun `safe rating view rejects unflagged self namespace conflict`() {
         val item = row("mal", "1", mapOf("mal" to "9")).copy(
             score = CatalogScore("mal", 80.0, 100.0),
