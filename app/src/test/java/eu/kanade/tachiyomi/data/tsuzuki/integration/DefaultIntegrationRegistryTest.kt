@@ -40,6 +40,37 @@ import tachiyomi.domain.tsuzuki.provider.ProviderVersion
 class DefaultIntegrationRegistryTest {
 
     @Test
+    fun `metadata cache fingerprint changes when provider policy is revoked`() {
+        val allowed = tachiyomi.domain.tsuzuki.integration.model.IntegrationManifest(
+            integrationId = IntegrationId("anilist"),
+            displayName = "AniList",
+            category = tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory.METADATA_SERVICE,
+            capabilities = mapOf(
+                IntegrationCapability.SEARCH to
+                    tachiyomi.domain.tsuzuki.integration.model.CapabilityPolicy(
+                        policy = tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION,
+                        attribution = "AniList",
+                    ),
+            ),
+        )
+        val permissionRequired = allowed.copy(
+            capabilities = mapOf(
+                IntegrationCapability.SEARCH to
+                    tachiyomi.domain.tsuzuki.integration.model.CapabilityPolicy(
+                        policy = tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.PERMISSION_REQUIRED,
+                        attribution = "AniList",
+                        notes = "Permission pending",
+                    ),
+            ),
+        )
+
+        (
+            integrationConfigurationFingerprint(emptyList(), listOf(allowed)) !=
+                integrationConfigurationFingerprint(emptyList(), listOf(permissionRequired))
+            ) shouldBe true
+    }
+
+    @Test
     fun `inventory producers require a persisted explicit opt in and an active integration`() = runTest {
         val mu = FakeInventoryProducer("mangaupdates")
         val md = FakeInventoryProducer("mangadex")
