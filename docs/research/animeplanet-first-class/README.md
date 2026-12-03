@@ -31,4 +31,10 @@ Capability matrix to establish: search and pagination; detail identity and title
 
 The user supplied a square Anime-Planet logo in this conversation. The upload is actually WebP (1536 × 1536), despite the .jpg suffix. Original SHA-256: `6c4eba0ff85828a9c87c392477befb342383694390888963d9672d0e6821c55b`. A small derived preview is stored as base64 WebP for offline design reference; not a published provider icon or permission to distribute the brand. Decode with standard base64 and verify image dimensions before packaging; use the original upload for final quality if needed. No network fetch for the logo.
 
-No implementation or live test is claimed by this research document. The PR remains draft.
+## Offline contract status
+
+`catalog-contract.cjs` and `catalog-contract.test.cjs` are a nonshipping normalized-page reference contract with 23 synthetic assertions. The exact function and test logic passed in the session's JS environment; the dedicated GitHub Actions gate `animeplanet-research-offline.yml` runs the checked-in files under Node. This is not an HTML parser, Android adapter or real upstream capture. An opaque synthetic locator is not an editorial identity. Complete page vs terminal inventory are separate; nonterminal empty results, cursor loops, duplicate locators, foreign operation/provider/cursor, unknown fields, invalid counts and upstream refusal fail closed. Missing metadata is unknown, and chapter totals never create chapter inventory.
+
+The new web research returned a non-retryable robots.txt restriction from the research tool; it does not establish the site's exact terms, an Android HTTP status, or authorized access. MangaBaka's data license references Anime-Planet's terms at https://www.anime-planet.com/about/terms but cannot grant rights on Anime-Planet's behalf (https://mangabaka.org/about/data-license). No live requests from the prototype. Host catalog contract code search returned no results, so no registry or Android integration change is claimed. Next: inspect the Host source contracts with a verified path and obtain a permitted sample of real HTML; do not invent selectors.
+
+The PR remains draft.
