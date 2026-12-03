@@ -486,5 +486,4 @@ class CatalogSearchResultPresentationTest {
             listOf(listOf(first), listOf(differentFullDate)),
         ) shouldBe listOf(listOf(first), listOf(differentFullDate))
     }
-
 }
