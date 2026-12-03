@@ -260,12 +260,17 @@ fun deduplicateCatalogItemsAcrossSections(
 
     val seenGroups = mutableSetOf<Int>()
     return eligibleSections.map { section ->
-        section.filter { item ->
+        section.mapNotNull { item ->
             val sourceId = item.provider to item.providerId
             if (sourceId.first.isBlank() || sourceId.second.isBlank()) {
-                true
+                return@mapNotNull item
+            }
+            val groupId = groupBySourceId[sourceId] ?: return@mapNotNull item
+            if (seenGroups.add(groupId)) {
+                // Exact verified groups retain their combined rating evidence on the first card.
+                merged.getOrNull(groupId) ?: item
             } else {
-                groupBySourceId[sourceId]?.let(seenGroups::add) ?: true
+                null
             }
         }
     }

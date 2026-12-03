@@ -486,4 +486,38 @@ class CatalogSearchResultPresentationTest {
             listOf(listOf(first), listOf(differentFullDate)),
         ) shouldBe listOf(listOf(first), listOf(differentFullDate))
     }
+
+    @Test
+    fun `discover keeps rating evidence from an exact crosswalk on the first shelf card`() {
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "21"),
+        )
+        val malScore = CatalogScore(
+            provider = "mal",
+            value = 9.2,
+            maxValue = 10.0,
+        )
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "21",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            score = malScore,
+        )
+
+        val visible = deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(kitsu), listOf(mal)),
+        ).first().single()
+
+        visible.provider shouldBe "kitsu"
+        visible.providerId shouldBe "38"
+        visible.externalIds["mal"] shouldBe "21"
+        visible.scores.map { it.provider } shouldBe listOf("mal")
+        visible.scores.single().value shouldBe 9.2
+    }
+
 }
