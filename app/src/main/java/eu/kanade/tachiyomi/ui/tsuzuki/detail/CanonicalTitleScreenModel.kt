@@ -963,7 +963,10 @@ class CanonicalTitleScreenModel(
             tags = metadata.tags?.value ?: tags,
             editorialStatus = metadata.status?.value ?: editorialStatus,
             editorialFormat = metadata.format?.value ?: editorialFormat,
-            titleLogoIdentity = catalogTitleIdentityFromMetadata(metadata.format?.value, metadata.externalIds)
+            titleLogoIdentity = catalogTitleIdentityFromMetadata(
+                metadata.format?.value,
+                metadata.externalIds.mapKeys { (integrationId, _) -> integrationId.value },
+            )
                 .takeIf { it.clearLogoLookupKey() != null } ?: titleLogoIdentity,
             ratingValue = integrationRatings.firstOrNull()?.value ?: ratingValue,
             ratingMaxValue = integrationRatings.firstOrNull()?.maxValue ?: ratingMaxValue,

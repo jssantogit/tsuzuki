@@ -39,7 +39,7 @@ data class CatalogTitleIdentity(
     }
 
     fun clearLogoLookupKey(): String? {
-        val identifiers = clearLogoIdentifiers()?.takeIf(List<ClearLogoExternalId>::isNotEmpty) ?: return null
+        val identifiers = clearLogoIdentifiers()?.takeIf { it.isNotEmpty() } ?: return null
         return buildString {
             append(format.name)
             identifiers.forEach { identifier ->

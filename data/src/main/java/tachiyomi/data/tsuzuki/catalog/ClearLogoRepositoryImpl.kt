@@ -96,7 +96,7 @@ class ClearLogoRepositoryImpl(
     private suspend fun findWikidataItem(identifiers: List<ClearLogoExternalId>): String? {
         val values = identifiers.joinToString("\n") { "(wdt:${it.propertyId} \"${it.value}\")" }
         val query = """
-            SELECT DISTINCT ?item WHERE {
+            SELECT DISTINCT ?item ?property ?externalId WHERE {
               VALUES (?property ?externalId) {
                 $values
               }
@@ -105,11 +105,13 @@ class ClearLogoRepositoryImpl(
             LIMIT 50
         """.trimIndent()
         val root = executeJson(sparqlUrl(query), accept = "application/sparql-results+json")
-        val qids = root.bindings()
-            .mapNotNull { it["item"]?.value() }
-            .mapNotNull(::wikidataIdFromUri)
-            .distinct()
-        return qids.singleOrNull()
+        val matches = root.bindings().mapNotNull { binding ->
+            val wikidataId = binding["item"]?.value()?.let(::wikidataIdFromUri) ?: return@mapNotNull null
+            val propertyId = binding["property"]?.value()?.substringAfterLast('/') ?: return@mapNotNull null
+            val externalId = binding["externalId"]?.value() ?: return@mapNotNull null
+            WikidataIdentifierMatch(wikidataId, propertyId, externalId)
+        }
+        return ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers)
     }
 
     private suspend fun findWikidataLogos(
@@ -282,6 +284,7 @@ class ClearLogoRepositoryImpl(
         checkedAt: Long,
         expiresAt: Long,
     ) = CachedClearLogo(
+        identityKey = identityKey,
         status = status,
         logo = if (
             status == STATUS_FOUND && wikidataId != null && fileTitle != null &&
@@ -305,6 +308,7 @@ class ClearLogoRepositoryImpl(
     )
 
     private data class CachedClearLogo(
+        val identityKey: String,
         val status: String,
         val logo: ClearLogo?,
         val checkedAt: Long,

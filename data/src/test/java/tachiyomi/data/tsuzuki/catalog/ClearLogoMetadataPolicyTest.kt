@@ -8,6 +8,7 @@ class ClearLogoMetadataPolicyTest {
     @Test
     fun `only public domain CC0 and attribution licenses are eligible`() {
         ClearLogoMetadataPolicy.normalizeLicense("Public domain") shouldBe "Public domain"
+        ClearLogoMetadataPolicy.normalizeLicense("PD-textlogo") shouldBe "Public domain"
         ClearLogoMetadataPolicy.normalizeLicense("CC0 1.0") shouldBe "CC0"
         ClearLogoMetadataPolicy.normalizeLicense("CC BY 4.0") shouldBe "CC BY 4.0"
         ClearLogoMetadataPolicy.normalizeLicense("CC BY-SA 3.0") shouldBe "CC BY-SA 3.0"
