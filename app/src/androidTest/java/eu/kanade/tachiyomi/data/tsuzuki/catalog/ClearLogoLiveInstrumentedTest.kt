@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.data.tsuzuki.catalog
 import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mihon.app.di.appGraph
@@ -14,6 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
+import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ClearLogoLiveInstrumentedTest {
@@ -49,6 +49,7 @@ class ClearLogoLiveInstrumentedTest {
             bitmap?.recycle()
             assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
             assertTrue(it.attribution.orEmpty().isNotBlank())
+            assertTrue(it.trademarkNotice)
         }
     }
 

@@ -237,6 +237,32 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
+    fun `custom catalog titles are a dedicated appearance preference and gate ClearLogo requests`() {
+        val appearance = readSettingsSource("SettingsAppearanceScreen.kt")
+        val catalogGroup = sourceBlockStartingAt(appearance, "private fun getCatalogGroup(")
+        val preferences = readFirst(
+            Path.of("../app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
+            Path.of("src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
+            Path.of("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
+        )
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        val carousel = sourceBlockStartingAt(home, "private fun HomeHeroCarousel(")
+        val baseSettings = readSettingsResource("base/strings_default_skin_settings.xml")
+        val portugueseSettings = readSettingsResource("pt-rBR/strings_default_skin_settings.xml")
+
+        appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
+        catalogGroup shouldContain "MR.strings.tsuzuki_appearance_catalog"
+        catalogGroup shouldContain "preference = uiPreferences.customCatalogTitles"
+        catalogGroup shouldContain "MR.strings.tsuzuki_appearance_custom_titles"
+        preferences shouldContain "getBoolean(\"tsuzuki_custom_catalog_titles\", true)"
+        carousel shouldContain "if (!customTitlesEnabled) return@LaunchedEffect"
+        carousel shouldContain "context.appGraph.resolveClearLogo.execute(identity)"
+        baseSettings shouldContain "name=\"tsuzuki_appearance_catalog\""
+        baseSettings shouldContain "name=\"tsuzuki_appearance_custom_titles\""
+        portugueseSettings shouldContain ">Catálogo</string>"
+        portugueseSettings shouldContain ">Títulos personalizados</string>"
+    }
+    @Test
     fun `canonical details visual lead is sparse and places real content below artwork`() {
         val hero = readSource("detail/CanonicalDetailsHero.kt")
         val screen = readSource("detail/CanonicalTitleDetailScreen.kt")

@@ -31,13 +31,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import mihon.app.di.appGraph
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.ClearLogo
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.io.File
 
 @Composable
 internal fun CatalogClearLogoTitle(
