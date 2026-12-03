@@ -8,6 +8,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 object CatalogPageCacheJsonCodec {
 
@@ -80,6 +81,7 @@ object CatalogPageCacheJsonCodec {
         val volumeCount: Int? = null,
         val tagEvidence: List<CacheTagEvidence> = emptyList(),
         val identityConflict: Boolean = false,
+        val titleEvidence: List<CacheTitleEvidence> = emptyList(),
     ) {
         fun toDomain(): CatalogItem = CatalogItem(
             provider = provider,
@@ -110,6 +112,7 @@ object CatalogPageCacheJsonCodec {
             volumeCount = volumeCount,
             tagEvidence = tagEvidence.map(CacheTagEvidence::toDomain),
             identityConflict = identityConflict,
+            titleEvidence = titleEvidence.map(CacheTitleEvidence::toDomain),
         )
 
         companion object {
@@ -142,6 +145,31 @@ object CatalogPageCacheJsonCodec {
                 volumeCount = item.volumeCount,
                 tagEvidence = item.tagEvidence.map(CacheTagEvidence::fromDomain),
                 identityConflict = item.identityConflict,
+                titleEvidence = item.titleEvidence.map(CacheTitleEvidence::fromDomain),
+            )
+        }
+    }
+
+    @Serializable
+    private data class CacheTitleEvidence(
+        val provider: String,
+        val providerWorkId: String,
+        val sourceKey: String,
+        val value: String,
+    ) {
+        fun toDomain(): CatalogTitleEvidence = CatalogTitleEvidence(
+            provider = provider,
+            providerWorkId = providerWorkId,
+            sourceKey = sourceKey,
+            value = value,
+        )
+
+        companion object {
+            fun fromDomain(title: CatalogTitleEvidence): CacheTitleEvidence = CacheTitleEvidence(
+                provider = title.provider,
+                providerWorkId = title.providerWorkId,
+                sourceKey = title.sourceKey,
+                value = title.value,
             )
         }
     }
