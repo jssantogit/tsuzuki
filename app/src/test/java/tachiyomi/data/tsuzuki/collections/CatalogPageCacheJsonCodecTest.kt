@@ -92,7 +92,7 @@ class CatalogPageCacheJsonCodecTest {
             hasNextPage = false,
         )
         val legacy = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\\"schemaVersion\\":5", "\\"schemaVersion\\":4")
+            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":4")
             .replace(",\\"identityEvidence\\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
