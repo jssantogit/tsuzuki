@@ -3,12 +3,12 @@ package eu.kanade.tachiyomi.data.tsuzuki.integration
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
+import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaCredits
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffConnection
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
-import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPoster
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPosters
