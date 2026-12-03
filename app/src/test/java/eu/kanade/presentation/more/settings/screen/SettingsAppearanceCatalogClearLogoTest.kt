@@ -28,13 +28,17 @@ class SettingsAppearanceCatalogClearLogoTest {
         val details = source("presentation/tsuzuki/detail/CanonicalDetailsHero.kt")
         val title = source("presentation/tsuzuki/catalog/CatalogClearLogoTitle.kt")
 
+        home shouldContain "val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()"
         home shouldContain "customTitlesEnabled = customTitlesEnabled"
+        home shouldContain "if (!customTitlesEnabled) return@LaunchedEffect"
         home shouldContain "private fun HomeHeroTitle("
         home shouldContain "CatalogClearLogoTitle("
         home shouldContain "enabled = customTitlesEnabled"
+        details shouldContain "val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()"
         details shouldContain "CatalogClearLogoTitle("
+        details shouldContain "identity = state.titleLogoIdentity"
         details shouldContain "enabled = customTitlesEnabled"
-        title shouldContain "enabled && it.clearLogoLookupKey() != null"
+        title shouldContain "identity?.takeIf { enabled && it.clearLogoLookupKey() != null }"
         title shouldContain "shouldShowCatalogTitleTextFallback(resolvedLogo != null, loaded)"
         title shouldContain "text = title"
         title shouldContain "onError = { loaded = false }"
