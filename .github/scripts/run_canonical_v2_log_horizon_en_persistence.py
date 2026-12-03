@@ -427,7 +427,7 @@ class Tests(unittest.TestCase):
             f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
             "|status=CATALOG_UNVERIFIED|candidates=1|reasons=ACCESS_STOP:1"
         )
-        stdout = "OK (1 test)\\nINSTRUMENTATION_CODE: -1\\n"
+        stdout = "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
         preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
         with TemporaryDirectory() as output:
             checkpoint = Path(output) / "collect-diagnostics.json"
