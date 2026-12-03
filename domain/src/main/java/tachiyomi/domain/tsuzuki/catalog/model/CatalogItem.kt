@@ -179,6 +179,7 @@ private fun CatalogItem.quarantineIdentity(): CatalogItem {
         externalIds = emptyMap(),
         identityConflict = true,
         titleEvidence = nativeTitleEvidence,
+        identityEvidence = sourceIdentityEvidence(),
     )
 }
 
