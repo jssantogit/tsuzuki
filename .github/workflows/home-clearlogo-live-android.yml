@@ -59,6 +59,8 @@ jobs:
             CACHE_HITS="$(grep -c 'ClearLogo positive cache hit' "$LOGCAT" || true)"
             echo "CLEARLOGO_RESTART_CACHE_HITS=$CACHE_HITS"
             test "$CACHE_HITS" -ge 2
+            grep -q 'CLEARLOGO_PREFERENCE_AFTER_RESTART.*value=false' "$LOGCAT"
+            grep -q 'CLEARLOGO_PREFERENCE_RESTORED value=true' "$LOGCAT"
       - name: Preserve instrumentation reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
