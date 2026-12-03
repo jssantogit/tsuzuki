@@ -203,6 +203,23 @@ def collect_lookup_failures(log, shard, focused=False, chapter=False):
     return [rows[k] for k in sorted(rows)]
 
 
+def write_exact_collect_diagnostics(destination, log, shard, indices, case_id, facet, process_ok):
+    """Keep typed errors if the phase parser fails; never persist raw stdout."""
+    checkpoint = {
+        "caseId": case_id,
+        "facet": facet,
+        "phase": "COLLECT",
+        "diagnosticsOnly": True,
+        "processOk": process_ok,
+        "lookupFailures": collect_lookup_failures(log, shard, indices),
+        "chapterFailures": collect_lookup_failures(log, shard, indices, chapter=True),
+        "catalogSearchFailures": collect_catalog_search_failures(log, shard, indices),
+    }
+    temporary = destination.with_suffix(".tmp")
+    temporary.write_text(json.dumps(checkpoint, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(destination)
+
+
 def collect_reader_failures(log, shard, reader, focused=False):
     pattern = (r"MANGAALL_READER_FAILURE\|index=(\d+)\|code=([A-Z_]{1,48})"
                r"\|retryable=(true|false)\|http=(\d{1,3})"

@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import unittest
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from run_mangaall_frozen30_canonical_persistence import (
@@ -15,7 +16,7 @@ from run_mangaall_frozen30_canonical_persistence import (
     collect_acquisition, collect_lookup_failures, collect_option_rejections,
     collect_reader_failures, collect_required_credits, collect_catalog_search_failures,
     collect_evidence_ranges, collect_ranges, exact_mangadex_isolation,
-    reject_incomplete_exact_source_rows,
+    reject_incomplete_exact_source_rows, write_exact_collect_diagnostics,
 )
 
 CASE="fv30c-14"
@@ -224,7 +225,7 @@ def verdict(collect,restore,stopped):
         restore={k:v for k,v in restore.items() if k!="pid"})
 
 
-def invoke(phase,preflight,inventory=None):
+def invoke(phase,preflight,inventory=None,*,checkpoint=None):
     args=["shell","am","instrument","-w","-r",
         "-e","mangaAllCanonicalOptIn","I_ACCEPT_FROZEN30_CANONICAL_RESEARCH",
         "-e","mangaAllCanonicalFacetOptIn","I_ACCEPT_EXACT_AIR_GEAR_PTBR",
@@ -245,6 +246,8 @@ def invoke(phase,preflight,inventory=None):
         ok=result.returncode==0 and "INSTRUMENTATION_CODE: -1" in raw and "OK (1 test)" in raw
     except subprocess.SubprocessError:
         raw,ok="",False
+    if phase == "COLLECT" and checkpoint is not None:
+        write_exact_collect_diagnostics(checkpoint, raw, SHARD, INDICES, CASE, FACET, ok)
     owners={INDEX:OWNER}
     parsed=parse_phase(raw,SHARD,phase,ok,"explicit_plan",owners,INDICES,reading_facet=FACET)
     if phase=="COLLECT":
@@ -290,7 +293,7 @@ def run():
         adb("install","-r",str(targets[0]))
         adb("install","-r",str(tests[0]))
         assert "Success" in adb("shell","pm","clear",APP).stdout
-        collect=invoke("COLLECT",preflight)
+        collect=invoke("COLLECT",preflight,checkpoint=OUT/"collect-diagnostics.json")
         restore={}
         stopped=False
         if can_restart(collect):
@@ -314,6 +317,29 @@ class Tests(unittest.TestCase):
         self.inventory=dict(status="VALID",rows=[dict(index=INDEX,source="mangadex",
             hidDigest=HID_DIGEST,outcome="TERMINAL_MAPPED",pages=PAGES,observations=COUNT,
             mapped=MAPPED,chapterOneReleaseDigests=[RELEASE])])
+
+    def test_collect_retains_sanitized_refusal_when_phase_parser_crashes(self):
+        raw = (
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CHAPTER_FAILURE|index={INDEX}"
+            "|source=MANGADEX|code=PERMISSION_DENIED|category=HTTP|http=403|count=1\n"
+            "PRIVATE_OUTPUT_MUST_NOT_BE_PERSISTED\n"
+        )
+        preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
+        with TemporaryDirectory() as output:
+            checkpoint = Path(output) / "collect-diagnostics.json"
+            with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 1, raw)) as mocked:
+                with patch(__name__ + ".parse_phase", side_effect=TypeError("parser contract mismatch")):
+                    with self.assertRaisesRegex(TypeError, "parser contract mismatch"):
+                        invoke("COLLECT", preflight, checkpoint=checkpoint)
+            mocked.assert_called_once()
+            self.assertTrue(checkpoint.exists())
+            self.assertEqual(json.loads(checkpoint.read_bytes()), {
+                "caseId": CASE, "facet": FACET, "phase": "COLLECT",
+                "diagnosticsOnly": True, "processOk": False,
+                "lookupFailures": [], "catalogSearchFailures": [],
+                "chapterFailures": [{"index": INDEX, "source": "MANGADEX",
+                    "code": "PERMISSION_DENIED", "category": "HTTP", "http": 403, "count": 1}],
+            })
 
     def test_invoke_validates_exact_collect_facet(self):
         for facet in ("en", "pt-br", None):
