@@ -106,8 +106,12 @@ class ClearLogoRepositoryImpl(
             Log.w(TAG, "ClearLogo stopped: no unique Wikidata identity matched the supplied provider IDs")
             return null
         }
-        val directLogos = findWikidataLogos(wikidataId, identity)
-            .mapNotNull(::parseCommonsFileTitle)
+        val discovery = findWikidataLogos(wikidataId, identity)
+        if (!discovery.isEligibleFormat) {
+            Log.w(TAG, "ClearLogo stopped: Wikidata item " + wikidataId + " is not an eligible manga-format entity")
+            return null
+        }
+        val directLogos = discovery.logos.mapNotNull(::parseCommonsFileTitle)
         val labels = try {
             findWikidataLabels(wikidataId)
         } catch (error: CancellationException) {
@@ -183,28 +187,33 @@ class ClearLogoRepositoryImpl(
     private suspend fun findWikidataLogos(
         wikidataId: String,
         identity: CatalogTitleIdentity,
-    ): List<String> {
-        if (!WIKIDATA_ID.matches(wikidataId)) return emptyList()
+    ): WikidataLogoDiscovery {
+        if (!WIKIDATA_ID.matches(wikidataId)) return WikidataLogoDiscovery(false, emptyList())
         val allowedTypes = ClearLogoFormatPolicy.allowedWikidataTypes(identity.format)
-        if (allowedTypes.isEmpty()) return emptyList()
+        if (allowedTypes.isEmpty()) return WikidataLogoDiscovery(false, emptyList())
         val values = allowedTypes.joinToString(" ") { "wd:$it" }
         val query = """
             PREFIX wd: <http://www.wikidata.org/entity/>
             PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-            SELECT DISTINCT ?logo WHERE {
-              wd:$wikidataId wdt:P31 ?type ;
-                wdt:P154 ?logo .
+            SELECT DISTINCT ?type ?logo WHERE {
+              wd:$wikidataId wdt:P31 ?type .
               VALUES ?type { $values }
+              OPTIONAL { wd:$wikidataId wdt:P154 ?logo . }
             }
-            LIMIT 12
+            LIMIT 20
         """.trimIndent()
         val root = executeWikidataJson(query)
-        val logos = root.sparqlBindings()
-            .mapNotNull { it.jsonObject.sparqlValue("logo") }
+        val bindings = root.sparqlBindings()
+        val eligible = bindings.any { it.jsonObject.sparqlValue("type") != null }
+        val logos = bindings.mapNotNull { it.jsonObject.sparqlValue("logo") }
             .distinct()
             .take(MAX_DIRECT_LOGO_CANDIDATES)
-        Log.d(TAG, "Wikidata P154 query returned " + logos.size + " direct candidates for " + wikidataId)
-        return logos
+        Log.d(
+            TAG,
+            "Wikidata format gate for " + wikidataId + ": eligible=" + eligible +
+                ", direct P154 candidates=" + logos.size,
+        )
+        return WikidataLogoDiscovery(eligible, logos)
     }
 
     private suspend fun findWikidataLabels(wikidataId: String): List<String> {
@@ -674,6 +683,11 @@ class ClearLogoRepositoryImpl(
     private data class RankedClearLogo(
         val logo: ClearLogo,
         val score: Int,
+    )
+
+    private data class WikidataLogoDiscovery(
+        val isEligibleFormat: Boolean,
+        val logos: List<String>,
     )
 
     private class ClearLogoHttpException(
