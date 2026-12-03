@@ -42,9 +42,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest --max-workers=2 --stacktrace
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest\#resolvesTheExactMangaIdentityAndVerifiesItsCommonsAsset --max-workers=2 --stacktrace
             adb shell am force-stop app.tsuzuki.dev
-            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest --max-workers=2 --stacktrace
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest\#verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart --max-workers=2 --stacktrace
+            LOGCAT="$(find app/build/outputs/androidTest-results/connected/debug -type f -name 'logcat-*ClearLogoLiveInstrumentedTest-verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart.txt' -print -quit)"
+            test -n "$LOGCAT"
+            CACHE_HITS="$(grep -c 'ClearLogo positive cache hit' "$LOGCAT" || true)"
+            echo "CLEARLOGO_RESTART_CACHE_HITS=$CACHE_HITS"
+            test "$CACHE_HITS" -ge 2
       - name: Preserve instrumentation reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
