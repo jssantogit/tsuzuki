@@ -1,0 +1,29 @@
+name: AniList formatting (offline)
+on:
+  push:
+    branches: [research/anilist-first-class]
+    paths:
+      - '.github/workflows/anilist-formatting-offline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: anilist-formatting-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  kotlin-formatting:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: false
+      - name: Verify Kotlin formatting
+        run: ./gradlew :domain:spotlessKotlinCheck :data:spotlessKotlinCheck :app:spotlessKotlinCheck
