@@ -30,5 +30,4 @@ internal object ClearLogoIdentityMatcher {
         }
         return bestEntity.takeUnless { contradictoryMapping }
     }
-
 }

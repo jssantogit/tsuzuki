@@ -20,7 +20,7 @@ internal object ClearLogoMetadataPolicy {
     fun requiresAttribution(licenseName: String): Boolean = licenseName.startsWith("CC BY", ignoreCase = true)
 
     fun isNotAnimeOnly(description: String, categories: List<String>): Boolean {
-        val evidence = "$description ${categories.joinToString(" ")}" 
+        val evidence = "$description ${categories.joinToString(" ")}"
         val mentionsAnime = evidence.contains("anime", ignoreCase = true)
         val mentionsManga = mangaEvidence.containsMatchIn(evidence)
         return !mentionsAnime || mentionsManga

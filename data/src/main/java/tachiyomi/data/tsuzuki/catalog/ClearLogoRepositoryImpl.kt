@@ -194,8 +194,12 @@ class ClearLogoRepositoryImpl(
         val width = imageInfo["width"]?.jsonPrimitive?.intOrNull ?: return null
         val height = imageInfo["height"]?.jsonPrimitive?.intOrNull ?: return null
         val size = imageInfo["size"]?.jsonPrimitive?.longOrNull ?: return null
-        if (width !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE || height !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE) return null
-        if (size <= 0L || size > MAX_SOURCE_BYTES) return null
+        if (width !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE || height !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE) {
+            return null
+        }
+        if (size <= 0L || size > MAX_SOURCE_BYTES) {
+            return null
+        }
 
         val thumbnailUrl = imageInfo["thumburl"].value()
             ?.takeIf(ClearLogoMetadataPolicy::isTrustedThumbnailUrl) ?: return null

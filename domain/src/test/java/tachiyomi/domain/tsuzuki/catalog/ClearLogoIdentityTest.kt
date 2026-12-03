@@ -49,18 +49,28 @@ class ClearLogoIdentityTest {
                 "animeclick" to "11470",
                 "bookwalker" to "89094",
                 "bookwalkerjp" to "4214",
+                "comicwalker" to "KDCW_KS01000004010000_68",
+                "dlsite" to "RJ01144225",
+                "ebookjapan" to "617109",
+                "mediaartsdb" to "M12345",
+                "mediaartsdbmanga" to "119313",
                 "shikimori" to "11",
             ),
         ).clearLogoIdentifiers() shouldBe listOf(
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11259", "4214"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11348", "naruto"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11363", "89094"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11476", "617109"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11501", "KDCW_KS01000004010000_68"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11515", "14516"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P14042", "RJ01144225"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P14262", "270"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P1984", "1598"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P4087", "11"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P5732", "12345"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P5849", "11470"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P6369", "119313"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P7886", "M12345"),
         )
     }
 
