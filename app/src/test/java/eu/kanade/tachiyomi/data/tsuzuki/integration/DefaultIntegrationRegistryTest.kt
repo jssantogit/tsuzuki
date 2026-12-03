@@ -213,6 +213,30 @@ class DefaultIntegrationRegistryTest {
     }
 
     @Test
+    fun `AniList cannot expose tracking or user lists from stale opt-in settings`() = runTest {
+        val tracking = FakeTrackingProvider("anilist")
+        val userLists = FakeUserListProvider("anilist")
+        val registry = registry(
+            scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+            settings = MutableStateFlow(
+                listOf(
+                    IntegrationSettings(
+                        IntegrationId("anilist"),
+                        true,
+                        """{"tracking":true,"user_lists":true}""",
+                        12,
+                    ),
+                ),
+            ),
+            trackingProviders = setOf(tracking),
+            userListProviders = setOf(userLists),
+        )
+
+        registry.trackingProviders() shouldBe emptyList()
+        registry.userListProviders() shouldBe emptyList()
+    }
+
+    @Test
     fun `registry blocks AniList related works even when capability is opted in before permission`() = runTest {
         val anilist = FakeRelatedWorksProvider("anilist")
         val settings = MutableStateFlow(
