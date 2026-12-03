@@ -18,6 +18,10 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -31,6 +35,47 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
 import kotlin.time.Instant
 import tachiyomi.domain.track.model.Track as DomainTrack
+
+internal enum class KitsuPublicCreatorFailureKind {
+    ACCESS_STOP,
+    RATE_LIMITED,
+    TRANSIENT_FAILURE,
+    FAILED,
+}
+
+/** Structured GraphQL rejection; deliberately excludes provider messages and payloads. */
+internal class KitsuPublicCreatorFailure(
+    val kind: KitsuPublicCreatorFailureKind,
+) : Exception("Kitsu public creator request failed: ${kind.name}")
+
+/**
+ * Classify only structured GraphQL extensions. A message that happens to contain
+ * words such as "403" is not sufficient evidence of an access refusal.
+ */
+internal fun classifyKitsuPublicCreatorErrors(
+    errors: List<JsonObject>,
+): KitsuPublicCreatorFailureKind {
+    val extensions = errors.mapNotNull { it["extensions"] as? JsonObject }
+    val codes = extensions.mapNotNull { extension ->
+        (extension["code"] as? JsonPrimitive)?.contentOrNull?.trim()?.uppercase()
+    }
+    val statuses = extensions.flatMap { extension ->
+        listOf("status", "statusCode", "status_code", "httpStatus", "http_status").mapNotNull { key ->
+            val value = extension[key] as? JsonPrimitive ?: return@mapNotNull null
+            value.intOrNull ?: value.contentOrNull?.toIntOrNull()
+        }
+    }
+    return when {
+        statuses.any { it == 401 || it == 403 } ||
+            codes.any { it in setOf("FORBIDDEN", "UNAUTHENTICATED", "UNAUTHORIZED", "ACCESS_DENIED", "PERMISSION_DENIED", "AUTHENTICATION_REQUIRED") } ->
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
+        statuses.any { it == 429 } ||
+            codes.any { it in setOf("RATE_LIMITED", "RATE_LIMIT", "RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS", "THROTTLED") } ->
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
+        statuses.any { it in 500..599 } -> KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
+        else -> KitsuPublicCreatorFailureKind.FAILED
+    }
+}
 
 class KitsuApi(
     private val trackerId: Long,
@@ -503,7 +548,9 @@ class KitsuApi(
                 )
                     .awaitSuccess()
                     .parseAs<KitsuPublicCreatorResponse>()
-                check(response.errors.isEmpty())
+                if (response.errors.isNotEmpty()) {
+                    throw KitsuPublicCreatorFailure(classifyKitsuPublicCreatorErrors(response.errors))
+                }
                 val credits = response.data?.findMangaById ?: return@withIOContext null
                 check(credits.id == id && !credits.staff.pageInfo.hasNextPage)
                 check(credits.staff.nodes.size <= 32)
