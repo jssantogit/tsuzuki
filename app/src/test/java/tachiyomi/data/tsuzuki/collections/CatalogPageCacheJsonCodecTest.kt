@@ -53,6 +53,10 @@ class CatalogPageCacheJsonCodecTest {
                     providerId = "9",
                     title = "Quarantined work",
                     identityConflict = true,
+                    identityEvidence = listOf(
+                        CatalogIdentityEvidence("anilist", "9", "mal", "13"),
+                        CatalogIdentityEvidence("anilist", "9", "mal", "14"),
+                    ),
                 ),
             ),
             hasNextPage = true,
