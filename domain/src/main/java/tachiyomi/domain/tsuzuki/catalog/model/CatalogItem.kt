@@ -122,6 +122,8 @@ fun CatalogItem.safeScores(): List<CatalogScore> {
 /**
  * Tags from a quarantined row are retained as evidence but only native tags are usable.
  */
+fun CatalogItem.safeScore(): CatalogScore? = safeScores().firstOrNull()
+
 fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
     if (safeExternalIdsOrNull() == null) {
         tagEvidence.filter { it.provider == provider && it.providerWorkId == providerId }
