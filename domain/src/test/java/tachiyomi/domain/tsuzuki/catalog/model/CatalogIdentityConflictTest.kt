@@ -140,7 +140,9 @@ class CatalogIdentityConflictTest {
         quarantinedMal.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
         val quarantinedAniList = result.single { it.provider == "anilist" }
         quarantinedAniList.tagEvidence shouldBe listOf(anilistTag)
+        quarantinedAniList.safeTagEvidence() shouldBe listOf(anilistTag)
         quarantinedAniList.scores.map { it.provider } shouldBe listOf("anilist")
+        quarantinedAniList.safeScores().map { it.provider } shouldBe listOf("anilist")
         quarantinedAniList.score?.provider shouldBe "anilist"
         quarantinedAniList.identityEvidence.toSet() shouldBe setOf(
             CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
