@@ -553,7 +553,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
                             Result.success(row)
                         }
                         "contradiction" -> Result.success(row.copy(providerId = "43"))
-                        else -> Result.failure(IllegalStateException("Unavailable"))
+                        else -> Result.failure(CatalogError.NetworkError(IOException("Unavailable")))
                     }
                 },
             )
