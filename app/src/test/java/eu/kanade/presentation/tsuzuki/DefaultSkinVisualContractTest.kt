@@ -5,6 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.tsuzuki.catalog.shouldShowCatalogTitleTextFallback
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinPalette
@@ -226,6 +227,12 @@ class DefaultSkinVisualContractTest {
         clearLogoTitle shouldContain "onError = { loaded = false }"
         clearLogoTitle shouldContain "LinkAnnotation.Url(url = licenseUrl, styles = linkStyles)"
         clearLogoTitle shouldContain "LinkAnnotation.Url(url = resolvedLogo.sourcePage, styles = linkStyles)"
+        val credits = clearLogoTitle.substringAfter("text = credit,").substringBefore("\n            )")
+        credits shouldNotContain "maxLines"
+        credits shouldNotContain "TextOverflow.Ellipsis"
+        shouldShowCatalogTitleTextFallback(logoAvailable = false, imageLoaded = false) shouldBe true
+        shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = false) shouldBe true
+        shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = true) shouldBe false
         homeHero shouldContain "onDetails"
         homeHero shouldContain "TextAlign.Center"
         homeHero shouldNotContain "onRead"

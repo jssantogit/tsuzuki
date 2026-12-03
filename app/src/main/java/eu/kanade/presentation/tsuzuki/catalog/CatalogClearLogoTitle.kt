@@ -151,8 +151,6 @@ internal fun CatalogClearLogoTitle(
                 color = colors.secondary,
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
