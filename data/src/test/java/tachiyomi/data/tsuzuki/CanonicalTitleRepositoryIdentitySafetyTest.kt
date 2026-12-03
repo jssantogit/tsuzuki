@@ -209,7 +209,6 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         repository.getByExternalIdentity("anilist", "3") shouldBe null
         repository.getByExternalIdentity("mal", "1") shouldBe null
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
-        repository.getAllAsFlow()
     }
 
     @Test
