@@ -7,6 +7,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
@@ -38,6 +39,8 @@ class CatalogPageCacheJsonCodecTest {
                     tags = listOf("Adventure"),
                     tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false, "Theme", false, false)),
                     externalIds = mapOf("mal" to "13"),
+                    country = "JP",
+                    metadataEvidence = listOf(CatalogMetadataEvidence("kitsu", "42", CatalogItemFormat.MANGA, "JP")),
                     identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "42", "mal", "13")),
                     titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
                     startDate = "2026-01-01",
@@ -94,6 +97,9 @@ class CatalogPageCacheJsonCodecTest {
         val legacy = CatalogPageCacheJsonCodec.encode(page)
             .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":4")
             .replace(",\"identityEvidence\":[]", "")
+            .replace(",\"metadataEvidence\":[]", "")
+            .replace(",\"metadataEvidence\":[]", "")
+            .replace(",\"metadataEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
