@@ -193,6 +193,19 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `new crosswalks added after known provenance are retained without duplicating merged identities`() {
+        val item = row("kitsu", "2", mapOf("mal" to "1")).copy(
+            identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1")),
+            externalIds = mapOf("mal" to "1", "bangumi" to "8"),
+        )
+
+        mergeCatalogItemsByVerifiedIdentity(listOf(item)).single().identityEvidence.toSet() shouldBe setOf(
+            CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
+            CatalogIdentityEvidence("kitsu", "2", "bangumi", "8"),
+        )
+    }
+
+    @Test
     fun `legacy merged rows do not invent provenance and retain every later crosswalk claim`() {
         val previouslyMerged = row(
             "mal",
@@ -212,8 +225,6 @@ class CatalogIdentityConflictTest {
         quarantined.format shouldBe CatalogItemFormat.UNKNOWN
         quarantined.metadataEvidence shouldBe emptyList()
         quarantined.identityEvidence.toSet() shouldBe setOf(
-            CatalogIdentityEvidence("mal", "1", "kitsu", "2"),
-            CatalogIdentityEvidence("mal", "1", "bangumi", "8"),
             CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
             CatalogIdentityEvidence("anilist", "3", "mal", "9"),
         )
