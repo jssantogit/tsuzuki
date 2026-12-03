@@ -47,9 +47,13 @@ jobs:
             cp -R app/build/outputs/androidTest-results/connected/debug app/build/clearlogo-live-first-run/results
             cp -R app/build/reports/androidTests/connected/debug app/build/clearlogo-live-first-run/report
             adb shell am force-stop app.tsuzuki.dev
-            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest\#verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart --max-workers=2 --stacktrace
-            LOGCAT="$(find app/build/outputs/androidTest-results/connected/debug -type f -name 'logcat-*ClearLogoLiveInstrumentedTest-verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart.txt' -print -quit)"
-            test -n "$LOGCAT"
+            adb logcat -c
+            INSTRUMENTATION="$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\).*target=app.tsuzuki.dev.*/\1/p' | head -n 1)"
+            test -n "$INSTRUMENTATION"
+            adb shell am instrument -w -e class eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest#verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart "$INSTRUMENTATION"
+            mkdir -p app/build/outputs/androidTest-results/connected/debug
+            LOGCAT="app/build/outputs/androidTest-results/connected/debug/logcat-ClearLogoLiveInstrumentedTest-verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart.txt"
+            adb logcat -d -v threadtime > "$LOGCAT"
             CACHE_HITS="$(grep -c 'ClearLogo positive cache hit' "$LOGCAT" || true)"
             echo "CLEARLOGO_RESTART_CACHE_HITS=$CACHE_HITS"
             test "$CACHE_HITS" -ge 2
