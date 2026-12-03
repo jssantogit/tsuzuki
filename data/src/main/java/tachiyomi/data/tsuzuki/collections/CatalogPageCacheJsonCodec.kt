@@ -6,6 +6,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
@@ -85,6 +86,7 @@ object CatalogPageCacheJsonCodec {
         val identityConflict: Boolean = false,
         val titleEvidence: List<CacheTitleEvidence> = emptyList(),
         val identityEvidence: List<CacheIdentityEvidence> = emptyList(),
+        val metadataEvidence: List<CacheMetadataEvidence> = emptyList(),
     ) {
         fun toDomain(): CatalogItem = CatalogItem(
             provider = provider,
@@ -118,6 +120,7 @@ object CatalogPageCacheJsonCodec {
             identityConflict = identityConflict,
             titleEvidence = titleEvidence.map(CacheTitleEvidence::toDomain),
             identityEvidence = identityEvidence.map(CacheIdentityEvidence::toDomain),
+            metadataEvidence = metadataEvidence.map(CacheMetadataEvidence::toDomain),
         )
 
         companion object {
@@ -153,6 +156,31 @@ object CatalogPageCacheJsonCodec {
                 identityConflict = item.identityConflict,
                 titleEvidence = item.titleEvidence.map(CacheTitleEvidence::fromDomain),
                 identityEvidence = item.identityEvidence.map(CacheIdentityEvidence::fromDomain),
+                metadataEvidence = item.metadataEvidence.map(CacheMetadataEvidence::fromDomain),
+            )
+        }
+    }
+
+    @Serializable
+    private data class CacheMetadataEvidence(
+        val provider: String,
+        val providerWorkId: String,
+        val format: String,
+        val country: String? = null,
+    ) {
+        fun toDomain(): CatalogMetadataEvidence = CatalogMetadataEvidence(
+            provider = provider,
+            providerWorkId = providerWorkId,
+            format = CatalogItemFormat.valueOf(format),
+            country = country,
+        )
+
+        companion object {
+            fun fromDomain(metadata: CatalogMetadataEvidence): CacheMetadataEvidence = CacheMetadataEvidence(
+                provider = metadata.provider,
+                providerWorkId = metadata.providerWorkId,
+                format = metadata.format.name,
+                country = metadata.country,
             )
         }
     }
