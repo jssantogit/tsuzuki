@@ -509,10 +509,10 @@ class Tests(unittest.TestCase):
 
     def test_missing_catalog_verdict_marks_collect_incomplete(self):
         raw = (
-            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123|facet={FACET}\\n"
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123|facet={FACET}\n"
             f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
-            f"|index={INDEX}|outcome=CATALOG_UNVERIFIED|catalog={OWNER}\\n"
-            "OK (1 test)\\nINSTRUMENTATION_CODE: -1\\n"
+            f"|index={INDEX}|outcome=CATALOG_UNVERIFIED|catalog={OWNER}\n"
+            "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
         )
         preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
         with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 0, raw)) as mocked:
