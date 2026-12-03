@@ -132,7 +132,11 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
                 nativeEvidence.asSequence()
                     .filterNot { it.sourceKey == "primary" }
                     .map { it.sourceKey to it.value }
-        } else if (catalogItem.identityConflict || catalogItem.titles.keys.any { it.startsWith("source:") }) {
+        } else if (
+            catalogItem.identityConflict ||
+            catalogItem.safeExternalIdsOrNull() == null ||
+            catalogItem.titles.keys.any { it.startsWith("source:") }
+        ) {
             sequenceOf("primary" to catalogItem.title)
         } else {
             sequenceOf("primary" to catalogItem.title) +
