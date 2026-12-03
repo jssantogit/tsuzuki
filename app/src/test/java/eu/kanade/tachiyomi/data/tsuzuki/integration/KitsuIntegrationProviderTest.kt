@@ -1,6 +1,9 @@
 package eu.kanade.tachiyomi.data.tsuzuki.integration
 
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
+import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaCredits
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffConnection
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
@@ -17,6 +20,7 @@ import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.data.tsuzuki.kitsu.client.KitsuClient
@@ -361,6 +365,37 @@ class KitsuIntegrationProviderTest {
             CatalogPublishedCreditStatus.TRANSIENT_FAILURE
         detailWith(null, IOException("offline")).publishedCreditStatus shouldBe
             CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.ACCESS_STOP))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.ACCESS_STOP
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.RATE_LIMITED))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.RATE_LIMITED
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+    }
+
+    @Test
+    fun `kitsu public GraphQL errors preserve structured refusal classification`() {
+        val forbidden = Json.parseToJsonElement(
+            """{"message":"Denied","extensions":{"code":"FORBIDDEN"}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(forbidden)) shouldBe
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
+
+        val rateLimited = Json.parseToJsonElement(
+            """{"message":"Busy","extensions":{"code":"TOO_MANY_REQUESTS"}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(rateLimited)) shouldBe
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
+
+        val transient = Json.parseToJsonElement(
+            """{"message":"Unavailable","extensions":{"statusCode":503}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(transient)) shouldBe
+            KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
+
+        val unstructured = Json.parseToJsonElement("""{"message":"403 Forbidden"}""").jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(unstructured)) shouldBe
+            KitsuPublicCreatorFailureKind.FAILED
     }
 
     @Test
