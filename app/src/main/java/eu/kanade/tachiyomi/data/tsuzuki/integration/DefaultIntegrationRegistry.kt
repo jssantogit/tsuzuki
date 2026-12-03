@@ -145,7 +145,15 @@ class DefaultIntegrationRegistry(
 
     override fun trackingProviders(): List<TrackingProvider> {
         val enabledIds = enabledIntegrationIds(IntegrationCapability.TRACKING)
-        return trackingProviders.filter { it.integrationId.value in enabledIds }
+        return trackingProviders.filter { provider ->
+            if (provider.integrationId.value !in enabledIds) return@filter false
+            val policy = integrationManifests
+                .firstOrNull { it.integrationId == provider.integrationId }
+                ?.policyFor(IntegrationCapability.TRACKING)
+                ?.policy
+                ?: return@filter false
+            policy.allowsProviderLookup(ProviderCapabilities.AccountTrackingV1)
+        }
     }
 
     override fun userListProviders(): List<UserListProvider> = allowedProviders(
