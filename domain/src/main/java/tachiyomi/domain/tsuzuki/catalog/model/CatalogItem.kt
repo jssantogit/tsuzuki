@@ -94,7 +94,16 @@ data class CatalogTagEvidence(
  */
 fun CatalogItem.safeScores(): List<CatalogScore> {
     val available = scores.ifEmpty { listOfNotNull(score) }
-    return if (identityConflict) available.filter { it.provider == provider } else available
+    if (!identityConflict) return available
+    val nativeIds = buildList {
+        add(providerId)
+        identityEvidence.forEach { evidence ->
+            if (evidence.sourceProvider == provider) add(evidence.sourceWorkId)
+            if (evidence.targetProvider == provider) add(evidence.targetWorkId)
+        }
+    }.distinct()
+    if (nativeIds.size > 1) return emptyList()
+    return available.filter { it.provider == provider }.take(1)
 }
 
 /**
@@ -196,15 +205,15 @@ private fun CatalogItem.quarantineIdentity(): CatalogItem {
         .filterNot { it.sourceKey == "primary" }
         .associate { it.sourceKey to it.value }
     val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
-    return copy(
+    val quarantined = copy(
         title = nativePrimary,
         titles = nativeTitles,
-        score = nativeScores.firstOrNull(),
         externalIds = emptyMap(),
         identityConflict = true,
         titleEvidence = nativeTitleEvidence,
         identityEvidence = sourceIdentityEvidence(),
     )
+    return quarantined.copy(score = quarantined.safeScores().firstOrNull())
 }
 
 private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> = identityEvidence.ifEmpty {
