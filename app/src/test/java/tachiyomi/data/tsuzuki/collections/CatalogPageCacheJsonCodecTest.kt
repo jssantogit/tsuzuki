@@ -42,12 +42,15 @@ class CatalogPageCacheJsonCodecTest {
                         CatalogTagEvidence("anilist", "9", "t2", "Mystery", 87, false, "Theme", false, false),
                         CatalogTagEvidence("anilist", "9", "t3", "Unknown rank", null, null, "Theme", null, null),
                     ),
-                    externalIds = mapOf("mal" to "13"),
+                    externalIds = mapOf("mal" to "13", "anilist" to "9"),
                     country = "JP",
                     metadataEvidence = listOf(
                         CatalogMetadataEvidence("kitsu", "42", CatalogItemFormat.MANGA, "JP"),
                     ),
-                    identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "42", "mal", "13")),
+                    identityEvidence = listOf(
+                        CatalogIdentityEvidence("kitsu", "42", "mal", "13"),
+                        CatalogIdentityEvidence("anilist", "9", "kitsu", "42"),
+                    ),
                     titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
                     startDate = "2026-01-01",
                     endDate = null,
