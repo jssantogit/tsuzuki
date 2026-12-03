@@ -372,7 +372,6 @@ class BuiltinIntegrationProviderRegistry(
     }
 }
 
-
 /**
  * Cache fingerprints include capability policy as well as user settings. A policy revocation or
  * permission hold must invalidate snapshots created under the previous policy.
