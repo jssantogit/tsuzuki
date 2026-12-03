@@ -111,6 +111,22 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `disconnected identity evidence quarantines every row in the claimed component`() {
+        val disconnected = row("anilist", "3").copy(
+            identityEvidence = listOf(CatalogIdentityEvidence("mal", "1", "kitsu", "2")),
+        )
+        val result = mergeCatalogItemsByVerifiedIdentity(
+            listOf(disconnected, row("mal", "1"), row("kitsu", "2")),
+        )
+
+        result.size shouldBe 3
+        result.all { it.identityConflict && it.externalIds.isEmpty() && it.safeExternalIdsOrNull() == null } shouldBe
+            true
+        result.map { it.provider }.toSet() shouldBe setOf("anilist", "mal", "kitsu")
+        disconnected.safeExternalIdsOrNull() shouldBe null
+    }
+
+    @Test
     fun `harmonized sections preserve complete crosswalks when later merged`() {
         val mal = row("mal", "1").copy(titles = mapOf("en" to "One Piece"))
         val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(titles = mapOf("ja" to "ワンピース"))
