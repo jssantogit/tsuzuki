@@ -3,8 +3,8 @@ package tachiyomi.data.tsuzuki.anilist
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
