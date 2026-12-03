@@ -1,0 +1,73 @@
+package tachiyomi.domain.tsuzuki.catalog.model
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+/**
+ * Synthetic replay through the actual catalog and search presentation functions.
+ * IDs below are fixtures, not claims about any live provider.
+ */
+class CatalogSearchIdentityReplayTest {
+    private val original = CatalogItem(
+        provider = "kitsu",
+        providerId = "fixture-k",
+        title = "Fixture work",
+        format = CatalogItemFormat.MANGA,
+        startDate = "2001-04-03",
+        authors = listOf("Fixture Author"),
+        externalIds = mapOf("mal" to "101"),
+    )
+    private val peer = original.copy(
+        provider = "bangumi",
+        providerId = "fixture-b",
+        externalIds = mapOf("kitsu" to "fixture-k", "mal" to "202"),
+    )
+
+    @Test
+    fun `verified identity conflict survives both search presentation stages regardless of provider order`() {
+        listOf(listOf(original, peer), listOf(peer, original)).forEach { raw ->
+            val expected = raw.map { it.provider to it.providerId }
+            collapseCorroboratedSearchDuplicates(raw).map { it.provider to it.providerId } shouldBe expected
+
+            val base = mergeCatalogItemsByVerifiedIdentity(raw)
+            base.map { it.provider to it.providerId } shouldBe expected
+            base.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+
+            collapseCorroboratedSearchDuplicates(base).map { it.provider to it.providerId } shouldBe expected
+            applySearchDuplicateEvidence(base, emptyMap(), collapse = true)
+                .map { it.provider to it.providerId } shouldBe expected
+        }
+    }
+
+    @Test
+    fun `clean verified association remains one card across all search stages`() {
+        val clean = peer.copy(externalIds = mapOf("kitsu" to "fixture-k", "mal" to "101"))
+        val base = mergeCatalogItemsByVerifiedIdentity(listOf(original, clean))
+        base.size shouldBe 1
+        base.single().externalIds["mal"] shouldBe "101"
+        collapseCorroboratedSearchDuplicates(base).size shouldBe 1
+        applySearchDuplicateEvidence(base, emptyMap(), collapse = true).size shouldBe 1
+    }
+
+    @Test
+    fun `repeated identical native snapshots cannot veto independently corroborated discover pair`() {
+        val first = original.copy(externalIds = emptyMap())
+        val second = peer.copy(externalIds = emptyMap())
+        listOf(first to second, second to first).forEach { (a, b) ->
+            deduplicateCatalogItemsAcrossSections(listOf(listOf(a), listOf(b))).flatten().size shouldBe 1
+            val replay = deduplicateCatalogItemsAcrossSections(listOf(listOf(a), listOf(b), listOf(a)))
+            replay.map { it.map { item -> item.provider to item.providerId } } shouldBe
+                listOf(listOf(a.provider to a.providerId), emptyList(), emptyList())
+        }
+    }
+
+    @Test
+    fun `discover retains genuinely distinct same provider works with otherwise similar evidence`() {
+        val first = original.copy(externalIds = emptyMap())
+        val distinct = first.copy(providerId = "fixture-distinct")
+        val other = peer.copy(externalIds = emptyMap())
+        val result = deduplicateCatalogItemsAcrossSections(listOf(listOf(first), listOf(other), listOf(distinct)))
+        result.flatten().map { it.provider to it.providerId } shouldBe
+            listOf(first, other, distinct).map { it.provider to it.providerId }
+    }
+}
