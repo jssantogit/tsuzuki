@@ -79,7 +79,10 @@ class ClearLogoLiveInstrumentedTest {
             assertNotNull(bitmap)
             requireNotNull(bitmap).let { decoded ->
                 val aspectRatio = decoded.width.toFloat() / decoded.height.toFloat()
-                assertTrue("Bleach logo should be cropped to its visible artwork, ratio=" + aspectRatio, aspectRatio > 3f)
+                assertTrue(
+                    "Bleach logo should be cropped to its visible artwork, ratio=" + aspectRatio,
+                    aspectRatio > 3f,
+                )
                 assertTrue(decoded.hasAlpha())
                 decoded.recycle()
                 println("CLEARLOGO_CROP_VALIDATION passed=true title=Bleach ratio=" + aspectRatio)
