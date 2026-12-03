@@ -3,6 +3,7 @@ package tachiyomi.data.tsuzuki
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -113,7 +114,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
     @Test
     fun `self namespace contradiction does not attach the claimed second identity`() = runBlocking<Unit> {
         val primary = seed("mal-title", "One Piece", "mal", "1")
-        val result = materializer("unused").fromCatalog(
+        val result = materializer().fromCatalog(
             displayTitle = "Conflicting page",
             provider = "mal",
             externalId = "1",
@@ -145,7 +146,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
 
     @Test
     fun `concurrent provider claims for the same external work converge atomically`() = runBlocking<Unit> {
-        val anilist = materializer("anilist-title")
+        val anilist = materializer()
         val kitsu = materializer()
 
         val results = coroutineScope {
