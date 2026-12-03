@@ -1,0 +1,67 @@
+name: AniList provider contracts (offline)
+on:
+  push:
+    branches: [research/anilist-first-class]
+    paths:
+      - '.github/workflows/anilist-provider-offline.yml'
+      - 'data/src/main/java/tachiyomi/data/tsuzuki/anilist/**'
+      - 'data/src/test/java/tachiyomi/data/tsuzuki/anilist/**'
+      - 'data/build.gradle.kts'
+      - 'gradle/libs.versions.toml'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationRegistry.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationManifests.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/IntegrationBrand.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationRegistryTest.kt'
+      - 'app/src/main/res/drawable/brand_anilist.xml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: anilist-provider-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  provider-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: false
+      - name: Run AniList provider and registry regressions
+        run: |
+          cat > "$RUNNER_TEMP/maven-central-mirror.init.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+              }
+          }
+          gradle.beforeProject { project ->
+              project.repositories.maven {
+                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+          }
+          GRADLE
+          ./gradlew -I "$RUNNER_TEMP/maven-central-mirror.init.gradle" :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest'
+          ./gradlew -I "$RUNNER_TEMP/maven-central-mirror.init.gradle" :app:testDebugUnitTest --tests '*DefaultIntegrationRegistryTest'
+      - name: Print AniList regression details on failure
+        if: failure()
+        run: |
+          find data/build/test-results/testDebugUnitTest -type f -name '*Anilist*xml' -print -exec sed -n '1,220p' {} \; || true
+          find app/build/test-results/testDebugUnitTest -type f -name '*DefaultIntegrationRegistryTest.xml' -print -exec sed -n '1,220p' {} \; || true
+      - name: Verify targeted tests were discovered
+        run: |
+          set -euo pipefail
+          for test in AnilistCatalogProjectorTest AnilistCatalogProviderTest AnilistHttpClientTest; do
+            file="data/build/test-results/testDebugUnitTest/TEST-tachiyomi.data.tsuzuki.anilist.$test.xml"
+            test -s "$file"
+            grep -q '<testsuite' "$file"
+          done
+          test -s app/build/test-results/testDebugUnitTest/TEST-eu.kanade.tachiyomi.data.tsuzuki.integration.DefaultIntegrationRegistryTest.xml
+          grep -q '<testsuite' app/build/test-results/testDebugUnitTest/TEST-eu.kanade.tachiyomi.data.tsuzuki.integration.DefaultIntegrationRegistryTest.xml
