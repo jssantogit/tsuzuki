@@ -18,6 +18,7 @@ import tachiyomi.data.tsuzuki.anilist.client.AnilistGraphqlClient
 import tachiyomi.data.tsuzuki.anilist.dto.AnilistFuzzyDateDto
 import tachiyomi.data.tsuzuki.anilist.dto.AnilistMediaDto
 import tachiyomi.data.tsuzuki.anilist.dto.AnilistPageDto
+import tachiyomi.data.tsuzuki.anilist.dto.AnilistRelatedMediaDto
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -29,8 +30,10 @@ import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.RelatedWorksProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
+import tachiyomi.domain.tsuzuki.integration.model.RelatedCatalogWork
 
 @Inject
 @SingleIn(AppScope::class)
@@ -38,10 +41,11 @@ import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
 @ContributesIntoSet(AppScope::class, binding = binding<DiscoveryProvider>())
 @ContributesIntoSet(AppScope::class, binding = binding<MetadataProvider>())
 @ContributesIntoSet(AppScope::class, binding = binding<RatingsProvider>())
+@ContributesIntoSet(AppScope::class, binding = binding<RelatedWorksProvider>())
 class AnilistCatalogProvider(
     private val client: AnilistGraphqlClient,
     private val json: Json,
-) : SearchProvider, DiscoveryProvider, MetadataProvider, RatingsProvider {
+) : SearchProvider, DiscoveryProvider, MetadataProvider, RatingsProvider, RelatedWorksProvider {
 
     override val integrationId = IntegrationId(PROVIDER_ID)
 
@@ -85,15 +89,53 @@ class AnilistCatalogProvider(
         limit = limit,
     )
 
-    override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+    override suspend fun getDetails(externalId: String): Result<CatalogItem> =
+        loadMedia(externalId, DETAIL_QUERY) { media ->
+            AnilistCatalogProjector.project(media.toObservation()).item
+        }
+
+    override suspend fun relatedWorks(externalId: String): Result<List<RelatedCatalogWork>> =
+        loadMedia(externalId, RELATED_QUERY) { media ->
+            media.relations?.edges.orEmpty().mapNotNull { edge ->
+                val related = edge.node?.takeIf { it.type == "MANGA" } ?: return@mapNotNull null
+                RelatedCatalogWork(
+                    item = related.toCatalogItem(),
+                    relationType = edge.relationType,
+                )
+            }.distinctBy { it.item.providerId }
+        }
+
+    override suspend fun recommendations(
+        externalId: String,
+        limit: Int,
+    ): Result<List<RelatedCatalogWork>> {
+        if (limit <= 0) return Result.success(emptyList())
+        val safeLimit = limit.coerceAtMost(MAX_RECOMMENDATIONS)
+        return loadMedia(externalId, RECOMMENDATIONS_QUERY) { media ->
+            media.recommendations?.nodes.orEmpty().mapNotNull { recommendation ->
+                val related = recommendation.mediaRecommendation
+                    ?.takeIf { it.type == "MANGA" }
+                    ?: return@mapNotNull null
+                RelatedCatalogWork(
+                    item = related.toCatalogItem(),
+                    recommendationRating = recommendation.rating,
+                )
+            }.distinctBy { it.item.providerId }.take(safeLimit)
+        }
+    }
+
+    private suspend fun <T> loadMedia(
+        externalId: String,
+        query: String,
+        transform: (AnilistMediaDto) -> T,
+    ): Result<T> {
         val id = externalId.toIntOrNull()?.takeIf { it > 0 }
             ?: return Result.failure(CatalogError.ItemNotFound(externalId))
-        return client.execute(DETAIL_QUERY, buildJsonObject { put("id", id) })
+        return client.execute(query, buildJsonObject { put("id", id) })
             .mapMedia { data ->
                 val mediaElement = data["Media"]?.jsonObject
                     ?: throw CatalogError.ItemNotFound(externalId)
-                val media = json.decodeFromJsonElement<AnilistMediaDto>(mediaElement)
-                AnilistCatalogProjector.project(media.toObservation()).item
+                transform(json.decodeFromJsonElement<AnilistMediaDto>(mediaElement))
             }
     }
 
@@ -175,6 +217,24 @@ class AnilistCatalogProvider(
                 totalCount = null,
             )
         }
+    }
+
+    private fun AnilistRelatedMediaDto.toCatalogItem(): CatalogItem {
+        return AnilistCatalogProjector.project(
+            AnilistMediaObservation(
+                id = id,
+                type = type,
+                format = format,
+                romaji = title?.romaji,
+                english = title?.english,
+                nativeTitle = title?.native,
+                countryOfOrigin = countryOfOrigin,
+                status = status,
+                idMal = idMal,
+                averageScore = averageScore,
+                coverUrl = coverImage?.extraLarge ?: coverImage?.large ?: coverImage?.medium,
+            ),
+        ).item
     }
 
     private fun AnilistMediaDto.toObservation(): AnilistMediaObservation {
@@ -292,8 +352,9 @@ class AnilistCatalogProvider(
 
         private const val MAX_PAGE_SIZE = 50
         private const val MAX_PAGE_DEPTH = 5_000
+        private const val MAX_RECOMMENDATIONS = 25
 
-        private const val PAGE_QUERY = """
+        private val PAGE_QUERY = """
             query MangaCatalogPage(
                 $page: Int!,
                 $perPage: Int!,
@@ -353,9 +414,8 @@ class AnilistCatalogProvider(
             }
         """
 
-        private const val DETAIL_QUERY = """
-            query MangaCatalogDetails($id: Int!) {
-                Media(id: $id, type: MANGA) {
+        private val RELATED_QUERY = """
+            query MangaRelatedWorks(${'                Media(id: $id, type: MANGA) {
                     id
                     idMal
                     type
@@ -389,6 +449,52 @@ class AnilistCatalogProvider(
                             node { id name { full } }
                         }
                     }
+                }
+            }
+        """
+    }
+}
+}id: Int!) {
+                Media(id: ${'                Media(id: $id, type: MANGA) {
+                    id
+                    idMal
+                    type
+                    format
+                    countryOfOrigin
+                    status
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}id, type: MANGA) {
                     relations {
                         edges {
                             relationType(version: 3)
@@ -405,7 +511,92 @@ class AnilistCatalogProvider(
                             }
                         }
                     }
-                    recommendations(sort: RATING_DESC, page: 1, perPage: 20) {
+                }
+            }
+        """
+
+        private val RECOMMENDATIONS_QUERY = """
+            query MangaRecommendations(${'                Media(id: $id, type: MANGA) {
+                    id
+                    idMal
+                    type
+                    format
+                    countryOfOrigin
+                    status
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}id: Int!) {
+                Media(id: ${'                Media(id: $id, type: MANGA) {
+                    id
+                    idMal
+                    type
+                    format
+                    countryOfOrigin
+                    status
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}id, type: MANGA) {
+                    recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
                         nodes {
                             rating
                             mediaRecommendation {
@@ -419,6 +610,46 @@ class AnilistCatalogProvider(
                                 coverImage { extraLarge large medium }
                                 averageScore
                             }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val DETAIL_QUERY = """
+            query MangaCatalogDetails($id: Int!) {
+                Media(id: $id, type: MANGA) {
+                    id
+                    idMal
+                    type
+                    format
+                    countryOfOrigin
+                    status
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
                         }
                     }
                 }
