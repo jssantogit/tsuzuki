@@ -53,7 +53,7 @@ class AnilistCatalogProviderTest {
         page.hasNextPage shouldBe true
         page.totalCount shouldBe null
 
-        client.lastQuery.contains("$"+"page") shouldBe true
+        client.lastQuery.contains("\\$page") shouldBe true
         client.lastQuery.contains("idMal") shouldBe true
         client.lastVariables["search"]?.jsonPrimitive?.content shouldBe "Solo Leveling"
         client.lastVariables["sort"]?.jsonArray?.single()?.jsonPrimitive?.content shouldBe "SEARCH_MATCH"
