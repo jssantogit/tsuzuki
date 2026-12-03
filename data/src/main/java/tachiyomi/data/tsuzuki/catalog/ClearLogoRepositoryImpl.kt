@@ -580,7 +580,6 @@ class ClearLogoRepositoryImpl(
     }
 }
 
-
 internal fun mapCachedClearLogo(
     status: String,
     wikidataId: String?,

@@ -24,10 +24,10 @@ internal object ClearLogoIdentityMatcher {
         val bestScore = scores.values.maxOrNull() ?: return null
         val bestEntity = scores.filterValues { it == bestScore }.keys.singleOrNull() ?: return null
         val mappedIdentifiers = matches.groupBy { ClearLogoExternalId(it.propertyId, it.value) }
-        val contradictoryMapping = mappedIdentifiers.any { (identifier, entities) ->
-            bestEntity !in entities.map(WikidataIdentifierMatch::wikidataId) &&
-                identifier in requested
+        val ambiguousMapping = mappedIdentifiers.any { (identifier, entities) ->
+            identifier in requested &&
+                entities.map(WikidataIdentifierMatch::wikidataId).distinct().size > 1
         }
-        return bestEntity.takeUnless { contradictoryMapping }
+        return bestEntity.takeUnless { ambiguousMapping }
     }
 }

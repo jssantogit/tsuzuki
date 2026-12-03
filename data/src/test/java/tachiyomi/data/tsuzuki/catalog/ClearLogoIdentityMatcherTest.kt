@@ -25,7 +25,21 @@ class ClearLogoIdentityMatcherTest {
         val identifiers = listOf(ClearLogoExternalId("P8731", "30011"))
         val matches = listOf(
             WikidataIdentifierMatch("Q26971382", "P8731", "30011"),
+            WikidataIdentifierMatch("Q2", "P8731", "30011"),
+        )
+        ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe null
+    }
+
+    @Test
+    fun `an ambiguous identifier is rejected even when another identifier corroborates one entity`() {
+        val identifiers = listOf(
+            ClearLogoExternalId("P4087", "11"),
+            ClearLogoExternalId("P8731", "30011"),
+        )
+        val matches = listOf(
+            WikidataIdentifierMatch("Q26971382", "P4087", "11"),
             WikidataIdentifierMatch("Q26971382", "P8731", "30011"),
+            WikidataIdentifierMatch("Q2", "P8731", "30011"),
         )
         ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe null
     }
