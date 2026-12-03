@@ -227,6 +227,18 @@ class AnilistCatalogProviderTest {
     }
 
     @Test
+    fun `pagination safely stops for an offset that would overflow the page number`() = runTest {
+        val client = FakeAnilistGraphqlClient(pageResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+
+        val page = provider.search(CatalogQuery(offset = Int.MAX_VALUE, limit = 1)).getOrThrow()
+
+        page.items shouldBe emptyList()
+        page.hasNextPage shouldBe false
+        client.callCount shouldBe 0
+    }
+
+    @Test
     fun `pagination rejects unaligned offsets and page sizes above the API maximum`() = runTest {
         val client = FakeAnilistGraphqlClient(pageResponse(media()))
         val provider = AnilistCatalogProvider(client, json)
