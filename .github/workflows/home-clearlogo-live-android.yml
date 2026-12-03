@@ -46,17 +46,23 @@ jobs:
             mkdir -p app/build/clearlogo-live-first-run
             cp -R app/build/outputs/androidTest-results/connected/debug app/build/clearlogo-live-first-run/results
             cp -R app/build/reports/androidTests/connected/debug app/build/clearlogo-live-first-run/report
+            ./gradlew :app:assembleDebugAndroidTest --max-workers=2 --stacktrace
             find app/build -type f -name '*.apk' -print | tee app/build/clearlogo-live-first-run/apk-files.txt
             TEST_APK="$(grep -i 'androidtest' app/build/clearlogo-live-first-run/apk-files.txt | head -n 1)"
             if [ -z "$TEST_APK" ]; then
-              echo "Android instrumentation APK was not found after connectedDebugAndroidTest"
+              echo "Android instrumentation APK was not found after assembleDebugAndroidTest"
               exit 1
             fi
             test -f "$TEST_APK"
             echo "CLEARLOGO_TEST_APK=$TEST_APK"
+            PREFS_XML="app/build/clearlogo-live-first-run/preferences-before-restart.xml"
+            adb shell run-as app.tsuzuki.dev cat shared_prefs/app.tsuzuki.dev_preferences.xml | tr -d '\r' | tee "$PREFS_XML"
+            grep -q 'name="tsuzuki_custom_catalog_titles" value="false"' "$PREFS_XML"
             adb install -r -t "$TEST_APK"
             adb shell pm list instrumentation | tee app/build/clearlogo-live-first-run/instrumentation-list.txt
             adb shell am force-stop app.tsuzuki.dev
+            adb shell run-as app.tsuzuki.dev cat shared_prefs/app.tsuzuki.dev_preferences.xml | tr -d '\r' | tee app/build/clearlogo-live-first-run/preferences-after-test-apk-install.xml
+            grep -q 'name="tsuzuki_custom_catalog_titles" value="false"' app/build/clearlogo-live-first-run/preferences-after-test-apk-install.xml
             adb logcat -c
             INSTRUMENTATION="$(adb shell pm list instrumentation | tr -d '\r' | awk '/target=app[.]tsuzuki[.]dev([)]|$)/ { sub(/^instrumentation:/, ""); sub(/[[:space:]].*$/, ""); print; exit }')"
             if [ -z "$INSTRUMENTATION" ]; then
