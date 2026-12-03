@@ -7,10 +7,11 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 
 object CatalogPageCacheJsonCodec {
 
-    private const val SCHEMA_VERSION = 2
+    private const val SCHEMA_VERSION = 3
 
     private val json = Json {
         encodeDefaults = true
@@ -31,7 +32,7 @@ object CatalogPageCacheJsonCodec {
 
     fun decode(encoded: String): CatalogPage {
         val payload = json.decodeFromString<CachePayload>(encoded)
-        require(payload.schemaVersion == SCHEMA_VERSION) {
+        require(payload.schemaVersion in 2..SCHEMA_VERSION) {
             "Unsupported catalog cache payload schemaVersion: ${payload.schemaVersion}"
         }
         return CatalogPage(
@@ -77,6 +78,8 @@ object CatalogPageCacheJsonCodec {
         val endDate: String? = null,
         val chapterCount: Int? = null,
         val volumeCount: Int? = null,
+        val tagEvidence: List<CacheTagEvidence> = emptyList(),
+        val identityConflict: Boolean = false,
     ) {
         fun toDomain(): CatalogItem = CatalogItem(
             provider = provider,
@@ -105,6 +108,8 @@ object CatalogPageCacheJsonCodec {
             endDate = endDate,
             chapterCount = chapterCount,
             volumeCount = volumeCount,
+            tagEvidence = tagEvidence.map(CacheTagEvidence::toDomain),
+            identityConflict = identityConflict,
         )
 
         companion object {
@@ -135,6 +140,28 @@ object CatalogPageCacheJsonCodec {
                 endDate = item.endDate,
                 chapterCount = item.chapterCount,
                 volumeCount = item.volumeCount,
+                tagEvidence = item.tagEvidence.map(CacheTagEvidence::fromDomain),
+                identityConflict = item.identityConflict,
+            )
+        }
+    }
+
+    @Serializable
+    private data class CacheTagEvidence(
+        val provider: String,
+        val providerWorkId: String,
+        val providerTagId: String,
+        val label: String,
+        val relevance: Int? = null,
+        val isSpoiler: Boolean? = null,
+    ) {
+        fun toDomain(): CatalogTagEvidence = CatalogTagEvidence(
+            provider, providerWorkId, providerTagId, label, relevance, isSpoiler,
+        )
+
+        companion object {
+            fun fromDomain(tag: CatalogTagEvidence): CacheTagEvidence = CacheTagEvidence(
+                tag.provider, tag.providerWorkId, tag.providerTagId, tag.label, tag.relevance, tag.isSpoiler,
             )
         }
     }
