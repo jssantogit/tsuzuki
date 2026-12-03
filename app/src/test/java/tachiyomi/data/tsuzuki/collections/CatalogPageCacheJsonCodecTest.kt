@@ -3,6 +3,7 @@ package tachiyomi.data.tsuzuki.collections
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
@@ -14,7 +15,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 class CatalogPageCacheJsonCodecTest {
 
     @Test
-    fun `cache payload v4 round trips complete catalog pages`() {
+    fun `cache payload v5 round trips complete catalog pages`() {
         val page = CatalogPage(
             items = listOf(
                 CatalogItem(
@@ -37,6 +38,7 @@ class CatalogPageCacheJsonCodecTest {
                     tags = listOf("Adventure"),
                     tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false)),
                     externalIds = mapOf("mal" to "13"),
+                    identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "42", "mal", "13")),
                     titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
                     startDate = "2026-01-01",
                     endDate = null,
@@ -67,11 +69,32 @@ class CatalogPageCacheJsonCodecTest {
             totalCount = 0,
         )
         val encoded = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":4", "\"schemaVersion\":5")
+            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":6")
 
         shouldThrow<IllegalArgumentException> {
             CatalogPageCacheJsonCodec.decode(encoded)
         }
+    }
+
+    @Test
+    fun `legacy v4 cache preserves crosswalk and tag evidence without identity provenance`() {
+        val page = CatalogPage(
+            items = listOf(
+                CatalogItem(
+                    provider = "kitsu",
+                    providerId = "42",
+                    title = "Title",
+                    externalIds = mapOf("mal" to "13"),
+                    tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 42, false)),
+                    titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
+                ),
+            ),
+            hasNextPage = false,
+        )
+        val legacy = CatalogPageCacheJsonCodec.encode(page)
+            .replaceFirst("\\"schemaVersion\\":5", "\\"schemaVersion\\":4")
+            .replace(",\\"identityEvidence\\":[]", "")
+        CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
     @Test
@@ -89,8 +112,10 @@ class CatalogPageCacheJsonCodecTest {
             hasNextPage = false,
         )
         val legacy = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":4", "\"schemaVersion\":3")
+            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":3")
             .replace(",\\"titleEvidence\\":[]", "")
+            .replace(",\\"externalIds\\":{}", "")
+            .replace(",\\"identityEvidence\\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
@@ -98,10 +123,12 @@ class CatalogPageCacheJsonCodecTest {
     fun `legacy v2 cache has unknown tag weights and no conflict marker`() {
         val page = CatalogPage(listOf(CatalogItem("kitsu", "42", "Title")), false)
         val legacy = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":4", "\"schemaVersion\":2")
+            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":2")
             .replace(",\"tagEvidence\":[]", "")
             .replace(",\"identityConflict\":false", "")
             .replace(",\"titleEvidence\":[]", "")
+            .replace(",\"externalIds\":{}", "")
+            .replace(",\"identityEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 }
