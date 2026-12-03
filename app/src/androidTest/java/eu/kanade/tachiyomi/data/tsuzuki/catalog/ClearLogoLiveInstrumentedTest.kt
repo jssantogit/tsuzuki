@@ -108,6 +108,84 @@ class ClearLogoLiveInstrumentedTest {
             println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man file=" + it.fileTitle)
         }
 
+        val mashleLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "124085",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + mashleLogo?.wikidataId + " " + mashleLogo?.fileTitle)
+        assertNotNull("Mashle manga should resolve through its exact MAL identity", mashleLogo)
+        requireNotNull(mashleLogo).let {
+            assertEquals("Q96106641", it.wikidataId)
+            assertEquals("Mashle manga logo.svg", it.fileTitle)
+            assertEquals("Public domain", it.licenseName)
+            assertTrue(it.trademarkNotice)
+            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+            assertTrue(it.attribution.orEmpty().isNotBlank())
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            requireNotNull(bitmap).let { decoded ->
+                assertTrue(decoded.hasAlpha())
+                decoded.recycle()
+            }
+        }
+
+        val spyFamilyLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "119161",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + spyFamilyLogo?.wikidataId + " " + spyFamilyLogo?.fileTitle)
+        assertNotNull("Spy x Family manga should resolve through its exact MAL identity", spyFamilyLogo)
+        requireNotNull(spyFamilyLogo).let {
+            assertEquals("Q65231576", it.wikidataId)
+            assertEquals("Spy × Family logo.svg", it.fileTitle)
+            assertEquals("Public domain", it.licenseName)
+            assertTrue(it.trademarkNotice)
+            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+            assertTrue(it.attribution.orEmpty().isNotBlank())
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            requireNotNull(bitmap).let { decoded ->
+                assertTrue(decoded.hasAlpha())
+                decoded.recycle()
+            }
+        }
+
+        val myHeroLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "75989",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + myHeroLogo?.wikidataId + " " + myHeroLogo?.fileTitle)
+        assertNotNull("My Hero Academia manga should resolve through its exact MAL identity", myHeroLogo)
+        requireNotNull(myHeroLogo).let {
+            assertEquals("Q18047903", it.wikidataId)
+            assertEquals("My Hero Academia logo in Japan 20150106.png", it.fileTitle)
+            assertEquals("Public domain", it.licenseName)
+            assertTrue(it.trademarkNotice)
+            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+            assertTrue(it.attribution.orEmpty().isNotBlank())
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            requireNotNull(bitmap).let { decoded ->
+                assertTrue(decoded.hasAlpha())
+                decoded.recycle()
+            }
+        }
+
         val cached = withTimeout(10_000L) {
             context.appGraph.resolveClearLogo.execute(identity)
         }

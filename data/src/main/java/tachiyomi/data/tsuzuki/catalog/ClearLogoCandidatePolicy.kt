@@ -19,13 +19,14 @@ internal object ClearLogoCandidatePolicy {
         RegexOption.IGNORE_CASE,
     )
     private val nativeVariant = Regex(
-        "\\b(japanese|japan|katakana|kanji|chinese|korean|native language|original language)\\b",
+        "\\b(japanese|jpn|katakana|kanji|chinese|korean|native language|original language)\\b",
         RegexOption.IGNORE_CASE,
     )
     private val removableTitleMarkers = Regex(
-        "\\b(logo|manga|manhwa|manhua|webtoon|english|portuguese|português|brazilian|brasileiro|japanese|international|romanized|romanised|white|black)\\b",
+        "\\b(logo|manga|manhwa|manhua|webtoon|english|portuguese|português|brazilian|brasileiro|japanese|international|romanized|romanised|white|black|in japan|jpn)\\b",
         RegexOption.IGNORE_CASE,
     )
+    private val datedTitleSuffix = Regex("[\\s_-]+(?:19|20)\\d{2}(?:\\d{2}(?:\\d{2})?)?$")
 
     fun isReadableVariant(fileTitle: String): Boolean {
         val title = fileTitle.substringBeforeLast('.')
@@ -46,6 +47,14 @@ internal object ClearLogoCandidatePolicy {
         return hasLatinLetters && !nativeVariant.containsMatchIn(title) && !hasNativeScript
     }
 
+    fun <T> preferReadableVariants(
+        candidates: List<T>,
+        fileTitle: (T) -> String,
+    ): List<T> {
+        val readable = candidates.filter { isReadableVariant(fileTitle(it)) }
+        return readable.ifEmpty { candidates }
+    }
+
     fun score(
         fileTitle: String,
         description: String,
@@ -61,8 +70,9 @@ internal object ClearLogoCandidatePolicy {
         val exactWorkCategory = categories.any { category ->
             normalize(category.removePrefix("Category:")) in normalizedLabels
         }
+        val titleWithoutDate = datedTitleSuffix.replace(fileTitle.substringBeforeLast('.'), "")
         val normalizedFileTitle = normalize(
-            removableTitleMarkers.replace(fileTitle.substringBeforeLast('.'), " "),
+            removableTitleMarkers.replace(titleWithoutDate, " "),
         )
         val exactWorkTitle = normalizedFileTitle in normalizedLabels
         if (!exactWorkTitle) return null

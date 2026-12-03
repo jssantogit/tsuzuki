@@ -138,7 +138,7 @@ class ClearLogoRepositoryImpl(
                 emptyList()
             }
         }
-        val fileTitles = (searchedLogos + directLogos).distinct().take(MAX_LOGO_CANDIDATES)
+        val fileTitles = (directLogos + searchedLogos).distinct().take(MAX_LOGO_CANDIDATES)
         Log.d(
             TAG,
             "ClearLogo discovery for " + wikidataId + ": labels=" + labels.size +
@@ -157,7 +157,6 @@ class ClearLogoRepositoryImpl(
             fetchCommonsLogo(wikidataId, fileTitle, labels)?.let(candidates::add)
         }
         val initialBest = candidates.maxByOrNull(RankedClearLogo::score)
-        var selected = initialBest
         if (initialBest == null || !ClearLogoCandidatePolicy.isReadableVariant(initialBest.logo.fileTitle)) {
             val readableFallbacks = try {
                 findCommonsReadableLogoCandidates(labels)
@@ -179,12 +178,13 @@ class ClearLogoRepositoryImpl(
             for (fileTitle in additionalFileTitles) {
                 fetchCommonsLogo(wikidataId, fileTitle, labels)?.let(candidates::add)
             }
-            selected = candidates.maxByOrNull(RankedClearLogo::score)
         }
-        val best = selected ?: run {
-            Log.w(TAG, "ClearLogo stopped: all candidates were rejected for " + wikidataId)
-            return null
-        }
+        val best = ClearLogoCandidatePolicy
+            .preferReadableVariants(candidates) { it.logo.fileTitle }
+            .maxByOrNull { it.score } ?: run {
+                Log.w(TAG, "ClearLogo stopped: all candidates were rejected for " + wikidataId)
+                return null
+            }
         Log.d(
             TAG,
             "ClearLogo selected " + best.logo.fileTitle + " for " + wikidataId +

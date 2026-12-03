@@ -33,6 +33,41 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun readableVariantsArePreferredBeforeCandidateScoresAreCompared() {
+        data class Candidate(val fileTitle: String, val score: Int)
+
+        val selected = ClearLogoCandidatePolicy.preferReadableVariants(
+            candidates = listOf(
+                Candidate("Chainsaw Man (Japanese) logo.svg", score = 500),
+                Candidate("Chainsaw Man logo.png", score = 100),
+            ),
+            fileTitle = Candidate::fileTitle,
+        ).maxByOrNull { it.score }
+
+        selected?.fileTitle shouldBe "Chainsaw Man logo.png"
+    }
+
+    @Test
+    fun nativeVariantRemainsAvailableWhenNoReadableCandidateExists() {
+        val candidates = listOf("チェンソーマン ロゴ.svg")
+
+        ClearLogoCandidatePolicy.preferReadableVariants(candidates) { it } shouldBe candidates
+    }
+
+    @Test
+    fun exactWorkLogoCanIgnoreItsCommonsLocationAndDateSuffix() {
+        val score = ClearLogoCandidatePolicy.score(
+            fileTitle = "My Hero Academia logo in Japan 20150106.png",
+            description = "My Hero Academia logo",
+            categories = listOf("Category:My Hero Academia", "Category:2014 manga logos"),
+            workLabels = listOf("My Hero Academia"),
+        )
+
+        (score != null) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant("My Hero Academia logo in Japan 20150106.png") shouldBe true
+    }
+
+    @Test
     fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {
         val score = ClearLogoCandidatePolicy.score(
             fileTitle = "Bleach (manga) Logo.png",
