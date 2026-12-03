@@ -140,6 +140,87 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
+    fun `discover suppresses a corroborated work from later shelves and keeps a distinct work`() = runTest(dispatcher) {
+        val trending = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+        )
+        val duplicate = CatalogItem(
+            provider = "bangumi",
+            providerId = "3510",
+            title = "ONE PIECE",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("ODA Eiichiro"),
+        )
+        val distinct = CatalogItem(
+            provider = "bangumi",
+            providerId = "3511",
+            title = "One Piece: Episode A",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2020",
+            authors = listOf("Eiichiro Oda"),
+        )
+        val kitsu = object : DiscoveryProvider {
+            override val integrationId = IntegrationId("kitsu")
+
+            override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(listOf(trending), hasNextPage = false))
+
+            override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+
+            override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+        }
+        val bangumi = object : DiscoveryProvider {
+            override val integrationId = IntegrationId("bangumi")
+
+            override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+
+            override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(listOf(duplicate, distinct), hasNextPage = false))
+
+            override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+        }
+        val registry = object : IntegrationRegistry {
+            override fun searchProviders(): List<SearchProvider> = emptyList()
+            override fun discoveryProviders(): List<DiscoveryProvider> = listOf(kitsu, bangumi)
+            override fun metadataProviders(): List<MetadataProvider> = emptyList()
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = emptyList()
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            registry = registry,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
+        )
+
+        advanceUntilIdle()
+
+        val discover = model.state.value.shouldBeInstanceOf<SearchState.Discover>()
+        discover.blocks.map(DiscoverBlock::kind) shouldBe listOf(
+            DiscoverKind.TRENDING,
+            DiscoverKind.POPULAR,
+        )
+        discover.blocks.first { it.kind == DiscoverKind.TRENDING }.items shouldBe listOf(trending)
+        discover.blocks.first { it.kind == DiscoverKind.POPULAR }.items shouldBe listOf(distinct)
+    }
+
+    @Test
     fun `discover enriches Kitsu catalog with enabled MAL rating without MAL catalog row`() = runTest(dispatcher) {
         val kitsu = object : DiscoveryProvider {
             override val integrationId = IntegrationId("kitsu")
