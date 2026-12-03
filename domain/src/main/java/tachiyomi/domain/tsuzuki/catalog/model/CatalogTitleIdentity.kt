@@ -18,7 +18,10 @@ data class CatalogTitleIdentity(
 
         fun add(source: String, rawId: String) {
             val property = propertyFor(source) ?: return
-            val id = rawId.trim().lowercase()
+            val id = when (property) {
+                "P11501", "P14042", "P7886" -> rawId.trim().uppercase()
+                else -> rawId.trim().lowercase()
+            }
             val valid = when (property) {
                 "P11149" -> MANGA_UPDATES_ID.matches(id)
                 "P11348" -> SLUG_ID.matches(id)
