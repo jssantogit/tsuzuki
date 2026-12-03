@@ -90,8 +90,9 @@ class AnilistCatalogProvider(
             ?: return Result.failure(CatalogError.ItemNotFound(externalId))
         return client.execute(DETAIL_QUERY, buildJsonObject { put("id", id) })
             .mapMedia { data ->
-                val media = data["Media"]?.jsonObject?.let(json::decodeFromJsonElement<AnilistMediaDto>)
+                val mediaElement = data["Media"]?.jsonObject
                     ?: throw CatalogError.ItemNotFound(externalId)
+                val media = json.decodeFromJsonElement<AnilistMediaDto>(mediaElement)
                 AnilistCatalogProjector.project(media.toObservation()).item
             }
     }
@@ -120,7 +121,15 @@ class AnilistCatalogProvider(
         status: CatalogItemStatus? = null,
         format: CatalogItemFormat? = null,
     ): Result<CatalogPage> {
-        val safeLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
+        if (limit <= 0) {
+            return Result.success(CatalogPage(items = emptyList(), hasNextPage = false))
+        }
+        if (limit > MAX_PAGE_SIZE) {
+            return Result.failure(
+                CatalogError.ProviderUnavailable("AniList supports at most $MAX_PAGE_SIZE items per page"),
+            )
+        }
+        val safeLimit = limit
         val safeOffset = offset.coerceAtLeast(0)
         if (safeOffset % safeLimit != 0) {
             return Result.failure(
@@ -128,7 +137,7 @@ class AnilistCatalogProvider(
             )
         }
         val pageNumber = safeOffset / safeLimit + 1
-        if (pageNumber > MAX_PAGE_NUMBER) {
+        if (pageNumber > MAX_PAGE_DEPTH / safeLimit) {
             return Result.success(CatalogPage(items = emptyList(), hasNextPage = false))
         }
 
@@ -281,7 +290,6 @@ class AnilistCatalogProvider(
 
         private const val MAX_PAGE_SIZE = 25
         private const val MAX_PAGE_DEPTH = 5_000
-        private const val MAX_PAGE_NUMBER = MAX_PAGE_DEPTH / MAX_PAGE_SIZE
 
         private const val PAGE_QUERY = """
             query MangaCatalogPage(
