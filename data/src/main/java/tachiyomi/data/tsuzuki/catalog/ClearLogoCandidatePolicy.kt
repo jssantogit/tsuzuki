@@ -7,7 +7,7 @@ internal object ClearLogoCandidatePolicy {
 
     private val logoMarker = Regex("\\blogo\\b", RegexOption.IGNORE_CASE)
     private val adaptationMarker = Regex(
-        "\\b(anime|television series|tv series|movie|film|season [0-9]|arc)\\b",
+        "\\b(anime|television series|tv series|movie|film|season [0-9])\\b",
         RegexOption.IGNORE_CASE,
     )
     private val englishVariant = Regex(
@@ -37,7 +37,7 @@ internal object ClearLogoCandidatePolicy {
         val normalizedLabels = workLabels.map(::normalize).filter(String::isNotBlank).toSet()
         val exactWorkCategory = categories.any { category -> normalize(category) in normalizedLabels }
         if (!explicitMangaEvidence && !exactWorkCategory) return null
-        if (adaptationMarker.containsMatchIn(titleAndDescription) && !explicitMangaEvidence) return null
+        if (adaptationMarker.containsMatchIn(titleAndDescription)) return null
 
         var score = 0
         if (explicitMangaEvidence) score += 100

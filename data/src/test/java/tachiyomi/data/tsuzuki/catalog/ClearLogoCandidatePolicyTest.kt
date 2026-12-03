@@ -69,5 +69,12 @@ class ClearLogoCandidatePolicyTest {
             categories = listOf("Category:Bleach"),
             workLabels = listOf("Bleach"),
         ) shouldBe null
+
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach manga and anime logo.png",
+            description = "Logo of the Bleach manga and anime",
+            categories = listOf("Category:Bleach (manga)"),
+            workLabels = listOf("Bleach"),
+        ) shouldBe null
     }
 }
