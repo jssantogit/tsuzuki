@@ -499,24 +499,18 @@ class ClearLogoRepositoryImpl(
     ) = CachedClearLogo(
         identityKey = identityKey,
         status = status,
-        logo = if (
-            status == STATUS_FOUND && wikidataId != null && fileTitle != null &&
-            imagePath != null && sourceImageUrl != null && sourcePage != null && licenseName != null
-        ) {
-            ClearLogo(
-                wikidataId = wikidataId,
-                fileTitle = fileTitle,
-                imagePath = imagePath,
-                sourceImageUrl = sourceImageUrl,
-                sourcePage = sourcePage,
-                licenseName = licenseName,
-                licenseUrl = licenseUrl,
-                attribution = attribution,
-                trademarkNotice = trademarkNotice,
-            )
-        } else {
-            null
-        },
+        logo = mapCachedClearLogo(
+            status = status,
+            wikidataId = wikidataId,
+            fileTitle = fileTitle,
+            imagePath = imagePath,
+            sourceImageUrl = sourceImageUrl,
+            sourcePage = sourcePage,
+            licenseName = licenseName,
+            licenseUrl = licenseUrl,
+            attribution = attribution,
+            trademarkNotice = trademarkNotice,
+        ),
         checkedAt = checkedAt,
         expiresAt = expiresAt,
     )
@@ -584,4 +578,41 @@ class ClearLogoRepositoryImpl(
         val ASSET_EXTENSIONS = setOf("png", "webp")
         val commonsApi = "https://commons.wikimedia.org/w/api.php".toHttpUrl()
     }
+}
+
+
+internal fun mapCachedClearLogo(
+    status: String,
+    wikidataId: String?,
+    fileTitle: String?,
+    imagePath: String?,
+    sourceImageUrl: String?,
+    sourcePage: String?,
+    licenseName: String?,
+    licenseUrl: String?,
+    attribution: String?,
+    trademarkNotice: Boolean,
+): ClearLogo? {
+    if (
+        status !in setOf("FOUND", "STALE") ||
+        wikidataId == null ||
+        fileTitle == null ||
+        imagePath == null ||
+        sourceImageUrl == null ||
+        sourcePage == null ||
+        licenseName == null
+    ) {
+        return null
+    }
+    return ClearLogo(
+        wikidataId = wikidataId,
+        fileTitle = fileTitle,
+        imagePath = imagePath,
+        sourceImageUrl = sourceImageUrl,
+        sourcePage = sourcePage,
+        licenseName = licenseName,
+        licenseUrl = licenseUrl,
+        attribution = attribution,
+        trademarkNotice = trademarkNotice,
+    )
 }
