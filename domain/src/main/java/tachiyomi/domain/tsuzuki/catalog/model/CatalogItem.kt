@@ -36,7 +36,25 @@ data class CatalogItem(
     val endDate: String? = null,
     val chapterCount: Int? = null,
     val volumeCount: Int? = null,
+    val tagEvidence: List<CatalogTagEvidence> = emptyList(),
+    /** Conflicting identity component: do not use this row for cross-provider binding. */
+    val identityConflict: Boolean = false,
 )
+
+/** Provider-native tag relevance. Null means unknown; scales are not cross-provider comparable. */
+data class CatalogTagEvidence(
+    val provider: String,
+    val providerWorkId: String,
+    val providerTagId: String,
+    val label: String,
+    val relevance: Int? = null,
+    val isSpoiler: Boolean? = null,
+) {
+    init {
+        require(listOf(provider, providerWorkId, providerTagId, label).all(String::isNotBlank))
+        require(relevance == null || relevance in 0..100)
+    }
+}
 
 /**
  * Display-name preference only. Provider identities, source titles and aliases remain unchanged.
@@ -77,6 +95,16 @@ fun CatalogItem.preferredDisplayTitle(): String {
  * Equal titles alone are intentionally never enough.
  */
 fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
+    return catalogIdentityComponents(items).flatMap { group ->
+        if (group.hasIdentityConflict()) {
+            group.map(CatalogItem::quarantineIdentity)
+        } else {
+            listOf(mergeVerifiedComponent(group))
+        }
+    }
+}
+
+private fun catalogIdentityComponents(items: List<CatalogItem>): List<List<CatalogItem>> {
     val groups = mutableListOf<MutableList<CatalogItem>>()
 
     items.forEach { item ->
@@ -100,43 +128,54 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
         }
     }
 
-    return groups.map { group ->
-        val representative = group.first()
-        val scores = group
-            .flatMap { candidate ->
-                candidate.scores.ifEmpty { listOfNotNull(candidate.score) }
-            }
-            .distinctBy(CatalogScore::provider)
-        val externalIds = buildMap {
-            group.forEach { candidate ->
-                put(candidate.provider, candidate.providerId)
-                putAll(candidate.externalIds)
-            }
-        }
+    return groups
+}
 
-        val names = buildMap {
-            group.forEach { candidate ->
-                candidate.titles.forEach { (key, value) ->
-                    if (key.isNotBlank() && value.isNotBlank()) putIfAbsent(key, value)
-                }
-                if (candidate.title.isNotBlank()) {
-                    putIfAbsent("source:${candidate.provider}", candidate.title)
-                }
+private fun List<CatalogItem>.hasIdentityConflict(): Boolean =
+    any { it.identityConflict } ||
+        flatMap { it.identityKeys() }.groupBy({ it.first }, { it.second })
+            .values.any { ids -> ids.distinct().size > 1 }
+
+private fun CatalogItem.quarantineIdentity(): CatalogItem =
+    copy(externalIds = emptyMap(), identityConflict = true)
+
+private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
+    val representative = group.first()
+    val scores = group
+        .flatMap { candidate ->
+            candidate.scores.ifEmpty { listOfNotNull(candidate.score) }
+        }
+        .distinctBy(CatalogScore::provider)
+    val externalIds = buildMap {
+        group.forEach { candidate ->
+            put(candidate.provider, candidate.providerId)
+            putAll(candidate.externalIds)
+        }
+    }
+
+    val names = buildMap {
+        group.forEach { candidate ->
+            candidate.titles.forEach { (key, value) ->
+                if (key.isNotBlank() && value.isNotBlank()) putIfAbsent(key, value)
+            }
+            if (candidate.title.isNotBlank()) {
+                putIfAbsent("source:${candidate.provider}", candidate.title)
             }
         }
-        representative.copy(
-            score = scores.firstOrNull(),
-            format = if (representative.format != CatalogItemFormat.UNKNOWN) {
-                representative.format
-            } else {
-                group.firstOrNull { it.format != CatalogItemFormat.UNKNOWN }?.format
-                    ?: CatalogItemFormat.UNKNOWN
-            },
-            titles = names,
-            externalIds = externalIds,
-            scores = scores,
-        )
     }
+    return representative.copy(
+        score = scores.firstOrNull(),
+        format = if (representative.format != CatalogItemFormat.UNKNOWN) {
+            representative.format
+        } else {
+            group.firstOrNull { it.format != CatalogItemFormat.UNKNOWN }?.format
+                ?: CatalogItemFormat.UNKNOWN
+        },
+        titles = names,
+        externalIds = externalIds,
+        scores = scores,
+        tagEvidence = group.flatMap { it.tagEvidence }.distinct(),
+    )
 }
 
 /**
@@ -144,14 +183,20 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
  * independently fetched Discover shelves. The shelf rows, ordering, editions and source IDs stay intact.
  */
 fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): List<List<CatalogItem>> {
-    val merged = mergeCatalogItemsByVerifiedIdentity(sections.flatten())
+    val components = catalogIdentityComponents(sections.flatten())
+    val conflictedKeys = components.filter { it.hasIdentityConflict() }
+        .flatMap { group -> group.map { it.provider to it.providerId } }.toSet()
     val sharedById = buildMap {
-        merged.forEach { item ->
+        components.filterNot { it.hasIdentityConflict() }.forEach { group ->
+            val item = mergeVerifiedComponent(group)
             item.identityKeys().forEach { key -> put(key, item) }
         }
     }
     return sections.map { rows ->
-        rows.map { item ->
+        rows.map itemMap@{ item ->
+            if ((item.provider to item.providerId) in conflictedKeys) {
+                return@itemMap item.quarantineIdentity()
+            }
             val shared = item.identityKeys().firstNotNullOfOrNull { sharedById[it] }
             if (shared == null) {
                 item
