@@ -473,11 +473,13 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
     @Test
     fun `detail rejections preserve closed causes without weakening identity or creator constraints`() = runTest {
         for (provider in listOf("mangaupdates", "shikimori", "mal", "kitsu")) {
-            val row = item(provider, "42", "Work").copy(
-                format = CatalogItemFormat.MANGA,
-                authors = listOf("Writer", "Artist"),
-                titles = mapOf("native" to "Native"),
-                externalIds = mapOf(provider to "42"),
+            val row = withVerifiedKitsuCredits(
+                item(provider, "42", "Work").copy(
+                    format = CatalogItemFormat.MANGA,
+                    authors = listOf("Writer", "Artist"),
+                    titles = mapOf("native" to "Native"),
+                    externalIds = mapOf(provider to "42"),
+                ),
             )
             val cases = listOf(
                 row.copy(providerId = "43") to MangaAllCatalogDetailRejection.OWNER_MISMATCH,
@@ -727,7 +729,9 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             val positive = source(provider, search = {
                 CatalogPage(listOf(first, second), false, totalCount = 2)
             }, detail = { id ->
-                first.copy(providerId = id, authors = listOf(if (id == "42") "Creator A" else "Creator B"))
+                withVerifiedKitsuCredits(
+                    first.copy(providerId = id, authors = listOf(if (id == "42") "Creator A" else "Creator B")),
+                )
             })
             val result = ResolveMangaAllIndependentCatalogIdentity(registry(positive))
                 .execute("Work", CatalogItemFormat.MANGA, requiredCreatorNames = listOf("Creator A"))
@@ -739,7 +743,9 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             val missing = source(provider, search = {
                 CatalogPage(listOf(first, second), false, totalCount = 2)
             }, detail = { id ->
-                first.copy(providerId = id, authors = if (id == "42") listOf("Creator A") else emptyList())
+                withVerifiedKitsuCredits(
+                    first.copy(providerId = id, authors = if (id == "42") listOf("Creator A") else emptyList()),
+                )
             })
             ResolveMangaAllIndependentCatalogIdentity(registry(missing))
                 .execute("Work", CatalogItemFormat.MANGA, requiredCreatorNames = listOf("Creator A"))
@@ -754,7 +760,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
 
             val wrong = source(provider, search = {
                 CatalogPage(listOf(first), false, totalCount = 1)
-            }, detail = { first.copy(providerId = "99") })
+            }, detail = { withVerifiedKitsuCredits(first.copy(providerId = "99")) })
             ResolveMangaAllIndependentCatalogIdentity(registry(wrong))
                 .execute("Work", CatalogItemFormat.MANGA).status shouldBe
                 MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
@@ -797,7 +803,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             val aliases = mapOf("Artist" to listOf("Alternate Artist"))
             fun catalog(names: List<String>) = source(provider, search = {
                 CatalogPage(listOf(row), false)
-            }, detail = { row.copy(authors = names) })
+            }, detail = { withVerifiedKitsuCredits(row.copy(authors = names)) })
             val positive = ResolveMangaAllIndependentCatalogIdentity(
                 registry(catalog(listOf("Writer", "Alternate Artist"))),
             ).execute(
@@ -889,6 +895,28 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         artists = artists,
         externalIds = externalIds,
     )
+
+    private fun withVerifiedKitsuCredits(item: CatalogItem): CatalogItem {
+        if (item.provider != "kitsu") return item
+        val credits = buildList {
+            item.authors.forEach { add(CatalogPublishedCredit(role = "Story", name = it)) }
+            item.artists.forEach { add(CatalogPublishedCredit(role = "Art", name = it)) }
+        }
+        return item.copy(
+            publishedCreditRecord = credits.takeIf(List<CatalogPublishedCredit>::isNotEmpty)?.let {
+                CatalogPublishedCreditRecord(
+                    provider = "kitsu",
+                    workExternalId = item.providerId,
+                    credits = it,
+                )
+            },
+            publishedCreditStatus = if (credits.isNotEmpty()) {
+                CatalogPublishedCreditStatus.VERIFIED
+            } else {
+                CatalogPublishedCreditStatus.INCOMPLETE
+            },
+        )
+    }
 
     private fun source(
         id: String,
