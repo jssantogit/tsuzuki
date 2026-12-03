@@ -382,9 +382,7 @@ class AnilistCatalogProvider(
                         countryOfOrigin
                         status
                         title { romaji english native }
-                        description(asHtml: false)
                         coverImage { extraLarge large medium }
-                        bannerImage
                         startDate { year month day }
                         endDate { year month day }
                         averageScore
@@ -401,12 +399,6 @@ class AnilistCatalogProvider(
                             isGeneralSpoiler
                             isAdult
                             category
-                        }
-                        staff(page: 1, perPage: 25) {
-                            edges {
-                                role
-                                node { id name { full } }
-                            }
                         }
                     }
                 }
