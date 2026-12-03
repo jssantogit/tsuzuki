@@ -222,7 +222,7 @@ class DefaultSkinVisualContractTest {
         heroTitle shouldContain "enabled = customTitlesEnabled"
         val clearLogoTitle = readSource("catalog/CatalogClearLogoTitle.kt")
         clearLogoTitle shouldContain "ContentScale.Fit"
-        clearLogoTitle shouldContain "if (!loaded)"
+        clearLogoTitle shouldContain "shouldShowCatalogTitleTextFallback(resolvedLogo != null, loaded)"
         clearLogoTitle shouldContain "onError = { loaded = false }"
         clearLogoTitle shouldContain "LinkAnnotation.Url(url = licenseUrl, styles = linkStyles)"
         clearLogoTitle shouldContain "LinkAnnotation.Url(url = resolvedLogo.sourcePage, styles = linkStyles)"
