@@ -236,6 +236,7 @@ class ResolveMangaAllIndependentCatalogIdentity(
                 CatalogPublishedCreditStatus.ACCESS_STOP -> MangaAllCatalogDetailRejection.ACCESS_STOP
                 CatalogPublishedCreditStatus.RATE_LIMITED -> MangaAllCatalogDetailRejection.RATE_LIMITED
                 CatalogPublishedCreditStatus.TRANSIENT_FAILURE,
+                CatalogPublishedCreditStatus.INCOMPLETE,
                 CatalogPublishedCreditStatus.FAILED,
                 -> MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
                 else -> null
