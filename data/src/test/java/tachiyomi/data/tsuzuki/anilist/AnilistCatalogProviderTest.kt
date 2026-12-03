@@ -99,6 +99,15 @@ class AnilistCatalogProviderTest {
     }
 
     @Test
+    fun `details reject a response whose provider identity differs from the requested id`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media(id = 102)))
+        val provider = AnilistCatalogProvider(client, json)
+
+        (provider.getDetails("101").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+        client.callCount shouldBe 1
+    }
+
+    @Test
     fun `details reject explicitly adult media`() = runTest {
         val adult = media().replace("\"isAdult\": false", "\"isAdult\": true")
         val provider = AnilistCatalogProvider(FakeAnilistGraphqlClient(mediaResponse(adult)), json)
@@ -120,7 +129,7 @@ class AnilistCatalogProviderTest {
     @Test
     fun `ratings query only the native average score field`() = runTest {
         val client = FakeAnilistGraphqlClient(
-            mediaResponse("""{"id":101,"type":"MANGA","averageScore":84}"""),
+            mediaResponse("""{"id":101,"type":"MANGA","isAdult":false,"averageScore":84}"""),
         )
         val provider = AnilistCatalogProvider(client, json)
 
@@ -130,9 +139,34 @@ class AnilistCatalogProviderTest {
         rating.value shouldBe 84.0
         rating.scaleMax shouldBe 100.0
         client.lastQuery.contains("averageScore") shouldBe true
+        client.lastQuery.contains("id") shouldBe true
+        client.lastQuery.contains("type") shouldBe true
+        client.lastQuery.contains("isAdult: false") shouldBe true
         client.lastQuery.contains("description") shouldBe false
         client.lastQuery.contains("staff") shouldBe false
         client.lastQuery.contains("isAdult: false") shouldBe true
+    }
+
+    @Test
+    fun `ratings reject an adult response even when the server ignores the query filter`() = runTest {
+        val client = FakeAnilistGraphqlClient(
+            mediaResponse("""{"id":101,"type":"MANGA","isAdult":true,"averageScore":84}"""),
+        )
+        val provider = AnilistCatalogProvider(client, json)
+
+        (provider.ratings("101").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+        client.callCount shouldBe 1
+    }
+
+    @Test
+    fun `ratings reject a response for a different provider identity`() = runTest {
+        val client = FakeAnilistGraphqlClient(
+            mediaResponse("""{"id":102,"type":"MANGA","isAdult":false,"averageScore":84}"""),
+        )
+        val provider = AnilistCatalogProvider(client, json)
+
+        (provider.ratings("101").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+        client.callCount shouldBe 1
     }
 
     @Test
