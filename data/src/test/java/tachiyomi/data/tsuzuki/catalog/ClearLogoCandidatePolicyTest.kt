@@ -1,0 +1,66 @@
+package tachiyomi.data.tsuzuki.catalog
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+class ClearLogoCandidatePolicyTest {
+
+    @Test
+    fun readableEnglishLogoOutranksNativeJapaneseVariant() {
+        val english = ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man logo.png",
+            description = "English logo of Chainsaw Man",
+            categories = listOf("Category:Chainsaw Man"),
+            workLabels = listOf("Chainsaw Man"),
+        )
+        val japanese = ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man (Japanese) logo.svg",
+            description = "Japanese logo of Chainsaw Man",
+            categories = listOf("Category:Chainsaw Man"),
+            workLabels = listOf("Chainsaw Man"),
+        )
+
+        (english != null) shouldBe true
+        (japanese != null) shouldBe true
+        requireNotNull(english) > requireNotNull(japanese) shouldBe true
+    }
+
+    @Test
+    fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {
+        val score = ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach (manga) Logo.png",
+            description = "Bleach manga logo",
+            categories = listOf("Category:Bleach (manga)", "Category:Logos of anime by name"),
+            workLabels = listOf("Bleach"),
+        )
+
+        (score != null) shouldBe true
+    }
+
+    @Test
+    fun adaptationSpecificLogoWithoutMangaEvidenceIsRejected() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach Thousand-Year Blood War Logo.svg",
+            description = "Logo of Bleach: Thousand-Year Blood War Japanese anime television series",
+            categories = listOf("Category:2022 anime television series logos"),
+            workLabels = listOf("Bleach"),
+        ) shouldBe null
+    }
+
+    @Test
+    fun genericLogoRequiresExactWorkCategoryMatch() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man logo.png",
+            description = "English logo of Chainsaw Man",
+            categories = listOf("Category:Chainsaw Man"),
+            workLabels = listOf("Chainsaw Man"),
+        )?.let { true } shouldBe true
+
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man logo.png",
+            description = "English logo of Chainsaw Man",
+            categories = listOf("Category:Anime logos"),
+            workLabels = listOf("Chainsaw Man"),
+        ) shouldBe null
+    }
+}

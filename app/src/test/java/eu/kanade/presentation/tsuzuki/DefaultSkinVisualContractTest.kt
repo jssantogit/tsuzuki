@@ -225,11 +225,13 @@ class DefaultSkinVisualContractTest {
         clearLogoTitle shouldContain "ContentScale.Fit"
         clearLogoTitle shouldContain "shouldShowCatalogTitleTextFallback(resolvedLogo != null, loaded)"
         clearLogoTitle shouldContain "onError = { loaded = false }"
-        clearLogoTitle shouldContain "LinkAnnotation.Url(url = licenseUrl, styles = linkStyles)"
-        clearLogoTitle shouldContain "LinkAnnotation.Url(url = resolvedLogo.sourcePage, styles = linkStyles)"
-        val credits = clearLogoTitle.substringAfter("text = credit,").substringBefore("\n            )")
-        credits shouldNotContain "maxLines"
-        credits shouldNotContain "TextOverflow.Ellipsis"
+        clearLogoTitle shouldContain "ColorFilter.tint(Color.White.copy(alpha = 0.16f))"
+        clearLogoTitle shouldContain "ColorFilter.tint(Color.Black.copy(alpha = 0.32f))"
+        clearLogoTitle shouldContain "scaleX = 1.045f"
+        clearLogoTitle shouldNotContain "resolvedLogo.attribution"
+        clearLogoTitle shouldNotContain "resolvedLogo.licenseName"
+        clearLogoTitle shouldNotContain "LinkAnnotation.Url"
+        clearLogoTitle shouldNotContain ":credits"
         shouldShowCatalogTitleTextFallback(logoAvailable = false, imageLoaded = false) shouldBe true
         shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = false) shouldBe true
         shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = true) shouldBe false

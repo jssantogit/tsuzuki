@@ -62,6 +62,49 @@ class ClearLogoLiveInstrumentedTest {
             )
         }
 
+        val bleachIdentity = CatalogTitleIdentity(
+            format = CatalogItemFormat.MANGA,
+            provider = "mal",
+            providerId = "12",
+        )
+        val bleachLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(bleachIdentity)
+        }
+        println("CLEARLOGO_LIVE resolved " + bleachLogo?.wikidataId + " " + bleachLogo?.fileTitle)
+        assertNotNull("Bleach manga should resolve through its exact MAL identity and Commons fallback", bleachLogo)
+        requireNotNull(bleachLogo).let {
+            assertEquals("Q12685666", it.wikidataId)
+            assertEquals("Bleach (manga) Logo.png", it.fileTitle)
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            requireNotNull(bitmap).let { decoded ->
+                val aspectRatio = decoded.width.toFloat() / decoded.height.toFloat()
+                assertTrue("Bleach logo should be cropped to its visible artwork, ratio=" + aspectRatio, aspectRatio > 3f)
+                assertTrue(decoded.hasAlpha())
+                decoded.recycle()
+                println("CLEARLOGO_CROP_VALIDATION passed=true title=Bleach ratio=" + aspectRatio)
+            }
+            assertTrue(it.sourcePage.contains("Bleach"))
+        }
+
+        val chainsawIdentity = CatalogTitleIdentity(
+            format = CatalogItemFormat.MANGA,
+            provider = "mal",
+            providerId = "116778",
+        )
+        val chainsawLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(chainsawIdentity)
+        }
+        println("CLEARLOGO_LIVE resolved " + chainsawLogo?.wikidataId + " " + chainsawLogo?.fileTitle)
+        assertNotNull("Chainsaw Man should prefer its readable English Commons logo", chainsawLogo)
+        requireNotNull(chainsawLogo).let {
+            assertEquals("Q65240543", it.wikidataId)
+            assertEquals("Chainsaw Man logo.png", it.fileTitle)
+            assertEquals("Public domain", it.licenseName)
+            assertTrue("The Commons trademark signal must remain stored as metadata", it.trademarkNotice)
+            println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man file=" + it.fileTitle)
+        }
+
         val cached = withTimeout(10_000L) {
             context.appGraph.resolveClearLogo.execute(identity)
         }

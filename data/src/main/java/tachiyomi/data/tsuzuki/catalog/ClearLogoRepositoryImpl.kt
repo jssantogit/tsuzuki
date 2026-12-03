@@ -106,16 +106,48 @@ class ClearLogoRepositoryImpl(
             Log.w(TAG, "ClearLogo stopped: no unique Wikidata identity matched the supplied provider IDs")
             return null
         }
-        val logos = findWikidataLogos(wikidataId, identity) ?: run {
-            Log.w(TAG, "ClearLogo stopped: Wikidata item $wikidataId has no logo for the requested work format")
+        val directLogos = findWikidataLogos(wikidataId, identity)
+            .mapNotNull(::parseCommonsFileTitle)
+        val labels = try {
+            findWikidataLabels(wikidataId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "ClearLogo could not load Wikidata title labels; retaining direct P154 candidates", error)
+            emptyList()
+        }
+        val searchedLogos = if (labels.isEmpty()) {
+            emptyList()
+        } else {
+            try {
+                findCommonsLogoCandidates(labels)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "ClearLogo Commons title search failed; retaining direct P154 candidates", error)
+                emptyList()
+            }
+        }
+        val fileTitles = (searchedLogos + directLogos).distinct().take(MAX_LOGO_CANDIDATES)
+        if (fileTitles.isEmpty()) {
+            Log.w(TAG, "ClearLogo stopped: Wikidata item " + wikidataId + " has no direct or discoverable Commons logo")
             return null
         }
-        for (logoUri in logos) {
-            val fileTitle = parseCommonsFileTitle(logoUri) ?: continue
-            fetchCommonsLogo(wikidataId, fileTitle)?.let { return it }
+
+        val candidates = mutableListOf<RankedClearLogo>()
+        for (fileTitle in fileTitles) {
+            fetchCommonsLogo(wikidataId, fileTitle, labels)?.let(candidates::add)
         }
-        Log.w(TAG, "ClearLogo stopped: all ${logos.size} Commons logo candidates were rejected")
-        return null
+        val selected = candidates.maxByOrNull(RankedClearLogo::score) ?: run {
+            Log.w(TAG, "ClearLogo stopped: all candidates were rejected for " + wikidataId)
+            return null
+        }
+        Log.d(
+            TAG,
+            "ClearLogo selected " + selected.logo.fileTitle + " for " + wikidataId +
+                " with preference score " + selected.score,
+        )
+        return selected.logo
     }
 
     private suspend fun findWikidataItem(identifiers: List<ClearLogoExternalId>): String? {
@@ -151,10 +183,10 @@ class ClearLogoRepositoryImpl(
     private suspend fun findWikidataLogos(
         wikidataId: String,
         identity: CatalogTitleIdentity,
-    ): List<String>? {
-        if (!WIKIDATA_ID.matches(wikidataId)) return null
+    ): List<String> {
+        if (!WIKIDATA_ID.matches(wikidataId)) return emptyList()
         val allowedTypes = ClearLogoFormatPolicy.allowedWikidataTypes(identity.format)
-        if (allowedTypes.isEmpty()) return null
+        if (allowedTypes.isEmpty()) return emptyList()
         val values = allowedTypes.joinToString(" ") { "wd:$it" }
         val query = """
             PREFIX wd: <http://www.wikidata.org/entity/>
@@ -170,15 +202,83 @@ class ClearLogoRepositoryImpl(
         val logos = root.sparqlBindings()
             .mapNotNull { it.jsonObject.sparqlValue("logo") }
             .distinct()
-            .take(MAX_LOGO_CANDIDATES)
-        Log.d(TAG, "Wikidata logo query returned ${logos.size} candidates for $wikidataId")
-        return logos.takeIf { it.isNotEmpty() }
+            .take(MAX_DIRECT_LOGO_CANDIDATES)
+        Log.d(TAG, "Wikidata P154 query returned " + logos.size + " direct candidates for " + wikidataId)
+        return logos
+    }
+
+    private suspend fun findWikidataLabels(wikidataId: String): List<String> {
+        if (!WIKIDATA_ID.matches(wikidataId)) return emptyList()
+        val query = """
+            PREFIX wd: <http://www.wikidata.org/entity/>
+            PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+            SELECT DISTINCT ?label ?language WHERE {
+              wd:$wikidataId (rdfs:label|skos:altLabel) ?label .
+              BIND(LANG(?label) AS ?language)
+              FILTER(?language IN ("en", "pt", "pt-br", "ja-latn", "ja"))
+            }
+            LIMIT 40
+        """.trimIndent()
+        val root = executeWikidataJson(query)
+        return root.sparqlBindings()
+            .mapNotNull { binding ->
+                val row = binding.jsonObject
+                val label = row.sparqlValue("label")?.trim()?.takeIf { it.length in 2..80 }
+                    ?: return@mapNotNull null
+                val language = row.sparqlValue("language").orEmpty()
+                label to language
+            }
+            .sortedBy { (_, language) -> wikidataLanguageRank(language) }
+            .map { (label, _) -> label }
+            .distinct()
+    }
+
+    private fun wikidataLanguageRank(language: String): Int = when (language.lowercase()) {
+        "en" -> 0
+        "pt-br" -> 1
+        "pt" -> 2
+        "ja-latn" -> 3
+        "ja" -> 4
+        else -> 5
+    }
+
+    private suspend fun findCommonsLogoCandidates(labels: List<String>): List<String> {
+        val candidates = mutableListOf<String>()
+        val searchLabels = labels.filter { label ->
+            label.length in 2..80 && label.any(Char::isLetter)
+        }.take(3)
+        for (label in searchLabels) {
+            val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
+            if (safeLabel.isBlank()) continue
+            val url = commonsApi.newBuilder()
+                .addQueryParameter("action", "query")
+                .addQueryParameter("format", "json")
+                .addQueryParameter("formatversion", "2")
+                .addQueryParameter("list", "search")
+                .addQueryParameter("srsearch", "intitle:\"$safeLabel\" logo")
+                .addQueryParameter("srnamespace", "6")
+                .addQueryParameter("srlimit", "8")
+                .addQueryParameter("srprop", "size|timestamp")
+                .build()
+            val root = executeJson(url, accept = "application/json")
+            val matches = root["query"]?.jsonObject?.get("search")?.jsonArray.orEmpty()
+                .mapNotNull { result ->
+                    val title = result.jsonObject["title"]?.jsonPrimitive?.contentOrNull
+                        ?: return@mapNotNull null
+                    title.removePrefix("File:").trim().takeIf(String::isNotBlank)
+                }
+            candidates += matches
+            if (candidates.size >= MAX_SEARCH_LOGO_CANDIDATES) break
+        }
+        return candidates.distinct().take(MAX_SEARCH_LOGO_CANDIDATES)
     }
 
     private suspend fun fetchCommonsLogo(
         wikidataId: String,
         fileTitle: String,
-    ): ClearLogo? {
+        workLabels: List<String>,
+    ): RankedClearLogo? {
         val url = commonsApi.newBuilder()
             .addQueryParameter("action", "query")
             .addQueryParameter("format", "json")
@@ -248,9 +348,12 @@ class ClearLogoRepositoryImpl(
         val categories = page["categories"]?.jsonArray.orEmpty().mapNotNull { category ->
             category.jsonObject["title"]?.jsonPrimitive?.contentOrNull
         }
-        if (!ClearLogoMetadataPolicy.hasMangaEvidence(description, categories)) {
-            return rejectCommons(fileTitle, "file has no explicit manga evidence in description/categories")
-        }
+        val candidateScore = ClearLogoCandidatePolicy.score(
+            fileTitle = fileTitle,
+            description = description,
+            categories = categories,
+            workLabels = workLabels,
+        ) ?: return rejectCommons(fileTitle, "file is not tied to this manga work or is adaptation-specific")
 
         val asset = downloadAndPersistThumbnail(thumbnailUrl, thumbnailMime)
             ?: return rejectCommons(fileTitle, "thumbnail could not be downloaded or persisted")
@@ -258,20 +361,23 @@ class ClearLogoRepositoryImpl(
         val trademarkNotice = restrictions.contains("trademark", ignoreCase = true) ||
             categories.any { it.contains("with trademark", ignoreCase = true) }
 
-        return ClearLogo(
-            wikidataId = wikidataId,
-            fileTitle = fileTitle,
-            imagePath = asset.absolutePath,
-            sourceImageUrl = thumbnailUrl,
-            sourcePage = commonsFilePage(fileTitle),
-            licenseName = licenseName,
-            licenseUrl = licenseUrl,
-            attribution = attribution,
-            trademarkNotice = trademarkNotice,
+        return RankedClearLogo(
+            logo = ClearLogo(
+                wikidataId = wikidataId,
+                fileTitle = fileTitle,
+                imagePath = asset.absolutePath,
+                sourceImageUrl = thumbnailUrl,
+                sourcePage = commonsFilePage(fileTitle),
+                licenseName = licenseName,
+                licenseUrl = licenseUrl,
+                attribution = attribution,
+                trademarkNotice = trademarkNotice,
+            ),
+            score = candidateScore,
         )
     }
 
-    private fun rejectCommons(fileTitle: String, reason: String): ClearLogo? {
+    private fun rejectCommons(fileTitle: String, reason: String): Nothing? {
         Log.w(TAG, "Rejected Commons file '$fileTitle': $reason")
         return null
     }
@@ -362,10 +468,12 @@ class ClearLogoRepositoryImpl(
 
     private fun persistThumbnail(bytes: ByteArray, mime: String): File? {
         if (bytes.isEmpty() || bytes.size.toLong() > MAX_ASSET_BYTES) return null
+        if (mime !in ALLOWED_THUMBNAIL_MIME_TYPES) return null
         if (!assetDirectory.exists() && !assetDirectory.mkdirs()) {
             throw IOException("Unable to create ClearLogo asset directory")
         }
         if (!assetDirectory.isDirectory) throw IOException("ClearLogo asset path is not a directory")
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (
@@ -382,23 +490,63 @@ class ClearLogoRepositoryImpl(
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-        val hasAlpha = bitmap.hasAlpha()
-        bitmap.recycle()
-        if (!hasAlpha) return null
-
-        val extension = when (mime) {
-            "image/png" -> "png"
-            "image/webp" -> "webp"
-            else -> return null
+        if (!bitmap.hasAlpha()) {
+            bitmap.recycle()
+            return null
         }
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+
+        var left = bitmap.width
+        var top = bitmap.height
+        var right = -1
+        var bottom = -1
+        var transparentPixels = 0
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width) {
+                val alpha = bitmap.getPixel(x, y) ushr 24
+                if (alpha < 250) transparentPixels++
+                if (alpha > ALPHA_CROP_THRESHOLD) {
+                    if (x < left) left = x
+                    if (y < top) top = y
+                    if (x > right) right = x
+                    if (y > bottom) bottom = y
+                }
+            }
+        }
+        val minimumTransparentPixels = maxOf(8, bitmap.width * bitmap.height / 1000)
+        if (
+            transparentPixels < minimumTransparentPixels ||
+            right < left ||
+            bottom < top
+        ) {
+            bitmap.recycle()
+            return null
+        }
+
+        val cropWidth = right - left + 1
+        val cropHeight = bottom - top + 1
+        if (cropWidth !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE || cropHeight !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE) {
+            bitmap.recycle()
+            return null
+        }
+        val cropped = Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
+        if (cropped !== bitmap) bitmap.recycle()
+
+        Log.d(TAG, "ClearLogo transparent canvas trimmed to " + cropped.width + "x" + cropped.height)
+        val normalized = ByteArrayOutputStream()
+        val compressed = cropped.compress(Bitmap.CompressFormat.PNG, 100, normalized)
+        cropped.recycle()
+        if (!compressed) return null
+        val normalizedBytes = normalized.toByteArray()
+        if (normalizedBytes.isEmpty() || normalizedBytes.size.toLong() > MAX_ASSET_BYTES) return null
+
+        val digest = MessageDigest.getInstance("SHA-256").digest(normalizedBytes)
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-        val destination = File(assetDirectory, "$digest.$extension")
+        val destination = File(assetDirectory, "$digest.png")
         if (!destination.isFile) {
-            val temporary = File(assetDirectory, "$digest.$extension.tmp")
+            val temporary = File(assetDirectory, "$digest.png.tmp")
             try {
                 FileOutputStream(temporary).use { output ->
-                    output.write(bytes)
+                    output.write(normalizedBytes)
                     output.fd.sync()
                 }
                 if (!temporary.renameTo(destination) && !destination.isFile) {
@@ -523,6 +671,11 @@ class ClearLogoRepositoryImpl(
         val expiresAt: Long,
     )
 
+    private data class RankedClearLogo(
+        val logo: ClearLogo,
+        val score: Int,
+    )
+
     private class ClearLogoHttpException(
         val host: String,
         val responseCode: Int,
@@ -557,7 +710,10 @@ class ClearLogoRepositoryImpl(
         const val MIN_METADATA_REQUEST_INTERVAL_MILLIS = 1_000L
         const val REQUEST_TIMEOUT_MILLIS = 12_000L
         const val THUMBNAIL_WIDTH = 1280
-        const val MAX_LOGO_CANDIDATES = 4
+        const val MAX_LOGO_CANDIDATES = 8
+        const val MAX_DIRECT_LOGO_CANDIDATES = 4
+        const val MAX_SEARCH_LOGO_CANDIDATES = 6
+        const val ALPHA_CROP_THRESHOLD = 8
         const val MIN_LOGO_WIDTH = 120
         const val MIN_LOGO_HEIGHT = 30
         const val MAX_IMAGE_SIDE = 4096
