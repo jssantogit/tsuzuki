@@ -100,7 +100,7 @@ class AnilistCatalogProvider(
     override suspend fun relatedWorks(externalId: String): Result<List<RelatedCatalogWork>> =
         loadMedia(externalId, RELATED_QUERY) { media ->
             media.relations?.edges.orEmpty().mapNotNull { edge ->
-                val related = edge.node?.takeIf { it.type == "MANGA" } ?: return@mapNotNull null
+                val related = edge.node?.takeIf { it.type == "MANGA" && it.isAdult != true } ?: return@mapNotNull null
                 RelatedCatalogWork(
                     item = related.toCatalogItem(),
                     relationType = edge.relationType,
@@ -117,7 +117,7 @@ class AnilistCatalogProvider(
         return loadMedia(externalId, RECOMMENDATIONS_QUERY) { media ->
             media.recommendations?.nodes.orEmpty().mapNotNull { recommendation ->
                 val related = recommendation.mediaRecommendation
-                    ?.takeIf { it.type == "MANGA" }
+                    ?.takeIf { it.type == "MANGA" && it.isAdult != true }
                     ?: return@mapNotNull null
                 RelatedCatalogWork(
                     item = related.toCatalogItem(),
@@ -157,7 +157,9 @@ class AnilistCatalogProvider(
             .mapMedia { data ->
                 val mediaElement = data["Media"]?.jsonObject
                     ?: throw CatalogError.ItemNotFound(externalId)
-                transform(json.decodeFromJsonElement<AnilistMediaDto>(mediaElement))
+                val media = json.decodeFromJsonElement<AnilistMediaDto>(mediaElement)
+                if (media.isAdult == true) throw CatalogError.ItemNotFound(externalId)
+                transform(media)
             }
     }
 
@@ -218,7 +220,7 @@ class AnilistCatalogProvider(
                 ?: throw SerializationException("AniList response did not contain hasNextPage")
             require(currentPage == pageNumber) { "AniList returned an unexpected page number" }
 
-            val projected = AnilistCatalogProjector.projectPage(result.media.map { it.toObservation() })
+            val projected = AnilistCatalogProjector.projectPage(result.media.filterNot { it.isAdult == true }.map { it.toObservation() })
             CatalogPage(
                 items = projected.map { it.item },
                 hasNextPage = hasNextPage && pageNumber * safeLimit < MAX_PAGE_DEPTH,
@@ -243,6 +245,7 @@ class AnilistCatalogProvider(
             nativeTitle = mediaTitle?.native,
             countryOfOrigin = countryOfOrigin,
             status = status,
+            isAdult = isAdult,
             idMal = idMal,
             averageScore = averageScore,
             popularity = popularity,
@@ -286,6 +289,7 @@ class AnilistCatalogProvider(
                 nativeTitle = title?.native,
                 countryOfOrigin = countryOfOrigin,
                 status = status,
+                isAdult = isAdult,
                 idMal = idMal,
                 averageScore = averageScore,
                 coverUrl = coverImage?.extraLarge ?: coverImage?.large ?: coverImage?.medium,
@@ -382,7 +386,8 @@ class AnilistCatalogProvider(
                         genre_in: ${'$'}genres,
                         status: ${'$'}status,
                         format: ${'$'}format,
-                        countryOfOrigin_in: ${'$'}countryOfOrigins
+                        countryOfOrigin_in: ${'$'}countryOfOrigins,
+                        isAdult: false
                     ) {
                         id
                         idMal
@@ -390,6 +395,7 @@ class AnilistCatalogProvider(
                         format
                         countryOfOrigin
                         status
+                        isAdult
                         title { romaji english native }
                         coverImage { extraLarge large medium }
                         startDate { year month day }
@@ -416,7 +422,7 @@ class AnilistCatalogProvider(
 
         private val RATING_QUERY = """
             query MangaRating(${'$'}id: Int!) {
-                Media(id: ${'$'}id, type: MANGA) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
                     averageScore
                 }
             }
@@ -424,13 +430,14 @@ class AnilistCatalogProvider(
 
         private val DETAIL_QUERY = """
             query MangaCatalogDetails(${'$'}id: Int!) {
-                Media(id: ${'$'}id, type: MANGA) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
                     id
                     idMal
                     type
                     format
                     countryOfOrigin
                     status
+                    isAdult
                     title { romaji english native }
                     description(asHtml: false)
                     coverImage { extraLarge large medium }
@@ -464,7 +471,7 @@ class AnilistCatalogProvider(
 
         private val RELATED_QUERY = """
             query MangaRelatedWorks(${'$'}id: Int!) {
-                Media(id: ${'$'}id, type: MANGA) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
                     relations {
                         edges {
                             relationType(version: 3)
@@ -475,6 +482,7 @@ class AnilistCatalogProvider(
                                 format
                                 countryOfOrigin
                                 status
+                                isAdult
                                 title { romaji english native }
                                 coverImage { extraLarge large medium }
                                 averageScore
@@ -487,7 +495,7 @@ class AnilistCatalogProvider(
 
         private val RECOMMENDATIONS_QUERY = """
             query MangaRecommendations(${'$'}id: Int!) {
-                Media(id: ${'$'}id, type: MANGA) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
                     recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
                         nodes {
                             rating
@@ -498,6 +506,7 @@ class AnilistCatalogProvider(
                                 format
                                 countryOfOrigin
                                 status
+                                isAdult
                                 title { romaji english native }
                                 coverImage { extraLarge large medium }
                                 averageScore

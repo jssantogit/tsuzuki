@@ -54,10 +54,24 @@ class AnilistCatalogProviderTest {
 
         client.lastQuery.contains("\$page") shouldBe true
         client.lastQuery.contains("idMal") shouldBe true
+        client.lastQuery.contains("countryOfOrigin_in") shouldBe true
+        client.lastQuery.contains("isAdult: false") shouldBe true
         client.lastVariables["search"]?.jsonPrimitive?.content shouldBe "Solo Leveling"
         client.lastVariables["sort"]?.jsonArray?.single()?.jsonPrimitive?.content shouldBe "SEARCH_MATCH"
         client.lastVariables["countryOfOrigins"]?.jsonArray?.map { it.jsonPrimitive.content } shouldBe listOf("KR")
         client.lastVariables["perPage"]?.jsonPrimitive?.content shouldBe "20"
+    }
+
+    @Test
+    fun `search suppresses adult media even if the API returns one`() = runTest {
+        val adult = media(id = 102, idMal = 203).replace("\"isAdult\": false", "\"isAdult\": true")
+        val client = FakeAnilistGraphqlClient(pageResponse(media(), adult))
+        val provider = AnilistCatalogProvider(client, json)
+
+        val page = provider.search(CatalogQuery(query = "Solo Leveling")).getOrThrow()
+
+        page.items.map { it.providerId } shouldBe listOf("101")
+        client.lastQuery.contains("isAdult: false") shouldBe true
     }
 
     @Test
@@ -82,6 +96,14 @@ class AnilistCatalogProviderTest {
         details.authors shouldBe listOf("Chugong")
         details.artists shouldBe listOf("DUBU")
         (provider.getDetails("not-an-id").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+    }
+
+    @Test
+    fun `details reject explicitly adult media`() = runTest {
+        val adult = media().replace("\"isAdult\": false", "\"isAdult\": true")
+        val provider = AnilistCatalogProvider(FakeAnilistGraphqlClient(mediaResponse(adult)), json)
+
+        (provider.getDetails("101").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
     }
 
     @Test
@@ -110,6 +132,7 @@ class AnilistCatalogProviderTest {
         client.lastQuery.contains("averageScore") shouldBe true
         client.lastQuery.contains("description") shouldBe false
         client.lastQuery.contains("staff") shouldBe false
+        client.lastQuery.contains("isAdult: false") shouldBe true
     }
 
     @Test
@@ -125,6 +148,7 @@ class AnilistCatalogProviderTest {
                     "type":"MANGA",
                     "format":"MANGA",
                     "countryOfOrigin":"JP",
+                    "isAdult":false,
                     "title":{"romaji":"Next Work"}
                   }
                 },
@@ -135,6 +159,17 @@ class AnilistCatalogProviderTest {
                     "type":"ANIME",
                     "format":"TV",
                     "title":{"romaji":"Anime Adaptation"}
+                  }
+                },
+                {
+                  "relationType":"SEQUEL",
+                  "node":{
+                    "id":305,
+                    "type":"MANGA",
+                    "format":"MANGA",
+                    "countryOfOrigin":"JP",
+                    "isAdult":true,
+                    "title":{"romaji":"Adult sequel"}
                   }
                 }
               ]
@@ -163,7 +198,8 @@ class AnilistCatalogProviderTest {
                     "type":"MANGA",
                     "format":"MANGA",
                     "countryOfOrigin":"JP",
-                    "title":{"romaji":"Recommended One"}
+                    "isAdult":true,
+                    "title":{"romaji":"Adult recommendation"}
                   }
                 },
                 {
@@ -173,6 +209,7 @@ class AnilistCatalogProviderTest {
                     "type":"MANGA",
                     "format":"MANGA",
                     "countryOfOrigin":"JP",
+                    "isAdult":false,
                     "title":{"romaji":"Recommended Two"}
                   }
                 }
@@ -185,7 +222,7 @@ class AnilistCatalogProviderTest {
 
         val recommendations = provider.recommendations("101", limit = 1).getOrThrow()
         recommendations.size shouldBe 1
-        recommendations.single().item.providerId shouldBe "501"
+        recommendations.single().item.providerId shouldBe "502"
         recommendations.single().recommendationRating shouldBe 12
     }
 
@@ -196,10 +233,10 @@ class AnilistCatalogProviderTest {
 
         (
             provider.search(CatalogQuery(offset = 1, limit = 20)).exceptionOrNull() is CatalogError.ProviderUnavailable
-        ) shouldBe true
+            ) shouldBe true
         (
             provider.search(CatalogQuery(offset = 0, limit = 51)).exceptionOrNull() is CatalogError.ProviderUnavailable
-        ) shouldBe true
+            ) shouldBe true
         client.callCount shouldBe 0
     }
 
@@ -235,6 +272,7 @@ class AnilistCatalogProviderTest {
           "format": "MANGA",
           "countryOfOrigin": "KR",
           "status": "RELEASING",
+          "isAdult": false,
           "title": {"romaji":"Solo Leveling","english":"Solo Leveling","native":"나 혼자만 레벨업"},
           "description": "A hunter awakens a unique system.",
           "coverImage": {"large":"https://img.example/cover.jpg"},

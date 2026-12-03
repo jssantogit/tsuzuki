@@ -22,6 +22,7 @@ data class AnilistMediaObservation(
     val nativeTitle: String? = null,
     val countryOfOrigin: String? = null,
     val status: String? = null,
+    val isAdult: Boolean? = null,
     val idMal: Int? = null,
     val averageScore: Int? = null,
     val popularity: Int? = null,
@@ -64,6 +65,7 @@ object AnilistCatalogProjector {
 
     fun project(media: AnilistMediaObservation): AnilistCatalogProjection {
         require(media.id > 0 && media.type == "MANGA")
+        require(media.isAdult != true)
         require(media.format == null || media.format in setOf("MANGA", "NOVEL", "ONE_SHOT"))
         require(media.idMal == null || media.idMal > 0)
         require(media.averageScore == null || media.averageScore in 0..100)

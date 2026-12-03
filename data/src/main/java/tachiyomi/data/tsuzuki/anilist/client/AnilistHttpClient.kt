@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -39,7 +41,7 @@ class AnilistHttpClient(
         network: NetworkHelper,
         json: Json,
         requestGate: AnilistRequestGate,
-    ) : this(network.client, json, requestGate, API_ENDPOINT)
+    ) : this(network.client.forAniListPublicApi(), json, requestGate, API_ENDPOINT)
 
     private val apiJson = Json(json) {
         ignoreUnknownKeys = true
@@ -124,3 +126,11 @@ class AnilistHttpClient(
         private val API_ENDPOINT = "https://graphql.anilist.co".toHttpUrl()
     }
 }
+
+
+internal fun OkHttpClient.forAniListPublicApi(): OkHttpClient =
+    newBuilder()
+        .cookieJar(CookieJar.NO_COOKIES)
+        .cache(null)
+        .apply { interceptors().removeAll { it is CloudflareInterceptor } }
+        .build()

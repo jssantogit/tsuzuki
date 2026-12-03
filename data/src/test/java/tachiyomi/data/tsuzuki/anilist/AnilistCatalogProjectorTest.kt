@@ -47,6 +47,21 @@ class AnilistCatalogProjectorTest {
     }
 
     @Test
+    fun `explicitly adult media is rejected from bibliographic projection`() {
+        shouldThrow<IllegalArgumentException> {
+            AnilistCatalogProjector.project(
+                AnilistMediaObservation(
+                    id = 99,
+                    type = "MANGA",
+                    format = "MANGA",
+                    romaji = "Adult entry",
+                    isAdult = true,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `bibliographic fields and provider credits retain their native source`() {
         val result = AnilistCatalogProjector.project(
             AnilistMediaObservation(

@@ -1,11 +1,16 @@
 package tachiyomi.data.tsuzuki.anilist.client
 
 import io.kotest.matchers.shouldBe
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.Cookie
+import okhttp3.CookieJar
 import okhttp3.Headers
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -39,6 +44,46 @@ class AnilistHttpClientTest {
         val requestBody = Buffer().also { buffer -> request.body!!.writeTo(buffer) }.readUtf8()
         requestBody.contains("\"variables\":{\"page\":1}") shouldBe true
         interceptor.requestCount shouldBe 1
+    }
+
+    @Test
+    fun `public API client does not forward shared WebView cookies`() = runTest {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse.Builder()
+                .body("""{"data":{"Page":{"pageInfo":{"currentPage":1,"hasNextPage":false},"media":[]}}}""")
+                .build(),
+        )
+        server.start()
+        try {
+            val sharedCookieJar = object : CookieJar {
+                override fun loadForRequest(url: HttpUrl): List<Cookie> = listOf(
+                    Cookie.Builder()
+                        .name("anilist_session")
+                        .value("private-session")
+                        .hostOnlyDomain(url.host)
+                        .path("/")
+                        .build(),
+                )
+
+                override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) = Unit
+            }
+            val sharedClient = OkHttpClient.Builder().cookieJar(sharedCookieJar).build()
+            val publicClient = AnilistHttpClient(
+                client = sharedClient.forAniListPublicApi(),
+                json = Json,
+                requestGate = AnilistRequestGate(),
+                endpoint = server.url("/graphql"),
+            )
+
+            publicClient.execute("query { Page { media { id } } }", buildJsonObject {}).getOrThrow()
+
+            val request = server.takeRequest()
+            request.getHeader("Cookie") shouldBe null
+            request.getHeader("Authorization") shouldBe null
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test
