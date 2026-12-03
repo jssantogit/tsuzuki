@@ -5,7 +5,6 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
-import java.io.IOException
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -566,7 +565,6 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         }
     }
 
-
     @Test
     fun `detail access stops and rate limits are never retried`() = runTest {
         val cases = listOf(
@@ -747,7 +745,6 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             mangaAllCatalogCreatorGroups(listOf("Writer", "Artist"), mapOf("Artist" to listOf("Writer")))
         }
     }
-
 
     @Test
     fun `search access stops and rate limits are never retried`() = runTest {
