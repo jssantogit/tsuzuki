@@ -74,6 +74,32 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `quarantine strips aliases inherited from a previously merged provider`() {
+        val mal = row("mal", "1").copy(titles = mapOf("en" to "Native English"))
+        val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(
+            titles = mapOf("ja" to "Kitsu Japanese"),
+        )
+        val previouslyMerged = mergeCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).single()
+        previouslyMerged.titles["source:kitsu"] shouldBe "kitsu:2"
+        previouslyMerged.titleEvidence.map { it.provider }.toSet() shouldBe setOf("mal", "kitsu")
+
+        val conflictingAniList = row(
+            "anilist",
+            "3",
+            mapOf("kitsu" to "2", "mal" to "9"),
+        ).copy(titles = mapOf("en" to "AniList English"))
+        val result = mergeCatalogItemsByVerifiedIdentity(listOf(previouslyMerged, conflictingAniList))
+
+        result.size shouldBe 2
+        val quarantinedMal = result.single { it.provider == "mal" }
+        quarantinedMal.identityConflict shouldBe true
+        quarantinedMal.title shouldBe "mal:1"
+        quarantinedMal.titles shouldBe mapOf("en" to "Native English")
+        quarantinedMal.titleEvidence.all { it.provider == "mal" && it.providerWorkId == "1" } shouldBe true
+        quarantinedMal.externalIds shouldBe emptyMap()
+    }
+
+    @Test
     fun `unrelated component remains eligible despite another conflict`() {
         val rows = listOf(
             row("anilist", "1", mapOf("mal" to "7")),
