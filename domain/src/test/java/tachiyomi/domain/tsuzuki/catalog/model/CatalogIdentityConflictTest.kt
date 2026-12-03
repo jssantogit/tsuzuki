@@ -147,6 +147,16 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `scores from providers outside the connected identity are suppressed`() {
+        val item = row("kitsu", "2").copy(
+            scores = listOf(CatalogScore(provider = "mal", value = 88.0, maxValue = 100.0)),
+        )
+
+        item.safeExternalIdsOrNull() shouldBe emptyMap()
+        item.safeScores() shouldBe emptyList()
+    }
+
+    @Test
     fun `harmonized sections preserve complete crosswalks when later merged`() {
         val mal = row("mal", "1").copy(titles = mapOf("en" to "One Piece"))
         val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(titles = mapOf("ja" to "ワンピース"))
