@@ -29,6 +29,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.safeScores
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import java.util.Locale
 
@@ -82,7 +83,7 @@ fun CatalogItemCard(
                 }
 
                 CatalogRatingBadges(
-                    scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+                    scores = item.safeScores(),
                     tsuzukiRating = item.tsuzukiRating,
                     modifier = Modifier.padding(top = 2.dp),
                 )
