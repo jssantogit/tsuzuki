@@ -89,8 +89,26 @@ class AnilistCatalogProviderTest {
         val relationFields = """
             "relations": {
               "edges": [
-                {"relationType":"SEQUEL","node":{"id":303,"idMal":404,"type":"MANGA","format":"MANGA","countryOfOrigin":"JP","title":{"romaji":"Next Work"}}},
-                {"relationType":"ADAPTATION","node":{"id":304,"type":"ANIME","format":"TV","title":{"romaji":"Anime Adaptation"}}}
+                {
+                  "relationType":"SEQUEL",
+                  "node":{
+                    "id":303,
+                    "idMal":404,
+                    "type":"MANGA",
+                    "format":"MANGA",
+                    "countryOfOrigin":"JP",
+                    "title":{"romaji":"Next Work"}
+                  }
+                },
+                {
+                  "relationType":"ADAPTATION",
+                  "node":{
+                    "id":304,
+                    "type":"ANIME",
+                    "format":"TV",
+                    "title":{"romaji":"Anime Adaptation"}
+                  }
+                }
               ]
             },
             "staff":
@@ -110,8 +128,26 @@ class AnilistCatalogProviderTest {
         val recommendationFields = """
             "recommendations": {
               "nodes": [
-                {"rating":12,"mediaRecommendation":{"id":501,"type":"MANGA","format":"MANGA","countryOfOrigin":"JP","title":{"romaji":"Recommended One"}}},
-                {"rating":8,"mediaRecommendation":{"id":502,"type":"MANGA","format":"MANGA","countryOfOrigin":"JP","title":{"romaji":"Recommended Two"}}}
+                {
+                  "rating":12,
+                  "mediaRecommendation":{
+                    "id":501,
+                    "type":"MANGA",
+                    "format":"MANGA",
+                    "countryOfOrigin":"JP",
+                    "title":{"romaji":"Recommended One"}
+                  }
+                },
+                {
+                  "rating":8,
+                  "mediaRecommendation":{
+                    "id":502,
+                    "type":"MANGA",
+                    "format":"MANGA",
+                    "countryOfOrigin":"JP",
+                    "title":{"romaji":"Recommended Two"}
+                  }
+                }
               ]
             },
             "staff":
@@ -130,8 +166,12 @@ class AnilistCatalogProviderTest {
         val client = FakeAnilistGraphqlClient(pageResponse(media()))
         val provider = AnilistCatalogProvider(client, json)
 
-        (provider.search(CatalogQuery(offset = 1, limit = 20)).exceptionOrNull() is CatalogError.ProviderUnavailable) shouldBe true
-        (provider.search(CatalogQuery(offset = 0, limit = 51)).exceptionOrNull() is CatalogError.ProviderUnavailable) shouldBe true
+        (
+            provider.search(CatalogQuery(offset = 1, limit = 20)).exceptionOrNull() is CatalogError.ProviderUnavailable
+        ) shouldBe true
+        (
+            provider.search(CatalogQuery(offset = 0, limit = 51)).exceptionOrNull() is CatalogError.ProviderUnavailable
+        ) shouldBe true
         client.callCount shouldBe 0
     }
 
@@ -179,7 +219,15 @@ class AnilistCatalogProviderTest {
           "volumes": 10,
           "genres": ["Action"],
           "tags": [
-            {"id":3,"name":"System","rank":95,"isMediaSpoiler":false,"isGeneralSpoiler":false,"isAdult":false,"category":"Theme"}
+            {
+              "id":3,
+              "name":"System",
+              "rank":95,
+              "isMediaSpoiler":false,
+              "isGeneralSpoiler":false,
+              "isAdult":false,
+              "category":"Theme"
+            }
           ],
           "staff": {
             "edges": [
