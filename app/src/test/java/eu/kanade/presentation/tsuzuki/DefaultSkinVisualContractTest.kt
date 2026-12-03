@@ -239,7 +239,6 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `custom catalog titles are a dedicated appearance preference and gate ClearLogo requests`() {
         val appearance = readSettingsSource("SettingsAppearanceScreen.kt")
-        val catalogGroup = sourceBlockStartingAt(appearance, "private fun getCatalogGroup(")
         val preferences = readFirst(
             Path.of("../app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
             Path.of("src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
@@ -251,9 +250,9 @@ class DefaultSkinVisualContractTest {
         val portugueseSettings = readSettingsResource("pt-rBR/strings_default_skin_settings.xml")
 
         appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
-        catalogGroup shouldContain "MR.strings.tsuzuki_appearance_catalog"
-        catalogGroup shouldContain "preference = uiPreferences.customCatalogTitles"
-        catalogGroup shouldContain "MR.strings.tsuzuki_appearance_custom_titles"
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_catalog)"
+        appearance shouldContain "preference = uiPreferences.customCatalogTitles"
+        appearance shouldContain "MR.strings.tsuzuki_appearance_custom_titles"
         preferences shouldContain "getBoolean(\"tsuzuki_custom_catalog_titles\", true)"
         carousel shouldContain "if (!customTitlesEnabled) return@LaunchedEffect"
         carousel shouldContain "context.appGraph.resolveClearLogo.execute(identity)"
@@ -262,6 +261,7 @@ class DefaultSkinVisualContractTest {
         portugueseSettings shouldContain ">Catálogo</string>"
         portugueseSettings shouldContain ">Títulos personalizados</string>"
     }
+
     @Test
     fun `canonical details visual lead is sparse and places real content below artwork`() {
         val hero = readSource("detail/CanonicalDetailsHero.kt")

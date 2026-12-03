@@ -438,7 +438,6 @@ class ClearLogoRepositoryImpl(
 
     private fun sparqlUrl(endpoint: HttpUrl, query: String): HttpUrl = endpoint.newBuilder()
         .addQueryParameter("query", query)
-        .addQueryParameter("format", "json")
         .build()
 
     private fun parseCommonsFileTitle(uri: String): String? {
