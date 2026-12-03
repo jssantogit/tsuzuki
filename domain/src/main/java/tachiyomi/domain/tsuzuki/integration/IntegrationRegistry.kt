@@ -35,6 +35,8 @@ interface IntegrationRegistry {
 
     fun ratingsProviders(): List<RatingsProvider>
 
+    fun relatedWorksProviders(): List<RelatedWorksProvider> = emptyList()
+
     fun trackingProviders(): List<TrackingProvider>
 
     fun userListProviders(): List<UserListProvider> = emptyList()
