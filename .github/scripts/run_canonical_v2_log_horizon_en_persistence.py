@@ -422,20 +422,27 @@ class Tests(unittest.TestCase):
                     "code": "PERMISSION_DENIED", "category": "HTTP", "http": 403, "count": 1}],
             })
 
-    def test_collect_retains_kitsu_access_stop_verdict(self):
+    def test_collect_retains_kitsu_access_stop_verdict_from_stderr(self):
         raw = (
             f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
             "|status=CATALOG_UNVERIFIED|candidates=1|reasons=ACCESS_STOP:1"
         )
+        stdout = "OK (1 test)\\nINSTRUMENTATION_CODE: -1\\n"
+        preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
         with TemporaryDirectory() as output:
             checkpoint = Path(output) / "collect-diagnostics.json"
-            write_exact_collect_diagnostics(checkpoint, raw, 0, INDICES, CASE, FACET, True)
+            result = subprocess.CompletedProcess([], 0, stdout, raw)
+            with patch(__name__ + ".adb", return_value=result) as mocked:
+                parsed = invoke("COLLECT", preflight, checkpoint=checkpoint)
+            mocked.assert_called_once()
             saved = json.loads(checkpoint.read_bytes())
         self.assertEqual(saved["catalogVerdicts"], [{
             "index": INDEX, "status": "CATALOG_UNVERIFIED", "candidates": 1,
             "reasons": [{"reason": "ACCESS_STOP", "count": 1}],
         }])
+        self.assertEqual(parsed["catalogVerdicts"], saved["catalogVerdicts"])
         self.assertTrue(exact_provider_access_stop_observed(saved))
+        self.assertTrue(exact_provider_access_stop_observed(parsed))
 
     def test_invoke_validates_exact_collect_facet(self):
         for facet in ("en", "pt-br", None):
