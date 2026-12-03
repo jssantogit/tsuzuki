@@ -923,10 +923,17 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             reportCatalogSearchFailures(1)
-            // Retry unavailable searches against the same independent owner.
-            // Ambiguous or unverified identities stay red.
+            // Retry only transient failures. Explicit HTTP refusals, rate limits,
+            // malformed responses and incomplete pagination are terminal for this run.
             for (attempt in 1..2) {
-                if (identity.status != MangaAllCatalogIdentityStatus.CATALOG_UNAVAILABLE) break
+                val retryableSearch = identity.searchFailures.isNotEmpty() &&
+                    identity.searchFailures.keys.all {
+                        it == MangaAllCatalogSearchFailure.REQUEST_FAILED ||
+                            it == MangaAllCatalogSearchFailure.TIMEOUT
+                    }
+                if (identity.status != MangaAllCatalogIdentityStatus.CATALOG_UNAVAILABLE ||
+                    !retryableSearch
+                ) break
                 delay(attempt * 2_000L)
                 identity = bootstrap.execute(
                     editionTitle,

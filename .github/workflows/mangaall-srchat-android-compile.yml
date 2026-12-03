@@ -31,7 +31,7 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
         with:
-          cache-read-only: true
+          cache-read-only: false
       - name: Validate exact-case offline contracts
         env:
           PYTHONDONTWRITEBYTECODE: '1'
@@ -44,9 +44,17 @@ jobs:
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh \
             :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :core:common:spotlessKotlinCheck \
-            :domain:testDebugUnitTest \
-            --tests tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentityTest \
-            --tests tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidenceTest \
-            :app:testDebugUnitTest \
-            --tests eu.kanade.tachiyomi.data.tsuzuki.integration.KitsuIntegrationProviderTest \
             :app:compileDebugAndroidTestKotlin --stacktrace
+      - name: Verify independent catalog identity and refusal retry policy
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:testDebugUnitTest \
+            --tests tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentityTest
+      - name: Verify chapter collector source isolation contracts
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:testDebugUnitTest \
+            --tests tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidenceTest
+      - name: Verify Kitsu public creator credits and typed HTTP error adaptation
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest \
+            --tests eu.kanade.tachiyomi.data.tsuzuki.integration.KitsuIntegrationProviderTest \
+            --tests eu.kanade.tachiyomi.data.tsuzuki.integration.CatalogHttpErrorAdapterTest

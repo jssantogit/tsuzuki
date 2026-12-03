@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
@@ -18,6 +19,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentit
 import tachiyomi.domain.tsuzuki.identity.foldLatinIdentityDiacritics
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import java.io.IOException
 
 /**
  * Fail-closed identity bootstrap for arbitrary MangaAll CI input.
@@ -46,6 +48,9 @@ enum class MangaAllCatalogDetailRejection {
     OWNER_UNAVAILABLE,
     DETAIL_UNAVAILABLE,
     DETAIL_TIMEOUT,
+    ACCESS_STOP,
+    RATE_LIMITED,
+    HTTP_REJECTED,
     OWNER_MISMATCH,
     FORMAT_MISMATCH,
     CROSSWALK_CONFLICT,
@@ -58,6 +63,9 @@ enum class MangaAllCatalogSearchFailure {
     REQUEST_FAILED,
     INVALID_RESPONSE,
     TIMEOUT,
+    ACCESS_STOP,
+    RATE_LIMITED,
+    HTTP_REJECTED,
 }
 
 /** Independent constraint diagnostics; counts may overlap across constraint types. */
@@ -321,12 +329,14 @@ class ResolveMangaAllIndependentCatalogIdentity(
             val detailError = detail?.exceptionOrNull()
             if (detailError is CancellationException) throw detailError
             if (detail?.isSuccess == true) break
+            if (detailError != null && !detailError.isRetryableCatalogFailure()) break
         }
+        val detailError = detail?.exceptionOrNull()
         val item = detail?.getOrNull() ?: return reject(
-            if (detail == null) {
-                MangaAllCatalogDetailRejection.DETAIL_TIMEOUT
-            } else {
-                MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
+            when {
+                detail == null -> MangaAllCatalogDetailRejection.DETAIL_TIMEOUT
+                detailError != null -> detailError.toCatalogDetailRejection()
+                else -> MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
             },
         )
         val names = listOf(item.title) + item.titles.values
@@ -400,7 +410,6 @@ class ResolveMangaAllIndependentCatalogIdentity(
         // Kitsu JSON:API caps manga pages at twenty records.
         val pageSize = if (source.integrationId.value == "kitsu") 20 else PAGE_SIZE
         return withTimeoutOrNull(timeout) {
-            val requestFailed = SourceSearchResult(failure = MangaAllCatalogSearchFailure.REQUEST_FAILED)
             val seen = mutableListOf<CatalogItem>()
             val seenIds = mutableSetOf<String>()
             var expectedTotal: Int? = null
@@ -412,13 +421,16 @@ class ResolveMangaAllIndependentCatalogIdentity(
                     )
                 } catch (error: CancellationException) {
                     throw error
-                } catch (_: Exception) {
-                    return@withTimeoutOrNull requestFailed
+                } catch (error: Exception) {
+                    return@withTimeoutOrNull SourceSearchResult(failure = error.toCatalogSearchFailure())
                 }
                 val error = result.exceptionOrNull()
                 if (error is CancellationException) throw error
+                if (error != null) {
+                    return@withTimeoutOrNull SourceSearchResult(failure = error.toCatalogSearchFailure())
+                }
                 val page: CatalogPage = result.getOrNull()
-                    ?: return@withTimeoutOrNull requestFailed
+                    ?: return@withTimeoutOrNull SourceSearchResult(failure = MangaAllCatalogSearchFailure.INVALID_RESPONSE)
                 if (page.items.size > pageSize ||
                     page.items.any { it.provider != source.integrationId.value || it.providerId.isBlank() }
                 ) {
@@ -471,6 +483,40 @@ class ResolveMangaAllIndependentCatalogIdentity(
         const val DETAIL_ATTEMPTS = 3
         const val DETAIL_RETRY_DELAY_MILLIS = 1_000L
     }
+}
+
+
+private fun Throwable.toCatalogSearchFailure(): MangaAllCatalogSearchFailure = when (this) {
+    is CatalogError.RateLimitExceeded -> MangaAllCatalogSearchFailure.RATE_LIMITED
+    is CatalogError.HttpError -> when {
+        statusCode == 401 || statusCode == 403 -> MangaAllCatalogSearchFailure.ACCESS_STOP
+        statusCode == 429 -> MangaAllCatalogSearchFailure.RATE_LIMITED
+        statusCode in 400..499 -> MangaAllCatalogSearchFailure.HTTP_REJECTED
+        else -> MangaAllCatalogSearchFailure.REQUEST_FAILED
+    }
+    is CatalogError.SerializationError -> MangaAllCatalogSearchFailure.INVALID_RESPONSE
+    is CatalogError.ItemNotFound -> MangaAllCatalogSearchFailure.HTTP_REJECTED
+    else -> MangaAllCatalogSearchFailure.REQUEST_FAILED
+}
+
+private fun Throwable.toCatalogDetailRejection(): MangaAllCatalogDetailRejection = when (this) {
+    is CatalogError.RateLimitExceeded -> MangaAllCatalogDetailRejection.RATE_LIMITED
+    is CatalogError.HttpError -> when {
+        statusCode == 401 || statusCode == 403 -> MangaAllCatalogDetailRejection.ACCESS_STOP
+        statusCode == 429 -> MangaAllCatalogDetailRejection.RATE_LIMITED
+        statusCode in 400..499 -> MangaAllCatalogDetailRejection.HTTP_REJECTED
+        else -> MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
+    }
+    is CatalogError.ItemNotFound -> MangaAllCatalogDetailRejection.HTTP_REJECTED
+    else -> MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
+}
+
+private fun Throwable.isRetryableCatalogFailure(): Boolean = when (this) {
+    is CatalogError.NetworkError -> true
+    is CatalogError.HttpError -> statusCode in 500..599
+    is CatalogError.ProviderUnavailable -> cause is IOException
+    is IOException -> true
+    else -> false
 }
 
 private val CATALOG_NON_ALPHANUMERIC = Regex("""[^\p{L}\p{N}\p{M}]+""")

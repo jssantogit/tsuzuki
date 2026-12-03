@@ -6,6 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
@@ -516,7 +518,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
                 detailResult = { id ->
                     id shouldBe "42"
                     calls++
-                    if (calls < 3) Result.failure(IllegalStateException("Unavailable")) else Result.success(row)
+                    if (calls < 3) Result.failure(CatalogError.NetworkError(IOException("Unavailable"))) else Result.success(row)
                 },
             )
             val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute("Work")
@@ -556,6 +558,32 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             result.identity shouldBe null
             result.detailRejections shouldBe mapOf(reason to 1)
             calls shouldBe if (mode == "contradiction") 1 else 3
+        }
+    }
+
+
+    @Test
+    fun `detail access stops and rate limits are never retried`() = runTest {
+        val cases = listOf(
+            CatalogError.HttpError(403, "Forbidden") to MangaAllCatalogDetailRejection.ACCESS_STOP,
+            CatalogError.RateLimitExceeded() to MangaAllCatalogDetailRejection.RATE_LIMITED,
+            CatalogError.HttpError(404, "Not found") to MangaAllCatalogDetailRejection.HTTP_REJECTED,
+        )
+        for ((failure, expected) in cases) {
+            var calls = 0
+            val row = item("kitsu", "42", "Work")
+            val catalog = source(
+                "kitsu",
+                search = { CatalogPage(listOf(row), false) },
+                detailResult = {
+                    calls++
+                    Result.failure(failure)
+                },
+            )
+            val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute("Work")
+            result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+            result.detailRejections shouldBe mapOf(expected to 1)
+            calls shouldBe 1
         }
     }
 
@@ -712,6 +740,27 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         }
         shouldThrow<IllegalArgumentException> {
             mangaAllCatalogCreatorGroups(listOf("Writer", "Artist"), mapOf("Artist" to listOf("Writer")))
+        }
+    }
+
+
+    @Test
+    fun `search access stops and rate limits are never retried`() = runTest {
+        val cases = listOf(
+            CatalogError.HttpError(403, "Forbidden") to MangaAllCatalogSearchFailure.ACCESS_STOP,
+            CatalogError.RateLimitExceeded() to MangaAllCatalogSearchFailure.RATE_LIMITED,
+            CatalogError.HttpError(404, "Not found") to MangaAllCatalogSearchFailure.HTTP_REJECTED,
+        )
+        for ((failure, expected) in cases) {
+            var calls = 0
+            val catalog = source("kitsu", searchResult = {
+                calls++
+                Result.failure(failure)
+            })
+            val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute("Work")
+            result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNAVAILABLE
+            result.searchFailures shouldBe mapOf(expected to 1)
+            calls shouldBe 1
         }
     }
 

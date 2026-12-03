@@ -273,7 +273,7 @@ class MalIntegrationProvider private constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            Result.failure(e)
+            Result.failure(e.asCatalogError())
         }
     }
 

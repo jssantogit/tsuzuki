@@ -156,7 +156,7 @@ class ShikimoriIntegrationProvider private constructor(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
-        Result.failure(error)
+        Result.failure(error.asCatalogError())
     }
 
     companion object {
