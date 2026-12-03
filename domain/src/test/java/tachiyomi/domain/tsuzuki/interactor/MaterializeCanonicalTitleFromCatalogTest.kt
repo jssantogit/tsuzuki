@@ -178,6 +178,28 @@ class MaterializeCanonicalTitleFromCatalogTest {
         repository.identities.single().externalId shouldBe "321"
     }
 
+    @Test
+    fun `quarantined catalog row cannot attach any external identity`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val materializer = MaterializeCanonicalTitle(
+            repository = repository,
+            idFactory = { "quarantined-native" },
+            clock = { 5000L },
+        )
+        val title = MaterializeCanonicalTitleFromCatalog(materializer).execute(
+            CatalogItem(
+                provider = "anilist",
+                providerId = "3",
+                title = "Ambiguous work",
+                externalIds = mapOf("mal" to "1", "kitsu" to "2"),
+                identityConflict = true,
+            ),
+        )
+
+        title.id shouldBe "quarantined-native"
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("anilist" to "3")
+    }
+
     private class FakeReportedChapterCountRepository : ReportedChapterCountRepository {
         val values = mutableListOf<ReportedChapterCount>()
 
