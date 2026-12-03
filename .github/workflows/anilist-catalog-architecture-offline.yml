@@ -1,0 +1,52 @@
+name: AniList catalog architecture (offline)
+on:
+  push:
+    branches: [research/anilist-first-class]
+    paths:
+      - '.github/workflows/anilist-catalog-architecture-offline.yml'
+      - 'domain/src/**'
+      - 'data/src/**'
+      - 'app/src/test/**'
+      - 'app/src/main/res/drawable/brand_anilist.xml'
+permissions:
+  contents: read
+concurrency:
+  group: anilist-catalog-architecture-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  catalog-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Catalog models and canonical materialization regressions
+        run: |
+          ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --stacktrace
+      - name: Projection and cache compatibility
+        run: |
+          ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*CatalogPageCacheJsonCodecTest' --stacktrace
+          ./gradlew :app:testDebugUnitTest --tests '*CatalogPageCacheJsonCodecTest' --tests '*KitsuCatalogProviderTest' --stacktrace
+      - name: Verify tests were actually discovered
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          required = {'domain': ['CatalogIdentityConflictTest','MaterializeCanonicalTitleTest'], 'data':['AnilistCatalogProjectorTest'], 'app':['CatalogPageCacheJsonCodecTest']}
+          for module, names in required.items():
+              reports = list(pathlib.Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              for name in names:
+                  matches = [ET.parse(p).getroot() for p in reports if p.stem.endswith('.'+name)]
+                  assert matches, (module, name, 'missing')
+                  assert sum(int(r.get('tests',0))-int(r.get('skipped',0)) for r in matches)>0
+                  assert all(int(r.get('failures',0))==int(r.get('errors',0))==0 for r in matches)
+          PY
+      - name: Formatting
+        run: ./gradlew :domain:spotlessKotlinCheck :data:spotlessKotlinCheck :app:spotlessKotlinCheck
