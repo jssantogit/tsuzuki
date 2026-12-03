@@ -2,6 +2,7 @@ package tachiyomi.data.tsuzuki.collections
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
@@ -12,7 +13,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 object CatalogPageCacheJsonCodec {
 
-    private const val SCHEMA_VERSION = 4
+    private const val SCHEMA_VERSION = 5
 
     private val json = Json {
         encodeDefaults = true
@@ -83,6 +84,7 @@ object CatalogPageCacheJsonCodec {
         val tagEvidence: List<CacheTagEvidence> = emptyList(),
         val identityConflict: Boolean = false,
         val titleEvidence: List<CacheTitleEvidence> = emptyList(),
+        val identityEvidence: List<CacheIdentityEvidence> = emptyList(),
     ) {
         fun toDomain(): CatalogItem = CatalogItem(
             provider = provider,
@@ -115,6 +117,7 @@ object CatalogPageCacheJsonCodec {
             tagEvidence = tagEvidence.map(CacheTagEvidence::toDomain),
             identityConflict = identityConflict,
             titleEvidence = titleEvidence.map(CacheTitleEvidence::toDomain),
+            identityEvidence = identityEvidence.map(CacheIdentityEvidence::toDomain),
         )
 
         companion object {
@@ -149,6 +152,31 @@ object CatalogPageCacheJsonCodec {
                 tagEvidence = item.tagEvidence.map(CacheTagEvidence::fromDomain),
                 identityConflict = item.identityConflict,
                 titleEvidence = item.titleEvidence.map(CacheTitleEvidence::fromDomain),
+                identityEvidence = item.identityEvidence.map(CacheIdentityEvidence::fromDomain),
+            )
+        }
+    }
+
+    @Serializable
+    private data class CacheIdentityEvidence(
+        val sourceProvider: String,
+        val sourceWorkId: String,
+        val targetProvider: String,
+        val targetWorkId: String,
+    ) {
+        fun toDomain(): CatalogIdentityEvidence = CatalogIdentityEvidence(
+            sourceProvider = sourceProvider,
+            sourceWorkId = sourceWorkId,
+            targetProvider = targetProvider,
+            targetWorkId = targetWorkId,
+        )
+
+        companion object {
+            fun fromDomain(identity: CatalogIdentityEvidence): CacheIdentityEvidence = CacheIdentityEvidence(
+                sourceProvider = identity.sourceProvider,
+                sourceWorkId = identity.sourceWorkId,
+                targetProvider = identity.targetProvider,
+                targetWorkId = identity.targetWorkId,
             )
         }
     }
