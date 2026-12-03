@@ -12,7 +12,7 @@ function normalizePage(response, requestedPage, seenIds = []) {
   const positive=n=>Number.isSafeInteger(n)&&n>0;
   const count=n=>n==null||(Number.isSafeInteger(n)&&n>=0);
   for(const m of p.media){
-    if(!m||m.type!=="MANGA"||m.format!=="MANGA"&&m.format!=="ONE_SHOT"||!positive(m.id)||seen.has(m.id))return reject("INVALID_OR_DUPLICATE_MEDIA");
+    if(!m||m.type!=="MANGA"||m.format!=null&&!["MANGA","NOVEL","ONE_SHOT"].includes(m.format)||!positive(m.id)||seen.has(m.id))return reject("INVALID_OR_DUPLICATE_MEDIA");
     if(m.idMal!=null&&(!positive(m.idMal)||malClaims.has(m.idMal))) return reject("INVALID_OR_CONFLICTING_MAL_CLAIM");
     if(!m.title||!["romaji","english","native"].some(k=>typeof m.title[k]==="string"&&m.title[k].trim()))return reject("MISSING_TITLE");
     if(!count(m.chapters)||!count(m.volumes))return reject("INVALID_COUNT");
@@ -42,7 +42,9 @@ function test(normalize) {
  [page([media,media]),1,[],"INVALID_OR_DUPLICATE_MEDIA"],
  [page([media]),1,[1],"INVALID_OR_DUPLICATE_MEDIA"],
  [page([{...media,type:"ANIME"}]),1,[],"INVALID_OR_DUPLICATE_MEDIA"],
- [page([{...media,format:"NOVEL"}]),1,[],"INVALID_OR_DUPLICATE_MEDIA"],
+ [page([{...media,format:"NOVEL"}]),1,[],"ACCEPTED"],
+ [page([{...media,format:null}]),1,[],"ACCEPTED"],
+ [page([{...media,format:"TV"}]),1,[],"INVALID_OR_DUPLICATE_MEDIA"],
  [page([media,{...media,id:2}]),1,[],"INVALID_OR_CONFLICTING_MAL_CLAIM"],
  [page([{...media,idMal:null},{...media,id:2,idMal:null}]),1,[],"ACCEPTED"],
  [page([{...media,title:{}}]),1,[],"MISSING_TITLE"],
@@ -53,7 +55,10 @@ function test(normalize) {
  ];
  for(const [r,p,s,want] of cases){const got=normalize(r,p,s);if((got.reason??got.status)!==want)throw Error(want+" != "+JSON.stringify(got));if(got.status==="REJECTED"&&(got.terminal||got.items.length))throw Error("unsafe rejection");}
  const result=normalize(page([media],true),1);
+ const novel=normalize(page([{...media,id:2,format:"NOVEL"}]),1);
+ const unknownFormat=normalize(page([{...media,id:3,format:null}]),1);
  if(result.items[0].chapterCount!==22||"chapters" in result.items[0]||result.items[0].averageScore!==null||result.nextPage!==2||result.items[0].tags[0].rank!==80)throw Error("metadata semantics");
+ if(novel.items[0].format!=="NOVEL"||unknownFormat.items[0].format!==null)throw Error("native format semantics");
  return cases.length+1;
 }
 console.log("Synthetic assertions passed: "+test(normalizePage));
