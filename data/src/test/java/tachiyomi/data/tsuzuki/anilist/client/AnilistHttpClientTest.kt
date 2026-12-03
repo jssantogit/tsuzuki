@@ -79,10 +79,10 @@ class AnilistHttpClientTest {
             publicClient.execute("query { Page { media { id } } }", buildJsonObject {}).getOrThrow()
 
             val request = server.takeRequest()
-            request.getHeader("Cookie") shouldBe null
-            request.getHeader("Authorization") shouldBe null
+            request.headers["Cookie"] shouldBe null
+            request.headers["Authorization"] shouldBe null
         } finally {
-            server.shutdown()
+            server.close()
         }
     }
 

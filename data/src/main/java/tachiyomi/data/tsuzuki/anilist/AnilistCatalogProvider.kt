@@ -220,7 +220,11 @@ class AnilistCatalogProvider(
                 ?: throw SerializationException("AniList response did not contain hasNextPage")
             require(currentPage == pageNumber) { "AniList returned an unexpected page number" }
 
-            val projected = AnilistCatalogProjector.projectPage(result.media.filterNot { it.isAdult == true }.map { it.toObservation() })
+            val projected = AnilistCatalogProjector.projectPage(
+                result.media.filterNot {
+                    it.isAdult == true
+                }.map { it.toObservation() },
+            )
             CatalogPage(
                 items = projected.map { it.item },
                 hasNextPage = hasNextPage && pageNumber * safeLimit < MAX_PAGE_DEPTH,
