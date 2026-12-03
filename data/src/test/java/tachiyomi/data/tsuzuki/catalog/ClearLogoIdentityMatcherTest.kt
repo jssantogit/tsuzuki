@@ -13,18 +13,18 @@ class ClearLogoIdentityMatcherTest {
             ClearLogoExternalId("P8731", "30011"),
         )
         val matches = listOf(
-            WikidataIdentifierMatch("Q114963866", "P4087", "11"),
-            WikidataIdentifierMatch("Q114963866", "P8731", "30011"),
+            WikidataIdentifierMatch("Q26971382", "P4087", "11"),
+            WikidataIdentifierMatch("Q26971382", "P8731", "30011"),
             WikidataIdentifierMatch("Q26971382", "P8731", "30011"),
         )
-        ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe "Q114963866"
+        ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe "Q26971382"
     }
 
     @Test
     fun `a single identifier duplicated across entities is rejected`() {
         val identifiers = listOf(ClearLogoExternalId("P8731", "30011"))
         val matches = listOf(
-            WikidataIdentifierMatch("Q114963866", "P8731", "30011"),
+            WikidataIdentifierMatch("Q26971382", "P8731", "30011"),
             WikidataIdentifierMatch("Q26971382", "P8731", "30011"),
         )
         ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe null
@@ -64,7 +64,7 @@ class ClearLogoIdentityMatcherTest {
             ClearLogoExternalId("P4087", "11"),
             ClearLogoExternalId("P8731", "30011"),
         )
-        val matches = listOf(WikidataIdentifierMatch("Q114963866", "P4087", "11"))
-        ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe "Q114963866"
+        val matches = listOf(WikidataIdentifierMatch("Q26971382", "P4087", "11"))
+        ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe "Q26971382"
     }
 }
