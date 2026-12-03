@@ -603,8 +603,14 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         )
         for ((creditStatus, expected) in cases) {
             var calls = 0
-            val row = item("kitsu", "42", "Work", authors = listOf("Author"), artists = listOf("Artist"))
-                .copy(publishedCreditStatus = creditStatus)
+            val row = item(
+                "kitsu",
+                "42",
+                "Work",
+                authors = listOf("Author"),
+                artists = listOf("Artist"),
+                format = CatalogItemFormat.MANGA,
+            ).copy(publishedCreditStatus = creditStatus)
             val catalog = source(
                 "kitsu",
                 search = { CatalogPage(listOf(row), false) },
@@ -631,6 +637,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             "Work",
             authors = listOf("Author"),
             artists = listOf("Artist"),
+            format = CatalogItemFormat.MANGA,
         ).copy(publishedCreditStatus = CatalogPublishedCreditStatus.INCOMPLETE)
         val incompleteResult = ResolveMangaAllIndependentCatalogIdentity(
             registry(source("kitsu", search = { CatalogPage(listOf(incomplete), false) }, detail = { incomplete })),
@@ -872,10 +879,12 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         authors: List<String> = emptyList(),
         artists: List<String> = emptyList(),
         externalIds: Map<String, String> = emptyMap(),
+        format: CatalogItemFormat = CatalogItemFormat.UNKNOWN,
     ) = CatalogItem(
         provider = provider,
         providerId = id,
         title = title,
+        format = format,
         authors = authors,
         artists = artists,
         externalIds = externalIds,
