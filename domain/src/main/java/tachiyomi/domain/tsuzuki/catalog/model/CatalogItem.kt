@@ -248,21 +248,27 @@ private fun CatalogItem.quarantineIdentity(
 }
 
 private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> = metadataEvidence.ifEmpty {
-    listOf(CatalogMetadataEvidence(provider, providerId, format, country))
-}
-
-private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> = identityEvidence.ifEmpty {
-    externalIds.map { (targetProvider, targetWorkId) ->
-        CatalogIdentityEvidence(provider, providerId, targetProvider, targetWorkId)
+    if (identityConflict || titles.keys.any { it.startsWith("source:") }) {
+        emptyList()
+    } else {
+        listOf(CatalogMetadataEvidence(provider, providerId, format, country))
     }
 }
+
+private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> = (
+    identityEvidence + externalIds.map { (targetProvider, targetWorkId) ->
+        CatalogIdentityEvidence(provider, providerId, targetProvider, targetWorkId)
+    }
+    ).distinct()
 
 private fun CatalogItem.sourceTitleEvidence(): List<CatalogTitleEvidence> = titleEvidence.ifEmpty {
     buildList {
         add(CatalogTitleEvidence(provider, providerId, "primary", title))
-        titles.forEach { (key, value) ->
-            if (key.isNotBlank() && value.isNotBlank()) {
-                add(CatalogTitleEvidence(provider, providerId, key, value))
+        if (!identityConflict && titles.keys.none { it.startsWith("source:") }) {
+            titles.forEach { (key, value) ->
+                if (key.isNotBlank() && value.isNotBlank()) {
+                    add(CatalogTitleEvidence(provider, providerId, key, value))
+                }
             }
         }
     }
