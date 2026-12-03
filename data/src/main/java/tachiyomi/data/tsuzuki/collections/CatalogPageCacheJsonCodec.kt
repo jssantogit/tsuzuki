@@ -14,7 +14,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 object CatalogPageCacheJsonCodec {
 
-    private const val SCHEMA_VERSION = 5
+    private const val SCHEMA_VERSION = 6
 
     private val json = Json {
         encodeDefaults = true
