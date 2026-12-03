@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -187,9 +188,9 @@ class AnilistCatalogProvider(
             put("page", pageNumber)
             put("perPage", safeLimit)
             search?.trim()?.takeIf(String::isNotBlank)?.let { put("search", it) }
-            put("sort", buildJsonArray { add(sort) })
+            put("sort", buildJsonArray { add(JsonPrimitive(sort)) })
             genres.map(String::trim).filter(String::isNotBlank).distinct().takeIf { it.isNotEmpty() }
-                ?.let { values -> put("genres", buildJsonArray { values.forEach(::add) }) }
+                ?.let { values -> put("genres", buildJsonArray { values.forEach { add(JsonPrimitive(it)) } }) }
             status?.toAnilistStatus()?.let { put("status", it) }
             format?.toAnilistFilter()?.let { filter ->
                 filter.format?.let { put("format", it) }
@@ -209,7 +210,7 @@ class AnilistCatalogProvider(
                 ?: throw SerializationException("AniList response did not contain hasNextPage")
             require(currentPage == pageNumber) { "AniList returned an unexpected page number" }
 
-            val projected = AnilistCatalogProjector.projectPage(result.media.map(AnilistMediaDto::toObservation))
+            val projected = AnilistCatalogProjector.projectPage(result.media.map { it.toObservation() })
             CatalogPage(
                 items = projected.map { it.item },
                 hasNextPage = hasNextPage && pageNumber * safeLimit < MAX_PAGE_DEPTH,
