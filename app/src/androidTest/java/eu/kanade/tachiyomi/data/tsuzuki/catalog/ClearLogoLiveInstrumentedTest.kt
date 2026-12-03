@@ -57,7 +57,9 @@ class ClearLogoLiveInstrumentedTest {
             assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
             assertTrue(it.attribution.orEmpty().isNotBlank())
             assertTrue(it.trademarkNotice)
-            println("CLEARLOGO_PROVENANCE_VALIDATION passed=true sourcePage=${it.sourcePage} attributionPresent=true trademarkNotice=true")
+            println(
+                "CLEARLOGO_PROVENANCE_VALIDATION passed=true sourcePage=${it.sourcePage} attributionPresent=true trademarkNotice=true",
+            )
         }
 
         val cached = withTimeout(10_000L) {
