@@ -5,6 +5,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
@@ -190,11 +191,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
                 repository.addExternalIdentity(identity)
             }
         }
-        val materializer = MaterializeCanonicalTitle(
-            repository = failingRepository,
-            idFactory = { "rollback-title" },
-            clock = { 10L },
-        )
+        val materializer = MaterializeCanonicalTitle(failingRepository)
 
         runCatching {
             materializer.fromCatalog(
@@ -205,7 +202,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
             )
         }.exceptionOrNull()?.message shouldBe "synthetic crosswalk write failure"
 
-        repository.getById("rollback-title") shouldBe null
+        repository.getAllAsFlow().first().none { it.displayTitle == "Synthetic work" } shouldBe true
         repository.getByExternalIdentity("anilist", "3") shouldBe null
         repository.getByExternalIdentity("mal", "1") shouldBe null
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
