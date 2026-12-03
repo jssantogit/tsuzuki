@@ -1,0 +1,60 @@
+package tachiyomi.data.tsuzuki.anilist.client
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.Headers
+
+/**
+ * Conservative per-process pacing for AniList's currently degraded public API limit.
+ * Server-provided reset/retry headers always take precedence over the local interval.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class AnilistRequestGate {
+    private val mutex = Mutex()
+    private var nextAllowedAtMillis = 0L
+    private var serverBlockedUntilMillis = 0L
+
+    suspend fun acquire() {
+        mutex.withLock {
+            val now = System.currentTimeMillis()
+            val waitUntil = maxOf(nextAllowedAtMillis, serverBlockedUntilMillis)
+            val waitMillis = (waitUntil - now).coerceAtLeast(0L)
+            if (waitMillis > 0L) delay(waitMillis)
+            val startedAt = maxOf(System.currentTimeMillis(), waitUntil)
+            nextAllowedAtMillis = startedAt + MINIMUM_INTERVAL_MILLIS
+        }
+    }
+
+    fun observe(headers: Headers) {
+        val remaining = headers["X-RateLimit-Remaining"]?.toLongOrNull()
+        val resetAt = headers["X-RateLimit-Reset"]?.toLongOrNull()?.times(1000L)
+        if (remaining == 0L && resetAt != null) {
+            serverBlockedUntilMillis = maxOf(serverBlockedUntilMillis, resetAt)
+        }
+    }
+
+    fun blockForRateLimit(
+        retryAfterSeconds: Long?,
+        resetAtEpochSeconds: Long?,
+    ) {
+        val now = System.currentTimeMillis()
+        val retryUntil = retryAfterSeconds
+            ?.coerceAtLeast(0L)
+            ?.let { now + it * 1000L }
+        val resetUntil = resetAtEpochSeconds
+            ?.coerceAtLeast(0L)
+            ?.times(1000L)
+        val blockedUntil = listOfNotNull(retryUntil, resetUntil).maxOrNull() ?: (now + DEFAULT_RATE_LIMIT_BLOCK_MILLIS)
+        serverBlockedUntilMillis = maxOf(serverBlockedUntilMillis, blockedUntil)
+    }
+
+    companion object {
+        private const val MINIMUM_INTERVAL_MILLIS = 2_100L
+        private const val DEFAULT_RATE_LIMIT_BLOCK_MILLIS = 60_000L
+    }
+}
