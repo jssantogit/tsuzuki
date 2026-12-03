@@ -63,9 +63,10 @@ class AnilistCatalogProviderTest {
     }
 
     @Test
-    fun `search suppresses adult media even if the API returns one`() = runTest {
+    fun `search suppresses adult and unknown-adult media even if the API returns them`() = runTest {
         val adult = media(id = 102, idMal = 203).replace("\"isAdult\": false", "\"isAdult\": true")
-        val client = FakeAnilistGraphqlClient(pageResponse(media(), adult))
+        val unknownAdult = media(id = 103, idMal = 204).replace("\"isAdult\": false,", "\"isAdult\": null,")
+        val client = FakeAnilistGraphqlClient(pageResponse(media(), adult, unknownAdult))
         val provider = AnilistCatalogProvider(client, json)
 
         val page = provider.search(CatalogQuery(query = "Solo Leveling")).getOrThrow()
@@ -139,12 +140,10 @@ class AnilistCatalogProviderTest {
         rating.value shouldBe 84.0
         rating.scaleMax shouldBe 100.0
         client.lastQuery.contains("averageScore") shouldBe true
-        client.lastQuery.contains("id") shouldBe true
-        client.lastQuery.contains("type") shouldBe true
+        client.lastQuery.contains("id\n                    type\n                    isAdult\n                    averageScore") shouldBe true
         client.lastQuery.contains("isAdult: false") shouldBe true
         client.lastQuery.contains("description") shouldBe false
         client.lastQuery.contains("staff") shouldBe false
-        client.lastQuery.contains("isAdult: false") shouldBe true
     }
 
     @Test
@@ -218,6 +217,16 @@ class AnilistCatalogProviderTest {
         related.single().item.providerId shouldBe "303"
         related.single().relationType shouldBe "SEQUEL"
         related.single().item.externalIds shouldBe mapOf("mal" to "404")
+        client.lastQuery.contains("id\n                    type\n                    isAdult\n                    relations") shouldBe true
+    }
+
+    @Test
+    fun `related works reject a response for a different parent identity`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media(id = 102)))
+        val provider = AnilistCatalogProvider(client, json)
+
+        (provider.relatedWorks("101").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+        client.callCount shouldBe 1
     }
 
     @Test
@@ -258,6 +267,16 @@ class AnilistCatalogProviderTest {
         recommendations.size shouldBe 1
         recommendations.single().item.providerId shouldBe "502"
         recommendations.single().recommendationRating shouldBe 8
+        client.lastQuery.contains("id\n                    type\n                    isAdult\n                    recommendations") shouldBe true
+    }
+
+    @Test
+    fun `recommendations reject a response for a different parent identity`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media(id = 102)))
+        val provider = AnilistCatalogProvider(client, json)
+
+        (provider.recommendations("101", limit = 5).exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+        client.callCount shouldBe 1
     }
 
     @Test
