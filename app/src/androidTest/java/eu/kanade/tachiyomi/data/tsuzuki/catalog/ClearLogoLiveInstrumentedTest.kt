@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.catalog
 import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import mihon.app.di.appGraph
 import org.junit.Assert.assertEquals
@@ -33,7 +34,14 @@ class ClearLogoLiveInstrumentedTest {
             assertEquals("Q114963866", it.wikidataId)
             assertEquals("Naruto logo.svg", it.fileTitle)
             assertEquals("Public domain", it.licenseName)
-            assertTrue(it.imageUrl.startsWith("https://upload.wikimedia.org/"))
+            assertTrue(it.sourceImageUrl.startsWith("https://upload.wikimedia.org/"))
+            val asset = File(it.imagePath)
+            assertTrue(asset.isFile)
+            assertTrue(asset.canonicalPath.startsWith(context.noBackupFilesDir.canonicalPath + File.separator))
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            assertTrue(requireNotNull(bitmap).hasAlpha())
+            bitmap?.recycle()
             assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
             assertTrue(it.attribution.orEmpty().isNotBlank())
         }
