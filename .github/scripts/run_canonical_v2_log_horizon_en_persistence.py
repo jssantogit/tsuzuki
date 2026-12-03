@@ -266,8 +266,58 @@ def stage():
     print("LOG_HORIZON_EN_PREFLIGHT|" + json.dumps(preflight, sort_keys=True))
 
 
+def catalog_verdict_capture(collect):
+    works = collect.get("works", [])
+    verdicts = collect.get("catalogVerdicts", [])
+    work_by_index = {row.get("index"): row for row in works}
+    verdict_by_index = {row.get("index"): row for row in verdicts}
+    expected = sorted(INDICES)
+    observed = sorted(verdict_by_index)
+    missing = sorted(set(expected) - set(observed))
+    unexpected = sorted(set(observed) - set(expected))
+    status_mismatches = []
+    identity_statuses = {
+        "RESOLVED",
+        "CATALOG_AMBIGUOUS",
+        "CATALOG_NOT_FOUND",
+        "CATALOG_UNAVAILABLE",
+        "CATALOG_INCOMPLETE",
+        "CATALOG_UNVERIFIED",
+        "CATALOG_FORMAT_UNSUPPORTED",
+    }
+    for index in expected:
+        work = work_by_index.get(index)
+        verdict_row = verdict_by_index.get(index)
+        if work is None or verdict_row is None:
+            continue
+        work_status = work.get("status")
+        expected_status = work_status if work_status in identity_statuses else "RESOLVED"
+        if verdict_row.get("status") != expected_status:
+            status_mismatches.append(dict(
+                index=index,
+                expected=expected_status,
+                observed=verdict_row.get("status", "MISSING"),
+            ))
+    complete = (
+        sorted(work_by_index) == expected
+        and observed == expected
+        and not missing
+        and not unexpected
+        and not status_mismatches
+    )
+    return dict(
+        status="COMPLETE" if complete else "INCOMPLETE",
+        expectedIndices=expected,
+        observedIndices=observed,
+        missingIndices=missing,
+        unexpectedIndices=unexpected,
+        statusMismatches=status_mismatches,
+    )
+
+
 def can_restart(collect):
     return (collect.get("complete") is True
+            and collect.get("catalogVerdictCapture", {}).get("status") == "COMPLETE"
             and not exact_provider_access_stop_observed(collect)
             and exact_inventory(collect.get("readerInventory", {}))
             and exact_mangadex_isolation(collect, INDEX, OWNER) == "MANGADEX_ONLY")
@@ -291,6 +341,7 @@ def verdict(collect, restore, stopped):
         outcome="PASS" if passed else "RED",
         sourceIsolation=exact_mangadex_isolation(collect, INDEX, OWNER),
         providerAccessStopObserved=exact_provider_access_stop_observed(collect),
+        catalogVerdictCapture=collect.get("catalogVerdictCapture", {"status": "INCOMPLETE"}),
         canonicalSQLite="PASS" if passed else "NOT_VERIFIED",
         editionBinding="NOT_ESTABLISHED", oracleStatus="UNREVIEWED",
         fullSeriesCoverage="NOT_ESTABLISHED",
@@ -336,6 +387,10 @@ def invoke(phase, preflight, inventory=None, *, checkpoint=None):
         parsed["chapterFailures"] = collect_lookup_failures(raw, 0, INDICES, chapter=True)
         parsed["catalogSearchFailures"] = collect_catalog_search_failures(raw, 0, INDICES)
         parsed["catalogVerdicts"] = collect_catalog_verdicts(raw, 0, INDICES)
+        parsed["catalogVerdictCapture"] = catalog_verdict_capture(parsed)
+        if parsed["catalogVerdictCapture"]["status"] != "COMPLETE":
+            parsed["complete"] = False
+            parsed["diagnostics"].append(dict(index=INDEX, code="CATALOG_VERDICT_CAPTURE_INCOMPLETE"))
         parsed["requiredCredits"] = collect_required_credits(raw, 0, INDICES)
         parsed["ranges"] = collect_ranges(raw, 0, INDICES)
         parsed["evidenceRanges"] = collect_evidence_ranges(raw, 0, INDICES)
@@ -450,6 +505,8 @@ class Tests(unittest.TestCase):
                 suffix = f"|facet={facet}" if facet is not None else ""
                 raw = (
                     f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123{suffix}\n"
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
+                    "|status=RESOLVED|candidates=1|reasons=\n"
                     f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
                     f"|index={INDEX}|outcome=COLLECTED|catalog={OWNER}\n"
                     "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
@@ -495,8 +552,12 @@ class Tests(unittest.TestCase):
             works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
             readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
             diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+            catalogVerdicts=[dict(index=INDEX, status="RESOLVED", candidates=1, reasons=[])],
+            catalogVerdictCapture={"status": "COMPLETE"},
         )
         self.assertTrue(can_restart(collect))
+        self.assertFalse(can_restart(dict(collect, catalogVerdictCapture={"status": "INCOMPLETE"})))
+        self.assertFalse(can_restart(dict(collect, catalogVerdictCapture={"status": "COMPLETE", "missingIndices": [INDEX]})))
         self.assertFalse(can_restart(dict(collect, acquisition=[])))
         self.assertFalse(can_restart(dict(collect, invalid=1)))
         self.assertFalse(can_restart(dict(collect, diagnostics=[])))
