@@ -107,7 +107,10 @@ data class CatalogTagEvidence(
  */
 fun CatalogItem.safeScores(): List<CatalogScore> {
     val available = scores.ifEmpty { listOfNotNull(score) }
-    if (safeExternalIdsOrNull() != null) return available
+    if (safeExternalIdsOrNull() != null) {
+        val connectedProviders = identityKeys().map { it.first }.toSet()
+        return available.filter { it.provider in connectedProviders }.distinctBy(CatalogScore::provider)
+    }
     val nativeIds = buildList {
         add(providerId)
         externalIds[provider]?.let { add(it) }
@@ -256,9 +259,7 @@ private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
             if (target in reachable && reachable.add(source)) changed = true
         }
     } while (changed)
-    val reachableProviders = reachable.mapTo(mutableSetOf()) { it.first }
-    val scoreProviders = (scores.ifEmpty { listOfNotNull(score) }).map { it.provider }
-    return identities.any { it !in reachable } || scoreProviders.any { it !in reachableProviders }
+    return identities.any { it !in reachable }
 }
 
 private fun CatalogItem.quarantineIdentity(
