@@ -16,7 +16,7 @@ internal object ClearLogoIdentityMatcher {
     ): String? {
         val requested = identifiers.toSet()
         val scores = matches
-            .filter { WikidataIdentifierMatch(it.wikidataId, it.propertyId, it.value) in requested.asMatches() }
+            .filter { ClearLogoExternalId(it.propertyId, it.value) in requested }
             .groupBy(WikidataIdentifierMatch::wikidataId)
             .mapValues { (_, values) ->
                 values.map { ClearLogoExternalId(it.propertyId, it.value) }.toSet().size
@@ -25,6 +25,4 @@ internal object ClearLogoIdentityMatcher {
         return scores.filterValues { it == bestScore }.keys.singleOrNull()
     }
 
-    private fun Set<ClearLogoExternalId>.asMatches(): Set<WikidataIdentifierMatch> =
-        mapTo(mutableSetOf()) { WikidataIdentifierMatch("", it.propertyId, it.value) }
 }
