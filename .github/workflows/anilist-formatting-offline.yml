@@ -4,6 +4,12 @@ on:
     branches: [research/anilist-first-class]
     paths:
       - '.github/workflows/anilist-formatting-offline.yml'
+      - 'data/src/**/*.kt'
+      - 'domain/src/**/*.kt'
+      - 'app/src/**/*.kt'
+      - 'data/build.gradle.kts'
+      - 'domain/build.gradle.kts'
+      - 'app/build.gradle.kts'
   workflow_dispatch:
 permissions:
   contents: read
