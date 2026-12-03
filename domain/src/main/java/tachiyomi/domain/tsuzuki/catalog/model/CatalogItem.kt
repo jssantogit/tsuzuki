@@ -361,7 +361,7 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
 }
 
 /**
- * Returns the exact, internally consistent provider identities carried by this row.
+ * Returns internally consistent foreign-provider IDs, excluding the row's native identity.
  * Null means the row is quarantined or its provenance contains conflicting IDs.
  */
 fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
