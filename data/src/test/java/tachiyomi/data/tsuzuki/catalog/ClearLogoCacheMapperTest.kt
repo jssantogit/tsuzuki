@@ -19,6 +19,11 @@ class ClearLogoCacheMapperTest {
     )
 
     @Test
+    fun `cache key is versioned to invalidate previous resolution policy results`() {
+        clearLogoCacheKey("manga:mal:12") shouldBe "clear-logo-v2:manga:mal:12"
+    }
+
+    @Test
     fun `stale positive cache entries retain their logo during transient failures`() {
         map("STALE") shouldBe logo
     }

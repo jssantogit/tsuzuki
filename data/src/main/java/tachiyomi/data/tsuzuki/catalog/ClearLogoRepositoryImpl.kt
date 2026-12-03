@@ -41,6 +41,11 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
+internal const val CLEAR_LOGO_CACHE_VERSION = 2
+
+internal fun clearLogoCacheKey(identityKey: String): String =
+    "clear-logo-v$CLEAR_LOGO_CACHE_VERSION:$identityKey"
+
 @Inject
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -57,7 +62,8 @@ class ClearLogoRepositoryImpl(
     private val assetDirectory = File(context.noBackupFilesDir, "tsuzuki/clear-logos")
 
     override suspend fun resolve(identity: CatalogTitleIdentity): ClearLogo? {
-        val identityKey = identity.clearLogoLookupKey() ?: return null
+        val lookupKey = identity.clearLogoLookupKey() ?: return null
+        val identityKey = clearLogoCacheKey(lookupKey)
         return lookupMutex.withLock {
             val now = System.currentTimeMillis()
             val cached = database.tsuzuki_clear_logo_cacheQueries
