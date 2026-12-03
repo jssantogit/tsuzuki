@@ -34,6 +34,7 @@ class AnilistCatalogProjectorTest {
             CatalogTagEvidence("anilist", "1", "5", "Unknown", null, null),
         )
         result.item.externalIds shouldBe emptyMap()
+        result.item.identityEvidence shouldBe emptyList()
         result.malClaim shouldBe 2
     }
 }
