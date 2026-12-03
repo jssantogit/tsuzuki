@@ -78,12 +78,19 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
                 updatedAt = now,
             ),
         )
-        if (catalogItem.format != CatalogItemFormat.UNKNOWN) {
+        val nativeFormat = catalogItem.metadataEvidence.firstOrNull {
+            it.provider == catalogItem.provider && it.providerWorkId == catalogItem.providerId
+        }?.format ?: catalogItem.format.takeIf {
+            catalogItem.metadataEvidence.isEmpty() &&
+                !catalogItem.identityConflict &&
+                catalogItem.titles.keys.none { key -> key.startsWith("source:") }
+        }
+        if (nativeFormat != null && nativeFormat != CatalogItemFormat.UNKNOWN) {
             titleFormatObservationRepository?.upsert(
                 TitleFormatObservation(
                     canonicalTitleId = title.id,
                     provider = catalogItem.provider,
-                    format = catalogItem.format,
+                    format = nativeFormat,
                     updatedAt = now,
                 ),
             )
@@ -116,8 +123,21 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     ) {
         val repository = titleNameObservationRepository ?: return
         val seen = linkedSetOf(normalizeForDiscovery(title.displayTitle))
-        val observedNames = sequenceOf("primary" to catalogItem.title) +
-            catalogItem.titles.asSequence().map { it.key to it.value }
+        val nativeEvidence = catalogItem.titleEvidence.filter {
+            it.provider == catalogItem.provider && it.providerWorkId == catalogItem.providerId
+        }
+        val primary = nativeEvidence.firstOrNull { it.sourceKey == "primary" }?.value ?: catalogItem.title
+        val observedNames = if (nativeEvidence.isNotEmpty()) {
+            sequenceOf("primary" to primary) +
+                nativeEvidence.asSequence()
+                    .filterNot { it.sourceKey == "primary" }
+                    .map { it.sourceKey to it.value }
+        } else if (catalogItem.identityConflict || catalogItem.titles.keys.any { it.startsWith("source:") }) {
+            sequenceOf("primary" to catalogItem.title)
+        } else {
+            sequenceOf("primary" to catalogItem.title) +
+                catalogItem.titles.asSequence().map { it.key to it.value }
+        }
         observedNames.forEach { (rawSourceKey, rawValue) ->
             val sourceKey = rawSourceKey.trim()
             val value = rawValue.trim()
