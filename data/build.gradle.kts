@@ -45,7 +45,6 @@ dependencies {
     api(libs.bundles.sqldelight)
 
     testImplementation(libs.bundles.test)
-    testImplementation(libs.okhttp.mockwebserver)
     testImplementation("app.cash.sqldelight:sqlite-driver:2.3.2")
     testImplementation("org.xerial:sqlite-jdbc:3.51.3.0")
     testRuntimeOnly(libs.junit.platform.launcher)
