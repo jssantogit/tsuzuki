@@ -903,7 +903,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             item.artists.forEach { add(CatalogPublishedCredit(role = "Art", name = it)) }
         }
         return item.copy(
-            publishedCreditRecord = credits.takeIf(List<CatalogPublishedCredit>::isNotEmpty)?.let {
+            publishedCreditRecord = credits.takeIf { it.isNotEmpty() }?.let {
                 CatalogPublishedCreditRecord(
                     provider = "kitsu",
                     workExternalId = item.providerId,
