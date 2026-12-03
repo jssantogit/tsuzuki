@@ -14,7 +14,6 @@ import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountReposito
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
-import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 
 class MaterializeCanonicalTitleFromCatalogTest {
