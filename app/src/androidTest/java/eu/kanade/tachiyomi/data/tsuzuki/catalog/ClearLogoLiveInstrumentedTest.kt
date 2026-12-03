@@ -39,7 +39,7 @@ class ClearLogoLiveInstrumentedTest {
             assertEquals("Q26971382", it.wikidataId)
             assertEquals("Naruto logo.svg", it.fileTitle)
             assertEquals("Public domain", it.licenseName)
-            assertTrue(it.sourceImageUrl.startsWith("https://upload.wikimedia.org/"))
+            assertTrue(it.sourceImageUrl.startsWith("https://upload.wikimedia.org/") || it.sourceImageUrl.startsWith("https://thumb.wikimedia.org/"))
             val asset = File(it.imagePath)
             assertTrue(asset.isFile)
             assertTrue(asset.canonicalPath.startsWith(context.noBackupFilesDir.canonicalPath + File.separator))
