@@ -216,7 +216,11 @@ def stage():
 
 
 def can_restart(collect):
+    verdicts = collect.get("catalogVerdicts", [])
     return (collect.get("complete") is True
+            and len(verdicts) == len(INDICES)
+            and {row.get("index") for row in verdicts} == set(INDICES)
+            and all(row.get("status") == "RESOLVED" for row in verdicts)
             and not exact_provider_access_stop_observed(collect)
             and exact_inventory(collect.get("readerInventory", {}))
             and exact_mangadex_isolation(collect, INDEX, OWNER) == "MANGADEX_ONLY")
@@ -397,8 +401,22 @@ class Tests(unittest.TestCase):
             works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
             readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
             diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+            catalogVerdicts=[dict(index=INDEX, status="RESOLVED", candidates=1, reasons=[])],
         )
         self.assertTrue(can_restart(collect))
+        for status in ("CATALOG_UNVERIFIED", "CATALOG_INCOMPLETE"):
+            unverified = dict(
+                collect,
+                works=[dict(index=INDEX, catalog=OWNER, status=status)],
+                catalogVerdicts=[dict(
+                    index=INDEX,
+                    status=status,
+                    candidates=1,
+                    reasons=[dict(reason="CREATOR_MISSING_OR_PARTIAL", count=1)],
+                )],
+            )
+            self.assertFalse(can_restart(unverified))
+            self.assertEqual(verdict(unverified, {}, False)["outcome"], "RED")
         self.assertFalse(can_restart(dict(collect, acquisition=[])))
         self.assertFalse(can_restart(dict(collect, invalid=1)))
         self.assertFalse(can_restart(dict(collect, diagnostics=[])))
