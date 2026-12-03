@@ -15,7 +15,7 @@ internal object ClearLogoFormatPolicy {
         CatalogItemFormat.ONE_SHOT -> setOf("Q21202185", "Q8274")
         CatalogItemFormat.MANHWA -> setOf("Q74262765", "Q562214")
         CatalogItemFormat.MANHUA -> setOf("Q754669", "Q137637896", "Q133863495", "Q137644978")
-        CatalogItemFormat.DOUJIN -> setOf("Q8274", "Q21202185")
+        CatalogItemFormat.DOUJIN -> setOf("Q8274", "Q21198342", "Q21202185")
         CatalogItemFormat.WEBTOON -> setOf("Q7978994")
         else -> emptySet()
     }

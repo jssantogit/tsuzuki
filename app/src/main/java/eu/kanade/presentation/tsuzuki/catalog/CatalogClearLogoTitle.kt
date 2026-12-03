@@ -1,6 +1,5 @@
 package eu.kanade.presentation.tsuzuki.catalog
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,14 +18,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -50,7 +54,6 @@ internal fun CatalogClearLogoTitle(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val identityKey = identity?.clearLogoLookupKey()
     var logo by remember(identityKey) { mutableStateOf<ClearLogo?>(null) }
 
@@ -112,19 +115,39 @@ internal fun CatalogClearLogoTitle(
             } else {
                 resolvedLogo.licenseName
             }
-            val credit = buildList {
-                resolvedLogo.attribution?.takeIf(String::isNotBlank)?.let(::add)
-                add(licenseLabel)
-                if (resolvedLogo.trademarkNotice) {
-                    add(stringResource(MR.strings.tsuzuki_clearlogo_trademark_notice))
+            val trademarkLabel = stringResource(MR.strings.tsuzuki_clearlogo_trademark_notice)
+            val commonsLabel = stringResource(MR.strings.tsuzuki_clearlogo_wikimedia_commons)
+            val linkStyles = TextLinkStyles(
+                style = SpanStyle(
+                    color = colors.secondary,
+                    textDecoration = TextDecoration.Underline,
+                ),
+            )
+            val credit = buildAnnotatedString {
+                resolvedLogo.attribution?.takeIf(String::isNotBlank)?.let {
+                    append(it)
+                    append(" · ")
                 }
-                add(stringResource(MR.strings.tsuzuki_clearlogo_wikimedia_commons))
-            }.joinToString(" · ")
+                val licenseUrl = resolvedLogo.licenseUrl
+                if (licenseUrl != null) {
+                    withLink(LinkAnnotation.Url(url = licenseUrl, styles = linkStyles)) {
+                        append(licenseLabel)
+                    }
+                } else {
+                    append(licenseLabel)
+                }
+                if (resolvedLogo.trademarkNotice) {
+                    append(" · ")
+                    append(trademarkLabel)
+                }
+                append(" · ")
+                withLink(LinkAnnotation.Url(url = resolvedLogo.sourcePage, styles = linkStyles)) {
+                    append(commonsLabel)
+                }
+            }
             Text(
                 text = credit,
-                modifier = Modifier.clickable {
-                    runCatching { uriHandler.openUri(resolvedLogo.sourcePage) }
-                }.testTag("$testTag:credits"),
+                modifier = Modifier.testTag("$testTag:credits"),
                 color = colors.secondary,
                 style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.Center,

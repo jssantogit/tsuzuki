@@ -17,7 +17,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -130,11 +129,11 @@ class ClearLogoRepositoryImpl(
             LIMIT 50
         """.trimIndent()
         val root = executeWikidataJson(query)
-        val matches = root.bindings().mapNotNull { element ->
+        val matches = root.sparqlBindings().mapNotNull { element ->
             val binding = element.jsonObject
-            val wikidataId = binding["item"]?.value()?.let(::wikidataIdFromUri) ?: return@mapNotNull null
-            val propertyId = binding["property"]?.value()?.substringAfterLast('/') ?: return@mapNotNull null
-            val externalId = binding["externalId"]?.value() ?: return@mapNotNull null
+            val wikidataId = binding.sparqlValue("item")?.let(::wikidataIdFromUri) ?: return@mapNotNull null
+            val propertyId = binding.sparqlValue("property")?.substringAfterLast('/') ?: return@mapNotNull null
+            val externalId = binding.sparqlValue("externalId") ?: return@mapNotNull null
             WikidataIdentifierMatch(wikidataId, propertyId, externalId)
         }
         return ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers)
@@ -160,7 +159,7 @@ class ClearLogoRepositoryImpl(
         """.trimIndent()
         val root = executeWikidataJson(query)
         return root.bindings()
-            .mapNotNull { it.jsonObject["logo"]?.value() }
+            .mapNotNull { it.jsonObject.sparqlValue("logo") }
             .distinct()
             .take(MAX_LOGO_CANDIDATES)
             .takeIf { it.isNotEmpty() }
@@ -507,9 +506,6 @@ class ClearLogoRepositoryImpl(
         val responseCode: Int,
         bodyPreview: String,
     ) : IOException("ClearLogo source $host returned HTTP $responseCode: $bodyPreview")
-
-    private fun JsonObject.bindings(): JsonArray = this["results"]?.jsonObject
-        ?.get("bindings")?.jsonArray ?: JsonArray(emptyList())
 
     private fun JsonObject.extValue(key: String): String? = this[key]?.jsonObject
         ?.get("value")?.jsonPrimitive?.contentOrNull

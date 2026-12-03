@@ -24,6 +24,8 @@ class ClearLogoFormatPolicyTest {
         ClearLogoFormatPolicy.allowedWikidataTypes(CatalogItemFormat.MANHUA) shouldBe
             setOf("Q754669", "Q137637896", "Q133863495", "Q137644978")
         ClearLogoFormatPolicy.allowedWikidataTypes(CatalogItemFormat.WEBTOON) shouldBe setOf("Q7978994")
+        ClearLogoFormatPolicy.allowedWikidataTypes(CatalogItemFormat.DOUJIN) shouldBe
+            setOf("Q8274", "Q21198342", "Q21202185")
     }
 
     @Test

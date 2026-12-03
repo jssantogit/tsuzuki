@@ -224,6 +224,8 @@ class DefaultSkinVisualContractTest {
         clearLogoTitle shouldContain "ContentScale.Fit"
         clearLogoTitle shouldContain "if (!loaded)"
         clearLogoTitle shouldContain "onError = { loaded = false }"
+        clearLogoTitle shouldContain "LinkAnnotation.Url(url = licenseUrl, styles = linkStyles)"
+        clearLogoTitle shouldContain "LinkAnnotation.Url(url = resolvedLogo.sourcePage, styles = linkStyles)"
         homeHero shouldContain "onDetails"
         homeHero shouldContain "TextAlign.Center"
         homeHero shouldNotContain "onRead"
