@@ -78,6 +78,10 @@ class ClearLogoLiveInstrumentedTest {
             .putBoolean(preference.key(), false)
             .commit()
         assertTrue("Preference write must be flushed before the process is stopped", persisted)
+        println(
+            "CLEARLOGO_PREFERENCE_WRITE package=${context.packageName} key=${preference.key()} " +
+                "value=${preference.get()}",
+        )
         assertFalse(preference.get())
     }
 
@@ -85,8 +89,6 @@ class ClearLogoLiveInstrumentedTest {
     fun verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val preference = context.appGraph.uiPreferences.customCatalogTitles
-        assertFalse("Appearance preference should survive the app process restart", preference.get())
-
         try {
             val identity = CatalogTitleIdentity(
                 format = CatalogItemFormat.MANGA,
@@ -104,6 +106,11 @@ class ClearLogoLiveInstrumentedTest {
 
             val secondLookup = context.appGraph.resolveClearLogo.execute(identity)
             assertEquals(cached, secondLookup)
+            println(
+                "CLEARLOGO_PREFERENCE_AFTER_RESTART package=${context.packageName} key=${preference.key()} " +
+                    "value=${preference.get()}",
+            )
+            assertFalse("Appearance preference should survive the app process restart", preference.get())
         } finally {
             preference.set(true)
             val restored = PreferenceManager.getDefaultSharedPreferences(context)
