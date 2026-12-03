@@ -87,17 +87,16 @@ class AnilistCatalogProviderTest {
 
     @Test
     fun `related works expose only manga with relation provenance`() = runTest {
-        val client = FakeAnilistGraphqlClient(
-            mediaResponse(
-                media().replace(
-                    "\"staff\":",
-                    "\"relations\":{\"edges\":[
-                        {\"relationType\":\"SEQUEL\",\"node\":{\"id\":303,\"idMal\":404,\"type\":\"MANGA\",\"format\":\"MANGA\",\"countryOfOrigin\":\"JP\",\"title\":{\"romaji\":\"Next Work\"}}},
-                        {\"relationType\":\"ADAPTATION\",\"node\":{\"id\":304,\"type\":\"ANIME\",\"format\":\"TV\",\"title\":{\"romaji\":\"Anime Adaptation\"}}}
-                    ]},\"staff\":",
-                ),
-            ),
-        )
+        val relationFields = """
+            "relations": {
+              "edges": [
+                {"relationType":"SEQUEL","node":{"id":303,"idMal":404,"type":"MANGA","format":"MANGA","countryOfOrigin":"JP","title":{"romaji":"Next Work"}}},
+                {"relationType":"ADAPTATION","node":{"id":304,"type":"ANIME","format":"TV","title":{"romaji":"Anime Adaptation"}}}
+              ]
+            },
+            "staff":
+        """.trimIndent()
+        val client = FakeAnilistGraphqlClient(mediaResponse(media().replace("\"staff\":", relationFields)))
         val provider = AnilistCatalogProvider(client, json)
 
         val related = provider.relatedWorks("101").getOrThrow()
@@ -109,17 +108,16 @@ class AnilistCatalogProviderTest {
 
     @Test
     fun `recommendations preserve source ratings and obey caller limit`() = runTest {
-        val client = FakeAnilistGraphqlClient(
-            mediaResponse(
-                media().replace(
-                    "\"staff\":",
-                    "\"recommendations\":{\"nodes\":[
-                        {\"rating\":12,\"mediaRecommendation\":{\"id\":501,\"type\":\"MANGA\",\"format\":\"MANGA\",\"countryOfOrigin\":\"JP\",\"title\":{\"romaji\":\"Recommended One\"}}},
-                        {\"rating\":8,\"mediaRecommendation\":{\"id\":502,\"type\":\"MANGA\",\"format\":\"MANGA\",\"countryOfOrigin\":\"JP\",\"title\":{\"romaji\":\"Recommended Two\"}}}
-                    ]},\"staff\":",
-                ),
-            ),
-        )
+        val recommendationFields = """
+            "recommendations": {
+              "nodes": [
+                {"rating":12,"mediaRecommendation":{"id":501,"type":"MANGA","format":"MANGA","countryOfOrigin":"JP","title":{"romaji":"Recommended One"}}},
+                {"rating":8,"mediaRecommendation":{"id":502,"type":"MANGA","format":"MANGA","countryOfOrigin":"JP","title":{"romaji":"Recommended Two"}}}
+              ]
+            },
+            "staff":
+        """.trimIndent()
+        val client = FakeAnilistGraphqlClient(mediaResponse(media().replace("\"staff\":", recommendationFields)))
         val provider = AnilistCatalogProvider(client, json)
 
         val recommendations = provider.recommendations("101", limit = 1).getOrThrow()
