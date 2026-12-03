@@ -187,7 +187,8 @@ class AnilistCatalogProvider(
                 CatalogError.ProviderUnavailable("AniList pagination requires page-aligned offsets"),
             )
         }
-        val pageNumber = safeOffset / safeLimit + 1
+        // Calculate in Long: Int.MAX_VALUE with a page size of 1 would overflow on + 1.
+        val pageNumber = safeOffset.toLong() / safeLimit + 1L
         if (pageNumber > MAX_PAGE_DEPTH / safeLimit) {
             return Result.success(CatalogPage(items = emptyList(), hasNextPage = false))
         }
@@ -218,7 +219,7 @@ class AnilistCatalogProvider(
                 ?: throw SerializationException("AniList response did not contain currentPage")
             val hasNextPage = pageInfo.hasNextPage
                 ?: throw SerializationException("AniList response did not contain hasNextPage")
-            require(currentPage == pageNumber) { "AniList returned an unexpected page number" }
+            require(currentPage.toLong() == pageNumber) { "AniList returned an unexpected page number" }
 
             val projected = AnilistCatalogProjector.projectPage(
                 result.media.filterNot {
