@@ -14,7 +14,6 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffData
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaTitles
 import eu.kanade.tachiyomi.network.HttpException
-import java.io.IOException
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -40,6 +39,7 @@ import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
+import java.io.IOException
 import kotlin.time.Instant
 
 class KitsuIntegrationProviderTest {

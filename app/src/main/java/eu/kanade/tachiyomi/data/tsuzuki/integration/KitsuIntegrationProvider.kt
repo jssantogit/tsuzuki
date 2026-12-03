@@ -10,7 +10,6 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
@@ -38,6 +37,7 @@ import tachiyomi.domain.tsuzuki.integration.model.UserLibrarySnapshot
 import tachiyomi.domain.tsuzuki.integration.model.UserListDefinition
 import tachiyomi.domain.tsuzuki.integration.model.matchRatingOnlyCandidate
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 
