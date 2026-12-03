@@ -170,7 +170,11 @@ class CatalogIdentityConflictTest {
         quarantinedMal.titleEvidence.all { it.provider == "mal" && it.providerWorkId == "1" } shouldBe true
         quarantinedMal.externalIds shouldBe emptyMap()
         quarantinedMal.safeExternalIdsOrNull() shouldBe null
-        quarantinedMal.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
+        quarantinedMal.identityEvidence.toSet() shouldBe setOf(
+            CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
+            CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
+            CatalogIdentityEvidence("anilist", "3", "mal", "9"),
+        )
         val quarantinedAniList = result.single { it.provider == "anilist" }
         quarantinedAniList.tagEvidence shouldBe listOf(anilistTag)
         quarantinedAniList.safeTagEvidence() shouldBe listOf(anilistTag)
