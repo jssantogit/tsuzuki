@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
@@ -66,7 +67,7 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
             displayTitle = catalogItem.preferredDisplayTitle(),
             provider = catalogItem.provider,
             externalId = catalogItem.providerId,
-            externalIds = if (catalogItem.identityConflict) emptyMap() else catalogItem.externalIds,
+            externalIds = catalogItem.safeExternalIdsOrNull().orEmpty(),
         )
         val now = clock()
         reportedChapterCountRepository?.upsert(
