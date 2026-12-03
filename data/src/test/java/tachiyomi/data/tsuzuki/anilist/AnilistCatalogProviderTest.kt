@@ -1,0 +1,199 @@
+package tachiyomi.data.tsuzuki.anilist
+
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.parseToJsonElement
+import org.junit.jupiter.api.Test
+import tachiyomi.data.tsuzuki.anilist.client.AnilistGraphqlClient
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+
+class AnilistCatalogProviderTest {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Test
+    fun `search maps bibliographic fields and sends native GraphQL filters`() = runTest {
+        val client = FakeAnilistGraphqlClient(pageResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+
+        val page = provider.search(
+            CatalogQuery(
+                query = "  Solo Leveling  ",
+                sort = CatalogSort.RELEVANCE,
+                genres = listOf("Action"),
+                format = CatalogItemFormat.MANHWA,
+                offset = 0,
+                limit = 20,
+            ),
+        ).getOrThrow()
+
+        val item = page.items.single()
+        item.provider shouldBe "anilist"
+        item.providerId shouldBe "101"
+        item.title shouldBe "Solo Leveling"
+        item.format shouldBe CatalogItemFormat.MANHWA
+        item.externalIds shouldBe mapOf("mal" to "202")
+        item.authors shouldBe listOf("Chugong")
+        item.artists shouldBe listOf("DUBU")
+        item.synopsis shouldBe "A hunter awakens a unique system."
+        item.coverUrl shouldBe "https://img.example/cover.jpg"
+        item.bannerUrl shouldBe "https://img.example/banner.jpg"
+        item.startDate shouldBe "2018-03-04"
+        item.tagEvidence.single().relevance shouldBe 95
+        item.identityEvidence.single().sourceProvider shouldBe "anilist"
+        page.hasNextPage shouldBe true
+        page.totalCount shouldBe null
+
+        client.lastQuery.contains("$"+"page") shouldBe true
+        client.lastQuery.contains("idMal") shouldBe true
+        client.lastVariables["search"]?.jsonPrimitive?.content shouldBe "Solo Leveling"
+        client.lastVariables["sort"]?.jsonArray?.single()?.jsonPrimitive?.content shouldBe "SEARCH_MATCH"
+        client.lastVariables["countryOfOrigin"]?.jsonPrimitive?.content shouldBe "KR"
+        client.lastVariables["perPage"]?.jsonPrimitive?.content shouldBe "20"
+    }
+
+    @Test
+    fun `page rejects duplicate AniList ids and conflicting MAL claims atomically`() = runTest {
+        val first = media(id = 101, idMal = 202)
+        val second = media(id = 102, idMal = 202)
+        val provider = AnilistCatalogProvider(FakeAnilistGraphqlClient(pageResponse(first, second)), json)
+
+        val error = provider.search(CatalogQuery(query = "duplicate")).exceptionOrNull()
+        (error is CatalogError.SerializationError) shouldBe true
+    }
+
+    @Test
+    fun `details returns one provider-native work and rejects nonnumeric ids`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+
+        provider.getDetails("101").getOrThrow().providerId shouldBe "101"
+        (provider.getDetails("not-an-id").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+    }
+
+    @Test
+    fun `related works expose only manga with relation provenance`() = runTest {
+        val client = FakeAnilistGraphqlClient(
+            mediaResponse(
+                media().replace(
+                    "\"staff\":",
+                    "\"relations\":{\"edges\":[
+                        {\"relationType\":\"SEQUEL\",\"node\":{\"id\":303,\"idMal\":404,\"type\":\"MANGA\",\"format\":\"MANGA\",\"countryOfOrigin\":\"JP\",\"title\":{\"romaji\":\"Next Work\"}}},
+                        {\"relationType\":\"ADAPTATION\",\"node\":{\"id\":304,\"type\":\"ANIME\",\"format\":\"TV\",\"title\":{\"romaji\":\"Anime Adaptation\"}}}
+                    ]},\"staff\":",
+                ),
+            ),
+        )
+        val provider = AnilistCatalogProvider(client, json)
+
+        val related = provider.relatedWorks("101").getOrThrow()
+        related.size shouldBe 1
+        related.single().item.providerId shouldBe "303"
+        related.single().relationType shouldBe "SEQUEL"
+        related.single().item.externalIds shouldBe mapOf("mal" to "404")
+    }
+
+    @Test
+    fun `recommendations preserve source ratings and obey caller limit`() = runTest {
+        val client = FakeAnilistGraphqlClient(
+            mediaResponse(
+                media().replace(
+                    "\"staff\":",
+                    "\"recommendations\":{\"nodes\":[
+                        {\"rating\":12,\"mediaRecommendation\":{\"id\":501,\"type\":\"MANGA\",\"format\":\"MANGA\",\"countryOfOrigin\":\"JP\",\"title\":{\"romaji\":\"Recommended One\"}}},
+                        {\"rating\":8,\"mediaRecommendation\":{\"id\":502,\"type\":\"MANGA\",\"format\":\"MANGA\",\"countryOfOrigin\":\"JP\",\"title\":{\"romaji\":\"Recommended Two\"}}}
+                    ]},\"staff\":",
+                ),
+            ),
+        )
+        val provider = AnilistCatalogProvider(client, json)
+
+        val recommendations = provider.recommendations("101", limit = 1).getOrThrow()
+        recommendations.size shouldBe 1
+        recommendations.single().item.providerId shouldBe "501"
+        recommendations.single().recommendationRating shouldBe 12
+    }
+
+    @Test
+    fun `pagination rejects unaligned offsets and page sizes above the API maximum`() = runTest {
+        val client = FakeAnilistGraphqlClient(pageResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+
+        (provider.search(CatalogQuery(offset = 1, limit = 20)).exceptionOrNull() is CatalogError.ProviderUnavailable) shouldBe true
+        (provider.search(CatalogQuery(offset = 0, limit = 51)).exceptionOrNull() is CatalogError.ProviderUnavailable) shouldBe true
+        client.callCount shouldBe 0
+    }
+
+    private fun pageResponse(vararg rows: String): JsonObject = parse(
+        """
+        {
+          "Page": {
+            "pageInfo": {"currentPage": 1, "hasNextPage": true},
+            "media": [${rows.joinToString(",")}]
+          }
+        }
+        """,
+    )
+
+    private fun mediaResponse(row: String): JsonObject = parse("""{"Media":$row}""")
+
+    private fun media(
+        id: Int = 101,
+        idMal: Int = 202,
+    ): String = """
+        {
+          "id": $id,
+          "idMal": $idMal,
+          "type": "MANGA",
+          "format": "MANGA",
+          "countryOfOrigin": "KR",
+          "status": "RELEASING",
+          "title": {"romaji":"Solo Leveling","english":"Solo Leveling","native":"나 혼자만 레벨업"},
+          "description": "A hunter awakens a unique system.",
+          "coverImage": {"large":"https://img.example/cover.jpg"},
+          "bannerImage": "https://img.example/banner.jpg",
+          "startDate": {"year":2018,"month":3,"day":4},
+          "averageScore": 84,
+          "popularity": 100000,
+          "favourites": 2000,
+          "chapters": 200,
+          "volumes": 10,
+          "genres": ["Action"],
+          "tags": [
+            {"id":3,"name":"System","rank":95,"isMediaSpoiler":false,"isGeneralSpoiler":false,"isAdult":false,"category":"Theme"}
+          ],
+          "staff": {
+            "edges": [
+              {"role":"Story","node":{"id":7,"name":{"full":"Chugong"}}},
+              {"role":"Art","node":{"id":8,"name":{"full":"DUBU"}}}
+            ]
+          }
+        }
+    """.trimIndent()
+
+    private fun parse(value: String): JsonObject = json.parseToJsonElement(value).jsonObject
+
+    private class FakeAnilistGraphqlClient(
+        private val response: JsonObject,
+    ) : AnilistGraphqlClient {
+        var lastQuery: String = ""
+        var lastVariables: JsonObject = buildJsonObject {}
+        var callCount: Int = 0
+
+        override suspend fun execute(query: String, variables: JsonObject): Result<JsonObject> {
+            callCount++
+            lastQuery = query
+            lastVariables = variables
+            return Result.success(response)
+        }
+    }
+}
