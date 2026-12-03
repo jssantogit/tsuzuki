@@ -39,6 +39,8 @@ class CatalogPageCacheJsonCodecTest {
                     tags = listOf("Adventure"),
                     tagEvidence = listOf(
                         CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false, "Theme", false, false),
+                        CatalogTagEvidence("anilist", "9", "t2", "Mystery", 87, false, "Theme", false, false),
+                        CatalogTagEvidence("anilist", "9", "t3", "Unknown rank", null, null, "Theme", null, null),
                     ),
                     externalIds = mapOf("mal" to "13"),
                     country = "JP",
