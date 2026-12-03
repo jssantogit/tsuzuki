@@ -42,15 +42,15 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest
-            --max-workers=2
-            --stacktrace
+            ./gradlew :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest \
+              --max-workers=2 \
+              --stacktrace
             adb shell am force-stop app.tsuzuki.dev
-            ./gradlew :app:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest
-            --max-workers=2
-            --stacktrace
+            ./gradlew :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest \
+              --max-workers=2 \
+              --stacktrace
       - name: Preserve instrumentation reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
