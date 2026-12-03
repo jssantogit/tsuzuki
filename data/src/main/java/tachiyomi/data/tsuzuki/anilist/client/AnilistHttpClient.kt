@@ -11,6 +11,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.content
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -25,7 +26,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import java.io.IOException
 
-@Inject
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class AnilistHttpClient(
@@ -119,7 +119,7 @@ class AnilistHttpClient(
     }
 
     companion object {
-        private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val API_ENDPOINT = "https://graphql.anilist.co".toHttpUrl()
     }
 }
