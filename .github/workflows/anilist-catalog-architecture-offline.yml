@@ -6,6 +6,8 @@ on:
       - '.github/workflows/anilist-catalog-architecture-offline.yml'
       - 'domain/src/**'
       - 'data/src/**'
+      - 'data/build.gradle.kts'
+      - 'gradle/libs.versions.toml'
       - 'app/src/test/**'
       - 'app/src/main/**'
 permissions:
