@@ -1,6 +1,6 @@
 # AniList — first-class read-only catalog provider
 
-The user redirected the Anime-Planet workstream to AniList on 2026-12-02 and chose to proceed without an individual permission inquiry. Work remains isolated in PR #283 on `research/anilist-first-class`, based on MangaALL PR #275 at `f9412628d2aea69928b16752da3100739bb6d241`. Preserve Anime-Planet PR #282 for future consideration. No changes to MangaALL, its frozen cohorts, production packages or MAIN.
+The user redirected the Anime-Planet workstream to AniList on 2026-12-02. Implementation remains isolated in Draft PR #283 on `research/anilist-first-class`, based on MangaALL PR #275 at `f9412628d2aea69928b16752da3100739bb6d241`. Preserve Anime-Planet PR #282 for future consideration. No changes to MangaALL, its frozen cohorts, production packages or MAIN. Further real integration use is paused pending clarification of permitted API use and cache behavior.
 
 ## Verified repository audit
 
@@ -25,19 +25,19 @@ The provider offers user-initiated search, trending/popular/recent/top-rated/fav
 
 ## Read-only integration boundary
 
-The user chose not to request individual clarification. Implementation therefore remains deliberately complementary to the manga-reading workflow and limited to public bibliographic metadata. It does not replace AniList's anime/manga list or tracker features.
+The implementation is deliberately complementary to the manga-reading workflow and limited to public bibliographic metadata. It does not replace AniList's anime/manga list or tracker features. This product-scope decision is not evidence of permission or a special exception granted by AniList.
 
 - No OAuth, authenticated owner data, tracking, user lists, mutations or write-back.
 - No chapter inventory, reader content, bulk crawling, mass collection, export, backup or offline catalog mirror.
-- Requests are user-initiated and page-bounded; AniList's existing local catalog cache is used only for ordinary browsing TTL, not as a backup or dataset.
-- The transport paces requests at a minimum 2.1-second interval (under the currently documented temporary 30/min ceiling), observes `X-RateLimit-Remaining` and `X-RateLimit-Reset`, honors `Retry-After`, does not auto-retry and fails closed on HTTP 403/access denial. No proxy rotation, evasion or rate-limit bypass.
-- The API terms' prohibition on competing non-complementary anime/manga list or tracker services remains a boundary: do not add list/tracker functionality or present Tsuzuki as an AniList replacement. This scope decision is not a claim that AniList granted a special exception.
+- Permitted API usage and whether/how provider data may be retained in the local cache remain unresolved. Until clarified, do not issue live AniList requests, enable the integration, or treat the existing browse cache as approved for real AniList data.
+- The transport implementation has a 2.1-second minimum interval, observes `X-RateLimit-Remaining` and `X-RateLimit-Reset`, honors `Retry-After`, does not auto-retry and fails closed on HTTP 403/access denial. No proxy rotation, evasion or rate-limit bypass. These safeguards do not themselves establish permission to use the API.
+- The API terms' prohibition on competing non-complementary anime/manga list or tracker services remains a boundary: do not add list/tracker functionality or present Tsuzuki as an AniList replacement.
 
 ## Shared catalog architecture and implementation
 
 The shared domain model keeps provider/work/tag provenance with each tag's native relevance (0–100 or unknown), category, media-specific/general spoiler flags and adult-only flag. Provider title observations retain source/work identity; metadata evidence preserves native format and origin; identity claims retain their asserting source/work. A merged row is usable only when all provider/work evidence is connected to the representative native identity through retained provenance edges. Unprovenanced aliases are neither displayed nor persisted as title observations; unlinked provider scores are suppressed.
 
-Catalog cache schema v6 persists provider-published external-ID claims with source/work provenance, weighted tag evidence, title provenance, native metadata provenance and the quarantine marker. Readers remain compatible with legacy v2, v3, v4 and v5 payloads; legacy payloads receive only historically available evidence, with no fabricated weights, mappings or provenance.
+Catalog cache schema v6 persists provider-published external-ID claims with source/work provenance, weighted tag evidence, title provenance, native metadata provenance and the quarantine marker. Readers remain compatible with legacy v2, v3, v4 and v5 payloads; legacy payloads receive only historically available evidence, with no fabricated weights, mappings or provenance. Compatibility tests are offline and do not authorize caching live AniList data.
 
 The AniList adapter uses the real Host `SearchProvider`, `DiscoveryProvider`, `MetadataProvider`, `RatingsProvider` and `RelatedWorksProvider` contracts. It is exposed through the integration registry with explicit per-capability settings and attribution. It intentionally does not implement `TrackingProvider` or `UserListProvider`. Search pages use a compact field selection; full descriptions, banners and staff credits are fetched on the details path. Related works and recommendations are separate read-only queries and only manga works are returned to MangaALL.
 
@@ -45,10 +45,12 @@ The projection maps `NOVEL` separately, classifies `MANHWA` from native `MANGA` 
 
 ## Validation state
 
-- [Rollback transaction CI #47041264592](https://github.com/jssantogit/tsuzuki/actions/runs/47041264592) GREEN at `f9f85b90`: synthetic failure after the second crosswalk write rolls back the native title, native AniList identity and both crosswalks.
+- [Rollback transaction CI #47041264592](https://github.com/jssantogit/tsuzuki/actions/runs/47041264592) GREEN: synthetic failure after the second crosswalk write rolls back the native title, native AniList identity and both crosswalks.
 - [Identity and cache CI #47087086356](https://github.com/jssantogit/tsuzuki/actions/runs/47087086356) GREEN at `f85bb3ce`: disconnected identity evidence, title/metadata/tag provenance, unlinked ratings, cache v2–v6, test discovery and Spotless.
 - [Synthetic contract CI #47087920163](https://github.com/jssantogit/tsuzuki/actions/runs/47087920163) GREEN: 21 assertions; no source HTTP.
-- The new live adapter, transport and registry tests are being checked by [architecture CI #47091651235](https://github.com/jssantogit/tsuzuki/actions/runs/47091651235). Do not describe these new tests as passed until this run is Green.
-- No bounded live AniList request, Android device smoke or UI acceptance has yet been performed. No merge or promotion.
+- [Provider contracts CI #47106097303](https://github.com/jssantogit/tsuzuki/actions/runs/47106097303) GREEN: provider, transport, projector and registry contracts discovered and passed offline.
+- [Formatting CI #47106097306](https://github.com/jssantogit/tsuzuki/actions/runs/47106097306) GREEN on the current PR head after removing one extra blank line in `AnilistHttpClient.kt`.
+- One historical bounded public GraphQL HTTP request was executed in [run #47105540516](https://github.com/jssantogit/tsuzuki/actions/runs/47105540516): a single unauthenticated POST, no retry, HTTP 200. This is historical evidence only, not authorization for further requests.
+- The live-smoke workflow was removed while API/cache clarification is pending, so branch pushes cannot trigger another AniList request. No further live request, integration activation, Android device smoke, UI acceptance, promotion or merge is authorized.
 
-A 30-work fixed comparison (10 manga / 10 manhwa / 10 manhua) remains a proposed future benchmark, not executed. Measure false matches and provenance rather than treating same title or totals as proof.
+A 30-work fixed comparison (10 manga / 10 manhwa / 10 manhua) remains a proposed future offline benchmark, not executed. Measure false matches and provenance rather than treating same title or totals as proof.
