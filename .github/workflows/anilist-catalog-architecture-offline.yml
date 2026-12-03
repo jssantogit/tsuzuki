@@ -31,15 +31,15 @@ jobs:
       - name: Catalog models and canonical materialization regressions
         run: |
           ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --stacktrace
-      - name: Projection and cache compatibility
+      - name: AniList provider, transport, projection and registry contracts
         run: |
-          ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*CanonicalTitleRepositoryIdentitySafetyTest' --stacktrace
-          ./gradlew :app:testDebugUnitTest --tests '*CatalogPageCacheJsonCodecTest' --tests '*KitsuCatalogProviderTest' --stacktrace
+          ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest' --tests '*CanonicalTitleRepositoryIdentitySafetyTest' --stacktrace
+          ./gradlew :app:testDebugUnitTest --tests '*CatalogPageCacheJsonCodecTest' --tests '*KitsuCatalogProviderTest' --tests '*DefaultIntegrationRegistryTest' --stacktrace
       - name: Verify tests were actually discovered
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          required = {'domain': ['CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest'], 'data':['AnilistCatalogProjectorTest','CanonicalTitleRepositoryIdentitySafetyTest'], 'app':['CatalogPageCacheJsonCodecTest','KitsuCatalogProviderTest']}
+          required = {'domain': ['CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest','CanonicalTitleRepositoryIdentitySafetyTest'], 'app':['CatalogPageCacheJsonCodecTest','KitsuCatalogProviderTest','DefaultIntegrationRegistryTest']}
           for module, names in required.items():
               reports = list(pathlib.Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               for name in names:
