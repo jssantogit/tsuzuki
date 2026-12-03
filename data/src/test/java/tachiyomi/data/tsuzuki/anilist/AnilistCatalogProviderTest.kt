@@ -140,7 +140,7 @@ class AnilistCatalogProviderTest {
         rating.value shouldBe 84.0
         rating.scaleMax shouldBe 100.0
         client.lastQuery.contains("averageScore") shouldBe true
-        client.lastQuery.contains("id\n                    type\n                    isAdult\n                    averageScore") shouldBe true
+        client.hasParentIdentityFields("averageScore") shouldBe true
         client.lastQuery.contains("isAdult: false") shouldBe true
         client.lastQuery.contains("description") shouldBe false
         client.lastQuery.contains("staff") shouldBe false
@@ -230,7 +230,7 @@ class AnilistCatalogProviderTest {
         related.single().item.providerId shouldBe "303"
         related.single().relationType shouldBe "SEQUEL"
         related.single().item.externalIds shouldBe mapOf("mal" to "404")
-        client.lastQuery.contains("id\n                    type\n                    isAdult\n                    relations") shouldBe true
+        client.hasParentIdentityFields("relations") shouldBe true
     }
 
     @Test
@@ -280,7 +280,7 @@ class AnilistCatalogProviderTest {
         recommendations.size shouldBe 1
         recommendations.single().item.providerId shouldBe "502"
         recommendations.single().recommendationRating shouldBe 8
-        client.lastQuery.contains("id\n                    type\n                    isAdult\n                    recommendations") shouldBe true
+        client.hasParentIdentityFields("recommendations") shouldBe true
     }
 
     @Test
@@ -436,6 +436,12 @@ class AnilistCatalogProviderTest {
           }
         }
     """.trimIndent()
+
+    private fun FakeAnilistGraphqlClient.hasParentIdentityFields(nextField: String): Boolean =
+        lastQuery.contains(
+            listOf("id", "type", "isAdult", nextField)
+                .joinToString("\n") { "                    $it" },
+        )
 
     private fun parse(value: String): JsonObject = json.parseToJsonElement(value).jsonObject
 
