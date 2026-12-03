@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.catalog
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.preference.PreferenceManager
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -70,8 +71,14 @@ class ClearLogoLiveInstrumentedTest {
         )
         assertEquals("Novel formats must remain ineligible", null, novelResult)
 
-        context.appGraph.uiPreferences.customCatalogTitles.set(false)
-        assertFalse(context.appGraph.uiPreferences.customCatalogTitles.get())
+        val preference = context.appGraph.uiPreferences.customCatalogTitles
+        preference.set(false)
+        val persisted = PreferenceManager.getDefaultSharedPreferences(context)
+            .edit()
+            .putBoolean(preference.key(), false)
+            .commit()
+        assertTrue("Preference write must be flushed before the process is stopped", persisted)
+        assertFalse(preference.get())
     }
 
     @Test
@@ -99,6 +106,11 @@ class ClearLogoLiveInstrumentedTest {
             assertEquals(cached, secondLookup)
         } finally {
             preference.set(true)
+            val restored = PreferenceManager.getDefaultSharedPreferences(context)
+                .edit()
+                .putBoolean(preference.key(), true)
+                .commit()
+            assertTrue("Appearance preference restoration must be durable", restored)
         }
         assertTrue("Appearance preference is restored for subsequent tests", preference.get())
     }
