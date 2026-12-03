@@ -7,7 +7,7 @@ on:
       - 'domain/src/**'
       - 'data/src/**'
       - 'app/src/test/**'
-      - 'app/src/main/res/drawable/brand_anilist.xml'
+      - 'app/src/main/**'
 permissions:
   contents: read
 concurrency:
