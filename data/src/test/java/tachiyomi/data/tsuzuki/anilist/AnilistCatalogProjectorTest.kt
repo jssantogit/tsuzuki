@@ -4,6 +4,8 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
@@ -42,6 +44,40 @@ class AnilistCatalogProjectorTest {
         novel.item.format shouldBe CatalogItemFormat.NOVEL
         manhwa.item.format shouldBe CatalogItemFormat.MANHWA
         unknown.item.format shouldBe CatalogItemFormat.UNKNOWN
+    }
+
+    @Test
+    fun `bibliographic fields and provider credits retain their native source`() {
+        val result = AnilistCatalogProjector.project(
+            AnilistMediaObservation(
+                id = 12,
+                type = "MANGA",
+                format = "MANGA",
+                romaji = "Native title",
+                english = "English title",
+                nativeTitle = "日本語",
+                countryOfOrigin = "JP",
+                status = "RELEASING",
+                synopsis = "Provider synopsis",
+                coverUrl = "https://example.test/cover.jpg",
+                bannerUrl = "https://example.test/banner.jpg",
+                authors = listOf("Author A"),
+                artists = listOf("Artist B"),
+                startDate = "2024-03",
+                endDate = null,
+            ),
+        )
+
+        result.item.synopsis shouldBe "Provider synopsis"
+        result.item.coverUrl shouldBe "https://example.test/cover.jpg"
+        result.item.bannerUrl shouldBe "https://example.test/banner.jpg"
+        result.item.authors shouldBe listOf("Author A")
+        result.item.artists shouldBe listOf("Artist B")
+        result.item.startDate shouldBe "2024-03"
+        result.item.endDate shouldBe null
+        result.item.metadataEvidence shouldBe listOf(
+            CatalogMetadataEvidence("anilist", "12", CatalogItemFormat.MANGA, "JP"),
+        )
     }
 
     @Test
@@ -112,8 +148,11 @@ class AnilistCatalogProjectorTest {
             CatalogTagEvidence("anilist", "1", "6", "General spoiler", 60, false, "Theme", true, false),
             CatalogTagEvidence("anilist", "1", "7", "Adult", 70, false, "Theme", false, true),
         )
-        result.item.externalIds shouldBe emptyMap()
-        result.item.identityEvidence shouldBe emptyList()
+        result.item.externalIds shouldBe mapOf("mal" to "2")
+        result.item.identityEvidence shouldBe listOf(CatalogIdentityEvidence("anilist", "1", "mal", "2"))
+        result.item.metadataEvidence shouldBe listOf(
+            CatalogMetadataEvidence("anilist", "1", CatalogItemFormat.MANGA, null),
+        )
         result.malClaim shouldBe 2
     }
 }
