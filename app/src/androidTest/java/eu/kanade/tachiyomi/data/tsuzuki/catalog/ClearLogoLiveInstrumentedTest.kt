@@ -36,7 +36,7 @@ class ClearLogoLiveInstrumentedTest {
 
         assertNotNull("Naruto manga should resolve through its Wikidata identifiers", logo)
         requireNotNull(logo).let {
-            assertEquals("Q114963866", it.wikidataId)
+            assertEquals("Q26971382", it.wikidataId)
             assertEquals("Naruto logo.svg", it.fileTitle)
             assertEquals("Public domain", it.licenseName)
             assertTrue(it.sourceImageUrl.startsWith("https://upload.wikimedia.org/"))
@@ -51,6 +51,12 @@ class ClearLogoLiveInstrumentedTest {
             assertTrue(it.attribution.orEmpty().isNotBlank())
             assertTrue(it.trademarkNotice)
         }
+
+        val cached = withTimeout(10_000L) {
+            context.appGraph.resolveClearLogo.execute(identity)
+        }
+        assertEquals("A persisted positive cache entry should survive a second lookup", logo, cached)
+        assertTrue(File(requireNotNull(cached).imagePath).isFile)
     }
 
     @Test
