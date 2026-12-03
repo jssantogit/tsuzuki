@@ -160,6 +160,16 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `safe rating view rejects unflagged self namespace conflict`() {
+        val item = row("mal", "1", mapOf("mal" to "9")).copy(
+            score = CatalogScore("mal", 80.0, 100.0),
+        )
+        item.safeScores() shouldBe emptyList()
+        item.safeScore() shouldBe null
+        item.safeTagEvidence() shouldBe emptyList()
+    }
+
+    @Test
     fun `unrelated component remains eligible despite another conflict`() {
         val rows = listOf(
             row("anilist", "1", mapOf("mal" to "7")),
