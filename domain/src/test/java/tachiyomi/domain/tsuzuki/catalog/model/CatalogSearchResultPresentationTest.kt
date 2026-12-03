@@ -459,7 +459,6 @@ class CatalogSearchResultPresentationTest {
         ) shouldBe listOf(listOf(kitsu), listOf(mal))
     }
 
-
     @Test
     fun `discover preserves publication-date conflicts despite a shared provider ID`() {
         val first = CatalogItem(
