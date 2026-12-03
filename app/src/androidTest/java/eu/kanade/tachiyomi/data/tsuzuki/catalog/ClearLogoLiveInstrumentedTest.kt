@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.tsuzuki.catalog
 
+import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking

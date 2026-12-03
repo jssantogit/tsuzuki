@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import java.io.File
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import kotlinx.coroutines.CancellationException
 import mihon.app.di.appGraph
@@ -81,7 +82,7 @@ internal fun CatalogClearLogoTitle(
         ) {
             if (resolvedLogo != null) {
                 AsyncImage(
-                    model = resolvedLogo.imageUrl,
+                    model = File(resolvedLogo.imagePath),
                     contentDescription = title,
                     modifier = Modifier.fillMaxWidth(0.85f).height(imageHeight)
                         .alpha(if (loaded) 1f else 0f),

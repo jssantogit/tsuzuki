@@ -10,7 +10,9 @@ internal object ClearLogoMetadataPolicy {
     fun normalizeLicense(value: String): String? {
         val normalized = plainText(value).uppercase().replace("CREATIVE COMMONS", "CC")
             .replace(Regex("\\s+"), " ").trim()
-        if (normalized in setOf("PUBLIC DOMAIN", "PUBLIC DOMAIN MARK", "PD-TEXTLOGO")) return "Public domain"
+        if (normalized in setOf("PUBLIC DOMAIN", "PUBLIC DOMAIN MARK", "PD-TEXTLOGO")) {
+            return "Public domain"
+        }
         if (normalized.startsWith("CC0")) return "CC0"
         return normalized.takeIf(licensePattern::matches)
     }
@@ -38,7 +40,7 @@ internal object ClearLogoMetadataPolicy {
         .replace(Regex("<[^>]*>"), " ")
         .replace("&nbsp;", " ", ignoreCase = true)
         .replace("&amp;", "&", ignoreCase = true)
-        .replace("&quot;", "\\\"", ignoreCase = true)
+        .replace("&quot;", "\"", ignoreCase = true)
         .replace("&#39;", "'", ignoreCase = true)
         .replace(Regex("\\s+"), " ")
         .trim()

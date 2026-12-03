@@ -1,5 +1,8 @@
 package tachiyomi.data.tsuzuki.catalog
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -29,10 +32,14 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.ClearLogo
 import tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId
 import tachiyomi.domain.tsuzuki.catalog.repository.ClearLogoRepository
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 @Inject
 @SingleIn(AppScope::class)
@@ -41,10 +48,14 @@ class ClearLogoRepositoryImpl(
     private val database: Database,
     network: NetworkHelper,
     private val json: Json,
+    context: Context,
 ) : ClearLogoRepository {
 
     private val client = network.client
     private val lookupMutex = Mutex()
+    private val assetDirectory = File(context.noBackupFilesDir, "tsuzuki/clear-logos").apply {
+        if (!exists() && !mkdirs()) throw IOException("Unable to create ClearLogo asset directory")
+    }
 
     override suspend fun resolve(identity: CatalogTitleIdentity): ClearLogo? {
         val identityKey = identity.clearLogoLookupKey() ?: return null
@@ -53,9 +64,15 @@ class ClearLogoRepositoryImpl(
             val cached = database.tsuzuki_clear_logo_cacheQueries
                 .getTsuzukiClearLogoCache(identityKey, ::mapCache)
                 .awaitAsOneOrNull()
-            if (cached != null && cached.expiresAt > now) return@withLock cached.logo
+            val cachedLogo = cached?.logo?.takeIf { isStoredAsset(it.imagePath) }
+            if (cached != null && cached.expiresAt > now) {
+                if (cached.status == STATUS_NOT_FOUND) return@withLock null
+                if (cachedLogo != null) {
+                    File(cachedLogo.imagePath).setLastModified(now)
+                    return@withLock cachedLogo
+                }
+            }
 
-            val stale = cached?.logo
             try {
                 val resolved = resolveLive(identity)
                 database.tsuzuki_clear_logo_cacheQueries.upsertTsuzukiClearLogoCache(
@@ -63,7 +80,8 @@ class ClearLogoRepositoryImpl(
                     status = if (resolved == null) STATUS_NOT_FOUND else STATUS_FOUND,
                     wikidataId = resolved?.wikidataId,
                     fileTitle = resolved?.fileTitle,
-                    imageUrl = resolved?.imageUrl,
+                    imagePath = resolved?.imagePath,
+                    sourceImageUrl = resolved?.sourceImageUrl,
                     sourcePage = resolved?.sourcePage,
                     licenseName = resolved?.licenseName,
                     licenseUrl = resolved?.licenseUrl,
@@ -76,7 +94,7 @@ class ClearLogoRepositoryImpl(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                stale
+                cachedLogo
             }
         }
     }
@@ -105,7 +123,8 @@ class ClearLogoRepositoryImpl(
             LIMIT 50
         """.trimIndent()
         val root = executeJson(sparqlUrl(query), accept = "application/sparql-results+json")
-        val matches = root.bindings().mapNotNull { binding ->
+        val matches = root.bindings().mapNotNull { element ->
+            val binding = element.jsonObject
             val wikidataId = binding["item"]?.value()?.let(::wikidataIdFromUri) ?: return@mapNotNull null
             val propertyId = binding["property"]?.value()?.substringAfterLast('/') ?: return@mapNotNull null
             val externalId = binding["externalId"]?.value() ?: return@mapNotNull null
@@ -132,10 +151,10 @@ class ClearLogoRepositoryImpl(
         """.trimIndent()
         val root = executeJson(sparqlUrl(query), accept = "application/sparql-results+json")
         return root.bindings()
-            .mapNotNull { it["logo"]?.value() }
+            .mapNotNull { it.jsonObject["logo"]?.value() }
             .distinct()
             .take(MAX_LOGO_CANDIDATES)
-            .takeIf(List<String>::isNotEmpty)
+            .takeIf { it.isNotEmpty() }
     }
 
     private suspend fun fetchCommonsLogo(
@@ -163,7 +182,7 @@ class ClearLogoRepositoryImpl(
         val metadata = imageInfo["extmetadata"]?.jsonObject ?: return null
 
         val originalMime = imageInfo["mime"].value()
-        val thumbnailMime = imageInfo["thumbmime"].value()
+        val thumbnailMime = imageInfo["thumbmime"].value() ?: return null
         if (originalMime !in ALLOWED_SOURCE_MIME_TYPES || thumbnailMime !in ALLOWED_THUMBNAIL_MIME_TYPES) {
             return null
         }
@@ -173,8 +192,8 @@ class ClearLogoRepositoryImpl(
         if (width !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE || height !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE) return null
         if (size <= 0L || size > MAX_SOURCE_BYTES) return null
 
-        val imageUrl = imageInfo["thumburl"].value()?.takeIf(ClearLogoMetadataPolicy::isTrustedThumbnailUrl)
-            ?: return null
+        val thumbnailUrl = imageInfo["thumburl"].value()
+            ?.takeIf(ClearLogoMetadataPolicy::isTrustedThumbnailUrl) ?: return null
         val licenseName = metadata.extValue("LicenseShortName")?.let(ClearLogoMetadataPolicy::normalizeLicense)
             ?: return null
         val licenseUrl = metadata.extValue("LicenseUrl")?.takeIf(ClearLogoMetadataPolicy::isHttpsUrl)
@@ -197,6 +216,7 @@ class ClearLogoRepositoryImpl(
         }
         if (!ClearLogoMetadataPolicy.hasMangaEvidence(description, categories)) return null
 
+        val asset = downloadAndPersistThumbnail(thumbnailUrl, thumbnailMime) ?: return null
         val restrictions = metadata.extValue("Restrictions").orEmpty()
         val trademarkNotice = restrictions.contains("trademark", ignoreCase = true) ||
             categories.any { it.contains("with trademark", ignoreCase = true) }
@@ -204,7 +224,8 @@ class ClearLogoRepositoryImpl(
         return ClearLogo(
             wikidataId = wikidataId,
             fileTitle = fileTitle,
-            imageUrl = imageUrl,
+            imagePath = asset.absolutePath,
+            sourceImageUrl = thumbnailUrl,
             sourcePage = commonsFilePage(fileTitle),
             licenseName = licenseName,
             licenseUrl = licenseUrl,
@@ -223,6 +244,107 @@ class ClearLogoRepositoryImpl(
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) throw IOException("ClearLogo source returned HTTP ${response.code}")
             json.parseToJsonElement(response.body.string()).jsonObject
+        }
+    }
+
+    private suspend fun downloadAndPersistThumbnail(url: String, expectedMime: String): File? =
+        withTimeout(REQUEST_TIMEOUT_MILLIS) {
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "image/png,image/webp")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            client.newCall(request).await().use { response ->
+                if (!response.isSuccessful) throw IOException("ClearLogo image returned HTTP ${response.code}")
+                val body = response.body
+                if (body.contentLength() > MAX_ASSET_BYTES) throw IOException("ClearLogo image exceeds size limit")
+                val actualMime = response.header("Content-Type")
+                    ?.substringBefore(';')
+                    ?.trim()
+                    ?.lowercase()
+                    ?: expectedMime
+                if (actualMime !in ALLOWED_THUMBNAIL_MIME_TYPES) throw IOException("Unsupported ClearLogo image type")
+
+                val output = ByteArrayOutputStream()
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_ASSET_BYTES) throw IOException("ClearLogo image exceeds size limit")
+                        output.write(buffer, 0, count)
+                    }
+                }
+                persistThumbnail(output.toByteArray(), actualMime)
+            }
+        }
+
+    private fun persistThumbnail(bytes: ByteArray, mime: String): File? {
+        if (bytes.isEmpty() || bytes.size > MAX_ASSET_BYTES) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (
+            bounds.outWidth !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE ||
+            bounds.outHeight !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE
+        ) return null
+
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_DECODE_SIDE) sampleSize *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        val hasAlpha = bitmap.hasAlpha()
+        bitmap.recycle()
+        if (!hasAlpha) return null
+
+        val extension = when (mime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> return null
+        }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        val destination = File(assetDirectory, "$digest.$extension")
+        if (!destination.isFile) {
+            val temporary = File(assetDirectory, "$digest.$extension.tmp")
+            try {
+                FileOutputStream(temporary).use { output ->
+                    output.write(bytes)
+                    output.fd.sync()
+                }
+                if (!temporary.renameTo(destination) && !destination.isFile) {
+                    throw IOException("Unable to persist ClearLogo image")
+                }
+            } finally {
+                temporary.delete()
+            }
+        }
+        destination.setLastModified(System.currentTimeMillis())
+        pruneAssetCache(destination)
+        return destination
+    }
+
+    private fun isStoredAsset(path: String): Boolean = runCatching {
+        val file = File(path)
+        val root = assetDirectory.canonicalPath + File.separator
+        file.isFile && file.canonicalPath.startsWith(root)
+    }.getOrDefault(false)
+
+    private fun pruneAssetCache(keep: File) {
+        val files = assetDirectory.listFiles()
+            ?.filter { it.isFile && it.extension in ASSET_EXTENSIONS }
+            .orEmpty()
+        var total = files.sumOf(File::length)
+        for (file in files.sortedBy(File::lastModified)) {
+            if (total <= MAX_ASSET_CACHE_BYTES) break
+            if (file == keep) continue
+            val length = file.length()
+            if (file.delete()) total -= length
         }
     }
 
@@ -274,7 +396,8 @@ class ClearLogoRepositoryImpl(
         status: String,
         wikidataId: String?,
         fileTitle: String?,
-        imageUrl: String?,
+        imagePath: String?,
+        sourceImageUrl: String?,
         sourcePage: String?,
         licenseName: String?,
         licenseUrl: String?,
@@ -287,12 +410,13 @@ class ClearLogoRepositoryImpl(
         status = status,
         logo = if (
             status == STATUS_FOUND && wikidataId != null && fileTitle != null &&
-            imageUrl != null && sourcePage != null && licenseName != null
+            imagePath != null && sourceImageUrl != null && sourcePage != null && licenseName != null
         ) {
             ClearLogo(
                 wikidataId = wikidataId,
                 fileTitle = fileTitle,
-                imageUrl = imageUrl,
+                imagePath = imagePath,
+                sourceImageUrl = sourceImageUrl,
                 sourcePage = sourcePage,
                 licenseName = licenseName,
                 licenseUrl = licenseUrl,
@@ -341,15 +465,19 @@ class ClearLogoRepositoryImpl(
         const val NEGATIVE_TTL_MILLIS = 14L * 24 * 60 * 60 * 1000
         const val REQUEST_TIMEOUT_MILLIS = 12_000L
         const val THUMBNAIL_WIDTH = 1280
-        const val MAX_LOGO_CANDIDATES = 8
+        const val MAX_LOGO_CANDIDATES = 4
         const val MIN_LOGO_WIDTH = 120
         const val MIN_LOGO_HEIGHT = 30
-        const val MAX_IMAGE_SIDE = 10_000
+        const val MAX_IMAGE_SIDE = 4096
         const val MAX_SOURCE_BYTES = 20_000_000L
+        const val MAX_ASSET_BYTES = 8 * 1024 * 1024L
+        const val MAX_ASSET_CACHE_BYTES = 128 * 1024 * 1024L
+        const val MAX_DECODE_SIDE = 1024
         const val USER_AGENT = "Tsuzuki/1.0 (https://github.com/jssantogit/tsuzuki)"
         val WIKIDATA_ID = Regex("Q[1-9][0-9]*")
         val ALLOWED_SOURCE_MIME_TYPES = setOf("image/svg+xml", "image/png", "image/webp")
         val ALLOWED_THUMBNAIL_MIME_TYPES = setOf("image/png", "image/webp")
+        val ASSET_EXTENSIONS = setOf("png", "webp")
         val wikidataEndpoint = "https://query-next.wikidata.org/sparql".toHttpUrl()
         val commonsApi = "https://commons.wikimedia.org/w/api.php".toHttpUrl()
     }
