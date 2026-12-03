@@ -351,9 +351,13 @@ class CatalogSearchResultPresentationTest {
             authors = listOf("Eiichiro Oda"),
         )
 
-        deduplicateCatalogItemsAcrossSections(
+        val result = deduplicateCatalogItemsAcrossSections(
             listOf(listOf(trending), listOf(popular, episode)),
-        ) shouldBe listOf(listOf(trending), listOf(episode))
+        )
+        result.map { section -> section.map { it.provider to it.providerId } } shouldBe
+            listOf(listOf("kitsu" to "38"), listOf("kitsu" to "41032"))
+        result[0].single().title shouldBe trending.title
+        result[1].single().title shouldBe episode.title
     }
 
     @Test
@@ -364,9 +368,11 @@ class CatalogSearchResultPresentationTest {
             title = "One Piece",
         )
 
-        deduplicateCatalogItemsAcrossSections(
+        val result = deduplicateCatalogItemsAcrossSections(
             listOf(listOf(item), listOf(item.copy())),
-        ) shouldBe listOf(listOf(item), emptyList())
+        )
+        result.map { section -> section.map { it.provider to it.providerId } } shouldBe
+            listOf(listOf("kitsu" to "38"), emptyList())
     }
 
     @Test
@@ -385,9 +391,12 @@ class CatalogSearchResultPresentationTest {
             format = CatalogItemFormat.MANGA,
         )
 
-        deduplicateCatalogItemsAcrossSections(
+        val result = deduplicateCatalogItemsAcrossSections(
             listOf(listOf(kitsu), listOf(mal)),
-        ) shouldBe listOf(listOf(kitsu), emptyList())
+        )
+        result.map { section -> section.map { it.provider to it.providerId } } shouldBe
+            listOf(listOf("kitsu" to "38"), emptyList())
+        result.first().single().externalIds["mal"] shouldBe "21"
     }
 
     @Test
@@ -411,9 +420,13 @@ class CatalogSearchResultPresentationTest {
             externalIds = mapOf("mal" to "99"),
         )
 
-        deduplicateCatalogItemsAcrossSections(
+        val result = deduplicateCatalogItemsAcrossSections(
             listOf(listOf(kitsu), listOf(bangumi)),
-        ) shouldBe listOf(listOf(kitsu), listOf(bangumi))
+        )
+        result.map { section -> section.map { it.provider to it.providerId } } shouldBe
+            listOf(listOf("kitsu" to "38"), listOf("bangumi" to "3510"))
+        result[0].single().externalIds["mal"] shouldBe "21"
+        result[1].single().externalIds["mal"] shouldBe "99"
     }
 
     @Test
@@ -454,9 +467,11 @@ class CatalogSearchResultPresentationTest {
             startDate = "1997",
         )
 
-        deduplicateCatalogItemsAcrossSections(
+        val result = deduplicateCatalogItemsAcrossSections(
             listOf(listOf(kitsu), listOf(mal)),
-        ) shouldBe listOf(listOf(kitsu), listOf(mal))
+        )
+        result.map { section -> section.map { it.provider to it.providerId } } shouldBe
+            listOf(listOf("kitsu" to "38"), listOf("mal" to "21"))
     }
 
     // A verified crosswalk must not override conflicting publication dates.
