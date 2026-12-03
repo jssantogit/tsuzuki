@@ -159,9 +159,11 @@ class AnilistCatalogProvider(
             val pageElement = data["Page"]?.jsonObject
                 ?: throw SerializationException("AniList response did not contain Page")
             val result = json.decodeFromJsonElement<AnilistPageDto>(pageElement)
-            val currentPage = result.pageInfo?.currentPage
+            val pageInfo = result.pageInfo
+                ?: throw SerializationException("AniList response did not contain pageInfo")
+            val currentPage = pageInfo.currentPage
                 ?: throw SerializationException("AniList response did not contain currentPage")
-            val hasNextPage = result.pageInfo.hasNextPage
+            val hasNextPage = pageInfo.hasNextPage
                 ?: throw SerializationException("AniList response did not contain hasNextPage")
             require(currentPage == pageNumber) { "AniList returned an unexpected page number" }
 
@@ -288,7 +290,7 @@ class AnilistCatalogProvider(
         const val PROVIDER_ID = "anilist"
         const val DISPLAY_NAME = "AniList"
 
-        private const val MAX_PAGE_SIZE = 25
+        private const val MAX_PAGE_SIZE = 50
         private const val MAX_PAGE_DEPTH = 5_000
 
         private const val PAGE_QUERY = """
