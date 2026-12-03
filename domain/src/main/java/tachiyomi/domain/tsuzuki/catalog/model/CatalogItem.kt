@@ -256,6 +256,9 @@ private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> 
 }
 
 private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> {
+    if (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") }) {
+        return emptyList()
+    }
     val knownIdentities = identityEvidence.flatMap { evidence ->
         listOf(
             evidence.sourceProvider to evidence.sourceWorkId,
