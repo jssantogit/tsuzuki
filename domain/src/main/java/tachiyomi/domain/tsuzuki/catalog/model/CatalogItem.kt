@@ -284,6 +284,27 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
     }
 }
 
+/**
+ * Returns the exact, internally consistent provider identities carried by this row.
+ * Null means the row is quarantined or its provenance contains conflicting IDs.
+ */
+fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
+    if (identityConflict) return null
+    val identities = buildList {
+        add(provider to providerId)
+        externalIds.forEach { (targetProvider, targetWorkId) ->
+            add(targetProvider to targetWorkId)
+        }
+        identityEvidence.forEach { evidence ->
+            add(evidence.sourceProvider to evidence.sourceWorkId)
+            add(evidence.targetProvider to evidence.targetWorkId)
+        }
+    }
+    val grouped = identities.groupBy({ it.first }, { it.second })
+    if (grouped.values.any { values -> values.distinct().size != 1 }) return null
+    return grouped.mapValues { (_, values) -> values.first() }
+}
+
 private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
     externalIds.forEach { (providerId, externalId) ->
