@@ -110,6 +110,7 @@ class AnilistCatalogProjectorTest {
                 type = "MANGA",
                 format = "MANGA",
                 romaji = "Synthetic",
+                countryOfOrigin = "JP",
                 idMal = 2,
                 tags = listOf(
                     AnilistTagObservation(
