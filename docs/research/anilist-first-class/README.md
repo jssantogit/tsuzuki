@@ -27,7 +27,7 @@ Catalog cache schema v6 persists provider-published external-ID claims with thei
 
 Identity reconciliation groups only exact provider-published identifiers. If one connected component asserts multiple IDs in the same provider namespace, every row in that component is quarantined. Raw native rows remain separate; an already-merged row retains all source evidence but restores only its native title, format and origin. External mappings are removed from the usable projection, and safe tag/rating/display accessors suppress ambiguous foreign evidence. Legacy merged rows without provenance discard shared aliases/metadata instead of inventing a source. Canonical materialization persists only provider-native title/format observations and rechecks persisted owners and provider namespaces inside the SQLDelight transaction; conflicts create or retain only the native identity and never attach a contradictory third-party mapping. SQLite regression coverage includes concurrent compatible claims and competing native works claiming one foreign ID. Compact and full catalog cards plus detail sheets use native-safe rating projections.
 
-These changes are architecture-only. No AniList HTTP client, runtime registration, OAuth, account tracking, chapter source or Reader integration is included.
+The AniList projection maps `NOVEL` separately, classifies manga formats from country only when the native format is `MANGA`, and leaves missing format unknown. These changes are architecture-only. No AniList HTTP client, runtime registration, OAuth, account tracking, chapter source or Reader integration is included.
 
 ## Policy and gate
 
