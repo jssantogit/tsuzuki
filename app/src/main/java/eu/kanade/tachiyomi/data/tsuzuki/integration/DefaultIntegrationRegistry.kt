@@ -21,6 +21,7 @@ import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.RelatedWorksProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
@@ -53,6 +54,7 @@ class DefaultIntegrationRegistry(
     private val metadataProviders: Set<MetadataProvider> = emptySet(),
     private val chapterEvidenceProviders: Set<ChapterEvidenceProvider> = emptySet(),
     private val ratingsProviders: Set<RatingsProvider> = emptySet(),
+    private val relatedWorksProviders: Set<RelatedWorksProvider> = emptySet(),
     private val trackingProviders: Set<TrackingProvider> = emptySet(),
     private val userListProviders: Set<UserListProvider> = emptySet(),
     private val inventoryProducers: Set<IndependentInventoryProducer> = emptySet(),
@@ -153,6 +155,11 @@ class DefaultIntegrationRegistry(
         capability = IntegrationCapability.RATINGS,
     )
 
+    override fun relatedWorksProviders(): List<RelatedWorksProvider> = allowedProviders(
+        providers = relatedWorksProviders,
+        capability = IntegrationCapability.RELATIONS,
+    )
+
     override fun trackingProviders(): List<TrackingProvider> {
         val enabledIds = enabledIntegrationIds(IntegrationCapability.TRACKING)
         return trackingProviders.filter { it.integrationId.value in enabledIds }
@@ -174,6 +181,7 @@ class DefaultIntegrationRegistry(
                 is DiscoveryProvider -> provider.integrationId
                 is MetadataProvider -> provider.integrationId
                 is RatingsProvider -> provider.integrationId
+                is RelatedWorksProvider -> provider.integrationId
                 is UserListProvider -> provider.integrationId
                 else -> return@filter false
             }
