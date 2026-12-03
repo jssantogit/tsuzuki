@@ -29,7 +29,7 @@ class AnilistHttpClientTest {
             )
 
             val result = client.execute(
-                "query Test($page: Int!) { Page(page: $page) { pageInfo { currentPage } media { id } } }",
+                "query Test(\$page: Int!) { Page(page: \$page) { pageInfo { currentPage } media { id } } }",
                 buildJsonObject { put("page", 1) },
             ).getOrThrow()
 
@@ -37,8 +37,8 @@ class AnilistHttpClientTest {
             val request = server.takeRequest()
             request.method shouldBe "POST"
             request.getHeader("Content-Type")?.startsWith("application/json") shouldBe true
-            request.body.readUtf8().contains("\"variables\":{\"page\":1}") shouldBe true
-            request.body.size > 0L shouldBe true
+            val requestBody = request.body.readUtf8()
+            requestBody.contains("\"variables\":{\"page\":1}") shouldBe true
         }
     }
 
