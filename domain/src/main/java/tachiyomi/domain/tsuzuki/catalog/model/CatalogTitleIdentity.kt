@@ -1,0 +1,100 @@
+package tachiyomi.domain.tsuzuki.catalog.model
+
+/**
+ * Identity evidence used to find a title logo. Names are intentionally excluded:
+ * a logo is only eligible when at least one supported provider identifier maps to Wikidata.
+ */
+data class CatalogTitleIdentity(
+    val format: CatalogItemFormat,
+    val provider: String? = null,
+    val providerId: String? = null,
+    val externalIds: Map<String, String> = emptyMap(),
+) {
+    fun clearLogoIdentifiers(): List<ClearLogoExternalId>? {
+        if (format !in ELIGIBLE_FORMATS) return null
+
+        val values = mutableMapOf<String, String>()
+        var conflict = false
+
+        fun add(source: String, rawId: String) {
+            val property = propertyFor(source) ?: return
+            val id = rawId.trim().lowercase()
+            val valid = if (property == "P11149") {
+                MANGA_UPDATES_ID.matches(id)
+            } else {
+                NUMERIC_ID.matches(id)
+            }
+            if (!valid) return
+            val previous = values.putIfAbsent(property, id)
+            if (previous != null && previous != id) conflict = true
+        }
+
+        if (provider != null && providerId != null) add(provider, providerId)
+        externalIds.forEach { (source, id) -> add(source, id) }
+
+        if (conflict) return null
+        return values.entries
+            .sortedBy(Map.Entry<String, String>::key)
+            .map { (property, id) -> ClearLogoExternalId(property, id) }
+    }
+
+    fun clearLogoLookupKey(): String? {
+        val identifiers = clearLogoIdentifiers()?.takeIf(List<ClearLogoExternalId>::isNotEmpty) ?: return null
+        return buildString {
+            append(format.name)
+            identifiers.forEach { identifier ->
+                append('|')
+                append(identifier.propertyId)
+                append(':')
+                append(identifier.value)
+            }
+        }
+    }
+
+    companion object {
+        private val ELIGIBLE_FORMATS = setOf(
+            CatalogItemFormat.MANGA,
+            CatalogItemFormat.ONE_SHOT,
+            CatalogItemFormat.MANHWA,
+            CatalogItemFormat.MANHUA,
+            CatalogItemFormat.DOUJIN,
+            CatalogItemFormat.WEBTOON,
+        )
+        private val NUMERIC_ID = Regex("[1-9][0-9]*")
+        private val MANGA_UPDATES_ID = Regex("[a-z0-9]{7}")
+
+        private fun propertyFor(source: String): String? {
+            val normalized = source.trim().lowercase()
+                .substringAfterLast('.')
+                .filter(Char::isLetterOrDigit)
+            return when (normalized) {
+                "mal", "myanimelist" -> "P4087"
+                "anilist" -> "P8731"
+                "kitsu" -> "P11494"
+                "mangaupdates", "bakaupdates", "mu" -> "P11149"
+                else -> null
+            }
+        }
+    }
+}
+
+data class ClearLogoExternalId(
+    val propertyId: String,
+    val value: String,
+)
+
+fun CatalogItem.toCatalogTitleIdentity(): CatalogTitleIdentity = CatalogTitleIdentity(
+    format = format,
+    provider = provider,
+    providerId = providerId,
+    externalIds = externalIds,
+)
+
+fun catalogTitleIdentityFromMetadata(
+    format: String?,
+    externalIds: Map<String, String>,
+): CatalogTitleIdentity {
+    val parsedFormat = CatalogItemFormat.entries.firstOrNull { it.name.equals(format, ignoreCase = true) }
+        ?: CatalogItemFormat.UNKNOWN
+    return CatalogTitleIdentity(format = parsedFormat, externalIds = externalIds)
+}
