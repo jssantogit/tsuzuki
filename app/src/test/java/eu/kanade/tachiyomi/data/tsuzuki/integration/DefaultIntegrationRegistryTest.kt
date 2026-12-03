@@ -20,10 +20,12 @@ import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.RelatedWorksProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
+import tachiyomi.domain.tsuzuki.integration.model.RelatedCatalogWork
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationSettings
 import tachiyomi.domain.tsuzuki.integration.model.TrackingUpdate
@@ -154,6 +156,52 @@ class DefaultIntegrationRegistryTest {
     }
 
     @Test
+    fun `AniList manifest exposes bibliographic capabilities but no tracker or user list scopes`() = runTest {
+        val registry = registry(
+            scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+            settings = MutableStateFlow(emptyList()),
+        )
+        val manifest = registry.manifests().single { it.integrationId == IntegrationId("anilist") }
+
+        manifest.legacyTrackerId shouldBe null
+        manifest.policyFor(IntegrationCapability.SEARCH)?.policy shouldBe
+            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION
+        manifest.declares(IntegrationCapability.SEARCH) shouldBe true
+        manifest.declares(IntegrationCapability.DISCOVERY) shouldBe true
+        manifest.declares(IntegrationCapability.METADATA_STAFF) shouldBe true
+        manifest.declares(IntegrationCapability.RELATIONS) shouldBe true
+        manifest.declares(IntegrationCapability.CROSSWALK) shouldBe true
+        manifest.declares(IntegrationCapability.TRACKING) shouldBe false
+        manifest.declares(IntegrationCapability.USER_LISTS) shouldBe false
+        manifest.declares(IntegrationCapability.CHAPTER_INVENTORY) shouldBe false
+    }
+
+    @Test
+    fun `registry exposes related works providers only after explicit capability opt in`() = runTest {
+        val anilist = FakeRelatedWorksProvider("anilist")
+        val settings = MutableStateFlow(
+            listOf(
+                IntegrationSettings(
+                    integrationId = IntegrationId("anilist"),
+                    enabled = true,
+                    configJson = """{"relations":true}""",
+                ),
+            ),
+        )
+        val registry = registry(
+            scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+            settings = settings,
+            relatedWorksProviders = setOf(anilist),
+        )
+
+        registry.relatedWorksProviders() shouldContainExactly listOf(anilist)
+        settings.value = listOf(
+            IntegrationSettings(IntegrationId("anilist"), true, """{"relations":false}""", 11),
+        )
+        registry.relatedWorksProviders() shouldBe emptyList()
+    }
+
+    @Test
     fun `registry exposes enabled user list providers`() = runTest {
         val mal = FakeUserListProvider("mal")
         val registry = registry(
@@ -190,6 +238,7 @@ class DefaultIntegrationRegistryTest {
 
         registry.manifests().map { it.integrationId.value }.toSet() shouldBe setOf(
             "tsuzuki",
+            "anilist",
             "kitsu",
             "mal",
             "mangaupdates",
@@ -686,6 +735,7 @@ class DefaultIntegrationRegistryTest {
         metadataProviders: Set<MetadataProvider> = emptySet(),
         chapterEvidenceProviders: Set<ChapterEvidenceProvider> = emptySet(),
         ratingsProviders: Set<RatingsProvider> = emptySet(),
+        relatedWorksProviders: Set<RelatedWorksProvider> = emptySet(),
         trackingProviders: Set<TrackingProvider> = emptySet(),
         userListProviders: Set<UserListProvider> = emptySet(),
         inventoryProducers: Set<IndependentInventoryProducer> = emptySet(),
@@ -696,6 +746,7 @@ class DefaultIntegrationRegistryTest {
         metadataProviders = metadataProviders,
         chapterEvidenceProviders = chapterEvidenceProviders,
         ratingsProviders = ratingsProviders,
+        relatedWorksProviders = relatedWorksProviders,
         trackingProviders = trackingProviders,
         userListProviders = userListProviders,
         inventoryProducers = inventoryProducers,
@@ -766,6 +817,18 @@ class DefaultIntegrationRegistryTest {
 
         override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
             Result.success(emptyList())
+    }
+
+    private class FakeRelatedWorksProvider(id: String) : RelatedWorksProvider {
+        override val integrationId = IntegrationId(id)
+
+        override suspend fun relatedWorks(externalId: String): Result<List<RelatedCatalogWork>> =
+            Result.success(emptyList())
+
+        override suspend fun recommendations(
+            externalId: String,
+            limit: Int,
+        ): Result<List<RelatedCatalogWork>> = Result.success(emptyList())
     }
 
     private class FakeUserListProvider(id: String) : UserListProvider {
