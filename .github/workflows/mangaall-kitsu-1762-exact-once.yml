@@ -1,0 +1,68 @@
+name: MangaALL — Kitsu 1762 exact public creator diagnostic
+on:
+  push:
+    branches: ['research/srchat-kitsu-1762-exact-20261203']
+    paths: ['.github/workflows/mangaall-kitsu-1762-exact-once.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mangaall-kitsu-1762-exact-once
+  cancel-in-progress: false
+jobs:
+  exact-creator:
+    if: ${{ github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Require approved parent and explicit one-shot scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "571f12679bf48b78be56e57ba9cf0462b23c246f"
+          gh api repos/$GH_REPO/actions/runs/47207777452 | jq -e '.head_sha=="571f12679bf48b78be56e57ba9cf0462b23c246f" and .status=="completed" and .conclusion=="success"'
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile nonshipping app and exact instrumentation
+        run: bash .github/scripts/mangaall_gradle_retry.sh :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Execute exactly one Kitsu creator diagnostic
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            python3 -c 'from pathlib import Path; import subprocess; a=[p for p in Path("app/build/outputs/apk/debug").rglob("*.apk") if p.name=="app-debug.apk" or "universal" in p.name]; b=list(Path("app/build/outputs/apk/androidTest/debug").rglob("*.apk")); assert len(a)==len(b)==1; subprocess.run(["adb","install","-r",str(a[0])],check=True); subprocess.run(["adb","install","-r",str(b[0])],check=True); subprocess.run(["adb","shell","pm","clear","app.tsuzuki.dev"],check=True)'
+            mkdir -p kitsu-1762-receipt
+            adb shell am instrument -w -r -e kitsu1762OptIn I_ACCEPT_KITSU_1762_ONCE -e class eu.kanade.tachiyomi.data.tsuzuki.instrumentation.Kitsu1762ExactCreatorDiagnosticInstrumentedTest app.tsuzuki.dev.test/androidx.test.runner.AndroidJUnitRunner > /tmp/kitsu1762.log 2>&1
+            grep -E 'KITSU_1762_EXACT\|status=[A-Z0-9_]+\|promotion=false' /tmp/kitsu1762.log | sed -E 's/.*(KITSU_1762_EXACT\|status=[A-Z0-9_]+\|promotion=false).*/\1/' > kitsu-1762-receipt/status.txt
+            cat kitsu-1762-receipt/status.txt
+            test "$(wc -l < kitsu-1762-receipt/status.txt)" -eq 1
+            grep -Fx 'KITSU_1762_EXACT|status=CREDITS_RETURNED|promotion=false' kitsu-1762-receipt/status.txt
+            grep -F 'OK (1 test)' /tmp/kitsu1762.log
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: kitsu-1762-exact-creator-status
+          path: kitsu-1762-receipt/
+          if-no-files-found: warn
+          retention-days: 30
