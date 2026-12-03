@@ -3,6 +3,8 @@ package tachiyomi.data.tsuzuki.anilist
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
@@ -28,6 +30,13 @@ data class AnilistMediaObservation(
     val volumeCount: Int? = null,
     val genres: List<String> = emptyList(),
     val tags: List<AnilistTagObservation> = emptyList(),
+    val synopsis: String? = null,
+    val coverUrl: String? = null,
+    val bannerUrl: String? = null,
+    val authors: List<String> = emptyList(),
+    val artists: List<String> = emptyList(),
+    val startDate: String? = null,
+    val endDate: String? = null,
 )
 
 data class AnilistTagObservation(
@@ -41,9 +50,9 @@ data class AnilistTagObservation(
 )
 
 /**
- * idMal is a published work-level claim, not an edition binding. Keep it separate
- * until the AniList usage scope is permitted and the crosswalk passes end-to-end validation.
- * Preserve weighted tag observations separately from the display-only tag labels.
+ * idMal is a provider-published work-level claim, not an edition binding. Keep its provenance
+ * explicit so the shared identity reconciler can quarantine conflicting claims. Preserve weighted
+ * tag observations separately from the display-only tag labels.
  */
 data class AnilistCatalogProjection(
     val item: CatalogItem,
@@ -101,12 +110,20 @@ object AnilistCatalogProjector {
                 providerId = media.id.toString(),
                 title = title,
                 titles = titles,
+                synopsis = media.synopsis,
+                coverUrl = media.coverUrl,
+                bannerUrl = media.bannerUrl,
                 format = format,
                 status = status,
                 country = media.countryOfOrigin,
                 score = media.averageScore?.let { CatalogScore(provider = "anilist", value = it.toDouble()) },
+                externalIds = media.idMal?.let { mapOf("mal" to it.toString()) }.orEmpty(),
+                authors = media.authors.distinct(),
+                artists = media.artists.distinct(),
                 popularity = media.popularity?.toLong(),
                 favorites = media.favourites?.toLong(),
+                startDate = media.startDate,
+                endDate = media.endDate,
                 chapterCount = media.chapterCount,
                 volumeCount = media.volumeCount,
                 genres = media.genres.distinct(),
@@ -119,6 +136,12 @@ object AnilistCatalogProjector {
                         add(CatalogTitleEvidence("anilist", media.id.toString(), key, value))
                     }
                 },
+                identityEvidence = media.idMal?.let {
+                    listOf(CatalogIdentityEvidence("anilist", media.id.toString(), "mal", it.toString()))
+                }.orEmpty(),
+                metadataEvidence = listOf(
+                    CatalogMetadataEvidence("anilist", media.id.toString(), format, media.countryOfOrigin),
+                ),
                 tagEvidence = media.tags.map {
                     CatalogTagEvidence(
                         provider = "anilist",
