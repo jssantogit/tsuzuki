@@ -381,10 +381,22 @@ class KitsuIntegrationProviderTest {
         classifyKitsuPublicCreatorErrors(listOf(forbidden)) shouldBe
             KitsuPublicCreatorFailureKind.ACCESS_STOP
 
+        val forbiddenStatus = Json.parseToJsonElement(
+            """{"message":"Denied","extensions":{"status":"403"}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(forbiddenStatus)) shouldBe
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
+
         val rateLimited = Json.parseToJsonElement(
             """{"message":"Busy","extensions":{"code":"TOO_MANY_REQUESTS"}}""",
         ).jsonObject
         classifyKitsuPublicCreatorErrors(listOf(rateLimited)) shouldBe
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
+
+        val rateLimitStatus = Json.parseToJsonElement(
+            """{"message":"Busy","extensions":{"status_code":429}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(rateLimitStatus)) shouldBe
             KitsuPublicCreatorFailureKind.RATE_LIMITED
 
         val transient = Json.parseToJsonElement(
