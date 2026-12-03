@@ -255,11 +255,23 @@ private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> 
     }
 }
 
-private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> = (
-    identityEvidence + externalIds.map { (targetProvider, targetWorkId) ->
-        CatalogIdentityEvidence(provider, providerId, targetProvider, targetWorkId)
+private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> {
+    val knownIdentities = identityEvidence.flatMap { evidence ->
+        listOf(
+            evidence.sourceProvider to evidence.sourceWorkId,
+            evidence.targetProvider to evidence.targetWorkId,
+        )
+    }.toSet()
+    val additionalClaims = externalIds.mapNotNull { (targetProvider, targetWorkId) ->
+        val identity = targetProvider to targetWorkId
+        if (identity == (provider to providerId) || identity in knownIdentities) {
+            null
+        } else {
+            CatalogIdentityEvidence(provider, providerId, targetProvider, targetWorkId)
+        }
     }
-    ).distinct()
+    return (identityEvidence + additionalClaims).distinct()
+}
 
 private fun CatalogItem.sourceTitleEvidence(): List<CatalogTitleEvidence> = titleEvidence.ifEmpty {
     buildList {
