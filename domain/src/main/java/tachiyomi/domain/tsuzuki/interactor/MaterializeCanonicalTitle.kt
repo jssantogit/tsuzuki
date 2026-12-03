@@ -6,7 +6,6 @@ import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 
 class MaterializeCanonicalTitle internal constructor(
@@ -29,94 +28,79 @@ class MaterializeCanonicalTitle internal constructor(
         provider: String,
         externalId: String,
         externalIds: Map<String, String> = emptyMap(),
-    ): CanonicalTitle {
-        val mappedExisting = mutableListOf<CanonicalTitle>()
-        for ((mappedProvider, mappedExternalId) in externalIds) {
-            if (
-                mappedProvider.isBlank() ||
-                mappedExternalId.isBlank() ||
-                (mappedProvider == provider && mappedExternalId == externalId)
-            ) {
-                continue
-            }
-            repository.getByExternalIdentity(mappedProvider, mappedExternalId)?.let(mappedExisting::add)
-        }
-        val distinctMappedExisting = mappedExisting.distinctBy(CanonicalTitle::id)
+    ): CanonicalTitle = repository.resolveCatalogIdentityAtomically {
+        require(provider.isNotBlank() && externalId.isNotBlank())
+        val primary = repository.getByExternalIdentity(provider, externalId)
+        val claims = externalIds.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() }
+        val proposed = claims + (provider to externalId)
+        val owners = proposed.mapNotNull { (key, value) ->
+            if (key == provider) primary else repository.getByExternalIdentity(key, value)
+        }.distinctBy(CanonicalTitle::id)
 
-        val primaryExisting = repository.getByExternalIdentity(provider, externalId)
-        val resolved = when {
-            primaryExisting != null -> primaryExisting
-            distinctMappedExisting.size == 1 -> {
-                distinctMappedExisting.single().also { existing ->
-                    attachIdentityIfSafe(
-                        title = existing,
-                        provider = provider,
-                        externalId = externalId,
-                    )
-                }
-            }
-            else -> {
-                val now = clock()
-                val title = CanonicalTitle(
-                    id = idFactory(),
-                    displayTitle = displayTitle,
-                    identityState = CanonicalIdentityState.RESOLVED,
-                    createdAt = now,
-                    updatedAt = now,
-                )
-                val identity = ExternalIdentity(
-                    canonicalTitleId = title.id,
-                    provider = provider,
-                    externalId = externalId,
-                    verified = true,
-                    createdAt = now,
-                )
-                repository.getOrCreateByExternalIdentity(title, identity)
-            }
+        val target = owners.singleOrNull()
+        val conflicting = (claims[provider] != null && claims[provider] != externalId) ||
+            owners.size > 1 || (target != null && !compatibleWithStoredIdentities(target, proposed))
+        if (conflicting) {
+            // Keep the native identity; never propagate ambiguous claims into storage.
+            return@resolveCatalogIdentityAtomically primary ?: createPrimary(displayTitle, provider, externalId)
         }
 
-        for ((mappedProvider, mappedExternalId) in externalIds) {
-            if (
-                mappedProvider.isNotBlank() &&
-                mappedExternalId.isNotBlank() &&
-                !(mappedProvider == provider && mappedExternalId == externalId)
-            ) {
-                attachIdentityIfSafe(
-                    title = resolved,
-                    provider = mappedProvider,
-                    externalId = mappedExternalId,
+        val resolved = target ?: createPrimary(displayTitle, provider, externalId)
+        if (claims.isEmpty()) return@resolveCatalogIdentityAtomically resolved
+        // Recheck after creation in case an atomic get-or-create returned a pre-existing title.
+        if (!compatibleWithStoredIdentities(resolved, proposed)) {
+            return@resolveCatalogIdentityAtomically primary ?: createPrimary(displayTitle, provider, externalId)
+        }
+        for ((key, value) in proposed) {
+            val owner = repository.getByExternalIdentity(key, value)
+            if (owner != null && owner.id != resolved.id) {
+                // The production transaction rolls back any changes on an ownership race.
+                error("Catalog identity ownership changed during reconciliation")
+            }
+            if (owner == null) {
+                repository.addExternalIdentity(
+                    ExternalIdentity(
+                        canonicalTitleId = resolved.id,
+                        provider = key,
+                        externalId = value,
+                        verified = true,
+                        createdAt = clock(),
+                    ),
                 )
             }
         }
-
-        return resolved
+        resolved
     }
 
-    private suspend fun attachIdentityIfSafe(
+    private suspend fun compatibleWithStoredIdentities(
         title: CanonicalTitle,
-        provider: String,
-        externalId: String,
-    ) {
-        val existing = repository.getByExternalIdentity(provider, externalId)
-        if (existing != null) {
-            return
-        }
+        proposed: Map<String, String>,
+    ): Boolean {
+        val stored = repository.getExternalIdentities(title.id)
+        return (stored.map { it.provider to it.externalId } + proposed.toList())
+            .groupBy({ it.first }, { it.second })
+            .values.all { ids -> ids.distinct().size == 1 }
+    }
 
-        val identity = ExternalIdentity(
-            canonicalTitleId = title.id,
-            provider = provider,
-            externalId = externalId,
-            verified = true,
-            createdAt = clock(),
+    private suspend fun createPrimary(displayTitle: String, provider: String, externalId: String): CanonicalTitle {
+        val now = clock()
+        val title = CanonicalTitle(
+            id = idFactory(),
+            displayTitle = displayTitle,
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = now,
+            updatedAt = now,
         )
-        try {
-            repository.addExternalIdentity(identity)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            val raced = repository.getByExternalIdentity(provider, externalId)
-            if (raced == null) throw error
-        }
+        return repository.getOrCreateByExternalIdentity(
+            title,
+            ExternalIdentity(
+                canonicalTitleId = title.id,
+                provider = provider,
+                externalId = externalId,
+                verified = true,
+                createdAt = now,
+            ),
+        )
     }
 
     suspend fun fromSource(displayTitle: String): CanonicalTitle {
