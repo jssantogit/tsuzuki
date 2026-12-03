@@ -65,12 +65,25 @@ internal fun classifyKitsuPublicCreatorErrors(
             value.intOrNull ?: value.contentOrNull?.toIntOrNull()
         }
     }
+    val accessStopCodes = setOf(
+        "FORBIDDEN",
+        "UNAUTHENTICATED",
+        "UNAUTHORIZED",
+        "ACCESS_DENIED",
+        "PERMISSION_DENIED",
+        "AUTHENTICATION_REQUIRED",
+    )
+    val rateLimitCodes = setOf(
+        "RATE_LIMITED",
+        "RATE_LIMIT",
+        "RATE_LIMIT_EXCEEDED",
+        "TOO_MANY_REQUESTS",
+        "THROTTLED",
+    )
     return when {
-        statuses.any { it == 401 || it == 403 } ||
-            codes.any { it in setOf("FORBIDDEN", "UNAUTHENTICATED", "UNAUTHORIZED", "ACCESS_DENIED", "PERMISSION_DENIED", "AUTHENTICATION_REQUIRED") } ->
+        statuses.any { it == 401 || it == 403 } || codes.any(accessStopCodes::contains) ->
             KitsuPublicCreatorFailureKind.ACCESS_STOP
-        statuses.any { it == 429 } ||
-            codes.any { it in setOf("RATE_LIMITED", "RATE_LIMIT", "RATE_LIMIT_EXCEEDED", "TOO_MANY_REQUESTS", "THROTTLED") } ->
+        statuses.any { it == 429 } || codes.any(rateLimitCodes::contains) ->
             KitsuPublicCreatorFailureKind.RATE_LIMITED
         statuses.any { it in 500..599 } -> KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
         else -> KitsuPublicCreatorFailureKind.FAILED
