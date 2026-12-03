@@ -1,6 +1,8 @@
 package eu.kanade.presentation.more.settings.screen
 
 import io.kotest.matchers.string.shouldContain
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
@@ -32,9 +34,16 @@ class SettingsAppearanceCatalogClearLogoTest {
         details shouldContain "CatalogClearLogoTitle("
         details shouldContain "enabled = customTitlesEnabled"
         title shouldContain "enabled && it.clearLogoLookupKey() != null"
-        title shouldContain "if (!loaded)"
+        title shouldContain "shouldShowCatalogTitleTextFallback(resolvedLogo != null, loaded)"
         title shouldContain "text = title"
         title shouldContain "onError = { loaded = false }"
+    }
+
+    @Test
+    fun `text fallback stays visible without a logo or while the image is loading and after failure`() {
+        assertTrue(shouldShowCatalogTitleTextFallback(logoAvailable = false, imageLoaded = false))
+        assertTrue(shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = false))
+        assertFalse(shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = true))
     }
 
     private fun source(relativePath: String): String {
