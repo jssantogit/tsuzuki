@@ -17,8 +17,24 @@ class AnilistCatalogProjectorTest {
                 romaji = "Synthetic",
                 idMal = 2,
                 tags = listOf(
-                    AnilistTagObservation(3, "Theme", 95, false),
-                    AnilistTagObservation(4, "Spoiler", 80, true),
+                    AnilistTagObservation(
+                        id = 3,
+                        name = "Theme",
+                        rank = 95,
+                        isMediaSpoiler = false,
+                        category = "Theme",
+                        isGeneralSpoiler = false,
+                        isAdult = false,
+                    ),
+                    AnilistTagObservation(
+                        id = 4,
+                        name = "Spoiler",
+                        rank = 80,
+                        isMediaSpoiler = true,
+                        category = "Theme",
+                        isGeneralSpoiler = true,
+                        isAdult = false,
+                    ),
                     AnilistTagObservation(5, "Unknown", null, null),
                 ),
             ),
@@ -29,8 +45,8 @@ class AnilistCatalogProjectorTest {
             CatalogTitleEvidence("anilist", "1", "romaji", "Synthetic"),
         )
         result.item.tagEvidence shouldBe listOf(
-            CatalogTagEvidence("anilist", "1", "3", "Theme", 95, false),
-            CatalogTagEvidence("anilist", "1", "4", "Spoiler", 80, true),
+            CatalogTagEvidence("anilist", "1", "3", "Theme", 95, false, "Theme", false, false),
+            CatalogTagEvidence("anilist", "1", "4", "Spoiler", 80, true, "Theme", true, false),
             CatalogTagEvidence("anilist", "1", "5", "Unknown", null, null),
         )
         result.item.externalIds shouldBe emptyMap()
