@@ -80,6 +80,23 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `legacy merged rows without identity provenance cannot expose aliases or crosswalks`() {
+        val legacy = row("mal", "1", mapOf("kitsu" to "2")).copy(
+            format = CatalogItemFormat.MANHWA,
+            titles = mapOf("en" to "Kitsu English", "source:kitsu" to "Kitsu alias"),
+        )
+
+        legacy.identityConflict shouldBe false
+        legacy.safeExternalIdsOrNull() shouldBe null
+        legacy.preferredDisplayTitle() shouldBe "mal:1"
+
+        val merged = mergeCatalogItemsByVerifiedIdentity(listOf(legacy)).single()
+        merged.identityEvidence shouldBe emptyList()
+        merged.safeExternalIdsOrNull() shouldBe null
+        merged.preferredDisplayTitle() shouldBe "mal:1"
+    }
+
+    @Test
     fun `safe external projection excludes the native provider identity`() {
         row("kitsu", "42").safeExternalIdsOrNull() shouldBe emptyMap()
         row("kitsu", "42", mapOf("mal" to "13")).safeExternalIdsOrNull() shouldBe mapOf("mal" to "13")
