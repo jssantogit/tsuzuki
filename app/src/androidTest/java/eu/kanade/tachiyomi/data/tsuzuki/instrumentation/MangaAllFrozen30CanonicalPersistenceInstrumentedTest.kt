@@ -497,7 +497,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                         "Unexpected inventory scope in exact research lane"
                     }
                 }
-                val result = exactCall { actualGateway.chapters(providerId, request) }                if (inventoryMode == "1" && phase == "COLLECT" && result is ProviderCallResult.Success) {
+                val result = exactCall { actualGateway.chapters(providerId, request) }
+                if (inventoryMode == "1" && phase == "COLLECT" && result is ProviderCallResult.Success) {
                     inventoryAudit.observe(request.binding, request.cursor, result.value)
                 }
                 return result
@@ -996,7 +997,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             val creatorGroups = if (japanese || historical) {
                 mangaAllCatalogCreatorGroups(required, creatorAliases)
             } else {
-                emptyList()            }
+                emptyList()
+            }
             if (japanese) {
                 val observed = (owner.authors + owner.artists).map(::mangaAllCatalogCreatorKey).toSet()
                 if (creatorGroups.any { group -> group.none(observed::contains) }) return "EDITION_CREDITS_UNVERIFIED"
@@ -1495,7 +1497,8 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     Bundle().apply {
                         putString(
                             "stream",
-                            "MANGAALL_CANONICAL_RANGE|index=$index|source=$source|mapped=${mappedIds.size}" +                                "|regular=${regular.size}|min=${numbers.minOrNull() ?: -1}" +
+                            "MANGAALL_CANONICAL_RANGE|index=$index|source=$source|mapped=${mappedIds.size}" +
+                                "|regular=${regular.size}|min=${numbers.minOrNull() ?: -1}" +
                                 "|max=${numbers.maxOrNull() ?: -1}|chapterOne=$exactOnes",
                         )
                     },
