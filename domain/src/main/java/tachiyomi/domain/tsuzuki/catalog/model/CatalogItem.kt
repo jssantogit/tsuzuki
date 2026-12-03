@@ -217,9 +217,41 @@ private fun catalogIdentityComponents(items: List<CatalogItem>): List<List<Catal
 }
 
 private fun List<CatalogItem>.hasIdentityConflict(): Boolean =
-    any { it.identityConflict } ||
+    any { it.identityConflict || it.hasDisconnectedIdentityEvidence() } ||
         flatMap { it.identityKeys() }.groupBy({ it.first }, { it.second })
             .values.any { ids -> ids.distinct().size > 1 }
+
+private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
+    val nativeIdentity = provider to providerId
+    val edges = buildList {
+        externalIds.forEach { (targetProvider, targetWorkId) ->
+            add(nativeIdentity to (targetProvider to targetWorkId))
+        }
+        identityEvidence.forEach { evidence ->
+            add(
+                (evidence.sourceProvider to evidence.sourceWorkId) to
+                    (evidence.targetProvider to evidence.targetWorkId),
+            )
+        }
+    }
+    val identities = buildSet {
+        add(nativeIdentity)
+        edges.forEach { (source, target) ->
+            add(source)
+            add(target)
+        }
+    }
+    val reachable = mutableSetOf(nativeIdentity)
+    var changed: Boolean
+    do {
+        changed = false
+        edges.forEach { (source, target) ->
+            if (source in reachable && reachable.add(target)) changed = true
+            if (target in reachable && reachable.add(source)) changed = true
+        }
+    } while (changed)
+    return identities.any { it !in reachable }
+}
 
 private fun CatalogItem.quarantineIdentity(
     componentIdentityEvidence: List<CatalogIdentityEvidence> = sourceIdentityEvidence(),
@@ -387,7 +419,11 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
  * Null means the row is quarantined or its provenance contains conflicting IDs.
  */
 fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
-    if (identityConflict || (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") })) {
+    if (
+        identityConflict ||
+        hasDisconnectedIdentityEvidence() ||
+        (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") })
+    ) {
         return null
     }
     val identities = buildList {
