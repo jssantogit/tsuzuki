@@ -92,7 +92,6 @@ import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
 import mihon.icons.materialsymbols.rounded.FilterList
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
-import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
@@ -288,17 +287,9 @@ private fun SearchContent(
                     onOpenIntegrations,
                 )
                 is SearchState.Discover -> {
-                    val filteredBlocks = state.blocks.map { block ->
-                        block.copy(items = block.items.filter { filters.matches(it) })
-                    }
-                    val deduplicatedItems = deduplicateCatalogItemsAcrossSections(
-                        filteredBlocks.map(DiscoverBlock::items),
-                    )
                     val filtered = state.copy(
-                        blocks = filteredBlocks.mapIndexedNotNull { index, block ->
-                            deduplicatedItems[index].takeIf { it.isNotEmpty() }?.let { items ->
-                                block.copy(items = items)
-                            }
+                        blocks = state.blocks.map { block ->
+                            block.copy(items = block.items.filter { filters.matches(it) })
                         },
                     )
                     discoverContent(
@@ -314,7 +305,7 @@ private fun SearchContent(
                         onResultClick,
                         onSaveResult,
                     )
-                    if (filters.active && filtered.blocks.isEmpty()) {
+                    if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {
                         item(key = "filtered_empty") {
                             MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
                         }
