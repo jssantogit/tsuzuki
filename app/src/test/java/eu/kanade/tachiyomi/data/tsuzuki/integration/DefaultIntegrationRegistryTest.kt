@@ -156,7 +156,7 @@ class DefaultIntegrationRegistryTest {
     }
 
     @Test
-    fun `AniList manifest exposes bibliographic capabilities but no tracker or user list scopes`() = runTest {
+    fun `AniList manifest requires permission for catalog capabilities and has no tracker scopes`() = runTest {
         val registry = registry(
             scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
             settings = MutableStateFlow(emptyList()),
@@ -165,7 +165,12 @@ class DefaultIntegrationRegistryTest {
 
         manifest.legacyTrackerId shouldBe null
         manifest.policyFor(IntegrationCapability.SEARCH)?.policy shouldBe
-            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION
+            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.PERMISSION_REQUIRED
+        manifest.capabilities.values.map { it.policy }.toSet() shouldBe setOf(
+            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.PERMISSION_REQUIRED,
+        )
+        manifest.policyFor(IntegrationCapability.SEARCH)?.notes shouldBe
+            "Pending clarification of permitted API use and local cache retention."
         manifest.declares(IntegrationCapability.SEARCH) shouldBe true
         manifest.declares(IntegrationCapability.DISCOVERY) shouldBe true
         manifest.declares(IntegrationCapability.METADATA_STAFF) shouldBe true
@@ -177,7 +182,7 @@ class DefaultIntegrationRegistryTest {
     }
 
     @Test
-    fun `registry exposes related works providers only after explicit capability opt in`() = runTest {
+    fun `registry blocks AniList related works even when capability is opted in before permission`() = runTest {
         val anilist = FakeRelatedWorksProvider("anilist")
         val settings = MutableStateFlow(
             listOf(
@@ -194,7 +199,11 @@ class DefaultIntegrationRegistryTest {
             relatedWorksProviders = setOf(anilist),
         )
 
-        registry.relatedWorksProviders() shouldContainExactly listOf(anilist)
+        registry.relatedWorksProviders() shouldBe emptyList()
+        registry.isGlobalCapabilityActive(
+            IntegrationId("anilist"),
+            IntegrationCapability.RELATIONS,
+        ) shouldBe false
         settings.value = listOf(
             IntegrationSettings(IntegrationId("anilist"), true, """{"relations":false}""", 11),
         )
@@ -515,6 +524,8 @@ class DefaultIntegrationRegistryTest {
             ProviderCapabilities.RelationsReadV1,
             ProviderCapabilities.MetadataCrosswalkV1,
         )
+        registrations.single { it.descriptor.id.value == "anilist" }
+            .enabledCapabilities shouldBe emptySet()
 
         registrations.single { it.descriptor.id.value == "kitsu" }
             .descriptor.capabilities shouldBe setOf(
