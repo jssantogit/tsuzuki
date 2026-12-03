@@ -95,7 +95,7 @@ internal fun CatalogClearLogoTitle(
                     onError = { loaded = false },
                 )
             }
-            if (!loaded) {
+            if (shouldShowCatalogTitleTextFallback(resolvedLogo != null, loaded)) {
                 Text(
                     text = title,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -157,3 +157,7 @@ internal fun CatalogClearLogoTitle(
         }
     }
 }
+
+
+internal fun shouldShowCatalogTitleTextFallback(logoAvailable: Boolean, imageLoaded: Boolean): Boolean =
+    !logoAvailable || !imageLoaded
