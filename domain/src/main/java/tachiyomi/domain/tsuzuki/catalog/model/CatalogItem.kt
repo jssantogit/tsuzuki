@@ -78,10 +78,14 @@ data class CatalogTagEvidence(
     val label: String,
     val relevance: Int? = null,
     val isSpoiler: Boolean? = null,
+    val category: String? = null,
+    val isGeneralSpoiler: Boolean? = null,
+    val isAdult: Boolean? = null,
 ) {
     init {
         require(listOf(provider, providerWorkId, providerTagId, label).all(String::isNotBlank))
         require(relevance == null || relevance in 0..100)
+        require(category == null || category.isNotBlank())
     }
 }
 
