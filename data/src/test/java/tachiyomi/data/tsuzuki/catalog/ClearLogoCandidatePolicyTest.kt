@@ -80,6 +80,54 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun workTitleWordsBlackAndWhiteArePreservedDuringExactMatching() {
+        val blackClover = ClearLogoCandidatePolicy.score(
+            fileTitle = "Black Clover logo.svg",
+            description = "Black Clover manga logo",
+            categories = listOf("Category:Black Clover", "Category:2020 manga logos"),
+            workLabels = listOf("Black Clover"),
+        )
+        val whiteAlbum = ClearLogoCandidatePolicy.score(
+            fileTitle = "White Album logo.svg",
+            description = "White Album manga logo",
+            categories = listOf("Category:White Album", "Category:2009 manga logos"),
+            workLabels = listOf("White Album"),
+        )
+
+        (blackClover != null) shouldBe true
+        (whiteAlbum != null) shouldBe true
+    }
+
+    @Test
+    fun terminalVariantMarkersAreRemovedWithoutChangingTheWorkTitle() {
+        val datedLocationVariant = ClearLogoCandidatePolicy.score(
+            fileTitle = "Black Clover logo in Japan 20150106.png",
+            description = "Black Clover manga logo",
+            categories = listOf("Category:Black Clover"),
+            workLabels = listOf("Black Clover"),
+        )
+        val colorVariant = ClearLogoCandidatePolicy.score(
+            fileTitle = "White Album black logo.png",
+            description = "White Album manga logo",
+            categories = listOf("Category:White Album"),
+            workLabels = listOf("White Album"),
+        )
+
+        (datedLocationVariant != null) shouldBe true
+        (colorVariant != null) shouldBe true
+    }
+
+    @Test
+    fun additionalWorkTitleWordsAreNotStrippedIntoAFalseExactMatch() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Black Clover II logo.svg",
+            description = "Black Clover II manga logo",
+            categories = listOf("Category:Black Clover"),
+            workLabels = listOf("Black Clover"),
+        ) shouldBe null
+    }
+
+    @Test
     fun adaptationSpecificLogoWithoutMangaEvidenceIsRejected() {
         ClearLogoCandidatePolicy.score(
             fileTitle = "Bleach Thousand-Year Blood War Logo.svg",
