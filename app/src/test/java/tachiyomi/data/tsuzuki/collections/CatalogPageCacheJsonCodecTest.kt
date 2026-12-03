@@ -93,7 +93,7 @@ class CatalogPageCacheJsonCodecTest {
         )
         val legacy = CatalogPageCacheJsonCodec.encode(page)
             .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":4")
-            .replace(",\\"identityEvidence\\":[]", "")
+            .replace(",\"identityEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
@@ -113,9 +113,9 @@ class CatalogPageCacheJsonCodecTest {
         )
         val legacy = CatalogPageCacheJsonCodec.encode(page)
             .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":3")
-            .replace(",\\"titleEvidence\\":[]", "")
-            .replace(",\\"externalIds\\":{}", "")
-            .replace(",\\"identityEvidence\\":[]", "")
+            .replace(",\"titleEvidence\":[]", "")
+            .replace(",\"externalIds\":{}", "")
+            .replace(",\"identityEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
