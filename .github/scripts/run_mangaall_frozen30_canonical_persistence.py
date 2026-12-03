@@ -174,8 +174,8 @@ def collect_catalog_search_failures(log, shard, focused=False):
 
 
 def collect_catalog_verdicts(log, shard, focused=False):
-    pattern = (r"MANGAALL_CATALOG_VERDICT\\|index=(\\d+)\\|status=([A-Z_]{1,64})"
-               r"\\|candidates=(\\d{1,4})\\|reasons=([A-Z0-9_,:]{0,512})(?=\\s|$)")
+    pattern = (r"MANGAALL_CATALOG_VERDICT\|index=(\d+)\|status=([A-Z_]{1,64})"
+               r"\|candidates=(\d{1,4})\|reasons=([A-Z0-9_,:]{0,512})(?=\s|$)")
     rows = {}
     marker_count = log.count("MANGAALL_CATALOG_VERDICT|")
     matches = list(re.finditer(pattern, log))
@@ -783,7 +783,7 @@ def selftest():
     assert parsed_verdict == [dict(index=1, status="CATALOG_UNVERIFIED", candidates=1,
                                    reasons=[dict(reason="ACCESS_STOP", count=1),
                                             dict(reason="CREATOR_MISSING_OR_PARTIAL", count=1)])]
-    assert collect_catalog_verdicts(verdict + "\\n" + verdict, 0) == []
+    assert collect_catalog_verdicts(verdict + "\n" + verdict, 0) == []
     assert exact_provider_access_stop_observed({"catalogVerdicts": parsed_verdict})
     assert not exact_provider_access_stop_observed({"catalogVerdicts": collect_catalog_verdicts(
         verdict.replace("ACCESS_STOP:1,", ""), 0)})

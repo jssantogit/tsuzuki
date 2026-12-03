@@ -319,7 +319,7 @@ def invoke(phase, preflight, inventory=None, *, checkpoint=None):
     ]
     try:
         result = adb(*args, timeout=1850, check=False)
-        raw = (result.stdout or "") + "\\n" + (result.stderr or "")
+        raw = (result.stdout or "") + "\n" + (result.stderr or "")
         ok = result.returncode == 0 and "INSTRUMENTATION_CODE: -1" in raw and "OK (1 test)" in raw
     except subprocess.SubprocessError:
         raw, ok = "", False
