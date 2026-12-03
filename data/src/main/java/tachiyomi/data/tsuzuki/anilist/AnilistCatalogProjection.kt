@@ -55,7 +55,7 @@ object AnilistCatalogProjector {
 
     fun project(media: AnilistMediaObservation): AnilistCatalogProjection {
         require(media.id > 0 && media.type == "MANGA")
-        require(media.format in setOf("MANGA", "ONE_SHOT"))
+        require(media.format == null || media.format in setOf("MANGA", "NOVEL", "ONE_SHOT"))
         require(media.idMal == null || media.idMal > 0)
         require(media.averageScore == null || media.averageScore in 0..100)
         require(
@@ -76,11 +76,16 @@ object AnilistCatalogProjector {
             media.nativeTitle?.takeIf(String::isNotBlank)?.let { put("native", it) }
         }
         val title = requireNotNull(titles["romaji"] ?: titles["en"] ?: titles["native"])
-        val format = when {
-            media.format == "ONE_SHOT" -> CatalogItemFormat.ONE_SHOT
-            media.countryOfOrigin == "JP" -> CatalogItemFormat.MANGA
-            media.countryOfOrigin == "KR" -> CatalogItemFormat.MANHWA
-            media.countryOfOrigin in setOf("CN", "TW") -> CatalogItemFormat.MANHUA
+        val format = when (media.format) {
+            "ONE_SHOT" -> CatalogItemFormat.ONE_SHOT
+            "NOVEL" -> CatalogItemFormat.NOVEL
+            "MANGA" -> when (media.countryOfOrigin) {
+                "JP" -> CatalogItemFormat.MANGA
+                "KR" -> CatalogItemFormat.MANHWA
+                "CN", "TW" -> CatalogItemFormat.MANHUA
+                else -> CatalogItemFormat.UNKNOWN
+            }
+            null -> CatalogItemFormat.UNKNOWN
             else -> CatalogItemFormat.UNKNOWN
         }
         val status = when (media.status) {
