@@ -1,0 +1,172 @@
+package tachiyomi.data.tsuzuki
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import tachiyomi.data.Chapters
+import tachiyomi.data.Database
+import tachiyomi.data.DateColumnAdapter
+import tachiyomi.data.History
+import tachiyomi.data.Mangas
+import tachiyomi.data.MemoColumnAdapter
+import tachiyomi.data.StringListColumnAdapter
+import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
+import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
+import tachiyomi.domain.tsuzuki.model.CanonicalTitle
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
+import java.nio.file.Files
+
+class CanonicalTitleRepositoryIdentitySafetyTest {
+
+    private lateinit var driver: SqlDriver
+    private lateinit var repository: CanonicalTitleRepositoryImpl
+    private var originalNativeLibraryPath: String? = null
+    private var nativeLibraryDirectory: java.nio.file.Path? = null
+
+    @BeforeEach
+    fun setUp() = runBlocking {
+        originalNativeLibraryPath = System.getProperty("org.sqlite.lib.path")
+        nativeLibraryDirectory = Files.createTempDirectory("tsuzuki-catalog-identity-sqlite")
+        val nativeLibrary = nativeLibraryDirectory!!.resolve("libsqlitejdbc.so")
+        CanonicalTitleRepositoryIdentitySafetyTest::class.java
+            .getResourceAsStream("/org/sqlite/native/Linux/${nativeLibraryArchitecture()}/libsqlitejdbc.so")!!
+            .use { input -> Files.copy(input, nativeLibrary) }
+        nativeLibrary.toFile().setExecutable(true)
+        System.setProperty("org.sqlite.lib.path", nativeLibraryDirectory.toString())
+
+        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "PRAGMA foreign_keys = ON", 0).await()
+        Database.Schema.create(driver).await()
+        val database = Database(
+            driver = driver,
+            historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
+            mangasAdapter = Mangas.Adapter(
+                genreAdapter = StringListColumnAdapter,
+                update_strategyAdapter = UpdateStrategyColumnAdapter,
+                memoAdapter = MemoColumnAdapter,
+            ),
+            chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
+        )
+        repository = CanonicalTitleRepositoryImpl(database)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        if (::driver.isInitialized) driver.close()
+        if (originalNativeLibraryPath == null) {
+            System.clearProperty("org.sqlite.lib.path")
+        } else {
+            System.setProperty("org.sqlite.lib.path", originalNativeLibraryPath)
+        }
+        nativeLibraryDirectory?.toFile()?.deleteRecursively()
+    }
+
+    @Test
+    fun `two persisted owners cannot be joined through a third provider identity`() = runBlocking<Unit> {
+        val mal = seed("mal-title", "One Piece", "mal", "1")
+        val kitsu = seed("kitsu-title", "Different work", "kitsu", "2")
+        val materializer = materializer("anilist-title")
+
+        val result = materializer.fromCatalog(
+            displayTitle = "AniList result",
+            provider = "anilist",
+            externalId = "3",
+            externalIds = mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "4"),
+        )
+
+        result.id shouldBe "anilist-title"
+        repository.getByExternalIdentity("mal", "1") shouldBe mal
+        repository.getByExternalIdentity("kitsu", "2") shouldBe kitsu
+        repository.getByExternalIdentity("anilist", "3")?.id shouldBe "anilist-title"
+        repository.getByExternalIdentity("bangumi", "4") shouldBe null
+        repository.getExternalIdentities("anilist-title").map { it.provider to it.externalId } shouldBe
+            listOf("anilist" to "3")
+    }
+
+    @Test
+    fun `existing primary identity wins without absorbing a foreign owner`() = runBlocking<Unit> {
+        val primary = seed("mal-title", "One Piece", "mal", "1")
+        val foreign = seed("kitsu-title", "Different work", "kitsu", "2")
+        val result = materializer("unused").fromCatalog(
+            displayTitle = "Updated title",
+            provider = "mal",
+            externalId = "1",
+            externalIds = mapOf("kitsu" to "2", "anilist" to "3"),
+        )
+
+        result shouldBe primary
+        repository.getByExternalIdentity("kitsu", "2") shouldBe foreign
+        repository.getByExternalIdentity("anilist", "3") shouldBe null
+        repository.getExternalIdentities("mal-title").map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("mal" to "1")
+    }
+
+    @Test
+    fun `self namespace contradiction does not attach the claimed second identity`() = runBlocking<Unit> {
+        val primary = seed("mal-title", "One Piece", "mal", "1")
+        val result = materializer("unused").fromCatalog(
+            displayTitle = "Conflicting page",
+            provider = "mal",
+            externalId = "1",
+            externalIds = mapOf("mal" to "9", "anilist" to "3"),
+        )
+
+        result shouldBe primary
+        repository.getByExternalIdentity("mal", "9") shouldBe null
+        repository.getByExternalIdentity("anilist", "3") shouldBe null
+        repository.getExternalIdentities("mal-title").map { it.provider to it.externalId } shouldBe
+            listOf("mal" to "1")
+    }
+
+    @Test
+    fun `consistent crosswalk chain is committed as one canonical identity`() = runBlocking<Unit> {
+        val mal = seed("mal-title", "One Piece", "mal", "1")
+        val result = materializer("unused").fromCatalog(
+            displayTitle = "One Piece",
+            provider = "kitsu",
+            externalId = "2",
+            externalIds = mapOf("mal" to "1"),
+        )
+
+        result shouldBe mal
+        repository.getByExternalIdentity("kitsu", "2") shouldBe mal
+        repository.getExternalIdentities("mal-title").map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("mal" to "1", "kitsu" to "2")
+    }
+
+    private suspend fun seed(
+        titleId: String,
+        title: String,
+        provider: String,
+        externalId: String,
+    ): CanonicalTitle {
+        val now = 1L
+        val canonical = CanonicalTitle(
+            id = titleId,
+            displayTitle = title,
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = now,
+            updatedAt = now,
+        )
+        return repository.getOrCreateByExternalIdentity(
+            canonical,
+            ExternalIdentity(titleId, provider, externalId, true, now),
+        )
+    }
+
+    private fun materializer(id: String): MaterializeCanonicalTitle =
+        MaterializeCanonicalTitle(repository, { id }, { 10L })
+
+    private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {
+        "aarch64", "arm64" -> "aarch64"
+        "x86_64", "amd64" -> "x86_64"
+        "x86", "i386", "i486", "i586", "i686" -> "x86"
+        else -> error("Unsupported test host architecture: ${System.getProperty("os.arch").orEmpty()}")
+    }
+}
