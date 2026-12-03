@@ -358,6 +358,7 @@ class DefaultIntegrationRegistryTest {
 
         registry.manifests().associate { it.integrationId.value to it.legacyTrackerId } shouldBe mapOf(
             "tsuzuki" to null,
+            "anilist" to null,
             "kitsu" to 3L,
             "mal" to 1L,
             "mangaupdates" to 7L,
@@ -455,6 +456,7 @@ class DefaultIntegrationRegistryTest {
         val settings = MutableStateFlow(
             fakeSettings(
                 "tsuzuki" to true,
+                "anilist" to true,
                 "kitsu" to true,
                 "mal" to true,
                 "mangaupdates" to true,
@@ -483,6 +485,7 @@ class DefaultIntegrationRegistryTest {
         val registrations = providers.providers()
         registrations.map { it.descriptor.id.value }.toSet() shouldBe setOf(
             "tsuzuki",
+            "anilist",
             "kitsu",
             "mal",
             "mangaupdates",
@@ -499,6 +502,19 @@ class DefaultIntegrationRegistryTest {
             registration.descriptor.version shouldBe ProviderVersion("test-app", 42)
             registration.lifecycleStatus shouldBe ProviderLifecycleStatus.ENABLED
         }
+
+        registrations.single { it.descriptor.id.value == "anilist" }
+            .descriptor.capabilities shouldBe setOf(
+            ProviderCapabilities.CatalogSearchV1,
+            ProviderCapabilities.CatalogDiscoverV1,
+            ProviderCapabilities.MetadataBasicV1,
+            ProviderCapabilities.MetadataArtworkV1,
+            ProviderCapabilities.MetadataEditorialV1,
+            ProviderCapabilities.MetadataStaffV1,
+            ProviderCapabilities.RatingsReadV1,
+            ProviderCapabilities.RelationsReadV1,
+            ProviderCapabilities.MetadataCrosswalkV1,
+        )
 
         registrations.single { it.descriptor.id.value == "kitsu" }
             .descriptor.capabilities shouldBe setOf(
