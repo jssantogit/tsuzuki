@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
+import eu.kanade.tachiyomi.data.track.kitsu.decodeKitsuPublicCreatorCredits
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPoster
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPosters
@@ -466,6 +467,35 @@ class KitsuIntegrationProviderTest {
             val failure = runCatching { response.requireCreditsOrThrow() }.exceptionOrNull()
             (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.INCOMPLETE
         }
+    }
+
+    @Test
+    fun `kitsu GraphQL raw envelope classifies errors before malformed partial credits`() {
+        val cases = listOf(
+            """{"data":{"findMangaById":{"staff":null}},"errors":[{"extensions":{"status":403}}]}""" to
+                KitsuPublicCreatorFailureKind.ACCESS_STOP,
+            """{"data":"broken","errors":[{"extensions":{"status":429}},null]}""" to
+                KitsuPublicCreatorFailureKind.RATE_LIMITED,
+            """{"data":{},"errors":[{"message":"403 Forbidden"}]}""" to
+                KitsuPublicCreatorFailureKind.FAILED,
+            """{"data":{},"errors":[null]}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+            """{"data":{"findMangaById":null},"errors":null}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+            """{"data":{}}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+            """{"data":{"findMangaById":{"staff":null}}}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+        )
+        for ((body, expected) in cases) {
+            val response = Json.parseToJsonElement(body).jsonObject
+            val failure = runCatching { Json.decodeKitsuPublicCreatorCredits(response) }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe expected
+        }
+        val notFound = Json.parseToJsonElement("""{"data":{"findMangaById":null}}""").jsonObject
+        Json.decodeKitsuPublicCreatorCredits(notFound) shouldBe null
+        val valid = Json.parseToJsonElement(
+            """
+                {"data":{"findMangaById":{"id":"1762","subtype":"manga","staff":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}
+            """.trimIndent(),
+        ).jsonObject
+        Json.decodeKitsuPublicCreatorCredits(valid)?.id shouldBe "1762"
     }
 
     @Test

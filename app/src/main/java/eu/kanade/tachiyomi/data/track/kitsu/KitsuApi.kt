@@ -17,11 +17,15 @@ import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -97,6 +101,36 @@ internal fun KitsuPublicCreatorResponse.requireCreditsOrThrow(): KitsuPublicMang
     }
     val root = data ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
     return root.findMangaById
+}
+
+/** Inspect errors before decoding potentially malformed partial data. */
+internal fun Json.decodeKitsuPublicCreatorCredits(response: JsonObject): KitsuPublicMangaCredits? {
+    val errors = response["errors"]
+    if (errors != null) {
+        val entries = errors as? JsonArray
+            ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+        if (entries.isNotEmpty()) {
+            val structured = entries.filterIsInstance<JsonObject>()
+            val kind = classifyKitsuPublicCreatorErrors(structured)
+            throw KitsuPublicCreatorFailure(
+                if (structured.size != entries.size && kind == KitsuPublicCreatorFailureKind.FAILED) {
+                    KitsuPublicCreatorFailureKind.INCOMPLETE
+                } else {
+                    kind
+                },
+            )
+        }
+    }
+    val data = response["data"] as? JsonObject
+        ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    val manga = data["findMangaById"]
+        ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    if (manga == JsonNull) return null
+    return try {
+        decodeFromJsonElement<KitsuPublicMangaCredits>(manga)
+    } catch (_: SerializationException) {
+        throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    }
 }
 
 class KitsuApi(
@@ -569,8 +603,8 @@ class KitsuApi(
                     POST(GRAPHQL_API_URL, body = payload.toString().toRequestBody(jsonMime)),
                 )
                     .awaitSuccess()
-                    .parseAs<KitsuPublicCreatorResponse>()
-                val credits = response.requireCreditsOrThrow() ?: return@withIOContext null
+                    .parseAs<JsonObject>()
+                val credits = decodeKitsuPublicCreatorCredits(response) ?: return@withIOContext null
                 check(credits.id == id && !credits.staff.pageInfo.hasNextPage)
                 check(credits.staff.nodes.size <= 32)
                 credits
