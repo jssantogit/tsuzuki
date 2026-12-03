@@ -111,6 +111,7 @@ class ClearLogoLiveInstrumentedTest {
                     "value=${preference.get()}",
             )
             assertFalse("Appearance preference should survive the app process restart", preference.get())
+            println("CLEARLOGO_APP_REOPENED preference=false package=${context.packageName}")
         } finally {
             preference.set(true)
             val restored = PreferenceManager.getDefaultSharedPreferences(context)
