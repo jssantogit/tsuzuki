@@ -5,6 +5,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 /**
  * Offline research boundary, deliberately not registered in the integration graph.
@@ -101,6 +102,12 @@ object AnilistCatalogProjector {
                 volumeCount = media.volumeCount,
                 genres = media.genres.distinct(),
                 tags = media.tags.filter { it.isMediaSpoiler == false }.map { it.name }.distinct(),
+                titleEvidence = buildList {
+                    add(CatalogTitleEvidence("anilist", media.id.toString(), "primary", title))
+                    titles.forEach { (key, value) ->
+                        add(CatalogTitleEvidence("anilist", media.id.toString(), key, value))
+                    }
+                },
                 tagEvidence = media.tags.map {
                     CatalogTagEvidence(
                         provider = "anilist",
