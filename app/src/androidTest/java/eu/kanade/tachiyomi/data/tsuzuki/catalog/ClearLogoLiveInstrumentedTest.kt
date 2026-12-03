@@ -28,7 +28,11 @@ class ClearLogoLiveInstrumentedTest {
             externalIds = mapOf("mal" to "11"),
         )
 
-        val logo = context.appGraph.resolveClearLogo.execute(identity)
+        println("CLEARLOGO_LIVE starting Wikidata and Commons resolution")
+        val logo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(identity)
+        }
+        println("CLEARLOGO_LIVE resolved ${logo?.wikidataId} ${logo?.fileTitle}")
 
         assertNotNull("Naruto manga should resolve through its Wikidata identifiers", logo)
         requireNotNull(logo).let {

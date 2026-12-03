@@ -216,7 +216,9 @@ class ClearLogoRepositoryImpl(
         if (
             (ClearLogoMetadataPolicy.requiresAttribution(licenseName) || attributionRequired) &&
             attribution.isNullOrBlank()
-        ) return null
+        ) {
+            return null
+        }
         if (ClearLogoMetadataPolicy.requiresAttribution(licenseName) && licenseUrl == null) return null
 
         val description = metadata.extValue("ImageDescription")?.let(ClearLogoMetadataPolicy::plainText).orEmpty()
@@ -299,7 +301,9 @@ class ClearLogoRepositoryImpl(
         if (
             bounds.outWidth !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE ||
             bounds.outHeight !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE
-        ) return null
+        ) {
+            return null
+        }
 
         var sampleSize = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_DECODE_SIDE) sampleSize *= 2

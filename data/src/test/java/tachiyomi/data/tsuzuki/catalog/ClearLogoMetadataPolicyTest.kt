@@ -26,7 +26,7 @@ class ClearLogoMetadataPolicyTest {
     }
 
     @Test
-    fun `anime-only logos are rejected when Commons metadata identifies them as anime` {
+    fun `anime-only logos are rejected when Commons metadata identifies them as anime`() {
         ClearLogoMetadataPolicy.isNotAnimeOnly("The logo of a Japanese manga series", emptyList()) shouldBe true
         ClearLogoMetadataPolicy.isNotAnimeOnly("", listOf("Category:1999 manga logos")) shouldBe true
         ClearLogoMetadataPolicy.isNotAnimeOnly(
