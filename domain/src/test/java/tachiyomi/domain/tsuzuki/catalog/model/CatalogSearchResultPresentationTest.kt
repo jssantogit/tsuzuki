@@ -321,4 +321,142 @@ class CatalogSearchResultPresentationTest {
             collapse = true,
         ) shouldBe listOf(first)
     }
+
+    @Test
+    fun `discover removes a corroborated work from later shelves but keeps a distinct title`() {
+        val trending = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+            externalIds = mapOf("mal" to "21"),
+        )
+        val popular = CatalogItem(
+            provider = "bangumi",
+            providerId = "3510",
+            title = "ONE PIECE",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("ODA Eiichiro"),
+            externalIds = mapOf("mal" to "21"),
+        )
+        val episode = CatalogItem(
+            provider = "kitsu",
+            providerId = "41032",
+            title = "One Piece: Episode A",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2020",
+            authors = listOf("Eiichiro Oda"),
+        )
+
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(trending), listOf(popular, episode)),
+        ) shouldBe listOf(listOf(trending), listOf(episode))
+    }
+
+    @Test
+    fun `discover removes the same sparse provider record from later shelves`() {
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+        )
+
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(item), listOf(item.copy())),
+        ) shouldBe listOf(listOf(item), emptyList())
+    }
+
+    @Test
+    fun `discover uses exact published crosswalks when metadata is too sparse for corroboration`() {
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "21"),
+        )
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "21",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+        )
+
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(kitsu), listOf(mal)),
+        ) shouldBe listOf(listOf(kitsu), emptyList())
+    }
+
+    @Test
+    fun `discover preserves same-title candidates with contradictory external identities`() {
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+            externalIds = mapOf("mal" to "21"),
+        )
+        val bangumi = CatalogItem(
+            provider = "bangumi",
+            providerId = "3510",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+            externalIds = mapOf("mal" to "99"),
+        )
+
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(kitsu), listOf(bangumi)),
+        ) shouldBe listOf(listOf(kitsu), listOf(bangumi))
+    }
+
+    @Test
+    fun `discover preserves a known format conflict even when external IDs overlap`() {
+        val manga = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "21"),
+        )
+        val novel = CatalogItem(
+            provider = "mal",
+            providerId = "21",
+            title = "One Piece",
+            format = CatalogItemFormat.NOVEL,
+        )
+
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(manga), listOf(novel)),
+        ) shouldBe listOf(listOf(manga), listOf(novel))
+    }
+
+    @Test
+    fun `discover keeps uncorroborated same-title rows from independent providers`() {
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997",
+        )
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "21",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997",
+        )
+
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(kitsu), listOf(mal)),
+        ) shouldBe listOf(listOf(kitsu), listOf(mal))
+    }
+
 }
