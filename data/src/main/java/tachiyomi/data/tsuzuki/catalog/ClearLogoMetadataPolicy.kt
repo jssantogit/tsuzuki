@@ -5,6 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 internal object ClearLogoMetadataPolicy {
 
     private val licensePattern = Regex("CC BY(?:-SA)? (?:2\\.0|2\\.5|3\\.0|4\\.0)")
+    private val cc0Pattern = Regex("CC0(?: 1\\.0(?: UNIVERSAL)?)?")
     private val mangaEvidence = Regex("\\b(manga|manhwa|manhua|webtoon)\\b", RegexOption.IGNORE_CASE)
 
     fun normalizeLicense(value: String): String? {
@@ -13,7 +14,7 @@ internal object ClearLogoMetadataPolicy {
         if (normalized in setOf("PUBLIC DOMAIN", "PUBLIC DOMAIN MARK", "PD-TEXTLOGO")) {
             return "Public domain"
         }
-        if (normalized.startsWith("CC0")) return "CC0"
+        if (cc0Pattern.matches(normalized)) return "CC0"
         return normalized.takeIf(licensePattern::matches)
     }
 
@@ -41,7 +42,7 @@ internal object ClearLogoMetadataPolicy {
         .replace(Regex("<[^>]*>"), " ")
         .replace("&nbsp;", " ", ignoreCase = true)
         .replace("&amp;", "&", ignoreCase = true)
-        .replace("&quot;", "\"", ignoreCase = true)
+        .replace("&quot;", "\\\"", ignoreCase = true)
         .replace("&lt;", "<", ignoreCase = true)
         .replace("&gt;", ">", ignoreCase = true)
         .replace("&#39;", "'", ignoreCase = true)
