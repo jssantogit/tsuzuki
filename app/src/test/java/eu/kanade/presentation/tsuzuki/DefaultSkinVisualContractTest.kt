@@ -215,6 +215,12 @@ class DefaultSkinVisualContractTest {
         homeHero shouldContain "MR.strings.tsuzuki_home_view_work"
         homeHero shouldContain "catalogFormatLabel(item.format)"
         homeHero shouldContain "metadataStartYear(item.startDate)"
+        homeHero shouldContain "HomeHeroTitle(item)"
+        val heroTitle = sourceBlockStartingAt(home, "private fun HomeHeroTitle(")
+        heroTitle shouldContain "resolveHeroTitleLogo(item)"
+        heroTitle shouldContain "ContentScale.Fit"
+        heroTitle shouldContain "if (!loaded)"
+        heroTitle shouldContain "onError = { loaded = false }"
         homeHero shouldContain "onDetails"
         homeHero shouldContain "TextAlign.Center"
         homeHero shouldNotContain "onRead"

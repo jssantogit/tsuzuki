@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.tsuzuki.collections.CollectionArtworkImage
@@ -74,6 +76,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.home.model.HomeContinueReadingItem
 import tachiyomi.domain.tsuzuki.home.model.HomeSection
+import tachiyomi.domain.tsuzuki.home.model.resolveHeroTitleLogo
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -312,6 +315,7 @@ private fun HomeHero(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            HomeHeroTitle(item)
             if (metadata.isNotBlank()) {
                 Text(
                     text = metadata,
@@ -322,15 +326,6 @@ private fun HomeHero(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.foreground,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
             DefaultSkinPrimaryButton(
                 text = stringResource(MR.strings.tsuzuki_home_view_work),
                 modifier = Modifier.widthIn(min = 200.dp, max = 240.dp),
@@ -363,6 +358,40 @@ private fun HomeHero(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeroTitle(item: CatalogItem) {
+    val colors = defaultSkinColors()
+    val logo = remember(item) { resolveHeroTitleLogo(item) }
+    var loaded by remember(logo) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (logo != null) {
+            AsyncImage(
+                model = logo.imageUrl,
+                contentDescription = if (loaded) item.title else null,
+                modifier = Modifier.fillMaxWidth(0.85f).height(88.dp).alpha(if (loaded) 1f else 0f),
+                contentScale = ContentScale.Fit,
+                onLoading = { loaded = false },
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
+            )
+        }
+        if (!loaded) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.foreground,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
