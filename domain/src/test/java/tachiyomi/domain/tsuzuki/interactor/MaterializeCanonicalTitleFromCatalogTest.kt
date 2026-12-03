@@ -260,6 +260,25 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
+    fun `legacy merged row without provenance materializes only its native identity`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val materializer = MaterializeCanonicalTitle(repository)
+        val result = MaterializeCanonicalTitleFromCatalog(materializer).execute(
+            CatalogItem(
+                provider = "mal",
+                providerId = "1",
+                title = "Native MAL title",
+                format = CatalogItemFormat.MANHWA,
+                externalIds = mapOf("kitsu" to "2"),
+                titles = mapOf("en" to "Foreign Kitsu title", "source:kitsu" to "Foreign Kitsu title"),
+            ),
+        )
+
+        result.displayTitle shouldBe "Native MAL title"
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "1")
+    }
+
+    @Test
     fun `quarantined catalog row cannot attach any external identity`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val materializer = MaterializeCanonicalTitle(
