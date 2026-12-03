@@ -107,7 +107,7 @@ data class CatalogTagEvidence(
  */
 fun CatalogItem.safeScores(): List<CatalogScore> {
     val available = scores.ifEmpty { listOfNotNull(score) }
-    if (!identityConflict) return available
+    if (safeExternalIdsOrNull() != null) return available
     val nativeIds = buildList {
         add(providerId)
         identityEvidence.forEach { evidence ->
@@ -123,7 +123,7 @@ fun CatalogItem.safeScores(): List<CatalogScore> {
  * Tags from a quarantined row are retained as evidence but only native tags are usable.
  */
 fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
-    if (identityConflict) {
+    if (safeExternalIdsOrNull() == null) {
         tagEvidence.filter { it.provider == provider && it.providerWorkId == providerId }
     } else {
         tagEvidence
