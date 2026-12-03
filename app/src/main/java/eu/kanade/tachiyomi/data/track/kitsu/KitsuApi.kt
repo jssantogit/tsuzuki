@@ -40,6 +40,7 @@ internal enum class KitsuPublicCreatorFailureKind {
     ACCESS_STOP,
     RATE_LIMITED,
     TRANSIENT_FAILURE,
+    INCOMPLETE,
     FAILED,
 }
 
@@ -94,7 +95,8 @@ internal fun KitsuPublicCreatorResponse.requireCreditsOrThrow(): KitsuPublicMang
     if (errors.isNotEmpty()) {
         throw KitsuPublicCreatorFailure(classifyKitsuPublicCreatorErrors(errors))
     }
-    return data?.findMangaById
+    val root = data ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    return root.findMangaById
 }
 
 class KitsuApi(
