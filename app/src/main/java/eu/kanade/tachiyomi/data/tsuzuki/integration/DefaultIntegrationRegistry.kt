@@ -280,7 +280,7 @@ class BuiltinIntegrationProviderRegistry(
             )
             ProviderRegistration(
                 descriptor = descriptor,
-                lifecycleStatus = if (persisted?.enabled == true) {
+                lifecycleStatus = if (enabledCapabilities.isNotEmpty()) {
                     ProviderLifecycleStatus.ENABLED
                 } else {
                     ProviderLifecycleStatus.DISABLED
