@@ -98,8 +98,6 @@ class CatalogPageCacheJsonCodecTest {
             .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":4")
             .replace(",\"identityEvidence\":[]", "")
             .replace(",\"metadataEvidence\":[]", "")
-            .replace(",\"metadataEvidence\":[]", "")
-            .replace(",\"metadataEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
@@ -122,6 +120,7 @@ class CatalogPageCacheJsonCodecTest {
             .replace(",\"titleEvidence\":[]", "")
             .replace(",\"externalIds\":{}", "")
             .replace(",\"identityEvidence\":[]", "")
+            .replace(",\"metadataEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
@@ -135,6 +134,7 @@ class CatalogPageCacheJsonCodecTest {
             .replace(",\"titleEvidence\":[]", "")
             .replace(",\"externalIds\":{}", "")
             .replace(",\"identityEvidence\":[]", "")
+            .replace(",\"metadataEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 }
