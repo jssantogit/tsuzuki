@@ -39,7 +39,20 @@ data class CatalogItem(
     val tagEvidence: List<CatalogTagEvidence> = emptyList(),
     /** Conflicting identity component: do not use this row for cross-provider binding. */
     val identityConflict: Boolean = false,
+    val titleEvidence: List<CatalogTitleEvidence> = emptyList(),
 )
+
+/** Provider-native title observations preserve provenance when safe aliases are merged or quarantined. */
+data class CatalogTitleEvidence(
+    val provider: String,
+    val providerWorkId: String,
+    val sourceKey: String,
+    val value: String,
+) {
+    init {
+        require(listOf(provider, providerWorkId, sourceKey, value).all(String::isNotBlank))
+    }
+}
 
 /** Provider-native tag relevance. Null means unknown; scales are not cross-provider comparable. */
 data class CatalogTagEvidence(
@@ -136,8 +149,33 @@ private fun List<CatalogItem>.hasIdentityConflict(): Boolean =
         flatMap { it.identityKeys() }.groupBy({ it.first }, { it.second })
             .values.any { ids -> ids.distinct().size > 1 }
 
-private fun CatalogItem.quarantineIdentity(): CatalogItem =
-    copy(externalIds = emptyMap(), identityConflict = true)
+private fun CatalogItem.quarantineIdentity(): CatalogItem {
+    val nativeTitleEvidence = sourceTitleEvidence().filter {
+        it.provider == provider && it.providerWorkId == providerId
+    }
+    val nativePrimary = nativeTitleEvidence.firstOrNull { it.sourceKey == "primary" }?.value ?: title
+    val nativeTitles = nativeTitleEvidence
+        .filterNot { it.sourceKey == "primary" }
+        .associate { it.sourceKey to it.value }
+    return copy(
+        title = nativePrimary,
+        titles = nativeTitles,
+        externalIds = emptyMap(),
+        identityConflict = true,
+        titleEvidence = nativeTitleEvidence,
+    )
+}
+
+private fun CatalogItem.sourceTitleEvidence(): List<CatalogTitleEvidence> = titleEvidence.ifEmpty {
+    buildList {
+        add(CatalogTitleEvidence(provider, providerId, "primary", title))
+        titles.forEach { (key, value) ->
+            if (key.isNotBlank() && value.isNotBlank()) {
+                add(CatalogTitleEvidence(provider, providerId, key, value))
+            }
+        }
+    }
+}
 
 private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
     val representative = group.first()
@@ -175,6 +213,7 @@ private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
         externalIds = externalIds,
         scores = scores,
         tagEvidence = group.flatMap { it.tagEvidence }.distinct(),
+        titleEvidence = group.flatMap(CatalogItem::sourceTitleEvidence).distinct(),
     )
 }
 
@@ -205,6 +244,7 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
                     titles = shared.titles + item.titles,
                     format = if (item.format == CatalogItemFormat.UNKNOWN) shared.format else item.format,
                     country = item.country ?: shared.country,
+                    titleEvidence = (item.sourceTitleEvidence() + shared.titleEvidence).distinct(),
                 )
             }
         }
