@@ -86,27 +86,10 @@ class DefaultIntegrationRegistry(
 
     override fun manifests(): List<IntegrationManifest> = integrationManifests
 
-    override fun configurationFingerprint(): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        settings.value
-            .sortedWith(compareBy({ it.integrationId.value }, IntegrationSettings::updatedAt))
-            .forEach { value ->
-                val token = buildString {
-                    append(value.integrationId.value)
-                    append('\u0000')
-                    append(value.enabled)
-                    append('\u0000')
-                    append(value.updatedAt)
-                    append('\u0000')
-                    append(value.configJson)
-                }.encodeToByteArray()
-                digest.update(token.size.toString().encodeToByteArray())
-                digest.update(':'.code.toByte())
-                digest.update(token)
-                digest.update(';'.code.toByte())
-            }
-        return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte) }
-    }
+    override fun configurationFingerprint(): String = integrationConfigurationFingerprint(
+        settings = settings.value,
+        manifests = integrationManifests,
+    )
 
     override fun isGlobalCapabilityActive(
         integrationId: tachiyomi.domain.tsuzuki.integration.IntegrationId,
@@ -387,4 +370,53 @@ class BuiltinIntegrationProviderRegistry(
             ProviderCapabilities.DownloadsManageV1,
         )
     }
+}
+
+
+/**
+ * Cache fingerprints include capability policy as well as user settings. A policy revocation or
+ * permission hold must invalidate snapshots created under the previous policy.
+ */
+internal fun integrationConfigurationFingerprint(
+    settings: List<IntegrationSettings>,
+    manifests: List<IntegrationManifest>,
+): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+
+    fun update(token: String) {
+        val bytes = token.encodeToByteArray()
+        digest.update(bytes.size.toString().encodeToByteArray())
+        digest.update(':'.code.toByte())
+        digest.update(bytes)
+        digest.update(';'.code.toByte())
+    }
+
+    update("integration-registry-fingerprint-v2")
+    settings
+        .sortedWith(compareBy({ it.integrationId.value }, IntegrationSettings::updatedAt))
+        .forEach { value ->
+            update("setting")
+            update(value.integrationId.value)
+            update(value.enabled.toString())
+            update(value.updatedAt.toString())
+            update(value.configJson)
+        }
+    manifests
+        .sortedBy { it.integrationId.value }
+        .forEach { manifest ->
+            update("manifest")
+            update(manifest.integrationId.value)
+            manifest.capabilities.entries
+                .sortedBy { it.key.name }
+                .forEach { (capability, policy) ->
+                    update("capability")
+                    update(capability.name)
+                    update(policy.policy.name)
+                    update(policy.attribution.orEmpty())
+                    update(policy.notes.orEmpty())
+                }
+            update("end-manifest")
+        }
+
+    return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte) }
 }
