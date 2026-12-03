@@ -1,0 +1,45 @@
+package eu.kanade.presentation.more.settings.screen
+
+import io.kotest.matchers.string.shouldContain
+import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
+
+class SettingsAppearanceCatalogClearLogoTest {
+
+    @Test
+    fun `custom catalog titles are persisted in the dedicated Appearance Catalog group`() {
+        val settings = source("more/settings/screen/SettingsAppearanceScreen.kt")
+        val preferences = source("domain/ui/UiPreferences.kt")
+
+        settings shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
+        settings shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_catalog)"
+        settings shouldContain "preference = uiPreferences.customCatalogTitles"
+        settings shouldContain "testTag = \"appearance_custom_titles\""
+        preferences shouldContain "getBoolean(\"tsuzuki_custom_catalog_titles\", true)"
+    }
+
+    @Test
+    fun `both catalog heroes honor the setting and retain a textual fallback`() {
+        val home = source("presentation/tsuzuki/home/TsuzukiHomeScreen.kt")
+        val details = source("presentation/tsuzuki/detail/CanonicalDetailsHero.kt")
+        val title = source("presentation/tsuzuki/catalog/CatalogClearLogoTitle.kt")
+
+        home shouldContain "customTitlesEnabled = customTitlesEnabled"
+        details shouldContain "enabled = customTitlesEnabled"
+        title shouldContain "enabled && it.clearLogoLookupKey() != null"
+        title shouldContain "if (!loaded)"
+        title shouldContain "text = title"
+        title shouldContain "onError = { loaded = false }"
+    }
+
+    private fun source(relativePath: String): String {
+        val candidates = listOf(
+            Path.of("src/main/java/eu/kanade/$relativePath"),
+            Path.of("app/src/main/java/eu/kanade/$relativePath"),
+        )
+        val path = candidates.firstOrNull(Files::exists)
+            ?: error("Source $relativePath was not found from ${Path.of("").toAbsolutePath()}")
+        return Files.readString(path)
+    }
+}
