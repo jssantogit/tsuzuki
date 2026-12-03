@@ -8,7 +8,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.parseToJsonElement
 import org.junit.jupiter.api.Test
 import tachiyomi.data.tsuzuki.anilist.client.AnilistGraphqlClient
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
