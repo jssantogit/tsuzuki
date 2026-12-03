@@ -41,7 +41,9 @@ class ClearLogoLiveInstrumentedTest {
         requireNotNull(logo).let {
             assertEquals("Q26971382", it.wikidataId)
             assertEquals("Naruto logo.svg", it.fileTitle)
+            println("CLEARLOGO_IDENTITY_VALIDATION passed=true wikidata=${it.wikidataId} file=${it.fileTitle}")
             assertEquals("Public domain", it.licenseName)
+            println("CLEARLOGO_LICENSE_VALIDATION passed=true license=${it.licenseName}")
             val imageUri = Uri.parse(it.sourceImageUrl)
             assertEquals("https", imageUri.scheme)
             assertTrue(imageUri.host in setOf("upload.wikimedia.org", "thumb.wikimedia.org"))
@@ -55,6 +57,7 @@ class ClearLogoLiveInstrumentedTest {
             assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
             assertTrue(it.attribution.orEmpty().isNotBlank())
             assertTrue(it.trademarkNotice)
+            println("CLEARLOGO_PROVENANCE_VALIDATION passed=true sourcePage=${it.sourcePage} attributionPresent=true trademarkNotice=true")
         }
 
         val cached = withTimeout(10_000L) {
@@ -62,6 +65,7 @@ class ClearLogoLiveInstrumentedTest {
         }
         assertEquals("A persisted positive cache entry should survive a second lookup", logo, cached)
         assertTrue(File(requireNotNull(cached).imagePath).isFile)
+        println("CLEARLOGO_INITIAL_CACHE_VALIDATION passed=true")
 
         val novelResult = context.appGraph.resolveClearLogo.execute(
             CatalogTitleIdentity(
@@ -70,6 +74,7 @@ class ClearLogoLiveInstrumentedTest {
             ),
         )
         assertEquals("Novel formats must remain ineligible", null, novelResult)
+        println("CLEARLOGO_FORMAT_ELIGIBILITY passed=true format=NOVEL")
 
         val preference = context.appGraph.uiPreferences.customCatalogTitles
         preference.set(false)
@@ -80,7 +85,7 @@ class ClearLogoLiveInstrumentedTest {
         assertTrue("Preference write must be flushed before the process is stopped", persisted)
         println(
             "CLEARLOGO_PREFERENCE_WRITE package=${context.packageName} key=${preference.key()} " +
-                "value=${preference.get()}",
+                "value=${preference.get()} durable=$persisted",
         )
         assertFalse(preference.get())
     }
@@ -89,6 +94,7 @@ class ClearLogoLiveInstrumentedTest {
     fun verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val preference = context.appGraph.uiPreferences.customCatalogTitles
+        println("CLEARLOGO_REOPEN_PHASE_STARTED package=${context.packageName}")
         try {
             val identity = CatalogTitleIdentity(
                 format = CatalogItemFormat.MANGA,
@@ -103,9 +109,11 @@ class ClearLogoLiveInstrumentedTest {
             assertEquals("Q26971382", requireNotNull(cached).wikidataId)
             assertEquals("Naruto logo.svg", cached.fileTitle)
             assertTrue(File(cached.imagePath).isFile)
+            println("CLEARLOGO_REOPEN_CACHE_FIRST_LOOKUP passed=true wikidata=${cached.wikidataId}")
 
             val secondLookup = context.appGraph.resolveClearLogo.execute(identity)
             assertEquals(cached, secondLookup)
+            println("CLEARLOGO_REOPEN_CACHE_SECOND_LOOKUP passed=true")
             println(
                 "CLEARLOGO_PREFERENCE_AFTER_RESTART package=${context.packageName} key=${preference.key()} " +
                     "value=${preference.get()}",
@@ -118,6 +126,7 @@ class ClearLogoLiveInstrumentedTest {
                 .edit()
                 .putBoolean(preference.key(), true)
                 .commit()
+            println("CLEARLOGO_PREFERENCE_RESTORATION_COMMIT value=true durable=$restored")
             assertTrue("Appearance preference restoration must be durable", restored)
         }
         assertTrue("Appearance preference is restored for subsequent tests", preference.get())
