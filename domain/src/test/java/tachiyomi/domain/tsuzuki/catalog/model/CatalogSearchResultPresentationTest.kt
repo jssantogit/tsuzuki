@@ -459,6 +459,7 @@ class CatalogSearchResultPresentationTest {
         ) shouldBe listOf(listOf(kitsu), listOf(mal))
     }
 
+    // A verified crosswalk must not override conflicting publication dates.
     @Test
     fun `discover preserves publication-date conflicts despite a shared provider ID`() {
         val first = CatalogItem(

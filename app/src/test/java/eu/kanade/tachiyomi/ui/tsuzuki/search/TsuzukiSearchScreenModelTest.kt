@@ -139,7 +139,7 @@ class TsuzukiSearchScreenModelTest {
         discover.blocks.single().items.single().provider shouldBe "mal"
     }
 
-    // The hidden duplicate remains in the raw block while its distinct neighbor is enriched by source index.
+    // The hidden duplicate must not shift the distinct neighbor's progressive enrichment index.
     @Test
     fun `discover suppresses a corroborated work from later shelves and keeps a distinct work`() = runTest(dispatcher) {
         val trending = CatalogItem(
