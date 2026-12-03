@@ -1680,7 +1680,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 inventoryDiagnostics.stop()
             }
             if (phase == "COLLECT") {
-                for (fact in synchronized(reconciliationFacts) { reconciliationFacts.toList() }) {
+                for (fact in synchronizedSnapshot(reconciliationFacts) { reconciliationFacts.toList() }) {
                     instrument.sendStatus(
                         1,
                         Bundle().apply {
@@ -1690,7 +1690,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val counts = synchronized(acquisitionFacts) { acquisitionFacts.toList().groupingBy { it }.eachCount() }
+                val counts = synchronizedSnapshot(acquisitionFacts) {
+                    acquisitionFacts.toList().groupingBy { it }.eachCount()
+                }
                 for ((fact, count) in counts.toSortedMap()) {
                     instrument.sendStatus(
                         1,
@@ -1701,7 +1703,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val failures = synchronized(lookupFailureFacts) {
+                val failures = synchronizedSnapshot(lookupFailureFacts) {
                     lookupFailureFacts.toList().groupingBy { it }.eachCount()
                 }
                 for ((fact, count) in failures.toSortedMap()) {
@@ -1714,7 +1716,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val failures = synchronized(chapterFailureFacts) {
+                val failures = synchronizedSnapshot(chapterFailureFacts) {
                     chapterFailureFacts.toList().groupingBy { it }.eachCount()
                 }
                 for ((fact, count) in failures.toSortedMap()) {
@@ -1727,7 +1729,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val credits = synchronized(requiredCreditFacts) {
+                val credits = synchronizedSnapshot(requiredCreditFacts) {
                     requiredCreditFacts.toList().groupingBy { it }.eachCount()
                 }
                 for ((fact, count) in credits.toSortedMap()) {
@@ -1791,6 +1793,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         // Runner validates every outcome, including the failures, after restart.
         // A successful instrumentation process is not a cohort pass.
     }
+
+    // Keep monitor analysis outside the large suspend instrumentation state machine.
+    private fun <T> synchronizedSnapshot(lock: Any, block: () -> T): T = synchronized(lock, block)
 
     private fun hash(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray())
