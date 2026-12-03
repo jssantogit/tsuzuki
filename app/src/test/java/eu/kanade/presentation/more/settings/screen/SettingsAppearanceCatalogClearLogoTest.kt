@@ -49,6 +49,7 @@ class SettingsAppearanceCatalogClearLogoTest {
     @Test
     fun `text fallback stays visible without a logo or while the image is loading and after failure`() {
         assertTrue(shouldShowCatalogTitleTextFallback(logoAvailable = false, imageLoaded = false))
+        assertTrue(shouldShowCatalogTitleTextFallback(logoAvailable = false, imageLoaded = true))
         assertTrue(shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = false))
         assertFalse(shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = true))
     }
