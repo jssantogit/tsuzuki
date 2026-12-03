@@ -152,7 +152,7 @@ class AnilistCatalogProjectorTest {
         result.item.externalIds shouldBe mapOf("mal" to "2")
         result.item.identityEvidence shouldBe listOf(CatalogIdentityEvidence("anilist", "1", "mal", "2"))
         result.item.metadataEvidence shouldBe listOf(
-            CatalogMetadataEvidence("anilist", "1", CatalogItemFormat.MANGA, null),
+            CatalogMetadataEvidence("anilist", "1", CatalogItemFormat.MANGA, "JP"),
         )
         result.malClaim shouldBe 2
     }
