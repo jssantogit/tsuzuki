@@ -152,7 +152,9 @@ class DefaultIntegrationRegistry(
                 ?.policyFor(IntegrationCapability.TRACKING)
                 ?.policy
                 ?: return@filter false
-            policy.allowsProviderLookup(ProviderCapabilities.AccountTrackingV1)
+            policy == IntegrationPolicy.ALLOWED ||
+                policy == IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION ||
+                policy == IntegrationPolicy.USER_OWNED_DATA
         }
     }
 
