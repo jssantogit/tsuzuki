@@ -260,6 +260,37 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
+    fun `unsafe identity row does not persist unprovenanced title aliases`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val names = FakeTitleNameObservationRepository()
+        val materializer = MaterializeCanonicalTitle(
+            repository = repository,
+            idFactory = { "uuid-unsafe-alias" },
+            clock = { 5000L },
+        )
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = materializer,
+            reportedChapterCountRepository = null,
+            clock = { 6000L },
+            titleNameObservationRepository = names,
+        )
+
+        interactor.execute(
+            CatalogItem(
+                provider = "mal",
+                providerId = "1",
+                title = "Native MAL title",
+                format = CatalogItemFormat.MANHWA,
+                titles = mapOf("en" to "Unprovenanced foreign title"),
+                externalIds = mapOf("mal" to "9"),
+            ),
+        )
+
+        names.values shouldBe emptyList()
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "1")
+    }
+
+    @Test
     fun `legacy merged row without provenance materializes only its native identity`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val materializer = MaterializeCanonicalTitle(repository)
