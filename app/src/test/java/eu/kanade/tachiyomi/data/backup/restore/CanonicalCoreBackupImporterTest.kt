@@ -387,6 +387,8 @@ class CanonicalCoreBackupImporterTest {
             createdAt = 1,
             updatedAt = 1,
             deletedAt = null,
+            coverAssetId = null,
+            pinnedOnHome = false,
         )
 
         shouldThrow<IllegalStateException> {
@@ -467,6 +469,9 @@ class CanonicalCoreBackupImporterTest {
             createdAt = 10,
             updatedAt = 20,
             deletedAt = null,
+            coverAssetId = null,
+            tileFormat = "WIDE",
+            hideTitle = false,
         )
         val core = coreWithCollectionsAndBindings().copy(
             collections = listOf(system) + coreWithCollectionsAndBindings().collections,
@@ -501,6 +506,8 @@ class CanonicalCoreBackupImporterTest {
             createdAt = collection.createdAt,
             updatedAt = collection.updatedAt,
             deletedAt = collection.deletedAt,
+            coverAssetId = null,
+            pinnedOnHome = false,
         )
     }
 
