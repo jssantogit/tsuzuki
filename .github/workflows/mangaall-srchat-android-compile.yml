@@ -1,0 +1,52 @@
+name: MangaALL — exact canonical Android compile and offline contracts
+on:
+  push:
+    branches: ['research/srchat-mangaall-android-compile-20261203']
+    paths:
+      - '.github/workflows/mangaall-srchat-android-compile.yml'
+      - '.github/scripts/run_canonical_v2_log_horizon_en_persistence.py'
+      - '.github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py'
+      - '.github/scripts/run_mangaall_frozen30_canonical_persistence.py'
+      - 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidence.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentityTest.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProviderTest.kt'
+permissions:
+  contents: read
+concurrency:
+  group: mangaall-srchat-android-compile
+  cancel-in-progress: false
+jobs:
+  offline-and-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Validate exact-case offline contracts
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --selftest
+          python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --selftest
+          python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
+          python3 .github/scripts/audit_mangadex_feng_shen_ji_title_pages.py --selftest
+      - name: Verify Kotlin format and Android instrumentation compilation
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh \
+            :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :core:common:spotlessKotlinCheck \
+            :domain:testDebugUnitTest \
+            --tests tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentityTest \
+            --tests tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidenceTest \
+            :app:testDebugUnitTest \
+            --tests eu.kanade.tachiyomi.data.tsuzuki.integration.KitsuIntegrationProviderTest \
+            :app:compileDebugAndroidTestKotlin --stacktrace
