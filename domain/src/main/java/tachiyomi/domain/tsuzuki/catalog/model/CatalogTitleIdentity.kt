@@ -2,7 +2,7 @@ package tachiyomi.domain.tsuzuki.catalog.model
 
 /**
  * Identity evidence used to find a title logo. Names are intentionally excluded:
- * a logo is only eligible when at least one supported provider identifier maps to Wikidata.
+ * a logo is eligible only when a supported provider identifier maps to Wikidata.
  */
 data class CatalogTitleIdentity(
     val format: CatalogItemFormat,
@@ -19,10 +19,10 @@ data class CatalogTitleIdentity(
         fun add(source: String, rawId: String) {
             val property = propertyFor(source) ?: return
             val id = rawId.trim().lowercase()
-            val valid = if (property == "P11149") {
-                MANGA_UPDATES_ID.matches(id)
-            } else {
-                NUMERIC_ID.matches(id)
+            val valid = when (property) {
+                "P11149" -> MANGA_UPDATES_ID.matches(id)
+                "P11348" -> SLUG_ID.matches(id)
+                else -> NUMERIC_ID.matches(id)
             }
             if (!valid) return
             val previous = values.putIfAbsent(property, id)
@@ -34,7 +34,7 @@ data class CatalogTitleIdentity(
 
         if (conflict) return null
         return values.entries
-            .sortedBy(Map.Entry<String, String>::key)
+            .sortedBy { it.key }
             .map { (property, id) -> ClearLogoExternalId(property, id) }
     }
 
@@ -62,6 +62,7 @@ data class CatalogTitleIdentity(
         )
         private val NUMERIC_ID = Regex("[1-9][0-9]*")
         private val MANGA_UPDATES_ID = Regex("[a-z0-9]{7}")
+        private val SLUG_ID = Regex("[a-z0-9-]+")
 
         private fun propertyFor(source: String): String? {
             val normalized = source.trim().lowercase()
@@ -72,6 +73,10 @@ data class CatalogTitleIdentity(
                 "anilist" -> "P8731"
                 "kitsu" -> "P11494"
                 "mangaupdates", "bakaupdates", "mu" -> "P11149"
+                "animeplanet" -> "P11348"
+                "ann", "animenewsnetwork" -> "P1984"
+                "mangabaka" -> "P14262"
+                "mangaseek" -> "P11515"
                 else -> null
             }
         }

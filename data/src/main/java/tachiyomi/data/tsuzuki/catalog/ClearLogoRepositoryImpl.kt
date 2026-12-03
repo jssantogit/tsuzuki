@@ -24,10 +24,13 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.ClearLogo
+import tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId
 import tachiyomi.domain.tsuzuki.catalog.repository.ClearLogoRepository
 import java.io.IOException
+import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
@@ -50,9 +53,9 @@ class ClearLogoRepositoryImpl(
             val cached = database.tsuzuki_clear_logo_cacheQueries
                 .getTsuzukiClearLogoCache(identityKey, ::mapCache)
                 .awaitAsOneOrNull()
-            if (cached != null && cached.expiresAt > now) return@withLock cached.logo()
+            if (cached != null && cached.expiresAt > now) return@withLock cached.logo
 
-            val stale = cached?.logo()
+            val stale = cached?.logo
             try {
                 val resolved = resolveLive(identity)
                 database.tsuzuki_clear_logo_cacheQueries.upsertTsuzukiClearLogoCache(
@@ -85,15 +88,12 @@ class ClearLogoRepositoryImpl(
         val logos = findWikidataLogos(wikidataId, identity) ?: return null
         for (logoUri in logos) {
             val fileTitle = parseCommonsFileTitle(logoUri) ?: continue
-            val candidate = fetchCommonsLogo(wikidataId, fileTitle)
-            if (candidate != null) return candidate
+            fetchCommonsLogo(wikidataId, fileTitle)?.let { return it }
         }
         return null
     }
 
-    private suspend fun findWikidataItem(
-        identifiers: List<tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId>,
-    ): String? {
+    private suspend fun findWikidataItem(identifiers: List<ClearLogoExternalId>): String? {
         val values = identifiers.joinToString("\n") { "(wdt:${it.propertyId} \"${it.value}\")" }
         val query = """
             SELECT DISTINCT ?item WHERE {
@@ -104,10 +104,7 @@ class ClearLogoRepositoryImpl(
             }
             LIMIT 50
         """.trimIndent()
-        val root = executeJson(
-            sparqlUrl(query),
-            accept = "application/sparql-results+json",
-        )
+        val root = executeJson(sparqlUrl(query), accept = "application/sparql-results+json")
         val qids = root.bindings()
             .mapNotNull { it["item"]?.value() }
             .mapNotNull(::wikidataIdFromUri)
@@ -120,7 +117,7 @@ class ClearLogoRepositoryImpl(
         identity: CatalogTitleIdentity,
     ): List<String>? {
         if (!WIKIDATA_ID.matches(wikidataId)) return null
-        val allowedTypes = allowedWikidataTypes(identity)
+        val allowedTypes = allowedWikidataTypes(identity.format)
         if (allowedTypes.isEmpty()) return null
         val values = allowedTypes.joinToString(" ") { "wd:$it" }
         val query = """
@@ -131,10 +128,7 @@ class ClearLogoRepositoryImpl(
             }
             LIMIT 12
         """.trimIndent()
-        val root = executeJson(
-            sparqlUrl(query),
-            accept = "application/sparql-results+json",
-        )
+        val root = executeJson(sparqlUrl(query), accept = "application/sparql-results+json")
         return root.bindings()
             .mapNotNull { it["logo"]?.value() }
             .distinct()
@@ -161,9 +155,7 @@ class ClearLogoRepositoryImpl(
             .addQueryParameter("cllimit", "max")
             .build()
         val root = executeJson(url, accept = "application/json")
-        val page = root["query"]?.jsonObject
-            ?.get("pages")?.jsonArray?.firstOrNull()?.jsonObject
-            ?: return null
+        val page = root["query"]?.jsonObject?.get("pages")?.jsonArray?.firstOrNull()?.jsonObject ?: return null
         if (page["missing"] != null) return null
         val imageInfo = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
         val metadata = imageInfo["extmetadata"]?.jsonObject ?: return null
@@ -177,33 +169,41 @@ class ClearLogoRepositoryImpl(
         val height = imageInfo["height"]?.jsonPrimitive?.intOrNull ?: return null
         val size = imageInfo["size"]?.jsonPrimitive?.longOrNull ?: return null
         if (width !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE || height !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE) return null
-        if (size !in 1..MAX_SOURCE_BYTES) return null
+        if (size <= 0L || size > MAX_SOURCE_BYTES) return null
 
-        val imageUrl = imageInfo["thumburl"].value()?.takeIf(::isTrustedThumbnailUrl) ?: return null
-        val licenseName = metadata.extValue("LicenseShortName")?.let(::normalizeLicense) ?: return null
-        val licenseUrl = metadata.extValue("LicenseUrl")?.takeIf(::isHttpsUrl)
+        val imageUrl = imageInfo["thumburl"].value()?.takeIf(ClearLogoMetadataPolicy::isTrustedThumbnailUrl)
+            ?: return null
+        val licenseName = metadata.extValue("LicenseShortName")?.let(ClearLogoMetadataPolicy::normalizeLicense)
+            ?: return null
+        val licenseUrl = metadata.extValue("LicenseUrl")?.takeIf(ClearLogoMetadataPolicy::isHttpsUrl)
         val attribution = metadata.extValue("Artist")
-            ?.let(::plainText)
+            ?.let(ClearLogoMetadataPolicy::plainText)
             ?.takeIf(String::isNotBlank)
-            ?: metadata.extValue("Credit")?.let(::plainText)?.takeIf(String::isNotBlank)
-        if (requiresAttribution(licenseName) && attribution.isNullOrBlank()) return null
+            ?: metadata.extValue("Credit")
+                ?.let(ClearLogoMetadataPolicy::plainText)
+                ?.takeIf(String::isNotBlank)
+        val attributionRequired = metadata.extValue("AttributionRequired")?.equals("true", ignoreCase = true) == true
+        if (
+            (ClearLogoMetadataPolicy.requiresAttribution(licenseName) || attributionRequired) &&
+            attribution.isNullOrBlank()
+        ) return null
+        if (ClearLogoMetadataPolicy.requiresAttribution(licenseName) && licenseUrl == null) return null
 
-        val description = metadata.extValue("ImageDescription")?.let(::plainText).orEmpty()
+        val description = metadata.extValue("ImageDescription")?.let(ClearLogoMetadataPolicy::plainText).orEmpty()
         val categories = page["categories"]?.jsonArray.orEmpty().mapNotNull { category ->
             category.jsonObject["title"]?.jsonPrimitive?.contentOrNull
         }
-        if (!hasMangaEvidence(description, categories)) return null
+        if (!ClearLogoMetadataPolicy.hasMangaEvidence(description, categories)) return null
 
         val restrictions = metadata.extValue("Restrictions").orEmpty()
         val trademarkNotice = restrictions.contains("trademark", ignoreCase = true) ||
             categories.any { it.contains("with trademark", ignoreCase = true) }
-        val sourcePage = commonsFilePage(fileTitle)
 
         return ClearLogo(
             wikidataId = wikidataId,
             fileTitle = fileTitle,
             imageUrl = imageUrl,
-            sourcePage = sourcePage,
+            sourcePage = commonsFilePage(fileTitle),
             licenseName = licenseName,
             licenseUrl = licenseUrl,
             attribution = attribution,
@@ -230,38 +230,42 @@ class ClearLogoRepositoryImpl(
         .addQueryParameter("format", "json")
         .build()
 
-    private fun allowedWikidataTypes(identity: CatalogTitleIdentity): Set<String> = when (identity.format) {
-        tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA -> setOf(
+    private fun allowedWikidataTypes(format: CatalogItemFormat): Set<String> = when (format) {
+        CatalogItemFormat.MANGA -> setOf(
             "Q8274",
             "Q21198342",
             "Q21202185",
             "Q114830535",
             "Q470137",
-        )
-        tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.ONE_SHOT -> setOf("Q21202185", "Q8274")
-        tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANHWA -> setOf("Q74262765", "Q562214")
-        tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANHUA -> setOf(
+            "Q74262765",
+            "Q562214",
             "Q754669",
             "Q137637896",
             "Q133863495",
             "Q137644978",
+            "Q7978994",
         )
-        tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.DOUJIN -> setOf("Q8274", "Q21202185")
-        tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.WEBTOON -> setOf("Q7978994")
+        CatalogItemFormat.ONE_SHOT -> setOf("Q21202185", "Q8274")
+        CatalogItemFormat.MANHWA -> setOf("Q74262765", "Q562214")
+        CatalogItemFormat.MANHUA -> setOf("Q754669", "Q137637896", "Q133863495", "Q137644978")
+        CatalogItemFormat.DOUJIN -> setOf("Q8274", "Q21202185")
+        CatalogItemFormat.WEBTOON -> setOf("Q7978994")
         else -> emptySet()
     }
 
     private fun parseCommonsFileTitle(uri: String): String? {
-        val parsed = runCatching { java.net.URI(uri) }.getOrNull() ?: return null
+        val parsed = runCatching { URI(uri) }.getOrNull() ?: return null
         if (parsed.host !in setOf("commons.wikimedia.org", "www.wikimedia.org")) return null
         val rawPath = parsed.rawPath ?: return null
         val prefix = "/wiki/Special:FilePath/"
         if (!rawPath.startsWith(prefix)) return null
         val encoded = rawPath.removePrefix(prefix)
         if (encoded.isBlank()) return null
-        return URLDecoder.decode(encoded.replace("+", "%2B"), StandardCharsets.UTF_8)
-            .replace('_', ' ')
-            .takeIf(String::isNotBlank)
+        return runCatching {
+            URLDecoder.decode(encoded.replace("+", "%2B"), StandardCharsets.UTF_8)
+                .replace('_', ' ')
+                .takeIf(String::isNotBlank)
+        }.getOrNull()
     }
 
     private fun mapCache(
@@ -278,7 +282,6 @@ class ClearLogoRepositoryImpl(
         checkedAt: Long,
         expiresAt: Long,
     ) = CachedClearLogo(
-        identityKey = identityKey,
         status = status,
         logo = if (
             status == STATUS_FOUND && wikidataId != null && fileTitle != null &&
@@ -302,14 +305,11 @@ class ClearLogoRepositoryImpl(
     )
 
     private data class CachedClearLogo(
-        val identityKey: String,
         val status: String,
         val logo: ClearLogo?,
         val checkedAt: Long,
         val expiresAt: Long,
-    ) {
-        fun logo(): ClearLogo? = logo
-    }
+    )
 
     private fun JsonObject.bindings(): JsonArray = this["results"]?.jsonObject
         ?.get("bindings")?.jsonArray ?: JsonArray(emptyList())
@@ -322,44 +322,6 @@ class ClearLogoRepositoryImpl(
 
     private fun wikidataIdFromUri(uri: String): String? =
         uri.substringAfterLast("/entity/", "").takeIf(WIKIDATA_ID::matches)
-
-    private fun normalizeLicense(value: String): String? {
-        val normalized = plainText(value).uppercase().replace("CREATIVE COMMONS", "CC")
-            .replace(Regex("\\s+"), " ").trim()
-        if (normalized == "PUBLIC DOMAIN" || normalized == "PUBLIC DOMAIN MARK") return "Public domain"
-        if (normalized.startsWith("CC0")) return "CC0"
-        return normalized.takeIf { LICENSE_PATTERN.matches(it) }
-    }
-
-    private fun requiresAttribution(licenseName: String): Boolean =
-        licenseName.startsWith("CC BY", ignoreCase = true)
-
-    private fun hasMangaEvidence(description: String, categories: List<String>): Boolean {
-        val mangaEvidence = MANGA_EVIDENCE.containsMatchIn(description) ||
-            categories.any(MANGA_EVIDENCE::containsMatchIn)
-        if (!mangaEvidence) return false
-        val descriptionIsAnimeOnly = description.contains("anime", ignoreCase = true) &&
-            !MANGA_EVIDENCE.containsMatchIn(description)
-        return !descriptionIsAnimeOnly
-    }
-
-    private fun plainText(value: String): String = value
-        .replace(Regex("<[^>]*>"), " ")
-        .replace("&nbsp;", " ", ignoreCase = true)
-        .replace("&amp;", "&", ignoreCase = true)
-        .replace("&quot;", "\"", ignoreCase = true)
-        .replace("&#39;", "'", ignoreCase = true)
-        .replace(Regex("\\s+"), " ")
-        .trim()
-
-    private fun isTrustedThumbnailUrl(value: String): Boolean = runCatching {
-        val url = value.toHttpUrl()
-        url.isHttps && url.host in setOf("upload.wikimedia.org", "thumb.wikimedia.org")
-    }.getOrDefault(false)
-
-    private fun isHttpsUrl(value: String): Boolean = runCatching {
-        value.toHttpUrl().isHttps
-    }.getOrDefault(false)
 
     private fun commonsFilePage(fileTitle: String): String = "https://commons.wikimedia.org/"
         .toHttpUrl()
@@ -376,15 +338,13 @@ class ClearLogoRepositoryImpl(
         const val NEGATIVE_TTL_MILLIS = 14L * 24 * 60 * 60 * 1000
         const val REQUEST_TIMEOUT_MILLIS = 12_000L
         const val THUMBNAIL_WIDTH = 1280
-        const val MAX_LOGO_CANDIDATES = 4
+        const val MAX_LOGO_CANDIDATES = 8
         const val MIN_LOGO_WIDTH = 120
         const val MIN_LOGO_HEIGHT = 30
         const val MAX_IMAGE_SIDE = 10_000
         const val MAX_SOURCE_BYTES = 20_000_000L
         const val USER_AGENT = "Tsuzuki/1.0 (https://github.com/jssantogit/tsuzuki)"
         val WIKIDATA_ID = Regex("Q[1-9][0-9]*")
-        val LICENSE_PATTERN = Regex("CC BY(?:-SA)? (?:2\\.0|2\\.5|3\\.0|4\\.0)")
-        val MANGA_EVIDENCE = Regex("\\b(manga|manhwa|manhua|webtoon)\\b", RegexOption.IGNORE_CASE)
         val ALLOWED_SOURCE_MIME_TYPES = setOf("image/svg+xml", "image/png", "image/webp")
         val ALLOWED_THUMBNAIL_MIME_TYPES = setOf("image/png", "image/webp")
         val wikidataEndpoint = "https://query-next.wikidata.org/sparql".toHttpUrl()

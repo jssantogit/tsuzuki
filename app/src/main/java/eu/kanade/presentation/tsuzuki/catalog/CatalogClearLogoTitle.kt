@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -28,15 +29,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.testTag
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import kotlinx.coroutines.CancellationException
 import mihon.app.di.appGraph
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.ClearLogo
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun CatalogClearLogoTitle(
@@ -74,13 +74,14 @@ internal fun CatalogClearLogoTitle(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        val resolvedLogo = logo
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            if (logo != null) {
+            if (resolvedLogo != null) {
                 AsyncImage(
-                    model = logo.imageUrl,
+                    model = resolvedLogo.imageUrl,
                     contentDescription = title,
                     modifier = Modifier.fillMaxWidth(0.85f).height(imageHeight)
                         .alpha(if (loaded) 1f else 0f),
@@ -104,7 +105,6 @@ internal fun CatalogClearLogoTitle(
             }
         }
 
-        val resolvedLogo = logo
         if (loaded && resolvedLogo != null) {
             val licenseLabel = if (resolvedLogo.licenseName.equals("Public domain", ignoreCase = true)) {
                 stringResource(MR.strings.tsuzuki_clearlogo_public_domain)

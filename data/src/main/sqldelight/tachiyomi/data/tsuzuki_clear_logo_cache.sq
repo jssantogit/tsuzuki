@@ -13,6 +13,9 @@ CREATE TABLE tsuzuki_clear_logo_cache(
     expires_at INTEGER NOT NULL
 );
 
+CREATE INDEX tsuzuki_clear_logo_cache_expiry_index
+ON tsuzuki_clear_logo_cache(expires_at);
+
 getTsuzukiClearLogoCache:
 SELECT *
 FROM tsuzuki_clear_logo_cache
@@ -60,7 +63,3 @@ ON CONFLICT(identity_key) DO UPDATE SET
     trademark_notice = excluded.trademark_notice,
     checked_at = excluded.checked_at,
     expires_at = excluded.expires_at;
-
-deleteExpiredTsuzukiClearLogoCache:
-DELETE FROM tsuzuki_clear_logo_cache
-WHERE expires_at < :now;

@@ -1,0 +1,52 @@
+package eu.kanade.tachiyomi.data.tsuzuki.catalog
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import mihon.app.di.appGraph
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
+
+@RunWith(AndroidJUnit4::class)
+class ClearLogoLiveInstrumentedTest {
+
+    @Test
+    fun resolvesTheExactMangaIdentityAndVerifiesItsCommonsAsset() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val identity = CatalogTitleIdentity(
+            format = CatalogItemFormat.MANGA,
+            provider = "anilist",
+            providerId = "30011",
+            externalIds = mapOf("mal" to "11"),
+        )
+
+        val logo = context.appGraph.resolveClearLogo.execute(identity)
+
+        assertNotNull("Naruto manga should resolve through its Wikidata identifiers", logo)
+        requireNotNull(logo).let {
+            assertEquals("Q114963866", it.wikidataId)
+            assertEquals("Naruto logo.svg", it.fileTitle)
+            assertEquals("Public domain", it.licenseName)
+            assertTrue(it.imageUrl.startsWith("https://upload.wikimedia.org/"))
+            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+            assertTrue(it.attribution.orEmpty().isNotBlank())
+        }
+    }
+
+    @Test
+    fun unsupportedNovelFormatNeverReturnsAClearLogo() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = context.appGraph.resolveClearLogo.execute(
+            CatalogTitleIdentity(
+                format = CatalogItemFormat.NOVEL,
+                externalIds = mapOf("mal" to "11"),
+            ),
+        )
+        assertEquals(null, result)
+    }
+}
