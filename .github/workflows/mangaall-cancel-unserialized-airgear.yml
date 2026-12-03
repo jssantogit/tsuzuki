@@ -1,0 +1,26 @@
+name: MangaALL — cancel superseded unserialized Air Gear run
+on:
+  push:
+    branches: ['research/srchat-airgear-ptbr-mal-live-20261203']
+    paths: ['.github/workflows/mangaall-cancel-unserialized-airgear.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cancel:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Cancel the earlier unsynchronized run before the gated rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --method POST repos/$GH_REPO/actions/runs/47031225064/cancel
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            status=$(gh api repos/$GH_REPO/actions/runs/47031225064 --jq .status)
+            if [ "$status" = "completed" ]; then exit 0; fi
+            sleep 5
+          done
+          echo "The superseded run did not reach a terminal state" >&2
+          exit 1

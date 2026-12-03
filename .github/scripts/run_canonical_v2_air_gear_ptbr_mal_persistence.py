@@ -187,7 +187,7 @@ def stage():
     candidate["catalog"]=OWNER
     candidate["creatorNames"]=["Oh!great"]
     # The fixed cohort's creator digests are retained; only the diagnostic
-    # catalog namespace is replaced by the explicit MangaDex Kitsu crosswalk.
+    # catalog namespace is replaced by the explicit MangaDex MAL crosswalk.
     receipt=dict(index=INDEX,catalog=OWNER,identityDigest=OWNER_DIGEST,
                  creatorDigests=candidate["creatorDigests"])
     plan["works"]=[candidate if r["index"]==INDEX else dict(index=r["index"],eligible=False)

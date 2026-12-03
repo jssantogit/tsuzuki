@@ -1,4 +1,4 @@
-name: Canonical V2 — Air Gear PT-BR exact SQLite and Reader restart
+name: MangaALL — Air Gear PT-BR MAL/MangaDex SQLite and Reader gate
 on:
   push:
     branches: ['research/srchat-airgear-ptbr-mal-live-20261203']
@@ -20,6 +20,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Require compile gate and serialize live provider requests
+        run: |
+          set -euo pipefail
+          gh run watch 47030429197 --exit-status
+          gh api repos/$GH_REPO/actions/runs/47030429197 | jq -e '.head_sha=="b98d2a7ac478eeb64c5dffae88c29b52ad1718a9" and .status=="completed" and .conclusion=="success"'
+          gh run watch 47030603184
+          gh api repos/$GH_REPO/actions/runs/47030603184 | jq -e '.status=="completed"'
       - name: Verify immutable Air Gear, PT-BR and frozen plan evidence
         run: |
           set -euo pipefail
