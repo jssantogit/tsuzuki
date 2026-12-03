@@ -22,6 +22,7 @@ data class CatalogTitleIdentity(
             val valid = when (property) {
                 "P11149" -> MANGA_UPDATES_ID.matches(id)
                 "P11348" -> SLUG_ID.matches(id)
+                "P5849" -> DIGIT_ID.matches(id)
                 else -> NUMERIC_ID.matches(id)
             }
             if (!valid) return
@@ -63,17 +64,22 @@ data class CatalogTitleIdentity(
         private val NUMERIC_ID = Regex("[1-9][0-9]*")
         private val MANGA_UPDATES_ID = Regex("[a-z0-9]{7}")
         private val SLUG_ID = Regex("[a-z0-9-]+")
+        private val DIGIT_ID = Regex("[0-9]+")
 
         private fun propertyFor(source: String): String? {
             val normalized = source.trim().lowercase()
                 .substringAfterLast('.')
                 .filter(Char::isLetterOrDigit)
             return when (normalized) {
-                "mal", "myanimelist" -> "P4087"
+                "mal", "myanimelist", "shikimori" -> "P4087"
                 "anilist" -> "P8731"
                 "kitsu" -> "P11494"
                 "mangaupdates", "bakaupdates", "mu" -> "P11149"
                 "animeplanet" -> "P11348"
+                "bangumi", "bgm", "bgmtv" -> "P5732"
+                "animeclick" -> "P5849"
+                "bookwalker", "bookwalkerglobal" -> "P11363"
+                "bookwalkerjp" -> "P11259"
                 "ann", "animenewsnetwork" -> "P1984"
                 "mangabaka" -> "P14262"
                 "mangaseek" -> "P11515"

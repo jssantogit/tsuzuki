@@ -11,6 +11,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -53,6 +54,7 @@ class ClearLogoRepositoryImpl(
 
     private val client = network.client
     private val lookupMutex = Mutex()
+    private var lastMetadataRequestAt = 0L
     private val assetDirectory = File(context.noBackupFilesDir, "tsuzuki/clear-logos").apply {
         if (!exists() && !mkdirs()) throw IOException("Unable to create ClearLogo asset directory")
     }
@@ -66,7 +68,7 @@ class ClearLogoRepositoryImpl(
                 .awaitAsOneOrNull()
             val cachedLogo = cached?.logo?.takeIf { isStoredAsset(it.imagePath) }
             if (cached != null && cached.expiresAt > now) {
-                if (cached.status == STATUS_NOT_FOUND) return@withLock null
+                if (cached.status == STATUS_NOT_FOUND || cached.status == STATUS_ERROR) return@withLock null
                 if (cachedLogo != null) {
                     File(cachedLogo.imagePath).setLastModified(now)
                     return@withLock cachedLogo
@@ -75,18 +77,10 @@ class ClearLogoRepositoryImpl(
 
             try {
                 val resolved = resolveLive(identity)
-                database.tsuzuki_clear_logo_cacheQueries.upsertTsuzukiClearLogoCache(
+                persistCache(
                     identityKey = identityKey,
                     status = if (resolved == null) STATUS_NOT_FOUND else STATUS_FOUND,
-                    wikidataId = resolved?.wikidataId,
-                    fileTitle = resolved?.fileTitle,
-                    imagePath = resolved?.imagePath,
-                    sourceImageUrl = resolved?.sourceImageUrl,
-                    sourcePage = resolved?.sourcePage,
-                    licenseName = resolved?.licenseName,
-                    licenseUrl = resolved?.licenseUrl,
-                    attribution = resolved?.attribution,
-                    trademarkNotice = resolved?.trademarkNotice ?: false,
+                    logo = resolved,
                     checkedAt = now,
                     expiresAt = now + if (resolved == null) NEGATIVE_TTL_MILLIS else POSITIVE_TTL_MILLIS,
                 )
@@ -94,6 +88,13 @@ class ClearLogoRepositoryImpl(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                persistCache(
+                    identityKey = identityKey,
+                    status = if (cachedLogo == null) STATUS_ERROR else STATUS_STALE,
+                    logo = cachedLogo,
+                    checkedAt = now,
+                    expiresAt = now + TRANSIENT_ERROR_TTL_MILLIS,
+                )
                 cachedLogo
             }
         }
@@ -114,6 +115,8 @@ class ClearLogoRepositoryImpl(
     private suspend fun findWikidataItem(identifiers: List<ClearLogoExternalId>): String? {
         val values = identifiers.joinToString("\n") { "(wdt:${it.propertyId} \"${it.value}\")" }
         val query = """
+            PREFIX wd: <http://www.wikidata.org/entity/>
+            PREFIX wdt: <http://www.wikidata.org/prop/direct/>
             SELECT DISTINCT ?item ?property ?externalId WHERE {
               VALUES (?property ?externalId) {
                 $values
@@ -142,6 +145,8 @@ class ClearLogoRepositoryImpl(
         if (allowedTypes.isEmpty()) return null
         val values = allowedTypes.joinToString(" ") { "wd:$it" }
         val query = """
+            PREFIX wd: <http://www.wikidata.org/entity/>
+            PREFIX wdt: <http://www.wikidata.org/prop/direct/>
             SELECT DISTINCT ?logo WHERE {
               wd:$wikidataId wdt:P31 ?type ;
                 wdt:P154 ?logo .
@@ -214,7 +219,7 @@ class ClearLogoRepositoryImpl(
         val categories = page["categories"]?.jsonArray.orEmpty().mapNotNull { category ->
             category.jsonObject["title"]?.jsonPrimitive?.contentOrNull
         }
-        if (!ClearLogoMetadataPolicy.hasMangaEvidence(description, categories)) return null
+        if (!ClearLogoMetadataPolicy.isNotAnimeOnly(description, categories)) return null
 
         val asset = downloadAndPersistThumbnail(thumbnailUrl, thumbnailMime) ?: return null
         val restrictions = metadata.extValue("Restrictions").orEmpty()
@@ -235,6 +240,7 @@ class ClearLogoRepositoryImpl(
     }
 
     private suspend fun executeJson(url: HttpUrl, accept: String): JsonObject = withTimeout(REQUEST_TIMEOUT_MILLIS) {
+        throttleMetadataRequests()
         val request = Request.Builder()
             .url(url)
             .get()
@@ -346,6 +352,37 @@ class ClearLogoRepositoryImpl(
             val length = file.length()
             if (file.delete()) total -= length
         }
+    }
+
+    private suspend fun throttleMetadataRequests() {
+        val elapsed = System.currentTimeMillis() - lastMetadataRequestAt
+        val wait = MIN_METADATA_REQUEST_INTERVAL_MILLIS - elapsed
+        if (wait > 0) delay(wait)
+        lastMetadataRequestAt = System.currentTimeMillis()
+    }
+
+    private suspend fun persistCache(
+        identityKey: String,
+        status: String,
+        logo: ClearLogo?,
+        checkedAt: Long,
+        expiresAt: Long,
+    ) {
+        database.tsuzuki_clear_logo_cacheQueries.upsertTsuzukiClearLogoCache(
+            identityKey = identityKey,
+            status = status,
+            wikidataId = logo?.wikidataId,
+            fileTitle = logo?.fileTitle,
+            imagePath = logo?.imagePath,
+            sourceImageUrl = logo?.sourceImageUrl,
+            sourcePage = logo?.sourcePage,
+            licenseName = logo?.licenseName,
+            licenseUrl = logo?.licenseUrl,
+            attribution = logo?.attribution,
+            trademarkNotice = logo?.trademarkNotice ?: false,
+            checkedAt = checkedAt,
+            expiresAt = expiresAt,
+        )
     }
 
     private fun sparqlUrl(query: String): HttpUrl = wikidataEndpoint.newBuilder()
@@ -461,8 +498,12 @@ class ClearLogoRepositoryImpl(
     private companion object {
         const val STATUS_FOUND = "FOUND"
         const val STATUS_NOT_FOUND = "NOT_FOUND"
+        const val STATUS_ERROR = "ERROR"
+        const val STATUS_STALE = "STALE"
         const val POSITIVE_TTL_MILLIS = 30L * 24 * 60 * 60 * 1000
         const val NEGATIVE_TTL_MILLIS = 14L * 24 * 60 * 60 * 1000
+        const val TRANSIENT_ERROR_TTL_MILLIS = 5L * 60 * 1000
+        const val MIN_METADATA_REQUEST_INTERVAL_MILLIS = 1_000L
         const val REQUEST_TIMEOUT_MILLIS = 12_000L
         const val THUMBNAIL_WIDTH = 1280
         const val MAX_LOGO_CANDIDATES = 4

@@ -27,16 +27,17 @@ class ClearLogoMetadataPolicyTest {
 
     @Test
     fun `manga descriptions or categories are required and anime-only logos are rejected`() {
-        ClearLogoMetadataPolicy.hasMangaEvidence("The logo of a Japanese manga series", emptyList()) shouldBe true
-        ClearLogoMetadataPolicy.hasMangaEvidence("", listOf("Category:1999 manga logos")) shouldBe true
-        ClearLogoMetadataPolicy.hasMangaEvidence(
+        ClearLogoMetadataPolicy.isNotAnimeOnly("The logo of a Japanese manga series", emptyList()) shouldBe true
+        ClearLogoMetadataPolicy.isNotAnimeOnly("", listOf("Category:1999 manga logos")) shouldBe true
+        ClearLogoMetadataPolicy.isNotAnimeOnly(
             "Logo for an anime television series",
             listOf("Category:Anime logos"),
         ) shouldBe false
-        ClearLogoMetadataPolicy.hasMangaEvidence(
+        ClearLogoMetadataPolicy.isNotAnimeOnly(
             "Logo for an anime television series",
             listOf("Category:1999 manga logos"),
-        ) shouldBe false
+        ) shouldBe true
+        ClearLogoMetadataPolicy.isNotAnimeOnly("", emptyList()) shouldBe true
     }
 
     @Test

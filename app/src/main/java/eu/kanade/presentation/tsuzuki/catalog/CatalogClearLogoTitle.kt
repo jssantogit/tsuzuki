@@ -30,8 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import java.io.File
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import mihon.app.di.appGraph
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity

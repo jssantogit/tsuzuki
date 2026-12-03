@@ -143,6 +143,7 @@ object SettingsAppearanceScreen : SearchableSettings {
             ),
         )
     }
+
     @Composable
     private fun getCatalogGroup(
         uiPreferences: UiPreferences,

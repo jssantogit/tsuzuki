@@ -1,3 +1,4 @@
+-- Persistent cache for verified logo metadata and private local image assets.
 CREATE TABLE tsuzuki_clear_logo_cache(
     identity_key TEXT NOT NULL PRIMARY KEY,
     status TEXT NOT NULL,

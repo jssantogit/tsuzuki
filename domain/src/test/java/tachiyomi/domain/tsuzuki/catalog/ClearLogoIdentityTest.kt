@@ -45,12 +45,22 @@ class ClearLogoIdentityTest {
                 "ann" to "1598",
                 "mangabaka" to "270",
                 "mangaseek" to "14516",
+                "bangumi" to "12345",
+                "animeclick" to "11470",
+                "bookwalker" to "89094",
+                "bookwalkerjp" to "4214",
+                "shikimori" to "11",
             ),
         ).clearLogoIdentifiers() shouldBe listOf(
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11259", "4214"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11348", "naruto"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11363", "89094"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11515", "14516"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P14262", "270"),
             tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P1984", "1598"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P4087", "11"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P5732", "12345"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P5849", "11470"),
         )
     }
 

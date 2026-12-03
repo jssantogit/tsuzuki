@@ -19,11 +19,11 @@ internal object ClearLogoMetadataPolicy {
 
     fun requiresAttribution(licenseName: String): Boolean = licenseName.startsWith("CC BY", ignoreCase = true)
 
-    fun hasMangaEvidence(description: String, categories: List<String>): Boolean {
-        val descriptionEvidence = mangaEvidence.containsMatchIn(description)
-        val categoryEvidence = categories.any(mangaEvidence::containsMatchIn)
-        if (!descriptionEvidence && !categoryEvidence) return false
-        return !description.contains("anime", ignoreCase = true) || descriptionEvidence
+    fun isNotAnimeOnly(description: String, categories: List<String>): Boolean {
+        val evidence = "$description ${categories.joinToString(" ")}" 
+        val mentionsAnime = evidence.contains("anime", ignoreCase = true)
+        val mentionsManga = mangaEvidence.containsMatchIn(evidence)
+        return !mentionsAnime || mentionsManga
     }
 
     fun isTrustedThumbnailUrl(value: String): Boolean = runCatching {
