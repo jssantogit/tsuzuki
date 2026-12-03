@@ -206,7 +206,7 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
  * Removes repeated appearances of a corroborated work from later Discover shelves.
  *
  * Sections are processed in display order, so the first occurrence wins. This is a
- * presentation-only projection: provider IDs are never inferred, and known format
+ * presentation-only projection: provider IDs are never inferred, and known format/date
  * conflicts or contradictory external IDs keep their candidates separate.
  */
 fun deduplicateCatalogItemsAcrossSections(
@@ -242,8 +242,15 @@ fun deduplicateCatalogItemsAcrossSections(
             val knownFormats = items.map { it.format }
                 .filter { it != CatalogItemFormat.UNKNOWN }
                 .distinct()
-            if (verifiedGroupId == null || knownFormats.size > 1) {
-                // A verified crosswalk cannot erase a known Manga/Novel/etc. distinction.
+            val knownYears = items.mapNotNull { item ->
+                item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
+            }.distinct()
+            val knownFullDates = items.mapNotNull { item ->
+                item.startDate?.takeIf(DISCOVER_FULL_DATE::matches)
+            }.distinct()
+            val publicationConflict = knownYears.size > 1 || knownFullDates.size > 1
+            if (verifiedGroupId == null || knownFormats.size > 1 || publicationConflict) {
+                // A verified crosswalk cannot erase known format or publication-date conflicts.
                 sourceIds.forEach { sourceId -> groupBySourceId[sourceId] = nextGroupId++ }
             } else {
                 sourceIds.forEach { sourceId -> groupBySourceId[sourceId] = verifiedGroupId }
@@ -262,6 +269,8 @@ fun deduplicateCatalogItemsAcrossSections(
         }
     }
 }
+
+private val DISCOVER_FULL_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
