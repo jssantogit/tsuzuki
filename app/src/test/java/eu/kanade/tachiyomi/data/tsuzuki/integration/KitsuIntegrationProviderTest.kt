@@ -1,16 +1,16 @@
 package eu.kanade.tachiyomi.data.tsuzuki.integration
 
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
-import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorResponse
-import eu.kanade.tachiyomi.data.track.kitsu.requireCreditsOrThrow
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorResponse
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaCredits
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffConnection
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
+import eu.kanade.tachiyomi.data.track.kitsu.requireCreditsOrThrow
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPoster
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPosters
@@ -416,17 +416,33 @@ class KitsuIntegrationProviderTest {
     @Test
     fun `kitsu GraphQL envelope never accepts partial data when errors are present`() {
         val partial = Json.decodeFromString<KitsuPublicCreatorResponse>(
-            """{"data":{"findMangaById":null},"errors":[{"message":"Denied","extensions":{"code":"FORBIDDEN"}}]}""",
+            """
+                {
+                  "data": {"findMangaById": null},
+                  "errors": [
+                    {"message": "Denied", "extensions": {"code": "FORBIDDEN"}}
+                  ]
+                }
+            """.trimIndent(),
         )
         partial.errors.size shouldBe 1
         val accessFailure = runCatching { partial.requireCreditsOrThrow() }.exceptionOrNull()
-        (accessFailure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.ACCESS_STOP
+        (accessFailure as? KitsuPublicCreatorFailure)?.kind shouldBe
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
 
         val rateLimited = Json.decodeFromString<KitsuPublicCreatorResponse>(
-            """{"data":{"findMangaById":null},"errors":[{"message":"Busy","extensions":{"statusCode":429}}]}""",
+            """
+                {
+                  "data": {"findMangaById": null},
+                  "errors": [
+                    {"message": "Busy", "extensions": {"statusCode": 429}}
+                  ]
+                }
+            """.trimIndent(),
         )
         val rateFailure = runCatching { rateLimited.requireCreditsOrThrow() }.exceptionOrNull()
-        (rateFailure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.RATE_LIMITED
+        (rateFailure as? KitsuPublicCreatorFailure)?.kind shouldBe
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
     }
 
     @Test
