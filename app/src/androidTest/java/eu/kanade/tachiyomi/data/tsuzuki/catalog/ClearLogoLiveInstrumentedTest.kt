@@ -102,5 +102,4 @@ class ClearLogoLiveInstrumentedTest {
         }
         assertTrue("Appearance preference is restored for subsequent tests", preference.get())
     }
-
 }
