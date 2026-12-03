@@ -269,11 +269,11 @@ class ClearLogoRepositoryImpl(
                 val output = ByteArrayOutputStream()
                 body.byteStream().use { input ->
                     val buffer = ByteArray(8192)
-                    var total = 0
+                    var total = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        total += count
+                        total += count.toLong()
                         if (total > MAX_ASSET_BYTES) throw IOException("ClearLogo image exceeds size limit")
                         output.write(buffer, 0, count)
                     }
@@ -283,7 +283,7 @@ class ClearLogoRepositoryImpl(
         }
 
     private fun persistThumbnail(bytes: ByteArray, mime: String): File? {
-        if (bytes.isEmpty() || bytes.size > MAX_ASSET_BYTES) return null
+        if (bytes.isEmpty() || bytes.size.toLong() > MAX_ASSET_BYTES) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (
@@ -339,8 +339,8 @@ class ClearLogoRepositoryImpl(
         val files = assetDirectory.listFiles()
             ?.filter { it.isFile && it.extension in ASSET_EXTENSIONS }
             .orEmpty()
-        var total = files.sumOf(File::length)
-        for (file in files.sortedBy(File::lastModified)) {
+        var total = files.sumOf { it.length() }
+        for (file in files.sortedBy { it.lastModified() }) {
             if (total <= MAX_ASSET_CACHE_BYTES) break
             if (file == keep) continue
             val length = file.length()
