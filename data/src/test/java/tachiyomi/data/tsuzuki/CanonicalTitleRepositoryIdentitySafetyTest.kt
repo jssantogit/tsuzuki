@@ -73,7 +73,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
     fun `two persisted owners cannot be joined through a third provider identity`() = runBlocking<Unit> {
         val mal = seed("mal-title", "One Piece", "mal", "1")
         val kitsu = seed("kitsu-title", "Different work", "kitsu", "2")
-        val materializer = materializer("anilist-title")
+        val materializer = materializer()
 
         val result = materializer.fromCatalog(
             displayTitle = "AniList result",
@@ -82,10 +82,11 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
             externalIds = mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "4"),
         )
 
-        result.id shouldBe "anilist-title"
+        result.id shouldNotBe mal.id
+        result.id shouldNotBe kitsu.id
         repository.getByExternalIdentity("mal", "1") shouldBe mal
         repository.getByExternalIdentity("kitsu", "2") shouldBe kitsu
-        repository.getByExternalIdentity("anilist", "3")?.id shouldBe "anilist-title"
+        repository.getByExternalIdentity("anilist", "3")?.id shouldBe result.id
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
         repository.getExternalIdentities("anilist-title").map { it.provider to it.externalId } shouldBe
             listOf("anilist" to "3")
@@ -95,7 +96,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
     fun `existing primary identity wins without absorbing a foreign owner`() = runBlocking<Unit> {
         val primary = seed("mal-title", "One Piece", "mal", "1")
         val foreign = seed("kitsu-title", "Different work", "kitsu", "2")
-        val result = materializer("unused").fromCatalog(
+        val result = materializer().fromCatalog(
             displayTitle = "Updated title",
             provider = "mal",
             externalId = "1",
@@ -145,7 +146,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
     @Test
     fun `concurrent provider claims for the same external work converge atomically`() = runBlocking<Unit> {
         val anilist = materializer("anilist-title")
-        val kitsu = materializer("kitsu-title")
+        val kitsu = materializer()
 
         val results = coroutineScope {
             listOf(
@@ -179,13 +180,13 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
 
     @Test
     fun `two native works cannot claim the same persisted foreign id`() = runBlocking<Unit> {
-        val first = materializer("anilist-one").fromCatalog(
+        val first = materializer().fromCatalog(
             displayTitle = "First AniList work",
             provider = "anilist",
             externalId = "1",
             externalIds = mapOf("mal" to "5"),
         )
-        val second = materializer("anilist-two").fromCatalog(
+        val second = materializer().fromCatalog(
             displayTitle = "Second AniList work",
             provider = "anilist",
             externalId = "2",
@@ -220,8 +221,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         )
     }
 
-    private fun materializer(id: String): MaterializeCanonicalTitle =
-        MaterializeCanonicalTitle(repository, { id }, { 10L })
+    private fun materializer(): MaterializeCanonicalTitle = MaterializeCanonicalTitle(repository)
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {
         "aarch64", "arm64" -> "aarch64"
