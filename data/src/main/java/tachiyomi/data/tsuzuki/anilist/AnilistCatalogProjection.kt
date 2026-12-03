@@ -10,8 +10,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 /**
- * Offline research boundary, deliberately not registered in the integration graph.
- * No client, transport, persistence, OAuth or dependency on the retired tracker.
+ * Pure projection from public AniList bibliographic observations into the shared catalog model.
+ * Transport, rate limiting and user/account data remain outside this boundary.
  */
 data class AnilistMediaObservation(
     val id: Int,
