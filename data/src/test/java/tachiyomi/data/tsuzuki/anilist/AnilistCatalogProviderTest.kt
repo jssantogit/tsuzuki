@@ -239,6 +239,30 @@ class AnilistCatalogProviderTest {
     }
 
     @Test
+    fun `pagination caps the final page at the documented traversal depth`() = runTest {
+        val client = FakeAnilistGraphqlClient(pageResponse(media(), currentPage = 100))
+        val provider = AnilistCatalogProvider(client, json)
+
+        val page = provider.search(CatalogQuery(offset = 4_950, limit = 50)).getOrThrow()
+
+        client.lastVariables["page"]?.jsonPrimitive?.content shouldBe "100"
+        page.items.size shouldBe 1
+        page.hasNextPage shouldBe false
+    }
+
+    @Test
+    fun `pagination does not request a page beyond the documented traversal depth`() = runTest {
+        val client = FakeAnilistGraphqlClient(pageResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+
+        val page = provider.search(CatalogQuery(offset = 5_000, limit = 50)).getOrThrow()
+
+        page.items shouldBe emptyList()
+        page.hasNextPage shouldBe false
+        client.callCount shouldBe 0
+    }
+
+    @Test
     fun `pagination rejects unaligned offsets and page sizes above the API maximum`() = runTest {
         val client = FakeAnilistGraphqlClient(pageResponse(media()))
         val provider = AnilistCatalogProvider(client, json)
@@ -252,7 +276,11 @@ class AnilistCatalogProviderTest {
         client.callCount shouldBe 0
     }
 
-    private fun pageResponse(vararg rows: String): JsonObject {
+    private fun pageResponse(
+        vararg rows: String,
+        currentPage: Int = 1,
+        hasNextPage: Boolean = true,
+    ): JsonObject {
         val searchRows = rows.map { row ->
             row
                 .replace(",\n  \"description\": \"A hunter awakens a unique system.\"", "")
@@ -263,7 +291,7 @@ class AnilistCatalogProviderTest {
             """
             {
               "Page": {
-                "pageInfo": {"currentPage": 1, "hasNextPage": true},
+                "pageInfo": {"currentPage": $currentPage, "hasNextPage": $hasNextPage},
                 "media": [${searchRows.joinToString(",")}]
               }
             }
