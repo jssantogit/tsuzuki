@@ -173,6 +173,38 @@ def collect_catalog_search_failures(log, shard, focused=False):
     return [rows[k] for k in sorted(rows)]
 
 
+def collect_catalog_verdicts(log, shard, focused=False):
+    pattern = (r"MANGAALL_CATALOG_VERDICT\\|index=(\\d+)\\|status=([A-Z_]{1,64})"
+               r"\\|candidates=(\\d{1,4})\\|reasons=([A-Z0-9_,:]{0,512})(?=\\s|$)")
+    rows = {}
+    marker_count = log.count("MANGAALL_CATALOG_VERDICT|")
+    matches = list(re.finditer(pattern, log))
+    if marker_count != len(matches):
+        return []
+    for match in matches:
+        raw_index, status, candidates, raw_reasons = match.groups()
+        index, candidate_count = int(raw_index), int(candidates)
+        if (index not in expected_indices(shard, focused) or index in rows
+                or status not in {"RESOLVED", "CATALOG_UNVERIFIED", "CATALOG_AMBIGUOUS",
+                                  "CATALOG_NOT_FOUND", "CATALOG_UNAVAILABLE", "CATALOG_INCOMPLETE"}
+                or candidate_count > 1024):
+            return []
+        reasons = []
+        seen = set()
+        if raw_reasons:
+            for part in raw_reasons.split(","):
+                if ":" not in part:
+                    return []
+                reason, raw_count = part.rsplit(":", 1)
+                if (re.fullmatch(r"[A-Z_]{1,64}", reason) is None or not raw_count.isdigit()
+                        or not 0 < int(raw_count) <= 32 or reason in seen):
+                    return []
+                seen.add(reason)
+                reasons.append(dict(reason=reason, count=int(raw_count)))
+        rows[index] = dict(index=index, status=status, candidates=candidate_count, reasons=reasons)
+    return [rows[index] for index in sorted(rows)]
+
+
 # These are diagnostic-only rows. They cannot grant a chapter or a Reader verdict.
 PROVIDER_ERROR_CODES = {
     "UNAVAILABLE", "HOST_ERROR", "PACKAGE_INVALID", "MALFORMED_REQUEST",
@@ -214,6 +246,7 @@ def write_exact_collect_diagnostics(destination, log, shard, indices, case_id, f
         "lookupFailures": collect_lookup_failures(log, shard, indices),
         "chapterFailures": collect_lookup_failures(log, shard, indices, chapter=True),
         "catalogSearchFailures": collect_catalog_search_failures(log, shard, indices),
+        "catalogVerdicts": collect_catalog_verdicts(log, shard, indices),
     }
     temporary = destination.with_suffix(".tmp")
     temporary.write_text(json.dumps(checkpoint, sort_keys=True) + "\n", encoding="utf-8")
@@ -399,6 +432,7 @@ def reject_incomplete_exact_source_rows(log, collect):
         "ranges": "MANGAALL_CANONICAL_RANGE",
         "evidenceRanges": "MANGAALL_EVIDENCE_RANGE",
         "optionRejections": "MANGAALL_CANONICAL_OPTION_REJECTION",
+        "catalogVerdicts": "MANGAALL_CATALOG_VERDICT",
     }
     mismatched = sum(
         log.count(marker + "|") != len(collect[key])
@@ -417,6 +451,10 @@ def exact_provider_access_stop_observed(collect):
         or row.get("code") in ("AUTH_REQUIRED", "PERMISSION_DENIED", "NETWORK_POLICY")
         for lane in ("lookupFailures", "chapterFailures")
         for row in collect.get(lane, [])
+    ) or any(
+        reason.get("reason") in ("ACCESS_STOP", "RATE_LIMITED")
+        for verdict in collect.get("catalogVerdicts", [])
+        for reason in verdict.get("reasons", [])
     )
 
 
@@ -739,6 +777,16 @@ def selftest():
     assert collect_reader_failures(failure, 0, {"works": [dict(index=1, status="FIRST_PAGE_DECODED")]}) == []
     assert collect_reader_failures(failure.replace("http=403", "http=600"), 0, reader) == []
 
+    verdict = ("MANGAALL_CATALOG_VERDICT|index=1|status=CATALOG_UNVERIFIED|candidates=1"
+               "|reasons=ACCESS_STOP:1,CREATOR_MISSING_OR_PARTIAL:1")
+    parsed_verdict = collect_catalog_verdicts(verdict, 0)
+    assert parsed_verdict == [dict(index=1, status="CATALOG_UNVERIFIED", candidates=1,
+                                   reasons=[dict(reason="ACCESS_STOP", count=1),
+                                            dict(reason="CREATOR_MISSING_OR_PARTIAL", count=1)])]
+    assert collect_catalog_verdicts(verdict + "\\n" + verdict, 0) == []
+    assert exact_provider_access_stop_observed({"catalogVerdicts": parsed_verdict})
+    assert not exact_provider_access_stop_observed({"catalogVerdicts": collect_catalog_verdicts(
+        verdict.replace("ACCESS_STOP:1,", ""), 0)})
     failure = "MANGAALL_CATALOG_SEARCH_FAILURE|index=1|attempt=1|reason=TIMEOUT|count=1"
     assert collect_catalog_search_failures(failure, 0) == [
         dict(index=1, attempt=1, reason="TIMEOUT", count=1)]

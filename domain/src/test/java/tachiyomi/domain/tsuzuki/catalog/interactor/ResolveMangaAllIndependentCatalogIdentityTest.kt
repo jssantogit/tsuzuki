@@ -8,6 +8,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
@@ -588,6 +591,72 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             result.detailRejections shouldBe mapOf(expected to 1)
             calls shouldBe 1
         }
+    }
+
+    @Test
+    fun `Kitsu public credit access stops and transient failures are never retried`() = runTest {
+        val cases = listOf(
+            CatalogPublishedCreditStatus.ACCESS_STOP to MangaAllCatalogDetailRejection.ACCESS_STOP,
+            CatalogPublishedCreditStatus.RATE_LIMITED to MangaAllCatalogDetailRejection.RATE_LIMITED,
+            CatalogPublishedCreditStatus.TRANSIENT_FAILURE to MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE,
+            CatalogPublishedCreditStatus.FAILED to MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE,
+        )
+        for ((creditStatus, expected) in cases) {
+            var calls = 0
+            val row = item("kitsu", "42", "Work", authors = listOf("Author"), artists = listOf("Artist"))
+                .copy(publishedCreditStatus = creditStatus)
+            val catalog = source(
+                "kitsu",
+                search = { CatalogPage(listOf(row), false) },
+                detailResult = {
+                    calls++
+                    Result.success(row)
+                },
+            )
+            val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute(
+                "Work",
+                requiredCreatorNames = listOf("Author", "Artist"),
+            )
+            result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+            result.detailRejections shouldBe mapOf(expected to 1)
+            calls shouldBe 1
+        }
+    }
+
+    @Test
+    fun `Kitsu base staff cannot satisfy creators without exact public credit record`() = runTest {
+        val incomplete = item(
+            "kitsu",
+            "42",
+            "Work",
+            authors = listOf("Author"),
+            artists = listOf("Artist"),
+        ).copy(publishedCreditStatus = CatalogPublishedCreditStatus.INCOMPLETE)
+        val incompleteResult = ResolveMangaAllIndependentCatalogIdentity(
+            registry(source("kitsu", search = { CatalogPage(listOf(incomplete), false) }, detail = { incomplete })),
+        ).execute("Work", requiredCreatorNames = listOf("Author", "Artist"))
+        incompleteResult.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+        incompleteResult.constraintRejections shouldBe mapOf(
+            MangaAllCatalogConstraintRejection.CREATOR_MISSING_OR_PARTIAL to 1,
+        )
+
+        val verifiedCredits = CatalogPublishedCreditRecord(
+            provider = "kitsu",
+            workExternalId = "42",
+            credits = listOf(
+                CatalogPublishedCredit("Story", "Author"),
+                CatalogPublishedCredit("Art", "Artist"),
+            ),
+        )
+        val verified = incomplete.copy(
+            publishedCreditRecord = verifiedCredits,
+            publishedCreditStatus = CatalogPublishedCreditStatus.VERIFIED,
+        )
+        val verifiedResult = ResolveMangaAllIndependentCatalogIdentity(
+            registry(source("kitsu", search = { CatalogPage(listOf(verified), false) }, detail = { verified })),
+        ).execute("Work", requiredCreatorNames = listOf("Author", "Artist"))
+        verifiedResult.status shouldBe MangaAllCatalogIdentityStatus.RESOLVED
+        verifiedResult.identity?.providerId shouldBe "42"
     }
 
     @Test

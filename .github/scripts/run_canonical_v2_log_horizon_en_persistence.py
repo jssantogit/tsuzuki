@@ -15,6 +15,7 @@ from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
     collect_acquisition, collect_lookup_failures, collect_option_rejections,
     collect_reader_failures, collect_required_credits, collect_catalog_search_failures,
+    collect_catalog_verdicts,
     collect_evidence_ranges, collect_ranges, exact_mangadex_isolation,
     reject_incomplete_exact_source_rows, write_exact_collect_diagnostics,
     exact_provider_access_stop_observed,
@@ -318,7 +319,7 @@ def invoke(phase, preflight, inventory=None, *, checkpoint=None):
     ]
     try:
         result = adb(*args, timeout=1850, check=False)
-        raw = result.stdout
+        raw = (result.stdout or "") + "\\n" + (result.stderr or "")
         ok = result.returncode == 0 and "INSTRUMENTATION_CODE: -1" in raw and "OK (1 test)" in raw
     except subprocess.SubprocessError:
         raw, ok = "", False
@@ -334,6 +335,7 @@ def invoke(phase, preflight, inventory=None, *, checkpoint=None):
         parsed["lookupFailures"] = collect_lookup_failures(raw, 0, INDICES)
         parsed["chapterFailures"] = collect_lookup_failures(raw, 0, INDICES, chapter=True)
         parsed["catalogSearchFailures"] = collect_catalog_search_failures(raw, 0, INDICES)
+        parsed["catalogVerdicts"] = collect_catalog_verdicts(raw, 0, INDICES)
         parsed["requiredCredits"] = collect_required_credits(raw, 0, INDICES)
         parsed["ranges"] = collect_ranges(raw, 0, INDICES)
         parsed["evidenceRanges"] = collect_evidence_ranges(raw, 0, INDICES)
@@ -415,10 +417,25 @@ class Tests(unittest.TestCase):
             self.assertEqual(json.loads(checkpoint.read_bytes()), {
                 "caseId": CASE, "facet": FACET, "phase": "COLLECT",
                 "diagnosticsOnly": True, "processOk": False,
-                "lookupFailures": [], "catalogSearchFailures": [],
+                "lookupFailures": [], "catalogSearchFailures": [], "catalogVerdicts": [],
                 "chapterFailures": [{"index": INDEX, "source": "MANGADEX",
                     "code": "PERMISSION_DENIED", "category": "HTTP", "http": 403, "count": 1}],
             })
+
+    def test_collect_retains_kitsu_access_stop_verdict(self):
+        raw = (
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
+            "|status=CATALOG_UNVERIFIED|candidates=1|reasons=ACCESS_STOP:1"
+        )
+        with TemporaryDirectory() as output:
+            checkpoint = Path(output) / "collect-diagnostics.json"
+            write_exact_collect_diagnostics(checkpoint, raw, 0, INDICES, CASE, FACET, True)
+            saved = json.loads(checkpoint.read_bytes())
+        self.assertEqual(saved["catalogVerdicts"], [{
+            "index": INDEX, "status": "CATALOG_UNVERIFIED", "candidates": 1,
+            "reasons": [{"reason": "ACCESS_STOP", "count": 1}],
+        }])
+        self.assertTrue(exact_provider_access_stop_observed(saved))
 
     def test_invoke_validates_exact_collect_facet(self):
         for facet in ("en", "pt-br", None):

@@ -37,6 +37,7 @@ data class CatalogItem(
     val chapterCount: Int? = null,
     val volumeCount: Int? = null,
     val publishedCreditRecord: CatalogPublishedCreditRecord? = null,
+    val publishedCreditStatus: CatalogPublishedCreditStatus = CatalogPublishedCreditStatus.NOT_REQUESTED,
 )
 
 /**

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.flowOf
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
@@ -105,16 +106,16 @@ class KitsuIntegrationProvider private constructor(
             api.getPublicCreatorCredits(externalId)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
-            // Preserve ordinary metadata availability; no fabricated creator
-            // evidence is returned when the public staff query fails.
-            null
-        } ?: return@captureResult item
+        } catch (error: Exception) {
+            return@captureResult item.copy(publishedCreditStatus = error.toPublishedCreditStatus())
+        } ?: return@captureResult item.copy(
+            publishedCreditStatus = CatalogPublishedCreditStatus.UNAVAILABLE,
+        )
         if (credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
             item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
             credits.staff.nodes.size > 32
         ) {
-            return@captureResult item
+            return@captureResult item.copy(publishedCreditStatus = CatalogPublishedCreditStatus.INCOMPLETE)
         }
         val nodes = credits.staff.nodes
         fun names(vararg roles: String): List<String> = nodes
@@ -122,6 +123,8 @@ class KitsuIntegrationProvider private constructor(
             .map { it.person.name.trim() }
             .filter { it.isNotBlank() && it.length <= 128 }
             .distinct()
+        val authors = names("story", "story & art")
+        val artists = names("art", "story & art")
         val published = runCatching {
             CatalogPublishedCreditRecord(
                 provider = item.provider,
@@ -129,10 +132,14 @@ class KitsuIntegrationProvider private constructor(
                 credits = nodes.map { CatalogPublishedCredit(it.role, it.person.name) }.distinct(),
             )
         }.getOrNull()
+        if (published == null || (authors.isEmpty() && artists.isEmpty())) {
+            return@captureResult item.copy(publishedCreditStatus = CatalogPublishedCreditStatus.INCOMPLETE)
+        }
         item.copy(
-            authors = names("story", "story & art"),
-            artists = names("art", "story & art"),
+            authors = authors,
+            artists = artists,
             publishedCreditRecord = published,
+            publishedCreditStatus = CatalogPublishedCreditStatus.VERIFIED,
         )
     }
 
@@ -394,3 +401,19 @@ class KitsuIntegrationProvider private constructor(
         )
     }
 }
+
+private fun Throwable.toPublishedCreditStatus(): CatalogPublishedCreditStatus =
+    when (val mapped = asCatalogError()) {
+        is CatalogError.HttpError -> when (mapped.statusCode) {
+            401, 403 -> CatalogPublishedCreditStatus.ACCESS_STOP
+            429 -> CatalogPublishedCreditStatus.RATE_LIMITED
+            404 -> CatalogPublishedCreditStatus.UNAVAILABLE
+            in 500..599 -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+            else -> CatalogPublishedCreditStatus.FAILED
+        }
+        is CatalogError.RateLimitExceeded -> CatalogPublishedCreditStatus.RATE_LIMITED
+        is CatalogError.NetworkError, is CatalogError.ProviderUnavailable ->
+            CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        is CatalogError.ItemNotFound -> CatalogPublishedCreditStatus.UNAVAILABLE
+        is CatalogError.SerializationError -> CatalogPublishedCreditStatus.INCOMPLETE
+    }

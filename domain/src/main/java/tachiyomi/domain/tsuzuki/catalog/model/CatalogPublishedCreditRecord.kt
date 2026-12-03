@@ -1,5 +1,20 @@
 package tachiyomi.domain.tsuzuki.catalog.model
 
+/**
+ * Result of retrieving public credits for one exact catalog detail.
+ * Non-success states are evidence, not empty/verified creator lists.
+ */
+enum class CatalogPublishedCreditStatus {
+    NOT_REQUESTED,
+    VERIFIED,
+    UNAVAILABLE,
+    INCOMPLETE,
+    ACCESS_STOP,
+    RATE_LIMITED,
+    TRANSIENT_FAILURE,
+    FAILED,
+}
+
 /** Raw published staff roles attached to the exact catalog detail, not inferred work identity. */
 data class CatalogPublishedCredit(
     val role: String,

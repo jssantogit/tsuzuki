@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffConnection
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPoster
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPosters
@@ -31,6 +32,7 @@ import tachiyomi.data.tsuzuki.kitsu.dto.KitsuResourceIdentifier
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuSingleMangaResponse
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
@@ -306,7 +308,7 @@ class KitsuIntegrationProviderTest {
             pageInfo = KitsuPublicStaffPageInfo(false),
         )
         val verified = KitsuPublicMangaCredits("42", "MANGA", staff)
-        suspend fun detailWith(credits: KitsuPublicMangaCredits?): CatalogItem {
+        suspend fun detailWith(credits: KitsuPublicMangaCredits?, failure: Exception? = null): CatalogItem {
             val provider = KitsuIntegrationProvider.forTest(
                 delegate = KitsuCatalogProvider(
                     FakeKitsuClient(
@@ -319,12 +321,14 @@ class KitsuIntegrationProviderTest {
                 },
                 publicCreatorApi = KitsuPublicCreatorApi { id ->
                     id shouldBe "42"
+                    if (failure != null) throw failure
                     credits
                 },
             )
             return provider.getDetails("42").getOrThrow()
         }
         val accepted = detailWith(verified)
+        accepted.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.VERIFIED
         accepted.authors shouldBe listOf("Author")
         accepted.artists shouldBe listOf("Artist")
         accepted.publishedCreditRecord?.provider shouldBe "kitsu"
@@ -337,15 +341,22 @@ class KitsuIntegrationProviderTest {
         val wrongId = detailWith(verified.copy(id = "43"))
         wrongId.authors shouldBe emptyList()
         wrongId.publishedCreditRecord shouldBe null
+        wrongId.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val wrongFormat = detailWith(verified.copy(subtype = "NOVEL"))
         wrongFormat.artists shouldBe emptyList()
         wrongFormat.publishedCreditRecord shouldBe null
+        wrongFormat.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val partial = detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
         partial.authors shouldBe emptyList()
         partial.publishedCreditRecord shouldBe null
+        partial.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val unavailable = detailWith(null)
         unavailable.authors shouldBe emptyList()
         unavailable.publishedCreditRecord shouldBe null
+        unavailable.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.UNAVAILABLE
+        detailWith(null, HttpException(403)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.ACCESS_STOP
+        detailWith(null, HttpException(429)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.RATE_LIMITED
+        detailWith(null, HttpException(503)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.TRANSIENT_FAILURE
     }
 
     @Test

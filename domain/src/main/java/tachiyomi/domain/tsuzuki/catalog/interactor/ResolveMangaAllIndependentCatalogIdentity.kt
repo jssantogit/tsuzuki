@@ -14,6 +14,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.identity.foldLatinIdentityDiacritics
@@ -229,9 +230,43 @@ class ResolveMangaAllIndependentCatalogIdentity(
             )
         }
         val details = verified.map { requireNotNull(it.item) }
+        val creditDetailRejections = details.mapNotNull { item ->
+            if (requiredCreators.isEmpty() || item.provider != "kitsu") return@mapNotNull null
+            when (item.publishedCreditStatus) {
+                CatalogPublishedCreditStatus.ACCESS_STOP -> MangaAllCatalogDetailRejection.ACCESS_STOP
+                CatalogPublishedCreditStatus.RATE_LIMITED -> MangaAllCatalogDetailRejection.RATE_LIMITED
+                CatalogPublishedCreditStatus.TRANSIENT_FAILURE,
+                CatalogPublishedCreditStatus.FAILED,
+                -> MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
+                else -> null
+            }
+        }.groupingBy { it }.eachCount()
+        if (creditDetailRejections.isNotEmpty()) {
+            return@coroutineScope fields.copy(
+                status = MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED,
+                detailRejections = creditDetailRejections,
+            )
+        }
         val constraintRejections = mutableListOf<MangaAllCatalogConstraintRejection>()
         val candidates = details.map { item ->
-            val names = (item.authors + item.artists).map(::creatorKey).filter(String::isNotBlank).toSet()
+            val exactKitsuRecord = item.provider != "kitsu" || requiredCreators.isEmpty() ||
+                (
+                    item.publishedCreditStatus == CatalogPublishedCreditStatus.VERIFIED &&
+                        item.publishedCreditRecord?.provider == "kitsu" &&
+                        item.publishedCreditRecord.workExternalId == item.providerId
+                    )
+            val names = if (exactKitsuRecord && item.provider == "kitsu" && requiredCreators.isNotEmpty()) {
+                item.publishedCreditRecord?.credits
+                    ?.filter { it.role.trim().lowercase() in setOf("story", "art", "story & art") }
+                    ?.map { creatorKey(it.name) }
+                    ?.filter(String::isNotBlank)
+                    ?.toSet()
+                    .orEmpty()
+            } else if (exactKitsuRecord) {
+                (item.authors + item.artists).map(::creatorKey).filter(String::isNotBlank).toSet()
+            } else {
+                emptySet()
+            }
             val matched = requiredCreators.count { group -> group.any(names::contains) }
             val creatorMatch = when {
                 requiredCreators.isEmpty() || matched == requiredCreators.size -> EditionMatch.MATCH
