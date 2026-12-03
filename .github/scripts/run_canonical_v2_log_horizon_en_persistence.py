@@ -525,6 +525,21 @@ class Tests(unittest.TestCase):
                     self.assertEqual(report["sourceIsolation"], "MANGADEX_ONLY")
                     self.assertTrue(report["providerAccessStopObserved"])
                     self.assertEqual(report["outcome"], "RED")
+        for reason in ("ACCESS_STOP", "RATE_LIMITED"):
+            refused = dict(
+                collect,
+                catalogVerdicts=[dict(
+                    index=INDEX,
+                    status="CATALOG_UNVERIFIED",
+                    candidates=1,
+                    reasons=[dict(reason=reason, count=1)],
+                )],
+            )
+            self.assertFalse(can_restart(refused))
+            report = verdict(refused, {}, False)
+            self.assertTrue(report["providerAccessStopObserved"])
+            self.assertEqual(report["outcome"], "RED")
+
         transient = dict(collect, chapterFailures=[dict(
             index=INDEX, source="MANGADEX", code="TIMEOUT", category="NONE", http=0, count=1,
         )])
