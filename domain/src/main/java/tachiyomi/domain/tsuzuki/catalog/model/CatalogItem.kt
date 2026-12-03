@@ -223,9 +223,20 @@ private fun List<CatalogItem>.hasIdentityConflict(): Boolean =
 
 private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
     val nativeIdentity = provider to providerId
+    if (
+        nativeIdentity.first.isBlank() || nativeIdentity.second.isBlank() ||
+        externalIds.any { (targetProvider, targetWorkId) ->
+            targetProvider.isBlank() || targetWorkId.isBlank()
+        }
+    ) {
+        return true
+    }
+    val isMergedProjection = titles.keys.any { it.startsWith("source:") }
     val edges = buildList {
-        externalIds.forEach { (targetProvider, targetWorkId) ->
-            add(nativeIdentity to (targetProvider to targetWorkId))
+        if (!isMergedProjection) {
+            externalIds.forEach { (targetProvider, targetWorkId) ->
+                add(nativeIdentity to (targetProvider to targetWorkId))
+            }
         }
         identityEvidence.forEach { evidence ->
             add(
@@ -236,6 +247,9 @@ private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
     }
     val identities = buildSet {
         add(nativeIdentity)
+        externalIds.forEach { (targetProvider, targetWorkId) ->
+            add(targetProvider to targetWorkId)
+        }
         edges.forEach { (source, target) ->
             add(source)
             add(target)
