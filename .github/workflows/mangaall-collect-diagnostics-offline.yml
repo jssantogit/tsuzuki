@@ -1,7 +1,7 @@
-name: MangaALL — collect diagnostics checkpoint (OFFLINE)
+name: MangaALL — exact source-access stop (OFFLINE)
 on:
   push:
-    branches: ['research/srchat-mangaall-collect-diagnostics-20261203']
+    branches: ['research/srchat-mangaall-exact-access-stop-20261203']
     paths:
       - '.github/workflows/mangaall-collect-diagnostics-offline.yml'
       - '.github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py'
@@ -24,4 +24,4 @@ jobs:
           python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --selftest
           python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --selftest
           python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
-          echo "MANGAALL_COLLECT_DIAGNOSTICS|offline=PASS|live=NOT_STARTED"
+          echo "MANGAALL_EXACT_ACCESS_STOP|offline=PASS|live=NOT_STARTED"

@@ -409,6 +409,17 @@ def reject_incomplete_exact_source_rows(log, collect):
         collect["complete"] = False
 
 
+def exact_provider_access_stop_observed(collect):
+    """A refusal blocks the next operation even when inventory is already available."""
+    return any(
+        row.get("http") in (401, 403, 429)
+        or row.get("category") == "CAPTCHA"
+        or row.get("code") in ("AUTH_REQUIRED", "PERMISSION_DENIED", "NETWORK_POLICY")
+        for lane in ("lookupFailures", "chapterFailures")
+        for row in collect.get(lane, [])
+    )
+
+
 def exact_mangadex_isolation(collect, index, owner):
     """Classify only exact-scope receipts; missing evidence cannot authorize RESTORE."""
     acquisition = collect.get("acquisition", [])

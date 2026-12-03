@@ -17,6 +17,7 @@ from run_mangaall_frozen30_canonical_persistence import (
     collect_reader_failures, collect_required_credits, collect_catalog_search_failures,
     collect_evidence_ranges, collect_ranges, exact_mangadex_isolation,
     reject_incomplete_exact_source_rows, write_exact_collect_diagnostics,
+    exact_provider_access_stop_observed,
 )
 
 CASE = "fv30c-02"
@@ -243,6 +244,7 @@ def stage():
 
 def can_restart(collect):
     return (collect.get("complete") is True
+            and not exact_provider_access_stop_observed(collect)
             and exact_inventory(collect.get("readerInventory", {}))
             and exact_mangadex_isolation(collect, INDEX, OWNER) == "MANGADEX_ONLY")
 
@@ -264,6 +266,7 @@ def verdict(collect, restore, stopped):
         hidDigest=HID_DIGEST, releaseDigest=RELEASE, restartObserved=restart,
         outcome="PASS" if passed else "RED",
         sourceIsolation=exact_mangadex_isolation(collect, INDEX, OWNER),
+        providerAccessStopObserved=exact_provider_access_stop_observed(collect),
         canonicalSQLite="PASS" if passed else "NOT_VERIFIED",
         editionBinding="NOT_ESTABLISHED", oracleStatus="UNREVIEWED",
         canonicalPromotion=False, readerUI="NOT_TESTED", signed="NO",
@@ -454,6 +457,37 @@ class Tests(unittest.TestCase):
                 wrong = dict(collect, chapterFailures=[dict(index=INDEX, source=other)])
                 self.assertFalse(can_restart(wrong))
                 self.assertEqual(verdict(wrong, {}, False)["sourceIsolation"], "FAILED")
+
+    def test_access_stop_blocks_restart_even_with_exact_inventory(self):
+        collect = dict(
+            processOk=True, invalid=0, complete=True, pid=100,
+            works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
+            readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
+            diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+        )
+        for lane in ("lookupFailures", "chapterFailures"):
+            for code, category, http in (
+                ("SOURCE_READ_ERROR", "HTTP", 401),
+                ("SOURCE_READ_ERROR", "HTTP", 403),
+                ("SOURCE_READ_ERROR", "HTTP", 429),
+                ("SOURCE_READ_ERROR", "CAPTCHA", 0),
+                ("AUTH_REQUIRED", "NONE", 0),
+                ("PERMISSION_DENIED", "NONE", 0),
+                ("NETWORK_POLICY", "NONE", 0),
+            ):
+                with self.subTest(lane=lane, code=code, category=category, http=http):
+                    row = dict(index=INDEX, source="MANGADEX", code=code, category=category, http=http, count=1)
+                    refused = dict(collect, **{lane: [row]})
+                    self.assertFalse(can_restart(refused))
+                    report = verdict(refused, {}, False)
+                    self.assertEqual(report["sourceIsolation"], "MANGADEX_ONLY")
+                    self.assertTrue(report["providerAccessStopObserved"])
+                    self.assertEqual(report["outcome"], "RED")
+        transient = dict(collect, chapterFailures=[dict(
+            index=INDEX, source="MANGADEX", code="TIMEOUT", category="NONE", http=0, count=1,
+        )])
+        self.assertTrue(can_restart(transient))
+        self.assertFalse(verdict(transient, {}, False)["providerAccessStopObserved"])
 
     def test_exact_inventory(self):
         self.assertTrue(exact_inventory(self.inventory))
