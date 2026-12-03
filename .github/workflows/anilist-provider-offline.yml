@@ -6,7 +6,10 @@ on:
       - '.github/workflows/anilist-provider-offline.yml'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/anilist/**'
       - 'data/src/test/java/tachiyomi/data/tsuzuki/anilist/**'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/**'
+      - 'app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/**'
       - 'data/build.gradle.kts'
+      - 'app/build.gradle.kts'
       - 'gradle/libs.versions.toml'
   workflow_dispatch:
 permissions:
@@ -32,7 +35,7 @@ jobs:
       - name: Enforce offline-only AniList validation
         run: |
           test ! -e .github/workflows/anilist-public-live-smoke.yml
-          if grep -R -n --fixed-strings 'graphql.anilist.co' data/src/test/java/tachiyomi/data/tsuzuki/anilist; then
+          if grep -R -n --fixed-strings 'graphql.anilist.co' data/src/test/java/tachiyomi/data/tsuzuki/anilist app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration; then
             echo "AniList tests must use local fixtures and mock HTTP only" >&2
             exit 1
           fi
@@ -46,10 +49,12 @@ jobs:
           }
           GRADLE
           ./gradlew -I "$RUNNER_TEMP/maven-central-mirror.init.gradle" :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest'
+          ./gradlew -I "$RUNNER_TEMP/maven-central-mirror.init.gradle" :app:testDebugUnitTest --tests '*DefaultIntegrationRegistryTest'
       - name: Print AniList regression details on failure
         if: failure()
         run: |
           find data/build/test-results/testDebugUnitTest -type f -name '*Anilist*xml' -print -exec sed -n '1,220p' {} \; || true
+          find app/build/test-results/testDebugUnitTest -type f -name '*DefaultIntegrationRegistryTest.xml' -print -exec sed -n '1,220p' {} \; || true
       - name: Verify targeted tests were discovered
         run: |
           set -euo pipefail
@@ -62,3 +67,5 @@ jobs:
             test -s "$file"
             grep -q '<testsuite' "$file"
           done
+          test -s "app/build/test-results/testDebugUnitTest/TEST-eu.kanade.tachiyomi.data.tsuzuki.integration.DefaultIntegrationRegistryTest.xml"
+          grep -q '<testsuite' "app/build/test-results/testDebugUnitTest/TEST-eu.kanade.tachiyomi.data.tsuzuki.integration.DefaultIntegrationRegistryTest.xml"
