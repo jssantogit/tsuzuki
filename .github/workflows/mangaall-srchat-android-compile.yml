@@ -13,6 +13,7 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentityTest.kt'
       - 'app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProviderTest.kt'
       - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProvider.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuApi.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/ResolveMangaAllIndependentCatalogIdentity.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/model/CatalogItem.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/model/CatalogPublishedCreditRecord.kt'
