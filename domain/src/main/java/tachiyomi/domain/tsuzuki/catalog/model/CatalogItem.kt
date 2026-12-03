@@ -137,12 +137,13 @@ fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
  * Never guess a transliteration from Japanese/Chinese/Korean script or a translated title.
  */
 fun CatalogItem.preferredDisplayTitle(): String {
-    val displayTitles = if (safeExternalIdsOrNull() == null && titleEvidence.isNotEmpty()) {
-        titleEvidence.filter {
+    val hasUnattributedMergedAliases = titleEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") }
+    val displayTitles = when {
+        safeExternalIdsOrNull() == null && titleEvidence.isNotEmpty() -> titleEvidence.filter {
             it.provider == provider && it.providerWorkId == providerId && it.sourceKey != "primary"
         }.associate { it.sourceKey to it.value }
-    } else {
-        titles
+        hasUnattributedMergedAliases -> emptyMap()
+        else -> titles
     }
     val normalized = displayTitles.entries
         .filter { it.value.isNotBlank() }
@@ -256,8 +257,8 @@ private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> 
 }
 
 private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> {
-    if (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") }) {
-        return emptyList()
+    if (titles.keys.any { it.startsWith("source:") }) {
+        return identityEvidence.distinct()
     }
     val knownIdentities = identityEvidence.flatMap { evidence ->
         listOf(
@@ -386,7 +387,9 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
  * Null means the row is quarantined or its provenance contains conflicting IDs.
  */
 fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
-    if (identityConflict) return null
+    if (identityConflict || (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") })) {
+        return null
+    }
     val identities = buildList {
         add(provider to providerId)
         externalIds.forEach { (targetProvider, targetWorkId) ->
