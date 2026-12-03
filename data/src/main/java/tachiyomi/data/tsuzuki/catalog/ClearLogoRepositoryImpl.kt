@@ -146,7 +146,10 @@ class ClearLogoRepositoryImpl(
                 ", direct P154 candidates=" + directLogos.size,
         )
         if (fileTitles.isEmpty()) {
-            Log.w(TAG, "ClearLogo has no primary Commons candidates for " + wikidataId + "; trying exact-category discovery")
+            Log.w(
+                TAG,
+                "ClearLogo has no primary Commons candidates for " + wikidataId + "; trying exact-category discovery",
+            )
         }
 
         val candidates = mutableListOf<RankedClearLogo>()
@@ -170,7 +173,8 @@ class ClearLogoRepositoryImpl(
             Log.d(
                 TAG,
                 "ClearLogo readable-variant fallback for " + wikidataId +
-                    ": discovered=" + readableFallbacks.size + ", additional=" + additionalFileTitles.size,
+                    ": discovered=" + readableFallbacks.size + ", additional=" + additionalFileTitles.size +
+                    ", candidates=" + readableFallbacks.joinToString(" | "),
             )
             for (fileTitle in additionalFileTitles) {
                 fetchCommonsLogo(wikidataId, fileTitle, labels)?.let(candidates::add)
@@ -309,7 +313,10 @@ class ClearLogoRepositoryImpl(
         for (label in searchLabels) {
             val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
             if (safeLabel.isBlank()) continue
-            candidates += searchCommonsFiles("incategory:\"$safeLabel\" intitle:logo", limit = 12)
+            candidates += searchCommonsFiles(
+                "incategory:\"$safeLabel\" intitle:logo",
+                limit = MAX_READABLE_FALLBACK_CANDIDATES,
+            )
             if (candidates.size >= MAX_READABLE_FALLBACK_CANDIDATES) break
         }
         return candidates.distinct().take(MAX_READABLE_FALLBACK_CANDIDATES)
@@ -779,7 +786,7 @@ class ClearLogoRepositoryImpl(
         const val MAX_LOGO_CANDIDATES = 8
         const val MAX_DIRECT_LOGO_CANDIDATES = 4
         const val MAX_SEARCH_LOGO_CANDIDATES = 6
-        const val MAX_READABLE_FALLBACK_CANDIDATES = 8
+        const val MAX_READABLE_FALLBACK_CANDIDATES = 12
         const val ALPHA_CROP_THRESHOLD = 8
         const val MIN_LOGO_WIDTH = 120
         const val MIN_LOGO_HEIGHT = 30
