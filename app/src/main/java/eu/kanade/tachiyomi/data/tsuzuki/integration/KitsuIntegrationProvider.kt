@@ -15,11 +15,11 @@ import kotlinx.coroutines.flow.flowOf
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort

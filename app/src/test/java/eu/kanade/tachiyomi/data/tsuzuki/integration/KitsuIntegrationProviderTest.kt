@@ -356,7 +356,8 @@ class KitsuIntegrationProviderTest {
         unavailable.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.UNAVAILABLE
         detailWith(null, HttpException(403)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.ACCESS_STOP
         detailWith(null, HttpException(429)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.RATE_LIMITED
-        detailWith(null, HttpException(503)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        detailWith(null, HttpException(503)).publishedCreditStatus shouldBe
+            CatalogPublishedCreditStatus.TRANSIENT_FAILURE
     }
 
     @Test
