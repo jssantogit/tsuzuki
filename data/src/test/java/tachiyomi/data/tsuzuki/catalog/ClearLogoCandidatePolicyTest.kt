@@ -9,8 +9,13 @@ class ClearLogoCandidatePolicyTest {
     fun readableEnglishLogoOutranksNativeJapaneseVariant() {
         val english = ClearLogoCandidatePolicy.score(
             fileTitle = "Chainsaw Man logo.png",
-            description = "English logo of Chainsaw Man",
-            categories = listOf("Category:Chainsaw Man"),
+            description = "Chainsaw Man logo.png | English: English logo of Chainsaw Man",
+            categories = listOf(
+                "Category:Chainsaw Man",
+                "Category:PD textlogo",
+                "Category:Text logos",
+                "Category:With trademark",
+            ),
             workLabels = listOf("Chainsaw Man"),
         )
         val japanese = ClearLogoCandidatePolicy.score(
@@ -23,6 +28,8 @@ class ClearLogoCandidatePolicyTest {
         (english != null) shouldBe true
         (japanese != null) shouldBe true
         (requireNotNull(english) > requireNotNull(japanese)) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant("Chainsaw Man logo.png") shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant("Chainsaw Man (Japanese) logo.svg") shouldBe false
     }
 
     @Test

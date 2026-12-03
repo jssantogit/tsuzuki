@@ -27,6 +27,25 @@ internal object ClearLogoCandidatePolicy {
         RegexOption.IGNORE_CASE,
     )
 
+    fun isReadableVariant(fileTitle: String): Boolean {
+        val title = fileTitle.substringBeforeLast('.')
+        val hasLatinLetters = title.any { character ->
+            character.isLetter() &&
+                Character.UnicodeScript.of(character.code) == Character.UnicodeScript.LATIN
+        }
+        val hasNativeScript = title.any { character ->
+            when (Character.UnicodeScript.of(character.code)) {
+                Character.UnicodeScript.HAN,
+                Character.UnicodeScript.HIRAGANA,
+                Character.UnicodeScript.KATAKANA,
+                Character.UnicodeScript.HANGUL,
+                -> true
+                else -> false
+            }
+        }
+        return hasLatinLetters && !nativeVariant.containsMatchIn(title) && !hasNativeScript
+    }
+
     fun score(
         fileTitle: String,
         description: String,

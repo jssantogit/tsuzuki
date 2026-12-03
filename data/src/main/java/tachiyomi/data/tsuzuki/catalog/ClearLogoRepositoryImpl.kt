@@ -146,24 +146,47 @@ class ClearLogoRepositoryImpl(
                 ", direct P154 candidates=" + directLogos.size,
         )
         if (fileTitles.isEmpty()) {
-            Log.w(TAG, "ClearLogo stopped: Wikidata item " + wikidataId + " has no direct or discoverable Commons logo")
-            return null
+            Log.w(TAG, "ClearLogo has no primary Commons candidates for " + wikidataId + "; trying exact-category discovery")
         }
 
         val candidates = mutableListOf<RankedClearLogo>()
         for (fileTitle in fileTitles) {
             fetchCommonsLogo(wikidataId, fileTitle, labels)?.let(candidates::add)
         }
-        val selected = candidates.maxByOrNull(RankedClearLogo::score) ?: run {
+        val initialBest = candidates.maxByOrNull(RankedClearLogo::score)
+        var selected = initialBest
+        if (initialBest == null || !ClearLogoCandidatePolicy.isReadableVariant(initialBest.logo.fileTitle)) {
+            val readableFallbacks = try {
+                findCommonsReadableLogoCandidates(labels)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "ClearLogo exact-category Commons search failed; retaining primary candidates", error)
+                emptyList()
+            }
+            val additionalFileTitles = readableFallbacks
+                .filterNot(fileTitles::contains)
+                .take(MAX_READABLE_FALLBACK_CANDIDATES)
+            Log.d(
+                TAG,
+                "ClearLogo readable-variant fallback for " + wikidataId +
+                    ": discovered=" + readableFallbacks.size + ", additional=" + additionalFileTitles.size,
+            )
+            for (fileTitle in additionalFileTitles) {
+                fetchCommonsLogo(wikidataId, fileTitle, labels)?.let(candidates::add)
+            }
+            selected = candidates.maxByOrNull(RankedClearLogo::score)
+        }
+        val best = selected ?: run {
             Log.w(TAG, "ClearLogo stopped: all candidates were rejected for " + wikidataId)
             return null
         }
         Log.d(
             TAG,
-            "ClearLogo selected " + selected.logo.fileTitle + " for " + wikidataId +
-                " with preference score " + selected.score,
+            "ClearLogo selected " + best.logo.fileTitle + " for " + wikidataId +
+                " with preference score " + best.score,
         )
-        return selected.logo
+        return best.logo
     }
 
     private suspend fun findWikidataItem(identifiers: List<ClearLogoExternalId>): String? {
@@ -272,27 +295,44 @@ class ClearLogoRepositoryImpl(
         for (label in searchLabels) {
             val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
             if (safeLabel.isBlank()) continue
-            val url = commonsApi.newBuilder()
-                .addQueryParameter("action", "query")
-                .addQueryParameter("format", "json")
-                .addQueryParameter("formatversion", "2")
-                .addQueryParameter("list", "search")
-                .addQueryParameter("srsearch", "intitle:\"$safeLabel\" logo")
-                .addQueryParameter("srnamespace", "6")
-                .addQueryParameter("srlimit", "8")
-                .addQueryParameter("srprop", "size|timestamp")
-                .build()
-            val root = executeJson(url, accept = "application/json")
-            val matches = root["query"]?.jsonObject?.get("search")?.jsonArray.orEmpty()
-                .mapNotNull { result ->
-                    val title = result.jsonObject["title"]?.jsonPrimitive?.contentOrNull
-                        ?: return@mapNotNull null
-                    title.removePrefix("File:").trim().takeIf(String::isNotBlank)
-                }
-            candidates += matches
+            candidates += searchCommonsFiles("intitle:\"$safeLabel\" logo", limit = 8)
             if (candidates.size >= MAX_SEARCH_LOGO_CANDIDATES) break
         }
         return candidates.distinct().take(MAX_SEARCH_LOGO_CANDIDATES)
+    }
+
+    private suspend fun findCommonsReadableLogoCandidates(labels: List<String>): List<String> {
+        val candidates = mutableListOf<String>()
+        val searchLabels = labels.filter { label ->
+            label.length in 2..80 && label.any(Char::isLetter)
+        }.take(2)
+        for (label in searchLabels) {
+            val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
+            if (safeLabel.isBlank()) continue
+            candidates += searchCommonsFiles("incategory:\"$safeLabel\" intitle:logo", limit = 12)
+            if (candidates.size >= MAX_READABLE_FALLBACK_CANDIDATES) break
+        }
+        return candidates.distinct().take(MAX_READABLE_FALLBACK_CANDIDATES)
+    }
+
+    private suspend fun searchCommonsFiles(search: String, limit: Int): List<String> {
+        val url = commonsApi.newBuilder()
+            .addQueryParameter("action", "query")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("formatversion", "2")
+            .addQueryParameter("list", "search")
+            .addQueryParameter("srsearch", search)
+            .addQueryParameter("srnamespace", "6")
+            .addQueryParameter("srlimit", limit.toString())
+            .addQueryParameter("srprop", "size|timestamp")
+            .build()
+        val root = executeJson(url, accept = "application/json")
+        return root["query"]?.jsonObject?.get("search")?.jsonArray.orEmpty()
+            .mapNotNull { result ->
+                val title = result.jsonObject["title"]?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                title.removePrefix("File:").trim().takeIf(String::isNotBlank)
+            }
     }
 
     private suspend fun fetchCommonsLogo(
@@ -739,6 +779,7 @@ class ClearLogoRepositoryImpl(
         const val MAX_LOGO_CANDIDATES = 8
         const val MAX_DIRECT_LOGO_CANDIDATES = 4
         const val MAX_SEARCH_LOGO_CANDIDATES = 6
+        const val MAX_READABLE_FALLBACK_CANDIDATES = 8
         const val ALPHA_CROP_THRESHOLD = 8
         const val MIN_LOGO_WIDTH = 120
         const val MIN_LOGO_HEIGHT = 30
