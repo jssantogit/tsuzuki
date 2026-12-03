@@ -1,11 +1,34 @@
 package tachiyomi.data.tsuzuki.anilist
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 class AnilistCatalogProjectorTest {
+
+    @Test
+    fun `page rejects two AniList works claiming the same MAL identity`() {
+        val first = AnilistMediaObservation(
+            id = 1,
+            type = "MANGA",
+            format = "MANGA",
+            romaji = "First",
+            idMal = 42,
+        )
+        val second = AnilistMediaObservation(
+            id = 2,
+            type = "MANGA",
+            format = "MANGA",
+            romaji = "Second",
+            idMal = 42,
+        )
+
+        shouldThrow<IllegalArgumentException> {
+            AnilistCatalogProjector.projectPage(listOf(first, second))
+        }
+    }
 
     @Test
     fun `weighted tags retain native identity and spoiler evidence without exposing spoiler labels`() {
