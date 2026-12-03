@@ -137,7 +137,14 @@ fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
  * Never guess a transliteration from Japanese/Chinese/Korean script or a translated title.
  */
 fun CatalogItem.preferredDisplayTitle(): String {
-    val normalized = titles.entries
+    val displayTitles = if (safeExternalIdsOrNull() == null && titleEvidence.isNotEmpty()) {
+        titleEvidence.filter {
+            it.provider == provider && it.providerWorkId == providerId && it.sourceKey != "primary"
+        }.associate { it.sourceKey to it.value }
+    } else {
+        titles
+    }
+    val normalized = displayTitles.entries
         .filter { it.value.isNotBlank() }
         .associate { it.key.trim().lowercase().replace('-', '_') to it.value.trim() }
     fun firstTitle(vararg keys: String): String? = keys.firstNotNullOfOrNull { normalized[it] }
