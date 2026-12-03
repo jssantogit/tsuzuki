@@ -6,12 +6,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 
@@ -176,6 +178,36 @@ class MaterializeCanonicalTitleFromCatalogTest {
         result.id shouldBe "uuid-delegated"
         repository.titles.keys shouldBe setOf("uuid-delegated")
         repository.identities.single().externalId shouldBe "321"
+    }
+
+    @Test
+    fun `harmonized identity provenance is materialized only when internally consistent`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val existing = CanonicalTitle(
+            id = "mal-canonical",
+            displayTitle = "One Piece",
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = 100L,
+            updatedAt = 100L,
+        )
+        repository.insert(existing)
+        repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
+        )
+
+        val result = interactor.execute(
+            CatalogItem(
+                provider = "mal",
+                providerId = "1",
+                title = "One Piece",
+                identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1")),
+            ),
+        )
+
+        result.id shouldBe existing.id
+        repository.identities.map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("mal" to "1", "kitsu" to "2")
     }
 
     @Test
