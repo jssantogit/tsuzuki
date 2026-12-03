@@ -250,7 +250,11 @@ fun FolderCatalogScreen(
                     FolderCatalogScreenState.Loading -> BrowseLoading(Modifier.fillMaxSize())
                     FolderCatalogScreenState.Missing, is FolderCatalogScreenState.Error -> BrowseMessage(
                         stringResource(
-                            if (direct) MR.strings.tsuzuki_direct_list_unavailable else MR.strings.tsuzuki_folder_unavailable,
+                            if (direct) {
+                                MR.strings.tsuzuki_direct_list_unavailable
+                            } else {
+                                MR.strings.tsuzuki_folder_unavailable
+                            },
                         ),
                         Modifier.fillMaxSize(),
                     )
