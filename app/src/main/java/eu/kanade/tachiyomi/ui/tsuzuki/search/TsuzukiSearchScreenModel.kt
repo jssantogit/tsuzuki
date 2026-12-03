@@ -35,8 +35,8 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
-import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
