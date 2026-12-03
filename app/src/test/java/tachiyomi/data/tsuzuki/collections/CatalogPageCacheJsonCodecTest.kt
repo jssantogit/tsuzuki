@@ -37,10 +37,14 @@ class CatalogPageCacheJsonCodecTest {
                     ),
                     genres = listOf("Action"),
                     tags = listOf("Adventure"),
-                    tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false, "Theme", false, false)),
+                    tagEvidence = listOf(
+                        CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false, "Theme", false, false),
+                    ),
                     externalIds = mapOf("mal" to "13"),
                     country = "JP",
-                    metadataEvidence = listOf(CatalogMetadataEvidence("kitsu", "42", CatalogItemFormat.MANGA, "JP")),
+                    metadataEvidence = listOf(
+                        CatalogMetadataEvidence("kitsu", "42", CatalogItemFormat.MANGA, "JP"),
+                    ),
                     identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "42", "mal", "13")),
                     titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
                     startDate = "2026-01-01",
