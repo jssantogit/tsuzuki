@@ -42,7 +42,7 @@ internal object ClearLogoMetadataPolicy {
         .replace(Regex("<[^>]*>"), " ")
         .replace("&nbsp;", " ", ignoreCase = true)
         .replace("&amp;", "&", ignoreCase = true)
-        .replace("&quot;", "\\\"", ignoreCase = true)
+        .replace("&quot;", "\"", ignoreCase = true)
         .replace("&lt;", "<", ignoreCase = true)
         .replace("&gt;", ">", ignoreCase = true)
         .replace("&#39;", "'", ignoreCase = true)
