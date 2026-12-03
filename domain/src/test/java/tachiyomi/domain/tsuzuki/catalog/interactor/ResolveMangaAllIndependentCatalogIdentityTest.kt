@@ -601,6 +601,7 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             CatalogPublishedCreditStatus.ACCESS_STOP to MangaAllCatalogDetailRejection.ACCESS_STOP,
             CatalogPublishedCreditStatus.RATE_LIMITED to MangaAllCatalogDetailRejection.RATE_LIMITED,
             CatalogPublishedCreditStatus.TRANSIENT_FAILURE to MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE,
+            CatalogPublishedCreditStatus.INCOMPLETE to MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE,
             CatalogPublishedCreditStatus.FAILED to MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE,
         )
         for ((creditStatus, expected) in cases) {
