@@ -459,4 +459,32 @@ class CatalogSearchResultPresentationTest {
         ) shouldBe listOf(listOf(kitsu), listOf(mal))
     }
 
+
+    @Test
+    fun `discover preserves publication-date conflicts despite a shared provider ID`() {
+        val first = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            externalIds = mapOf("mal" to "21"),
+        )
+        val differentYear = CatalogItem(
+            provider = "mal",
+            providerId = "21",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2020-01-01",
+        )
+        val differentFullDate = differentYear.copy(startDate = "1997-12-24")
+
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(first), listOf(differentYear)),
+        ) shouldBe listOf(listOf(first), listOf(differentYear))
+        deduplicateCatalogItemsAcrossSections(
+            listOf(listOf(first), listOf(differentFullDate)),
+        ) shouldBe listOf(listOf(first), listOf(differentFullDate))
+    }
+
 }
