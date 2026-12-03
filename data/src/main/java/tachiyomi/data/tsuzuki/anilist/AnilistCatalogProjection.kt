@@ -41,8 +41,8 @@ data class AnilistTagObservation(
 )
 
 /**
- * idMal is a published work-level claim, not an edition binding. Keep it outside
- * CatalogItem.externalIds until conflict-aware reconciliation is available.
+ * idMal is a published work-level claim, not an edition binding. Keep it separate
+ * until the AniList usage scope is permitted and the crosswalk passes end-to-end validation.
  * Preserve weighted tag observations separately from the display-only tag labels.
  */
 data class AnilistCatalogProjection(
