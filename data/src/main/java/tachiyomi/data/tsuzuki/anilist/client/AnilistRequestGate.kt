@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Headers
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Conservative per-process pacing for AniList's currently degraded public API limit.
@@ -17,12 +18,12 @@ import okhttp3.Headers
 class AnilistRequestGate {
     private val mutex = Mutex()
     private var nextAllowedAtMillis = 0L
-    private var serverBlockedUntilMillis = 0L
+    private val serverBlockedUntilMillis = AtomicLong(0L)
 
     suspend fun acquire() {
         mutex.withLock {
             val now = System.currentTimeMillis()
-            val waitUntil = maxOf(nextAllowedAtMillis, serverBlockedUntilMillis)
+            val waitUntil = maxOf(nextAllowedAtMillis, serverBlockedUntilMillis.get())
             val waitMillis = (waitUntil - now).coerceAtLeast(0L)
             if (waitMillis > 0L) delay(waitMillis)
             val startedAt = maxOf(System.currentTimeMillis(), waitUntil)
@@ -34,7 +35,7 @@ class AnilistRequestGate {
         val remaining = headers["X-RateLimit-Remaining"]?.toLongOrNull()
         val resetAt = headers["X-RateLimit-Reset"]?.toLongOrNull()?.times(1000L)
         if (remaining == 0L && resetAt != null) {
-            serverBlockedUntilMillis = maxOf(serverBlockedUntilMillis, resetAt)
+            serverBlockedUntilMillis.updateAndGet { maxOf(it, resetAt) }
         }
     }
 
@@ -50,7 +51,7 @@ class AnilistRequestGate {
             ?.coerceAtLeast(0L)
             ?.times(1000L)
         val blockedUntil = listOfNotNull(retryUntil, resetUntil).maxOrNull() ?: (now + DEFAULT_RATE_LIMIT_BLOCK_MILLIS)
-        serverBlockedUntilMillis = maxOf(serverBlockedUntilMillis, blockedUntil)
+        serverBlockedUntilMillis.updateAndGet { maxOf(it, blockedUntil) }
     }
 
     companion object {
