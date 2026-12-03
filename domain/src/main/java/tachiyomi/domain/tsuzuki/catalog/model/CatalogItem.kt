@@ -200,7 +200,6 @@ private fun CatalogItem.quarantineIdentity(): CatalogItem {
         title = nativePrimary,
         titles = nativeTitles,
         score = nativeScores.firstOrNull(),
-        score = nativeScores.firstOrNull(),
         externalIds = emptyMap(),
         identityConflict = true,
         titleEvidence = nativeTitleEvidence,
