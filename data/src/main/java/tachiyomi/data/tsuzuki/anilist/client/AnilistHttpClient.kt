@@ -18,9 +18,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import java.io.IOException
@@ -101,9 +102,11 @@ class AnilistHttpClient(
                 }
 
                 val data = root["data"]?.jsonObject
-                    ?: return Result.failure(CatalogError.SerializationError(
-                        IllegalStateException("AniList GraphQL response did not contain data"),
-                    ))
+                    ?: return Result.failure(
+                        CatalogError.SerializationError(
+                            IllegalStateException("AniList GraphQL response did not contain data"),
+                        ),
+                    )
                 Result.success(data)
             }
         } catch (error: CancellationException) {
