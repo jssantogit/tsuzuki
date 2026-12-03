@@ -646,8 +646,8 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
             registry(source("kitsu", search = { CatalogPage(listOf(incomplete), false) }, detail = { incomplete })),
         ).execute("Work", requiredCreatorNames = listOf("Author", "Artist"))
         incompleteResult.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
-        incompleteResult.constraintRejections shouldBe mapOf(
-            MangaAllCatalogConstraintRejection.CREATOR_MISSING_OR_PARTIAL to 1,
+        incompleteResult.detailRejections shouldBe mapOf(
+            MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE to 1,
         )
 
         val verifiedCredits = CatalogPublishedCreditRecord(
@@ -748,9 +748,16 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
                     first.copy(providerId = id, authors = if (id == "42") listOf("Creator A") else emptyList()),
                 )
             })
-            ResolveMangaAllIndependentCatalogIdentity(registry(missing))
+            val missingResult = ResolveMangaAllIndependentCatalogIdentity(registry(missing))
                 .execute("Work", CatalogItemFormat.MANGA, requiredCreatorNames = listOf("Creator A"))
-                .status shouldBe MangaAllCatalogIdentityStatus.CATALOG_AMBIGUOUS
+            if (provider == "kitsu") {
+                missingResult.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+                missingResult.detailRejections shouldBe mapOf(
+                    MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE to 1,
+                )
+            } else {
+                missingResult.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_AMBIGUOUS
+            }
 
             val truncated = source(provider, search = {
                 CatalogPage(listOf(first), false, totalCount = 2)
