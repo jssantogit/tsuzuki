@@ -110,6 +110,7 @@ fun CatalogItem.safeScores(): List<CatalogScore> {
     if (safeExternalIdsOrNull() != null) return available
     val nativeIds = buildList {
         add(providerId)
+        externalIds[provider]?.let(::add)
         identityEvidence.forEach { evidence ->
             if (evidence.sourceProvider == provider) add(evidence.sourceWorkId)
             if (evidence.targetProvider == provider) add(evidence.targetWorkId)
