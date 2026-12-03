@@ -15,7 +15,7 @@ class ClearLogoWikidataResultParserTest {
                   "results": {
                     "bindings": [
                       {
-                        "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q114963866"},
+                        "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q26971382"},
                         "property": {"type": "uri", "value": "http://www.wikidata.org/prop/direct/P8731"},
                         "externalId": {"type": "literal", "value": "30011"}
                       }
@@ -26,7 +26,7 @@ class ClearLogoWikidataResultParserTest {
         ).jsonObject
         val identityBinding = identityResult.sparqlBindings().single().jsonObject
 
-        identityBinding.sparqlValue("item") shouldBe "http://www.wikidata.org/entity/Q114963866"
+        identityBinding.sparqlValue("item") shouldBe "http://www.wikidata.org/entity/Q26971382"
         identityBinding.sparqlValue("property") shouldBe "http://www.wikidata.org/prop/direct/P8731"
         identityBinding.sparqlValue("externalId") shouldBe "30011"
 
