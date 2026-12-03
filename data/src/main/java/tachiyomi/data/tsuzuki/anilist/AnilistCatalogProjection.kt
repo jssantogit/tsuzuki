@@ -105,7 +105,9 @@ object AnilistCatalogProjector {
                 chapterCount = media.chapterCount,
                 volumeCount = media.volumeCount,
                 genres = media.genres.distinct(),
-                tags = media.tags.filter { it.isMediaSpoiler == false }.map { it.name }.distinct(),
+                tags = media.tags.filter {
+                    it.isMediaSpoiler == false && it.isGeneralSpoiler != true && it.isAdult != true
+                }.map { it.name }.distinct(),
                 titleEvidence = buildList {
                     add(CatalogTitleEvidence("anilist", media.id.toString(), "primary", title))
                     titles.forEach { (key, value) ->
