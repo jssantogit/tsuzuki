@@ -50,6 +50,7 @@ import tachiyomi.data.tsuzuki.provider.ProviderProvisionalCursorRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderReadingBindingRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderWorkSourceAssociationRepositoryImpl
 import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllCatalogIdentityStatus
+import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllCatalogSearchFailure
 import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllEditionExtent
 import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentity
 import tachiyomi.domain.tsuzuki.catalog.interactor.mangaAllCatalogCreatorGroups
