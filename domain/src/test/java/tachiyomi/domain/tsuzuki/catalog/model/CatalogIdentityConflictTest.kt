@@ -71,6 +71,7 @@ class CatalogIdentityConflictTest {
         result.identityConflict shouldBe false
         result.externalIds shouldBe mapOf("mal" to "1", "kitsu" to "2", "anilist" to "3")
         result.tagEvidence.toSet() shouldBe setOf(tag1, tag2)
+        result.titleEvidence.map { it.provider }.toSet() shouldBe setOf("mal", "kitsu", "anilist")
     }
 
     @Test
