@@ -169,6 +169,19 @@ class AnilistCatalogProviderTest {
     }
 
     @Test
+    fun `ratings reject scores outside AniList range`() = runTest {
+        listOf(101, -1).forEach { score ->
+            val client = FakeAnilistGraphqlClient(
+                mediaResponse("""{"id":101,"type":"MANGA","isAdult":false,"averageScore":$score}"""),
+            )
+            val provider = AnilistCatalogProvider(client, json)
+
+            (provider.ratings("101").exceptionOrNull() is CatalogError.SerializationError) shouldBe true
+            client.callCount shouldBe 1
+        }
+    }
+
+    @Test
     fun `related works expose only manga with relation provenance`() = runTest {
         val relationFields = """
             "relations": {
@@ -312,6 +325,22 @@ class AnilistCatalogProviderTest {
         client.lastVariables["page"]?.jsonPrimitive?.content shouldBe "100"
         page.items.size shouldBe 1
         page.hasNextPage shouldBe false
+    }
+
+    @Test
+    fun `pagination stops at the last full page when page size does not divide depth`() = runTest {
+        val previousClient = FakeAnilistGraphqlClient(pageResponse(media(), currentPage = 165))
+        val previousProvider = AnilistCatalogProvider(previousClient, json)
+        val previousPage = previousProvider.search(CatalogQuery(offset = 4_920, limit = 30)).getOrThrow()
+
+        previousPage.hasNextPage shouldBe true
+
+        val lastClient = FakeAnilistGraphqlClient(pageResponse(media(), currentPage = 166))
+        val lastProvider = AnilistCatalogProvider(lastClient, json)
+        val lastPage = lastProvider.search(CatalogQuery(offset = 4_950, limit = 30)).getOrThrow()
+
+        lastPage.hasNextPage shouldBe false
+        lastClient.lastVariables["page"]?.jsonPrimitive?.content shouldBe "166"
     }
 
     @Test
