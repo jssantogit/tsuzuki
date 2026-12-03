@@ -17,6 +17,7 @@ class AnilistCatalogProjectorTest {
             AnilistMediaObservation(
                 id = 1,
                 type = "MANGA",
+                isAdult = false,
                 format = "NOVEL",
                 romaji = "Light novel",
                 countryOfOrigin = "JP",
@@ -26,6 +27,7 @@ class AnilistCatalogProjectorTest {
             AnilistMediaObservation(
                 id = 2,
                 type = "MANGA",
+                isAdult = false,
                 format = "MANGA",
                 romaji = "Manhwa",
                 countryOfOrigin = "KR",
@@ -35,6 +37,7 @@ class AnilistCatalogProjectorTest {
             AnilistMediaObservation(
                 id = 3,
                 type = "MANGA",
+                isAdult = false,
                 format = null,
                 romaji = "Unclassified",
                 countryOfOrigin = "KR",
@@ -62,11 +65,26 @@ class AnilistCatalogProjectorTest {
     }
 
     @Test
+    fun `unknown adult status is rejected from bibliographic projection`() {
+        shouldThrow<IllegalArgumentException> {
+            AnilistCatalogProjector.project(
+                AnilistMediaObservation(
+                    id = 98,
+                    type = "MANGA",
+                    format = "MANGA",
+                    romaji = "Unknown adult status",
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `bibliographic fields and provider credits retain their native source`() {
         val result = AnilistCatalogProjector.project(
             AnilistMediaObservation(
                 id = 12,
                 type = "MANGA",
+                isAdult = false,
                 format = "MANGA",
                 romaji = "Native title",
                 english = "English title",
@@ -100,6 +118,7 @@ class AnilistCatalogProjectorTest {
         val first = AnilistMediaObservation(
             id = 1,
             type = "MANGA",
+            isAdult = false,
             format = "MANGA",
             romaji = "First",
             idMal = 42,
@@ -107,6 +126,7 @@ class AnilistCatalogProjectorTest {
         val second = AnilistMediaObservation(
             id = 2,
             type = "MANGA",
+            isAdult = false,
             format = "MANGA",
             romaji = "Second",
             idMal = 42,
@@ -123,6 +143,7 @@ class AnilistCatalogProjectorTest {
             AnilistMediaObservation(
                 id = 1,
                 type = "MANGA",
+                isAdult = false,
                 format = "MANGA",
                 romaji = "Synthetic",
                 countryOfOrigin = "JP",
