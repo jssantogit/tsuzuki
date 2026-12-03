@@ -101,12 +101,19 @@ class ClearLogoRepositoryImpl(
     private suspend fun resolveLive(identity: CatalogTitleIdentity): ClearLogo? {
         val identifiers = identity.clearLogoIdentifiers().orEmpty()
         if (identifiers.isEmpty()) return null
-        val wikidataId = findWikidataItem(identifiers) ?: return null
-        val logos = findWikidataLogos(wikidataId, identity) ?: return null
+        val wikidataId = findWikidataItem(identifiers) ?: run {
+            Log.w(TAG, "ClearLogo stopped: no unique Wikidata identity matched the supplied provider IDs")
+            return null
+        }
+        val logos = findWikidataLogos(wikidataId, identity) ?: run {
+            Log.w(TAG, "ClearLogo stopped: Wikidata item $wikidataId has no logo for the requested work format")
+            return null
+        }
         for (logoUri in logos) {
             val fileTitle = parseCommonsFileTitle(logoUri) ?: continue
             fetchCommonsLogo(wikidataId, fileTitle)?.let { return it }
         }
+        Log.w(TAG, "ClearLogo stopped: all ${logos.size} Commons logo candidates were rejected")
         return null
     }
 
@@ -136,6 +143,7 @@ class ClearLogoRepositoryImpl(
             val externalId = binding.sparqlValue("externalId") ?: return@mapNotNull null
             WikidataIdentifierMatch(wikidataId, propertyId, externalId)
         }
+        Log.d(TAG, "Wikidata identity query returned ${matches.size} typed matches for ${identifiers.size} identifiers")
         return ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers)
     }
 
@@ -158,11 +166,12 @@ class ClearLogoRepositoryImpl(
             LIMIT 12
         """.trimIndent()
         val root = executeWikidataJson(query)
-        return root.sparqlBindings()
+        val logos = root.sparqlBindings()
             .mapNotNull { it.jsonObject.sparqlValue("logo") }
             .distinct()
             .take(MAX_LOGO_CANDIDATES)
-            .takeIf { it.isNotEmpty() }
+        Log.d(TAG, "Wikidata logo query returned ${logos.size} candidates for $wikidataId")
+        return logos.takeIf { it.isNotEmpty() }
     }
 
     private suspend fun fetchCommonsLogo(
@@ -184,30 +193,38 @@ class ClearLogoRepositoryImpl(
             .addQueryParameter("cllimit", "max")
             .build()
         val root = executeJson(url, accept = "application/json")
-        val page = root["query"]?.jsonObject?.get("pages")?.jsonArray?.firstOrNull()?.jsonObject ?: return null
-        if (page["missing"] != null) return null
-        val imageInfo = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
-        val metadata = imageInfo["extmetadata"]?.jsonObject ?: return null
+        val page = root["query"]?.jsonObject?.get("pages")?.jsonArray?.firstOrNull()?.jsonObject
+            ?: return rejectCommons(fileTitle, "Commons returned no page record")
+        if (page["missing"] != null) return rejectCommons(fileTitle, "file page is missing")
+        val imageInfo = page["imageinfo"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?: return rejectCommons(fileTitle, "Commons returned no imageinfo")
+        val metadata = imageInfo["extmetadata"]?.jsonObject
+            ?: return rejectCommons(fileTitle, "Commons returned no licensing metadata")
 
         val originalMime = imageInfo["mime"].value()
-        val thumbnailMime = imageInfo["thumbmime"].value() ?: return null
+        val thumbnailMime = imageInfo["thumbmime"].value()
+            ?: return rejectCommons(fileTitle, "Commons did not provide thumbnail MIME")
         if (originalMime !in ALLOWED_SOURCE_MIME_TYPES || thumbnailMime !in ALLOWED_THUMBNAIL_MIME_TYPES) {
-            return null
+            return rejectCommons(fileTitle, "unsupported source/thumbnail MIME: $originalMime / $thumbnailMime")
         }
-        val width = imageInfo["width"]?.jsonPrimitive?.intOrNull ?: return null
-        val height = imageInfo["height"]?.jsonPrimitive?.intOrNull ?: return null
-        val size = imageInfo["size"]?.jsonPrimitive?.longOrNull ?: return null
+        val width = imageInfo["width"]?.jsonPrimitive?.intOrNull
+            ?: return rejectCommons(fileTitle, "missing original width")
+        val height = imageInfo["height"]?.jsonPrimitive?.intOrNull
+            ?: return rejectCommons(fileTitle, "missing original height")
+        val size = imageInfo["size"]?.jsonPrimitive?.longOrNull
+            ?: return rejectCommons(fileTitle, "missing original file size")
         if (width !in MIN_LOGO_WIDTH..MAX_IMAGE_SIDE || height !in MIN_LOGO_HEIGHT..MAX_IMAGE_SIDE) {
-            return null
+            return rejectCommons(fileTitle, "original dimensions outside accepted bounds: ${width}x$height")
         }
         if (size <= 0L || size > MAX_SOURCE_BYTES) {
-            return null
+            return rejectCommons(fileTitle, "original file size outside accepted bounds: $size")
         }
 
         val thumbnailUrl = imageInfo["thumburl"].value()
-            ?.takeIf(ClearLogoMetadataPolicy::isTrustedThumbnailUrl) ?: return null
+            ?.takeIf(ClearLogoMetadataPolicy::isTrustedThumbnailUrl)
+            ?: return rejectCommons(fileTitle, "missing or untrusted thumbnail URL")
         val licenseName = metadata.extValue("LicenseShortName")?.let(ClearLogoMetadataPolicy::normalizeLicense)
-            ?: return null
+            ?: return rejectCommons(fileTitle, "license metadata is missing or unsupported")
         val licenseUrl = metadata.extValue("LicenseUrl")?.takeIf(ClearLogoMetadataPolicy::isHttpsUrl)
         val attribution = metadata.extValue("Artist")
             ?.let(ClearLogoMetadataPolicy::plainText)
@@ -220,17 +237,22 @@ class ClearLogoRepositoryImpl(
             (ClearLogoMetadataPolicy.requiresAttribution(licenseName) || attributionRequired) &&
             attribution.isNullOrBlank()
         ) {
-            return null
+            return rejectCommons(fileTitle, "license requires attribution but Commons supplied none")
         }
-        if (ClearLogoMetadataPolicy.requiresAttribution(licenseName) && licenseUrl == null) return null
+        if (ClearLogoMetadataPolicy.requiresAttribution(licenseName) && licenseUrl == null) {
+            return rejectCommons(fileTitle, "Creative Commons license URL is missing")
+        }
 
         val description = metadata.extValue("ImageDescription")?.let(ClearLogoMetadataPolicy::plainText).orEmpty()
         val categories = page["categories"]?.jsonArray.orEmpty().mapNotNull { category ->
             category.jsonObject["title"]?.jsonPrimitive?.contentOrNull
         }
-        if (!ClearLogoMetadataPolicy.hasMangaEvidence(description, categories)) return null
+        if (!ClearLogoMetadataPolicy.hasMangaEvidence(description, categories)) {
+            return rejectCommons(fileTitle, "file has no explicit manga evidence in description/categories")
+        }
 
-        val asset = downloadAndPersistThumbnail(thumbnailUrl, thumbnailMime) ?: return null
+        val asset = downloadAndPersistThumbnail(thumbnailUrl, thumbnailMime)
+            ?: return rejectCommons(fileTitle, "thumbnail could not be downloaded or persisted")
         val restrictions = metadata.extValue("Restrictions").orEmpty()
         val trademarkNotice = restrictions.contains("trademark", ignoreCase = true) ||
             categories.any { it.contains("with trademark", ignoreCase = true) }
@@ -246,6 +268,11 @@ class ClearLogoRepositoryImpl(
             attribution = attribution,
             trademarkNotice = trademarkNotice,
         )
+    }
+
+    private fun rejectCommons(fileTitle: String, reason: String): ClearLogo? {
+        Log.w(TAG, "Rejected Commons file '$fileTitle': $reason")
+        return null
     }
 
     private suspend fun executeWikidataJson(query: String): JsonObject {
