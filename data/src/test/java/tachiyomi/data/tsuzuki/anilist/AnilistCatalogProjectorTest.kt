@@ -3,6 +3,7 @@ package tachiyomi.data.tsuzuki.anilist
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
 class AnilistCatalogProjectorTest {
 
@@ -23,6 +24,10 @@ class AnilistCatalogProjectorTest {
             ),
         )
         result.item.tags shouldBe listOf("Theme")
+        result.item.titleEvidence shouldBe listOf(
+            CatalogTitleEvidence("anilist", "1", "primary", "Synthetic"),
+            CatalogTitleEvidence("anilist", "1", "romaji", "Synthetic"),
+        )
         result.item.tagEvidence shouldBe listOf(
             CatalogTagEvidence("anilist", "1", "3", "Theme", 95, false),
             CatalogTagEvidence("anilist", "1", "4", "Spoiler", 80, true),
