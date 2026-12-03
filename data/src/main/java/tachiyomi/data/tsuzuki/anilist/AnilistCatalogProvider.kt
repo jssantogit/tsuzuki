@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -100,7 +101,7 @@ class AnilistCatalogProvider(
     override suspend fun relatedWorks(externalId: String): Result<List<RelatedCatalogWork>> =
         loadMedia(externalId, RELATED_QUERY) { media ->
             media.relations?.edges.orEmpty().mapNotNull { edge ->
-                val related = edge.node?.takeIf { it.type == "MANGA" && it.isAdult != true } ?: return@mapNotNull null
+                val related = edge.node?.takeIf { it.type == "MANGA" && it.isAdult == false } ?: return@mapNotNull null
                 RelatedCatalogWork(
                     item = related.toCatalogItem(),
                     relationType = edge.relationType,
@@ -117,7 +118,7 @@ class AnilistCatalogProvider(
         return loadMedia(externalId, RECOMMENDATIONS_QUERY) { media ->
             media.recommendations?.nodes.orEmpty().mapNotNull { recommendation ->
                 val related = recommendation.mediaRecommendation
-                    ?.takeIf { it.type == "MANGA" && it.isAdult != true }
+                    ?.takeIf { it.type == "MANGA" && it.isAdult == false }
                     ?: return@mapNotNull null
                 RelatedCatalogWork(
                     item = related.toCatalogItem(),
@@ -133,6 +134,13 @@ class AnilistCatalogProvider(
         return client.execute(RATING_QUERY, buildJsonObject { put("id", id) }).mapMedia { data ->
             val media = data["Media"]?.jsonObject
                 ?: throw CatalogError.ItemNotFound(externalId)
+            val returnedId = media["id"]?.jsonPrimitive?.intOrNull
+                ?: throw SerializationException("AniList rating response did not contain an id")
+            val mediaType = media["type"]?.jsonPrimitive?.content
+            val isAdult = media["isAdult"]?.jsonPrimitive?.booleanOrNull
+            if (returnedId != id || mediaType != "MANGA" || isAdult != false) {
+                throw CatalogError.ItemNotFound(externalId)
+            }
             val averageScore = media["averageScore"]?.jsonPrimitive?.intOrNull
                 ?: return@mapMedia emptyList()
             listOf(
@@ -158,7 +166,9 @@ class AnilistCatalogProvider(
                 val mediaElement = data["Media"]?.jsonObject
                     ?: throw CatalogError.ItemNotFound(externalId)
                 val media = json.decodeFromJsonElement<AnilistMediaDto>(mediaElement)
-                if (media.isAdult == true) throw CatalogError.ItemNotFound(externalId)
+                if (media.id != id || media.type != "MANGA" || media.isAdult != false) {
+                    throw CatalogError.ItemNotFound(externalId)
+                }
                 transform(media)
             }
     }
@@ -222,8 +232,8 @@ class AnilistCatalogProvider(
             require(currentPage.toLong() == pageNumber) { "AniList returned an unexpected page number" }
 
             val projected = AnilistCatalogProjector.projectPage(
-                result.media.filterNot {
-                    it.isAdult == true
+                result.media.filter {
+                    it.isAdult == false
                 }.map { it.toObservation() },
             )
             CatalogPage(
@@ -427,7 +437,104 @@ class AnilistCatalogProvider(
 
         private val RATING_QUERY = """
             query MangaRating(${'$'}id: Int!) {
+                Media(id: ${'
+            }
+        """
+
+        private val DETAIL_QUERY = """
+            query MangaCatalogDetails(${'$'}id: Int!) {
                 Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    idMal
+                    type
+                    format
+                    countryOfOrigin
+                    status
+                    isAdult
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RELATED_QUERY = """
+            query MangaRelatedWorks(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    relations {
+                        edges {
+                            relationType(version: 3)
+                            node {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RECOMMENDATIONS_QUERY = """
+            query MangaRecommendations(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
+                        nodes {
+                            rating
+                            mediaRecommendation {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
                     averageScore
                 }
             }
