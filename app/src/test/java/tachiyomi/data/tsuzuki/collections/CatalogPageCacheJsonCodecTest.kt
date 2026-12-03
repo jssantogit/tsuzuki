@@ -16,7 +16,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 class CatalogPageCacheJsonCodecTest {
 
     @Test
-    fun `cache payload v5 round trips complete catalog pages`() {
+    fun `cache payload v6 round trips complete catalog pages`() {
         val page = CatalogPage(
             items = listOf(
                 CatalogItem(
@@ -76,11 +76,33 @@ class CatalogPageCacheJsonCodecTest {
             totalCount = 0,
         )
         val encoded = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":6")
+            .replaceFirst("\"schemaVersion\":6", "\"schemaVersion\":7")
 
         shouldThrow<IllegalArgumentException> {
             CatalogPageCacheJsonCodec.decode(encoded)
         }
+    }
+
+    @Test
+    fun `legacy v5 cache remains readable without v6 metadata provenance`() {
+        val page = CatalogPage(
+            items = listOf(
+                CatalogItem(
+                    provider = "kitsu",
+                    providerId = "42",
+                    title = "Title",
+                    externalIds = mapOf("mal" to "13"),
+                    tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 42, false)),
+                    titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
+                    identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "42", "mal", "13")),
+                ),
+            ),
+            hasNextPage = false,
+        )
+        val legacy = CatalogPageCacheJsonCodec.encode(page)
+            .replaceFirst("\\"schemaVersion\\":6", "\\"schemaVersion\\":5")
+            .replace(",\\"metadataEvidence\\":[]", "")
+        CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
     @Test
@@ -99,7 +121,7 @@ class CatalogPageCacheJsonCodecTest {
             hasNextPage = false,
         )
         val legacy = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":4")
+            .replaceFirst("\"schemaVersion\":6", "\"schemaVersion\":4")
             .replace(",\"identityEvidence\":[]", "")
             .replace(",\"metadataEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
@@ -120,7 +142,7 @@ class CatalogPageCacheJsonCodecTest {
             hasNextPage = false,
         )
         val legacy = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":3")
+            .replaceFirst("\"schemaVersion\":6", "\"schemaVersion\":3")
             .replace(",\"titleEvidence\":[]", "")
             .replace(",\"externalIds\":{}", "")
             .replace(",\"identityEvidence\":[]", "")
@@ -132,7 +154,7 @@ class CatalogPageCacheJsonCodecTest {
     fun `legacy v2 cache has unknown tag weights and no conflict marker`() {
         val page = CatalogPage(listOf(CatalogItem("kitsu", "42", "Title")), false)
         val legacy = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":5", "\"schemaVersion\":2")
+            .replaceFirst("\"schemaVersion\":6", "\"schemaVersion\":2")
             .replace(",\"tagEvidence\":[]", "")
             .replace(",\"identityConflict\":false", "")
             .replace(",\"titleEvidence\":[]", "")
