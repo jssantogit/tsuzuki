@@ -5,9 +5,9 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -187,8 +187,8 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         val failingRepository = object : CanonicalTitleRepository by repository {
             override suspend fun addExternalIdentity(identity: ExternalIdentity) {
                 insertions += 1
-                if (insertions == 2) error("synthetic crosswalk write failure")
                 repository.addExternalIdentity(identity)
+                if (insertions == 2) error("synthetic crosswalk write failure")
             }
         }
         val materializer = MaterializeCanonicalTitle(failingRepository)
@@ -201,6 +201,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
                 externalIds = linkedMapOf("mal" to "1", "bangumi" to "4"),
             )
         }.exceptionOrNull()?.message shouldBe "synthetic crosswalk write failure"
+        insertions shouldBe 2
 
         repository.getAllAsFlow().first().none { it.displayTitle == "Synthetic work" } shouldBe true
         repository.getByExternalIdentity("anilist", "3") shouldBe null
