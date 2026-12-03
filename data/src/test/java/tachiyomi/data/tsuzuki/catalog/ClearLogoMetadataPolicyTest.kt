@@ -18,6 +18,16 @@ class ClearLogoMetadataPolicyTest {
     }
 
     @Test
+    fun `CC0 labels must match a recognized designation exactly`() {
+        ClearLogoMetadataPolicy.normalizeLicense("CC0") shouldBe "CC0"
+        ClearLogoMetadataPolicy.normalizeLicense("CC0 1.0") shouldBe "CC0"
+        ClearLogoMetadataPolicy.normalizeLicense("CC0 1.0 Universal") shouldBe "CC0"
+        ClearLogoMetadataPolicy.normalizeLicense("CC0-ish") shouldBe null
+        ClearLogoMetadataPolicy.normalizeLicense("CC0 2.0") shouldBe null
+        ClearLogoMetadataPolicy.normalizeLicense("CC0 1.0 Universal Plus") shouldBe null
+    }
+
+    @Test
     fun `attribution requirements are preserved for creative commons licenses`() {
         ClearLogoMetadataPolicy.requiresAttribution("CC BY 4.0") shouldBe true
         ClearLogoMetadataPolicy.requiresAttribution("CC BY-SA 4.0") shouldBe true
