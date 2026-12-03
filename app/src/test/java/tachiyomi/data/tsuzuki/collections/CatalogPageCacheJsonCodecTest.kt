@@ -14,7 +14,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 class CatalogPageCacheJsonCodecTest {
 
     @Test
-    fun `cache payload v3 round trips complete catalog pages`() {
+    fun `cache payload v4 round trips complete catalog pages`() {
         val page = CatalogPage(
             items = listOf(
                 CatalogItem(
@@ -66,6 +66,26 @@ class CatalogPageCacheJsonCodecTest {
         shouldThrow<IllegalArgumentException> {
             CatalogPageCacheJsonCodec.decode(encoded)
         }
+    }
+
+    @Test
+    fun `legacy v3 cache retains tag weights and identity quarantine without title provenance`() {
+        val page = CatalogPage(
+            items = listOf(
+                CatalogItem(
+                    provider = "kitsu",
+                    providerId = "42",
+                    title = "Title",
+                    tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 42, false)),
+                    identityConflict = true,
+                ),
+            ),
+            hasNextPage = false,
+        )
+        val legacy = CatalogPageCacheJsonCodec.encode(page)
+            .replaceFirst("\\"schemaVersion\\":4", "\\"schemaVersion\\":3")
+            .replace(",\\"titleEvidence\\":[]", "")
+        CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 
     @Test
