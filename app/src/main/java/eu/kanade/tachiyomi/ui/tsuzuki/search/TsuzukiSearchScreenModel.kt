@@ -364,12 +364,32 @@ class TsuzukiSearchScreenModel(
                     publicationGate.withLock {
                         val block = rawBlocks[kind] ?: return@withLock
                         if (index !in block.items.indices) return@withLock
+                        val previous = block.items[index]
+                        val updated = item.copy(titles = item.titles + previous.titles)
                         rawBlocks[kind] = block.copy(
                             items = block.items.toMutableList().apply {
-                                this[index] = item.copy(titles = item.titles + block.items[index].titles)
+                                this[index] = updated
                             },
                         )
-                        publishVisibleSnapshot()
+                        val identityChanged = previous.externalIds != updated.externalIds ||
+                            previous.title != updated.title ||
+                            previous.titles != updated.titles ||
+                            previous.format != updated.format ||
+                            previous.startDate != updated.startDate ||
+                            previous.authors != updated.authors ||
+                            previous.artists != updated.artists ||
+                            previous.coverUrl != updated.coverUrl ||
+                            previous.chapterCount != updated.chapterCount ||
+                            previous.volumeCount != updated.volumeCount
+                        if (identityChanged) {
+                            publishVisibleSnapshot()
+                        } else {
+                            val visible = updateVisibleDiscoverItem(snapshot, kind, updated)
+                            if (visible !== snapshot) {
+                                snapshot = visible
+                                publishSnapshot()
+                            }
+                        }
                     }
 
                 coroutineScope {
@@ -481,6 +501,29 @@ class TsuzukiSearchScreenModel(
                 )
             }
         }
+    }
+
+    private fun updateVisibleDiscoverItem(
+        discover: SearchState.Discover,
+        kind: DiscoverKind,
+        item: CatalogItem,
+    ): SearchState.Discover {
+        val blockIndex = discover.blocks.indexOfFirst { it.kind == kind }
+        if (blockIndex < 0) return discover
+        val block = discover.blocks[blockIndex]
+        val itemIndex = block.items.indexOfFirst {
+            it.provider == item.provider && it.providerId == item.providerId
+        }
+        if (itemIndex < 0) return discover
+        return discover.copy(
+            blocks = discover.blocks.toMutableList().apply {
+                this[blockIndex] = block.copy(
+                    items = block.items.toMutableList().apply {
+                        this[itemIndex] = item.copy(titles = item.titles + block.items[itemIndex].titles)
+                    },
+                )
+            },
+        )
     }
 
     private suspend fun discoverBlock(
