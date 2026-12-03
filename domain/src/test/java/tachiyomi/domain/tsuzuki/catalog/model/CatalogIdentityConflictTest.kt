@@ -151,6 +151,7 @@ class CatalogIdentityConflictTest {
         quarantinedAniList.scores.map { it.provider } shouldBe listOf("anilist")
         quarantinedAniList.safeScores().map { it.provider } shouldBe listOf("anilist")
         quarantinedAniList.score?.provider shouldBe "anilist"
+        quarantinedAniList.safeScore()?.provider shouldBe "anilist"
         quarantinedAniList.identityEvidence.toSet() shouldBe setOf(
             CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
             CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
