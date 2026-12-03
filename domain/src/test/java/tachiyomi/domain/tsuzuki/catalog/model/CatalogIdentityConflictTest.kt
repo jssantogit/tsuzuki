@@ -76,6 +76,15 @@ class CatalogIdentityConflictTest {
             CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
             CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
         )
+        result.safeExternalIdsOrNull() shouldBe mapOf("mal" to "1", "kitsu" to "2", "anilist" to "3")
+    }
+
+    @Test
+    fun `inconsistent retained provenance cannot be projected as a safe crosswalk`() {
+        val item = row("kitsu", "2", mapOf("mal" to "1")).copy(
+            identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "9")),
+        )
+        item.safeExternalIdsOrNull() shouldBe null
     }
 
     @Test
@@ -114,6 +123,7 @@ class CatalogIdentityConflictTest {
         quarantinedMal.titles shouldBe mapOf("en" to "Native English")
         quarantinedMal.titleEvidence.all { it.provider == "mal" && it.providerWorkId == "1" } shouldBe true
         quarantinedMal.externalIds shouldBe emptyMap()
+        quarantinedMal.safeExternalIdsOrNull() shouldBe null
         quarantinedMal.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
         val quarantinedAniList = result.single { it.provider == "anilist" }
         quarantinedAniList.identityEvidence.toSet() shouldBe setOf(
