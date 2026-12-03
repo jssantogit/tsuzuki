@@ -870,12 +870,14 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
         id: String,
         title: String,
         authors: List<String> = emptyList(),
+        artists: List<String> = emptyList(),
         externalIds: Map<String, String> = emptyMap(),
     ) = CatalogItem(
         provider = provider,
         providerId = id,
         title = title,
         authors = authors,
+        artists = artists,
         externalIds = externalIds,
     )
 
