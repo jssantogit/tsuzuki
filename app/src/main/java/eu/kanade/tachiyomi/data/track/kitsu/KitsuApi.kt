@@ -90,6 +90,13 @@ internal fun classifyKitsuPublicCreatorErrors(
     }
 }
 
+internal fun KitsuPublicCreatorResponse.requireCreditsOrThrow(): KitsuPublicMangaCredits? {
+    if (errors.isNotEmpty()) {
+        throw KitsuPublicCreatorFailure(classifyKitsuPublicCreatorErrors(errors))
+    }
+    return data?.findMangaById
+}
+
 class KitsuApi(
     private val trackerId: Long,
     private val client: OkHttpClient,
@@ -561,10 +568,7 @@ class KitsuApi(
                 )
                     .awaitSuccess()
                     .parseAs<KitsuPublicCreatorResponse>()
-                if (response.errors.isNotEmpty()) {
-                    throw KitsuPublicCreatorFailure(classifyKitsuPublicCreatorErrors(response.errors))
-                }
-                val credits = response.data?.findMangaById ?: return@withIOContext null
+                val credits = response.requireCreditsOrThrow() ?: return@withIOContext null
                 check(credits.id == id && !credits.staff.pageInfo.hasNextPage)
                 check(credits.staff.nodes.size <= 32)
                 credits
