@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
+import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import java.nio.file.Files
 
 class CanonicalTitleRepositoryIdentitySafetyTest {
@@ -177,6 +178,38 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         repository.getByExternalIdentity("kitsu", "2")?.id shouldBe canonicalId
         repository.getExternalIdentities(canonicalId).map { it.provider to it.externalId }.toSet() shouldBe
             setOf("mal" to "1", "anilist" to "3", "kitsu" to "2")
+    }
+
+    @Test
+    fun `failed crosswalk insertion rolls back the native title and earlier identities`() = runBlocking<Unit> {
+        var insertions = 0
+        val failingRepository = object : CanonicalTitleRepository by repository {
+            override suspend fun addExternalIdentity(identity: ExternalIdentity) {
+                insertions += 1
+                if (insertions == 2) error("synthetic crosswalk write failure")
+                repository.addExternalIdentity(identity)
+            }
+        }
+        val materializer = MaterializeCanonicalTitle(
+            repository = failingRepository,
+            idFactory = { "rollback-title" },
+            clock = { 10L },
+        )
+
+        runCatching {
+            materializer.fromCatalog(
+                displayTitle = "Synthetic work",
+                provider = "anilist",
+                externalId = "3",
+                externalIds = linkedMapOf("mal" to "1", "bangumi" to "4"),
+            )
+        }.exceptionOrNull()?.message shouldBe "synthetic crosswalk write failure"
+
+        repository.getById("rollback-title") shouldBe null
+        repository.getByExternalIdentity("anilist", "3") shouldBe null
+        repository.getByExternalIdentity("mal", "1") shouldBe null
+        repository.getByExternalIdentity("bangumi", "4") shouldBe null
+        repository.getAllAsFlow()
     }
 
     @Test
