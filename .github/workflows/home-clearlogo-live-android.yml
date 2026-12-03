@@ -43,6 +43,9 @@ jobs:
           disable-animations: true
           script: |
             ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest\#resolvesTheExactMangaIdentityAndVerifiesItsCommonsAsset --max-workers=2 --stacktrace
+            mkdir -p app/build/clearlogo-live-first-run
+            cp -R app/build/outputs/androidTest-results/connected/debug app/build/clearlogo-live-first-run/results
+            cp -R app/build/reports/androidTests/connected/debug app/build/clearlogo-live-first-run/report
             adb shell am force-stop app.tsuzuki.dev
             ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest\#verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart --max-workers=2 --stacktrace
             LOGCAT="$(find app/build/outputs/androidTest-results/connected/debug -type f -name 'logcat-*ClearLogoLiveInstrumentedTest-verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart.txt' -print -quit)"
@@ -56,6 +59,7 @@ jobs:
         with:
           name: clearlogo-live-android
           path: |
+            app/build/clearlogo-live-first-run/**
             app/build/outputs/androidTest-results/connected/**
             app/build/reports/androidTests/connected/**
           if-no-files-found: ignore
