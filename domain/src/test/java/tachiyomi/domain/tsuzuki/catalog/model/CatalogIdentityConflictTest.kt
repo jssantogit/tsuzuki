@@ -101,9 +101,18 @@ class CatalogIdentityConflictTest {
 
     @Test
     fun `quarantine strips aliases inherited from a previously merged provider`() {
-        val mal = row("mal", "1").copy(titles = mapOf("en" to "Native English"))
+        val malTag = CatalogTagEvidence("mal", "1", "m1", "Action", 70)
+        val kitsuTag = CatalogTagEvidence("kitsu", "2", "k1", "Adventure", 80)
+        val anilistTag = CatalogTagEvidence("anilist", "3", "a1", "Drama", 90)
+        val mal = row("mal", "1").copy(
+            titles = mapOf("en" to "Native English"),
+            tagEvidence = listOf(malTag),
+            score = CatalogScore("mal", 85.0, 100.0),
+        )
         val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(
             titles = mapOf("ja" to "Kitsu Japanese"),
+            tagEvidence = listOf(kitsuTag),
+            score = CatalogScore("kitsu", 90.0, 100.0),
         )
         val previouslyMerged = mergeCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).single()
         previouslyMerged.titles["source:kitsu"] shouldBe "kitsu:2"
@@ -113,7 +122,11 @@ class CatalogIdentityConflictTest {
             "anilist",
             "3",
             mapOf("kitsu" to "2", "mal" to "9"),
-        ).copy(titles = mapOf("en" to "AniList English"))
+        ).copy(
+            titles = mapOf("en" to "AniList English"),
+            tagEvidence = listOf(anilistTag),
+            score = CatalogScore("anilist", 95.0, 100.0),
+        )
         val result = mergeCatalogItemsByVerifiedIdentity(listOf(previouslyMerged, conflictingAniList))
 
         result.size shouldBe 2
@@ -126,6 +139,9 @@ class CatalogIdentityConflictTest {
         quarantinedMal.safeExternalIdsOrNull() shouldBe null
         quarantinedMal.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
         val quarantinedAniList = result.single { it.provider == "anilist" }
+        quarantinedAniList.tagEvidence shouldBe listOf(anilistTag)
+        quarantinedAniList.scores.map { it.provider } shouldBe listOf("anilist")
+        quarantinedAniList.score?.provider shouldBe "anilist"
         quarantinedAniList.identityEvidence.toSet() shouldBe setOf(
             CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
             CatalogIdentityEvidence("anilist", "3", "mal", "9"),
