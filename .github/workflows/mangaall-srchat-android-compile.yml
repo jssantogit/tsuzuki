@@ -58,7 +58,7 @@ jobs:
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :domain:testDebugUnitTest \
             --tests tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidenceTest
-      - name: Verify Kitsu public creator credits and typed HTTP error adaptation
+      - name: Verify Kitsu public creator credits and typed HTTP/GraphQL error adaptation
         run: |
           bash .github/scripts/mangaall_gradle_retry.sh :app:testDebugUnitTest \
             --tests eu.kanade.tachiyomi.data.tsuzuki.integration.KitsuIntegrationProviderTest \
