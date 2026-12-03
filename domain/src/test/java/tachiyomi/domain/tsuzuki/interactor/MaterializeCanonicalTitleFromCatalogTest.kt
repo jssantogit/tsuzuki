@@ -253,7 +253,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
             ),
         )
 
-        names.values.map { it.provider to it.sourceKey to it.value } shouldBe listOf(
+        names.values.map { Triple(it.provider, it.sourceKey, it.value) } shouldBe listOf(
             Triple("kitsu", "primary", "Kitsu primary"),
             Triple("kitsu", "en", "Kitsu English"),
         )
