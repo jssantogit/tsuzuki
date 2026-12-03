@@ -93,9 +93,13 @@ def parse_row(row):
     author=any(c["role"]=="AUTHOR" and creator_matches("AUTHOR",c["name"]) for c in credits)
     artist=any(c["role"]=="ARTIST" and creator_matches("ARTIST",c["name"]) for c in credits)
     title=bool(normalized & {"fengshenji","封神記","封神纪","封神紀","thelegendandthehero","chroniclesofthegodsorder","fungsangei"})
-    crosswalk=any(links.get(k)==v for k,v in TARGET_LINKS.items())
+    matching_link=any(links.get(k)==v for k,v in TARGET_LINKS.items())
+    conflicting_link=any(k in links and links[k]!=v for k,v in TARGET_LINKS.items())
+    crosswalk=matching_link and not conflicting_link
     if identity in RIVAL_IDS:
         classification="REJECTED_KNOWN_PART_II"
+    elif conflicting_link and (title or matching_link):
+        classification="CONFLICTING_CATALOG_CROSSWALK"
     elif crosswalk and author and artist:
         classification="CROSSWALK_AND_CREDITS_MATCH"
     elif crosswalk:
@@ -206,6 +210,22 @@ class Tests(unittest.TestCase):
     def test_exact_creator_crosswalk(self):
         item=parse_row(self.row())
         self.assertEqual(item["classification"],"CROSSWALK_AND_CREDITS_MATCH")
+
+    def test_one_matching_id_cannot_override_rival_ids(self):
+        row=self.row()
+        for links in (
+                {"mal":"43913","kt":"23924","al":"73915"},
+                {"mal":"43915","kt":"23922"},
+                {"mal":"43915","kt":"23924","al":"73915"},
+        ):
+            with self.subTest(links=links):
+                row["attributes"]["links"]=links
+                item=parse_row(row)
+                self.assertTrue(item["authorMatch"] and item["artistMatch"] and item["titleMatch"])
+                self.assertFalse(item["crosswalkMatch"])
+                self.assertEqual(item["classification"],"CONFLICTING_CATALOG_CROSSWALK")
+        row["attributes"]["links"]={"mal":"43913"}
+        self.assertEqual(parse_row(row)["classification"],"CROSSWALK_AND_CREDITS_MATCH")
 
     def test_part_two_rejected(self):
         row=self.row("25ea1233-217d-4d96-9fbd-f8b94a3f0506","Feng Shen Ji II")

@@ -1,9 +1,10 @@
-name: MangaALL — exact source-access stop (OFFLINE)
+name: MangaALL — canonical crosswalk conflict (OFFLINE)
 on:
   push:
-    branches: ['research/srchat-mangaall-exact-access-stop-20261203']
+    branches: ['research/srchat-mangaall-feng-crosswalk-20261203']
     paths:
       - '.github/workflows/mangaall-collect-diagnostics-offline.yml'
+      - '.github/scripts/audit_mangadex_feng_shen_ji_title_pages.py'
       - '.github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py'
       - '.github/scripts/run_canonical_v2_log_horizon_en_persistence.py'
       - '.github/scripts/run_mangaall_frozen30_canonical_persistence.py'
@@ -24,4 +25,5 @@ jobs:
           python3 .github/scripts/run_canonical_v2_air_gear_ptbr_persistence.py --selftest
           python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --selftest
           python3 .github/scripts/run_mangaall_frozen30_canonical_persistence.py --selftest
-          echo "MANGAALL_EXACT_ACCESS_STOP|offline=PASS|live=NOT_STARTED"
+          python3 .github/scripts/audit_mangadex_feng_shen_ji_title_pages.py --selftest
+          echo "MANGAALL_CANONICAL_CROSSWALK|offline=PASS|live=NOT_STARTED"
