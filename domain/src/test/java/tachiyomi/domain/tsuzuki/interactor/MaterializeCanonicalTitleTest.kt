@@ -127,7 +127,10 @@ class MaterializeCanonicalTitleTest {
         val first = interactor.fromCatalog("First", "mal", "1")
         val second = interactor.fromCatalog("Second", "kitsu", "2")
         val result = interactor.fromCatalog(
-            "Third", "anilist", "3", mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "4"),
+            "Third",
+            "anilist",
+            "3",
+            mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "4"),
         )
         repository.getByExternalIdentity("mal", "1") shouldBe first
         repository.getByExternalIdentity("kitsu", "2") shouldBe second
@@ -156,7 +159,10 @@ class MaterializeCanonicalTitleTest {
         val first = interactor.fromCatalog("First", "mal", "1")
         interactor.fromCatalog("Second", "kitsu", "2")
         interactor.fromCatalog(
-            "First", "mal", "1", mapOf("kitsu" to "2", "anilist" to "3"),
+            "First",
+            "mal",
+            "1",
+            mapOf("kitsu" to "2", "anilist" to "3"),
         ) shouldBe first
         repository.getByExternalIdentity("anilist", "3") shouldBe null
     }
