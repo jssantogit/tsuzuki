@@ -429,8 +429,8 @@ class TsuzukiSearchScreenModel(
                             publishBlock(block)
                             enrichmentJobs += launch {
                                 val enriched = searchIntegrations.enrichRatingsProgressively(block.items) {
-                                    index,
-                                    item,
+                                        index,
+                                        item,
                                     ->
                                     publishItem(block.kind, index, item)
                                 }
