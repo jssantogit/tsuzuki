@@ -158,7 +158,7 @@ class ClearLogoRepositoryImpl(
             LIMIT 12
         """.trimIndent()
         val root = executeWikidataJson(query)
-        return root.bindings()
+        return root.sparqlBindings()
             .mapNotNull { it.jsonObject.sparqlValue("logo") }
             .distinct()
             .take(MAX_LOGO_CANDIDATES)
