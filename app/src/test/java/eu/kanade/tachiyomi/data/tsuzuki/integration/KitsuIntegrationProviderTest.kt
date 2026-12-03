@@ -420,7 +420,13 @@ class KitsuIntegrationProviderTest {
         val partial = Json.decodeFromString<KitsuPublicCreatorResponse>(
             """
                 {
-                  "data": {"findMangaById": null},
+                  "data": {
+                    "findMangaById": {
+                      "id": "1762",
+                      "subtype": "manga",
+                      "staff": {"nodes": [], "pageInfo": {"hasNextPage": false}}
+                    }
+                  },
                   "errors": [
                     {"message": "Denied", "extensions": {"code": "FORBIDDEN"}}
                   ]
@@ -428,6 +434,7 @@ class KitsuIntegrationProviderTest {
             """.trimIndent(),
         )
         partial.errors.size shouldBe 1
+        partial.data?.findMangaById?.id shouldBe "1762"
         val accessFailure = runCatching { partial.requireCreditsOrThrow() }.exceptionOrNull()
         (accessFailure as? KitsuPublicCreatorFailure)?.kind shouldBe
             KitsuPublicCreatorFailureKind.ACCESS_STOP
