@@ -127,7 +127,6 @@ class AnilistHttpClient(
     }
 }
 
-
 internal fun OkHttpClient.forAniListPublicApi(): OkHttpClient =
     newBuilder()
         .cookieJar(CookieJar.NO_COOKIES)
