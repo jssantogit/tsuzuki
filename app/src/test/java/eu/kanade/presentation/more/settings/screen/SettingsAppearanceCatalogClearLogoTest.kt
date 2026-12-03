@@ -9,7 +9,7 @@ class SettingsAppearanceCatalogClearLogoTest {
 
     @Test
     fun `custom catalog titles are persisted in the dedicated Appearance Catalog group`() {
-        val settings = source("more/settings/screen/SettingsAppearanceScreen.kt")
+        val settings = source("presentation/more/settings/screen/SettingsAppearanceScreen.kt")
         val preferences = source("domain/ui/UiPreferences.kt")
 
         settings shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
