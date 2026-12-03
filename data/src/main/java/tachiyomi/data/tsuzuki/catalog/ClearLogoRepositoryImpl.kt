@@ -3,6 +3,7 @@ package tachiyomi.data.tsuzuki.catalog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -55,9 +56,7 @@ class ClearLogoRepositoryImpl(
     private val client = network.client
     private val lookupMutex = Mutex()
     private var lastMetadataRequestAt = 0L
-    private val assetDirectory = File(context.noBackupFilesDir, "tsuzuki/clear-logos").apply {
-        if (!exists() && !mkdirs()) throw IOException("Unable to create ClearLogo asset directory")
-    }
+    private val assetDirectory = File(context.noBackupFilesDir, "tsuzuki/clear-logos")
 
     override suspend fun resolve(identity: CatalogTitleIdentity): ClearLogo? {
         val identityKey = identity.clearLogoLookupKey() ?: return null
@@ -87,7 +86,8 @@ class ClearLogoRepositoryImpl(
                 resolved
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.w(TAG, "ClearLogo resolution failed: ${error.message}", error)
                 persistCache(
                     identityKey = identityKey,
                     status = if (cachedLogo == null) STATUS_ERROR else STATUS_STALE,
@@ -113,19 +113,24 @@ class ClearLogoRepositoryImpl(
     }
 
     private suspend fun findWikidataItem(identifiers: List<ClearLogoExternalId>): String? {
-        val values = identifiers.joinToString("\n") { "(wdt:${it.propertyId} \"${it.value}\")" }
+        val branches = identifiers.joinToString("\nUNION\n") { identifier ->
+            """
+                {
+                  ?item wdt:${identifier.propertyId} "${identifier.value}" .
+                  BIND(wdt:${identifier.propertyId} AS ?property)
+                  BIND("${identifier.value}" AS ?externalId)
+                }
+            """.trimIndent()
+        }
         val query = """
             PREFIX wd: <http://www.wikidata.org/entity/>
             PREFIX wdt: <http://www.wikidata.org/prop/direct/>
             SELECT DISTINCT ?item ?property ?externalId WHERE {
-              VALUES (?property ?externalId) {
-                $values
-              }
-              ?item ?property ?externalId .
+              $branches
             }
             LIMIT 50
         """.trimIndent()
-        val root = executeJson(sparqlUrl(query), accept = "application/sparql-results+json")
+        val root = executeWikidataJson(query)
         val matches = root.bindings().mapNotNull { element ->
             val binding = element.jsonObject
             val wikidataId = binding["item"]?.value()?.let(::wikidataIdFromUri) ?: return@mapNotNull null
@@ -141,7 +146,7 @@ class ClearLogoRepositoryImpl(
         identity: CatalogTitleIdentity,
     ): List<String>? {
         if (!WIKIDATA_ID.matches(wikidataId)) return null
-        val allowedTypes = allowedWikidataTypes(identity.format)
+        val allowedTypes = ClearLogoFormatPolicy.allowedWikidataTypes(identity.format)
         if (allowedTypes.isEmpty()) return null
         val values = allowedTypes.joinToString(" ") { "wd:$it" }
         val query = """
@@ -154,7 +159,7 @@ class ClearLogoRepositoryImpl(
             }
             LIMIT 12
         """.trimIndent()
-        val root = executeJson(sparqlUrl(query), accept = "application/sparql-results+json")
+        val root = executeWikidataJson(query)
         return root.bindings()
             .mapNotNull { it.jsonObject["logo"]?.value() }
             .distinct()
@@ -245,6 +250,33 @@ class ClearLogoRepositoryImpl(
         )
     }
 
+    private suspend fun executeWikidataJson(query: String): JsonObject {
+        var lastFailure: IOException? = null
+        for ((index, endpoint) in WIKIDATA_ENDPOINTS.withIndex()) {
+            try {
+                return executeJson(
+                    url = sparqlUrl(endpoint, query),
+                    accept = "application/sparql-results+json",
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: IOException) {
+                if (error is ClearLogoHttpException && error.responseCode !in 500..599) throw error
+                if (index == WIKIDATA_ENDPOINTS.lastIndex) {
+                    lastFailure?.let(error::addSuppressed)
+                    throw error
+                }
+                Log.w(
+                    TAG,
+                    "Wikidata endpoint ${endpoint.host} failed; trying the compatibility endpoint",
+                    error,
+                )
+                lastFailure = error
+            }
+        }
+        throw lastFailure ?: IOException("No Wikidata Query Service endpoint is configured")
+    }
+
     private suspend fun executeJson(url: HttpUrl, accept: String): JsonObject = withTimeout(REQUEST_TIMEOUT_MILLIS) {
         throttleMetadataRequests()
         val request = Request.Builder()
@@ -254,8 +286,16 @@ class ClearLogoRepositoryImpl(
             .header("User-Agent", USER_AGENT)
             .build()
         client.newCall(request).await().use { response ->
-            if (!response.isSuccessful) throw IOException("ClearLogo source returned HTTP ${response.code}")
-            json.parseToJsonElement(response.body.string()).jsonObject
+            val responseBody = response.body.string()
+            if (!response.isSuccessful) {
+                val preview = responseBody.replace(Regex("\\s+"), " ").take(MAX_ERROR_BODY_CHARS)
+                throw ClearLogoHttpException(
+                    host = url.host,
+                    responseCode = response.code,
+                    bodyPreview = preview,
+                )
+            }
+            json.parseToJsonElement(responseBody).jsonObject
         }
     }
 
@@ -296,6 +336,10 @@ class ClearLogoRepositoryImpl(
 
     private fun persistThumbnail(bytes: ByteArray, mime: String): File? {
         if (bytes.isEmpty() || bytes.size.toLong() > MAX_ASSET_BYTES) return null
+        if (!assetDirectory.exists() && !assetDirectory.mkdirs()) {
+            throw IOException("Unable to create ClearLogo asset directory")
+        }
+        if (!assetDirectory.isDirectory) throw IOException("ClearLogo asset path is not a directory")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (
@@ -393,33 +437,10 @@ class ClearLogoRepositoryImpl(
         )
     }
 
-    private fun sparqlUrl(query: String): HttpUrl = wikidataEndpoint.newBuilder()
+    private fun sparqlUrl(endpoint: HttpUrl, query: String): HttpUrl = endpoint.newBuilder()
         .addQueryParameter("query", query)
         .addQueryParameter("format", "json")
         .build()
-
-    private fun allowedWikidataTypes(format: CatalogItemFormat): Set<String> = when (format) {
-        CatalogItemFormat.MANGA -> setOf(
-            "Q8274",
-            "Q21198342",
-            "Q21202185",
-            "Q114830535",
-            "Q470137",
-            "Q74262765",
-            "Q562214",
-            "Q754669",
-            "Q137637896",
-            "Q133863495",
-            "Q137644978",
-            "Q7978994",
-        )
-        CatalogItemFormat.ONE_SHOT -> setOf("Q21202185", "Q8274")
-        CatalogItemFormat.MANHWA -> setOf("Q74262765", "Q562214")
-        CatalogItemFormat.MANHUA -> setOf("Q754669", "Q137637896", "Q133863495", "Q137644978")
-        CatalogItemFormat.DOUJIN -> setOf("Q8274", "Q21202185")
-        CatalogItemFormat.WEBTOON -> setOf("Q7978994")
-        else -> emptySet()
-    }
 
     private fun parseCommonsFileTitle(uri: String): String? {
         val parsed = runCatching { URI(uri) }.getOrNull() ?: return null
@@ -483,6 +504,12 @@ class ClearLogoRepositoryImpl(
         val expiresAt: Long,
     )
 
+    private class ClearLogoHttpException(
+        val host: String,
+        val responseCode: Int,
+        bodyPreview: String,
+    ) : IOException("ClearLogo source $host returned HTTP $responseCode: $bodyPreview")
+
     private fun JsonObject.bindings(): JsonArray = this["results"]?.jsonObject
         ?.get("bindings")?.jsonArray ?: JsonArray(emptyList())
 
@@ -522,12 +549,17 @@ class ClearLogoRepositoryImpl(
         const val MAX_ASSET_BYTES = 8 * 1024 * 1024L
         const val MAX_ASSET_CACHE_BYTES = 128 * 1024 * 1024L
         const val MAX_DECODE_SIDE = 1024
+        const val MAX_ERROR_BODY_CHARS = 512
+        const val TAG = "ClearLogo"
         const val USER_AGENT = "Tsuzuki/1.0 (https://github.com/jssantogit/tsuzuki)"
         val WIKIDATA_ID = Regex("Q[1-9][0-9]*")
+        val WIKIDATA_ENDPOINTS = listOf(
+            "https://query-next.wikidata.org/sparql".toHttpUrl(),
+            "https://query.wikidata.org/sparql".toHttpUrl(),
+        )
         val ALLOWED_SOURCE_MIME_TYPES = setOf("image/svg+xml", "image/png", "image/webp")
         val ALLOWED_THUMBNAIL_MIME_TYPES = setOf("image/png", "image/webp")
         val ASSET_EXTENSIONS = setOf("png", "webp")
-        val wikidataEndpoint = "https://query-next.wikidata.org/sparql".toHttpUrl()
         val commonsApi = "https://commons.wikimedia.org/w/api.php".toHttpUrl()
     }
 }
