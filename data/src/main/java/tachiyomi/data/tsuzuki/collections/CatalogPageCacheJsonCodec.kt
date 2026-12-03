@@ -213,6 +213,9 @@ object CatalogPageCacheJsonCodec {
         val label: String,
         val relevance: Int? = null,
         val isSpoiler: Boolean? = null,
+        val category: String? = null,
+        val isGeneralSpoiler: Boolean? = null,
+        val isAdult: Boolean? = null,
     ) {
         fun toDomain(): CatalogTagEvidence = CatalogTagEvidence(
             provider = provider,
@@ -221,6 +224,9 @@ object CatalogPageCacheJsonCodec {
             label = label,
             relevance = relevance,
             isSpoiler = isSpoiler,
+            category = category,
+            isGeneralSpoiler = isGeneralSpoiler,
+            isAdult = isAdult,
         )
 
         companion object {
@@ -231,6 +237,9 @@ object CatalogPageCacheJsonCodec {
                 label = tag.label,
                 relevance = tag.relevance,
                 isSpoiler = tag.isSpoiler,
+                category = tag.category,
+                isGeneralSpoiler = tag.isGeneralSpoiler,
+                isAdult = tag.isAdult,
             )
         }
     }
