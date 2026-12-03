@@ -1,0 +1,28 @@
+# AniList — first-class bibliographic provider
+
+Research only; no runtime registration or network traffic. The user redirected the Anime-Planet workstream to AniList on 2026-12-02. Preserve Anime-Planet PR #282 for future consideration. Base: MangaALL PR #275 at f9412628d2aea69928b16752da3100739bb6d241. No change to MangaALL, its frozen cohorts, production packages or MAIN.
+
+## Verified repository audit
+
+Merged PR #28 removed the old AniList tracker, API client, DTOs, OAuth callbacks and brand asset. Historical tracker ID 2 stays reserved. The former client at 6d84dd5ef1cef54c07e6dac43437d6846726e447 coupled search/details to authenticated tracking and a tracker ID; do not revert it. The current DefaultIntegrationManifests.kt uses IntegrationId and per-capability policy; MAL and Kitsu already expose SEARCH, DISCOVERY, METADATA_BASIC, METADATA_ARTWORK, METADATA_EDITORIAL and RATINGS, MAL additionally METADATA_STAFF. The identity gate .github/scripts/identity_contract.py forbids retired anilist-auth OAuth callbacks. New bibliographic research excludes tracking and must not reintroduce callbacks or reuse historical tracker ID 2. A distinct integration identity is subject to review before registration.
+
+## Documented capability surface
+
+Official references:
+- https://docs.anilist.co/reference/object/media
+- https://docs.anilist.co/reference/object/page
+- https://docs.anilist.co/reference/object/mediatag
+- https://docs.anilist.co/guide/graphql/pagination
+- https://docs.anilist.co/guide/auth/
+- https://docs.anilist.co/guide/terms-of-use
+- https://docs.anilist.co/guide/rate-limiting
+
+GraphQL public media queries require no OAuth. Page depth is limited to 5000 entries; it is not a complete-database traversal contract. API supports search, ID and idMal filters, title variants, native country and format, genre/tag filters, minimumTagRank, pagination and sorting. Tag rank is a media-specific relevance score, not popularity. Media counts are not chapter inventory. Native country is not translation availability. idMal is a provider-asserted crosswalk, not editorial edition proof; conflicting claims fail closed. Ratings preserve native scale. No chapter or Reader capability. No tracking or user lists in scope.
+
+## Policy and gate
+
+Terms explicitly prohibit mass collection, API as storage/backup, and competing non-complementary services, including manga trackers and media data. Private use/low traffic does not establish permission. The desired first-class integration needs a permitted scope confirmed before live or production use. Documented nominal 90/min and temporary 30/min are ceilings, not targets. Any eventual permitted transport must honor remaining/reset/Retry-After and stop on access denial; no rotation, evasion or bulk mirroring.
+
+Offline work may proceed using synthetic fixtures only: validate identity, pagination, errors, taxonomy and native scores without calling AniList. Production registry and existing policy gates remain unchanged. No live, Android or UI acceptance claimed. Next: map real Host catalog interfaces, use contract tests, evaluate permission, then bounded live validation only if permitted. No release or merge.
+
+Acceptance target: independently supply search, discovery, details, tags, artwork, credits, native rankings, related works and recommendations. A 30-work fixed comparison (10 manga / 10 manhwa / 10 manhua) is a proposed future benchmark, not executed. Measure false matches and provenance rather than treating same title or totals as proof.
