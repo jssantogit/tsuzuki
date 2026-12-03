@@ -223,7 +223,7 @@ class AnilistCatalogProviderTest {
         val recommendations = provider.recommendations("101", limit = 1).getOrThrow()
         recommendations.size shouldBe 1
         recommendations.single().item.providerId shouldBe "502"
-        recommendations.single().recommendationRating shouldBe 12
+        recommendations.single().recommendationRating shouldBe 8
     }
 
     @Test

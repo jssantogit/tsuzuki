@@ -1,12 +1,12 @@
 package tachiyomi.data.tsuzuki.anilist.client
 
 import io.kotest.matchers.shouldBe
-import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Headers
