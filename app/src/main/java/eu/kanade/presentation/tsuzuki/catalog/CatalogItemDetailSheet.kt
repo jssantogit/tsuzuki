@@ -34,6 +34,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.safeScore
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -91,7 +92,7 @@ fun CatalogItemDetailSheet(
                         )
                     }
 
-                    item.score?.let { score ->
+                    item.safeScore()?.let { score ->
                         Text(
                             text = "Score: ${score.value.toInt()}% (${score.provider})",
                             style = MaterialTheme.typography.bodyMedium,
