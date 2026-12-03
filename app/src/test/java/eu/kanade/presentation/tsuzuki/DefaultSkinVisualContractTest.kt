@@ -1459,6 +1459,9 @@ class DefaultSkinVisualContractTest {
         card shouldContain "onClick = onClick"
         card shouldContain "onLoadEvent = onLoadEvent"
         card shouldContain "fallbackData = listOf(item.sourceCover, item.sourceCover?.url)"
+        home shouldContain "editorial = true"
+        card shouldContain "if (editorial && banner != null && !bannerFailed)"
+        card shouldContain "bannerFailed = true"
         card shouldContain "if (item.lastPageRead > 0)"
         card shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
     }

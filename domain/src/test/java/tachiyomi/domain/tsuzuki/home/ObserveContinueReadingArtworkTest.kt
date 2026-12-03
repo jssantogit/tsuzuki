@@ -40,7 +40,15 @@ class ObserveContinueReadingArtworkTest {
         }
         val artwork = mockk<TitleArtworkRepository> {
             every { observeAll() } returns MutableStateFlow(
-                listOf(TitleArtworkObservation("t5", "kitsu", "https://example.org/cover.jpg", updatedAt = 1L)),
+                listOf(
+                    TitleArtworkObservation(
+                        "t5",
+                        "kitsu",
+                        "https://example.org/cover.jpg",
+                        bannerUrl = "https://example.org/banner.jpg",
+                        updatedAt = 1L,
+                    ),
+                ),
             )
         }
         val resolver = mockk<ResolveCanonicalSourceManga> {
@@ -50,6 +58,8 @@ class ObserveContinueReadingArtworkTest {
         result.map { it.canonicalTitleId } shouldBe items.map { it.canonicalTitleId }
         result.map { it.lastPageRead } shouldBe items.map { it.lastPageRead }
         result.first().coverUrl shouldBe "https://example.org/cover.jpg"
+        result.first().bannerUrl shouldBe "https://example.org/banner.jpg"
+        result.drop(1).all { it.bannerUrl == null } shouldBe true
         result.all { it.sourceCover == null } shouldBe true
         coVerify(exactly = 5) { resolver.execute(any(), false) }
     }

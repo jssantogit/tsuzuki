@@ -462,8 +462,9 @@ private fun ContinueReadingCard(
     DefaultSkinContinueReadingCard(
         item = item,
         chapterLabel = stringResource(MR.strings.tsuzuki_details_chapter_label, item.chapterDisplayNumber),
-        modifier = Modifier.width(304.dp),
+        modifier = Modifier.width(268.dp),
         onClick = onClick,
+        editorial = true,
         onLoadEvent = { trace.recordArtworkLoad(it) },
     )
 }

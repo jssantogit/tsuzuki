@@ -14,6 +14,7 @@ data class HomeContinueReadingItem(
     val newChapterCount: Int = 0,
     val coverUrl: String? = null,
     val sourceCover: MangaCover? = null,
+    val bannerUrl: String? = null,
 ) {
     init {
         require(newChapterCount >= 0) { "New chapter count must not be negative" }
