@@ -161,7 +161,7 @@ def parse_reader(log, shard, restored, process_ok, catalog, owners, focused=Fals
 
 def collect_catalog_search_failures(log, shard, focused=False):
     pattern = (r"MANGAALL_CATALOG_SEARCH_FAILURE\|index=(\d+)\|attempt=([123])"
-               r"\|reason=(REQUEST_FAILED|INVALID_RESPONSE|TIMEOUT)\|count=(\d{1,2})(?=\s|$)")
+               r"\|reason=(REQUEST_FAILED|INVALID_RESPONSE|TIMEOUT|ACCESS_STOP|RATE_LIMITED|HTTP_REJECTED)\|count=(\d{1,2})(?=\s|$)")
     rows = {}
     for match in re.finditer(pattern, log):
         index, attempt, reason, count = match.groups()
@@ -186,7 +186,7 @@ def collect_catalog_verdicts(log, shard, focused=False):
         index, candidate_count = int(raw_index), int(candidates)
         if (index not in expected_indices(shard, focused) or index in rows
                 or status not in {"RESOLVED", "CATALOG_UNVERIFIED", "CATALOG_AMBIGUOUS",
-                                  "CATALOG_NOT_FOUND", "CATALOG_UNAVAILABLE", "CATALOG_INCOMPLETE"}
+                                  "CATALOG_NOT_FOUND", "CATALOG_UNAVAILABLE", "CATALOG_INCOMPLETE", "CATALOG_FORMAT_UNSUPPORTED"}
                 or candidate_count > 1024):
             return []
         reasons = []
@@ -451,6 +451,9 @@ def exact_provider_access_stop_observed(collect):
         or row.get("code") in ("AUTH_REQUIRED", "PERMISSION_DENIED", "NETWORK_POLICY")
         for lane in ("lookupFailures", "chapterFailures")
         for row in collect.get(lane, [])
+    ) or any(
+        row.get("reason") in ("ACCESS_STOP", "RATE_LIMITED")
+        for row in collect.get("catalogSearchFailures", [])
     ) or any(
         reason.get("reason") in ("ACCESS_STOP", "RATE_LIMITED")
         for verdict in collect.get("catalogVerdicts", [])
@@ -792,6 +795,10 @@ def selftest():
         dict(index=1, attempt=1, reason="TIMEOUT", count=1)]
     assert collect_catalog_search_failures(failure + "\n" + failure, 0) == []
     assert collect_catalog_search_failures(failure, 1) == []
+    search_stop = failure.replace("TIMEOUT", "ACCESS_STOP")
+    parsed_search_stop = collect_catalog_search_failures(search_stop, 0)
+    assert parsed_search_stop == [dict(index=1, attempt=1, reason="ACCESS_STOP", count=1)]
+    assert exact_provider_access_stop_observed({"catalogSearchFailures": parsed_search_stop})
     assert collect_catalog_search_failures(failure.replace("TIMEOUT", "OTHER"), 0) == []
     assert collect_catalog_search_failures(failure.replace("count=1", "count=0"), 0) == []
     assert collect_catalog_search_failures(failure.replace("count=1", "count=33"), 0) == []
