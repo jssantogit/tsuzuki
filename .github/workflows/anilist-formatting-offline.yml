@@ -32,10 +32,8 @@ jobs:
               settings.pluginManagement.repositories {
                   maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
               }
-          }
-          gradle.beforeProject { project ->
-              project.repositories.maven {
-                  url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              settings.dependencyResolutionManagement.repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
               }
           }
           GRADLE
