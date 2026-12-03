@@ -40,7 +40,23 @@ data class CatalogItem(
     /** Conflicting identity component: do not use this row for cross-provider binding. */
     val identityConflict: Boolean = false,
     val titleEvidence: List<CatalogTitleEvidence> = emptyList(),
+    val identityEvidence: List<CatalogIdentityEvidence> = emptyList(),
 )
+
+/** Provider-published crosswalk provenance; never inferred from title similarity. */
+data class CatalogIdentityEvidence(
+    val sourceProvider: String,
+    val sourceWorkId: String,
+    val targetProvider: String,
+    val targetWorkId: String,
+) {
+    init {
+        require(
+            listOf(sourceProvider, sourceWorkId, targetProvider, targetWorkId)
+                .all(String::isNotBlank),
+        )
+    }
+}
 
 /** Provider-native title observations preserve provenance when safe aliases are merged or quarantined. */
 data class CatalogTitleEvidence(
@@ -166,6 +182,12 @@ private fun CatalogItem.quarantineIdentity(): CatalogItem {
     )
 }
 
+private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> = identityEvidence.ifEmpty {
+    externalIds.map { (targetProvider, targetWorkId) ->
+        CatalogIdentityEvidence(provider, providerId, targetProvider, targetWorkId)
+    }
+}
+
 private fun CatalogItem.sourceTitleEvidence(): List<CatalogTitleEvidence> = titleEvidence.ifEmpty {
     buildList {
         add(CatalogTitleEvidence(provider, providerId, "primary", title))
@@ -214,6 +236,7 @@ private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
         scores = scores,
         tagEvidence = group.flatMap { it.tagEvidence }.distinct(),
         titleEvidence = group.flatMap(CatalogItem::sourceTitleEvidence).distinct(),
+        identityEvidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct(),
     )
 }
 
@@ -245,6 +268,7 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
                     format = if (item.format == CatalogItemFormat.UNKNOWN) shared.format else item.format,
                     country = item.country ?: shared.country,
                     titleEvidence = (item.sourceTitleEvidence() + shared.titleEvidence).distinct(),
+                    identityEvidence = (item.sourceIdentityEvidence() + shared.identityEvidence).distinct(),
                 )
             }
         }
@@ -257,5 +281,9 @@ private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
         if (providerId.isNotBlank() && externalId.isNotBlank()) {
             add(providerId to externalId)
         }
+    }
+    identityEvidence.forEach { evidence ->
+        add(evidence.sourceProvider to evidence.sourceWorkId)
+        add(evidence.targetProvider to evidence.targetWorkId)
     }
 }
