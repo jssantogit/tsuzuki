@@ -120,7 +120,7 @@ fun CatalogItem.preferredDisplayTitle(): String {
 /**
  * Collapses catalog rows only when they share an exact provider/external-id identity.
  *
- * A cross-provider collapse therefore requires a provider-published mapping in [CatalogItem.externalIds].
+ * A cross-provider collapse therefore requires a provider-published mapping in [CatalogItem.externalIds] or retained [CatalogItem.identityEvidence].
  * Equal titles alone are intentionally never enough.
  */
 fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
@@ -211,6 +211,9 @@ private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
         group.forEach { candidate ->
             put(candidate.provider, candidate.providerId)
             putAll(candidate.externalIds)
+            candidate.identityEvidence.forEach { evidence ->
+                put(evidence.targetProvider, evidence.targetWorkId)
+            }
         }
     }
 
