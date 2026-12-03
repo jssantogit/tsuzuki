@@ -128,7 +128,7 @@ fun CatalogCompactCard(
             modifier = Modifier.padding(top = 4.dp),
         )
         CatalogRatingBadges(
-            scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+            scores = item.safeScores(),
             tsuzukiRating = item.tsuzukiRating,
             modifier = Modifier.padding(top = 2.dp),
         )
