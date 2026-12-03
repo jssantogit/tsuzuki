@@ -90,6 +90,24 @@ data class CatalogTagEvidence(
 }
 
 /**
+ * Scores from a quarantined row are retained as evidence but only its native provider score is usable.
+ */
+fun CatalogItem.safeScores(): List<CatalogScore> {
+    val available = scores.ifEmpty { listOfNotNull(score) }
+    return if (identityConflict) available.filter { it.provider == provider } else available
+}
+
+/**
+ * Tags from a quarantined row are retained as evidence but only native tags are usable.
+ */
+fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
+    if (identityConflict) {
+        tagEvidence.filter { it.provider == provider && it.providerWorkId == providerId }
+    } else {
+        tagEvidence
+    }
+
+/**
  * Display-name preference only. Provider identities, source titles and aliases remain unchanged.
  * Never guess a transliteration from Japanese/Chinese/Korean script or a translated title.
  */
@@ -178,15 +196,11 @@ private fun CatalogItem.quarantineIdentity(): CatalogItem {
         .filterNot { it.sourceKey == "primary" }
         .associate { it.sourceKey to it.value }
     val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
-    val nativeTagEvidence = tagEvidence.filter {
-        it.provider == provider && it.providerWorkId == providerId
-    }
     return copy(
         title = nativePrimary,
         titles = nativeTitles,
         score = nativeScores.firstOrNull(),
-        scores = nativeScores,
-        tagEvidence = nativeTagEvidence,
+        score = nativeScores.firstOrNull(),
         externalIds = emptyMap(),
         identityConflict = true,
         titleEvidence = nativeTitleEvidence,
