@@ -19,6 +19,16 @@ Official references:
 
 GraphQL public media queries require no OAuth. Page depth is limited to 5000 entries; it is not a complete-database traversal contract. API supports search, ID and idMal filters, title variants, native country and format, genre/tag filters, minimumTagRank, pagination and sorting. Tag rank is a media-specific relevance score, not popularity. Media counts are not chapter inventory. Native country is not translation availability. idMal is a provider-asserted crosswalk, not editorial edition proof; conflicting claims fail closed. Ratings preserve native scale. No chapter or Reader capability. No tracking or user lists in scope.
 
+## Shared catalog architecture changes
+
+The shared domain model now keeps provider/work/tag provenance with each tag's native relevance (0–100 or unknown) and spoiler flag. AniList documents `MediaTag.rank` as the tag's relevance ranking out of 100 for that media; it is not popularity and must not be averaged across providers. Provider title observations also retain their source/work identity so an already-merged row can be safely quarantined without leaking aliases from another provider.
+
+Catalog cache schema v4 persists weighted tag evidence, title provenance and the quarantine marker. Readers remain compatible with legacy v2 and v3 payloads; v2 receives unknown tag weights and no fabricated identity state, while v3 retains its existing tag/conflict data and receives no fabricated title provenance.
+
+Identity reconciliation groups only exact provider-published identifiers. If one connected component asserts multiple IDs in the same provider namespace, every row in that component is quarantined: native records survive, external mappings are stripped, and cross-provider aliases are reduced to their native provenance. This also applies when a previously merged row is encountered again. Canonical materialization rechecks persisted owners and provider namespaces inside the SQLDelight transaction; conflicts create or retain only the native identity and never attach a contradictory third-party mapping. SQLite regression coverage includes concurrent compatible claims and competing native works claiming one foreign ID.
+
+These changes are architecture-only. No AniList HTTP client, runtime registration, OAuth, account tracking, chapter source or Reader integration is included.
+
 ## Policy and gate
 
 Terms explicitly prohibit mass collection, API as storage/backup, and competing non-complementary services, including manga trackers and media data. Private use/low traffic does not establish permission. The desired first-class integration needs a permitted scope confirmed before live or production use. Documented nominal 90/min and temporary 30/min are ceilings, not targets. Any eventual permitted transport must honor remaining/reset/Retry-After and stop on access denial; no rotation, evasion or bulk mirroring.
