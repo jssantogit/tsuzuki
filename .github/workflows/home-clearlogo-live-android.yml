@@ -50,7 +50,9 @@ jobs:
             adb logcat -c
             INSTRUMENTATION="$(adb shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\).*target=app.tsuzuki.dev.*/\1/p' | head -n 1)"
             test -n "$INSTRUMENTATION"
-            adb shell am instrument -w -e class eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest#verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart "$INSTRUMENTATION"
+            INSTRUMENTATION_OUTPUT="$(adb shell am instrument -w -e class eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest#verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart "$INSTRUMENTATION" 2>&1)"
+            printf '%s\\n' "$INSTRUMENTATION_OUTPUT"
+            printf '%s\\n' "$INSTRUMENTATION_OUTPUT" | grep -q 'OK (1 test)'
             mkdir -p app/build/outputs/androidTest-results/connected/debug
             LOGCAT="app/build/outputs/androidTest-results/connected/debug/logcat-ClearLogoLiveInstrumentedTest-verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart.txt"
             adb logcat -d -v threadtime > "$LOGCAT"
