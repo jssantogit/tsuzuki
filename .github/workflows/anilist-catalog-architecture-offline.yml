@@ -37,6 +37,10 @@ jobs:
         run: |
           ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest' --tests '*CanonicalTitleRepositoryIdentitySafetyTest' --stacktrace
           ./gradlew :app:testDebugUnitTest --tests '*CatalogPageCacheJsonCodecTest' --tests '*KitsuCatalogProviderTest' --tests '*DefaultIntegrationRegistryTest' --stacktrace
+      - name: Print AniList test failure details
+        if: failure()
+        run: |
+          find data/build/test-results/testDebugUnitTest -type f -name '*Anilist*xml' -print -exec sed -n '1,220p' {} \; || true
       - name: Verify tests were actually discovered
         run: |
           python3 - <<'PY'
