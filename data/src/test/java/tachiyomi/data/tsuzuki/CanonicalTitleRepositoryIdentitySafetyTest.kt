@@ -131,7 +131,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
     @Test
     fun `consistent crosswalk chain is committed as one canonical identity`() = runBlocking<Unit> {
         val mal = seed("mal-title", "One Piece", "mal", "1")
-        val result = materializer("unused").fromCatalog(
+        val result = materializer().fromCatalog(
             displayTitle = "One Piece",
             provider = "kitsu",
             externalId = "2",
