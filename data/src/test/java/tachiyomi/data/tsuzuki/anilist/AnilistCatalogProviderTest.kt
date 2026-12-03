@@ -138,7 +138,7 @@ class AnilistCatalogProviderTest {
     private fun pageResponse(vararg rows: String): JsonObject {
         val searchRows = rows.map { row ->
             row
-                .replace(",\n  \"description\": \"A hunter awakens a unique system.\",", "")
+                .replace(",\n  \"description\": \"A hunter awakens a unique system.\"", "")
                 .replace(",\n  \"bannerImage\": \"https://img.example/banner.jpg\"", "")
                 .substringBefore(",\n  \"staff\":") + "\n}"
         }
