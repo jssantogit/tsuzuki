@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.tsuzuki.integration
 
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorResponse
+import eu.kanade.tachiyomi.data.track.kitsu.requireCreditsOrThrow
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaCredits
@@ -19,6 +21,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaTitles
 import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
@@ -408,6 +411,22 @@ class KitsuIntegrationProviderTest {
         val unstructured = Json.parseToJsonElement("""{"message":"403 Forbidden"}""").jsonObject
         classifyKitsuPublicCreatorErrors(listOf(unstructured)) shouldBe
             KitsuPublicCreatorFailureKind.FAILED
+    }
+
+    @Test
+    fun `kitsu GraphQL envelope never accepts partial data when errors are present`() {
+        val partial = Json.decodeFromString<KitsuPublicCreatorResponse>(
+            """{"data":{"findMangaById":null},"errors":[{"message":"Denied","extensions":{"code":"FORBIDDEN"}}]}""",
+        )
+        partial.errors.size shouldBe 1
+        val accessFailure = runCatching { partial.requireCreditsOrThrow() }.exceptionOrNull()
+        (accessFailure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.ACCESS_STOP
+
+        val rateLimited = Json.decodeFromString<KitsuPublicCreatorResponse>(
+            """{"data":{"findMangaById":null},"errors":[{"message":"Busy","extensions":{"statusCode":429}}]}""",
+        )
+        val rateFailure = runCatching { rateLimited.requireCreditsOrThrow() }.exceptionOrNull()
+        (rateFailure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.RATE_LIMITED
     }
 
     @Test
