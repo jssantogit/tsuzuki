@@ -35,6 +35,9 @@ data class AnilistTagObservation(
     val name: String,
     val rank: Int?,
     val isMediaSpoiler: Boolean?,
+    val category: String? = null,
+    val isGeneralSpoiler: Boolean? = null,
+    val isAdult: Boolean? = null,
 )
 
 /**
@@ -62,7 +65,8 @@ object AnilistCatalogProjector {
         require(media.tags.map { it.id }.distinct().size == media.tags.size)
         require(
             media.tags.all {
-                it.id > 0 && it.name.isNotBlank() && (it.rank == null || it.rank in 0..100)
+                it.id > 0 && it.name.isNotBlank() && (it.rank == null || it.rank in 0..100) &&
+                    (it.category == null || it.category.isNotBlank())
             },
         )
         require(media.genres.all(String::isNotBlank))
@@ -116,6 +120,9 @@ object AnilistCatalogProjector {
                         label = it.name,
                         relevance = it.rank,
                         isSpoiler = it.isMediaSpoiler,
+                        category = it.category,
+                        isGeneralSpoiler = it.isGeneralSpoiler,
+                        isAdult = it.isAdult,
                     )
                 },
             ),
