@@ -68,6 +68,7 @@ class ClearLogoRepositoryImpl(
                 if (cached.status == STATUS_NOT_FOUND || cached.status == STATUS_ERROR) return@withLock null
                 if (cachedLogo != null) {
                     File(cachedLogo.imagePath).setLastModified(now)
+                    Log.d(TAG, "ClearLogo positive cache hit for $identityKey")
                     return@withLock cachedLogo
                 }
             }
