@@ -217,6 +217,7 @@ fun deduplicateCatalogItemsAcrossSections(
 
     // Reuse the same conservative evidence rules as typed search. This only suppresses
     // cross-provider candidates with matching titles and independent bibliographic support.
+    // Title-only matches remain visible; reuse the same evidence threshold as typed search.
     val corroboratedItems = collapseCorroboratedSearchDuplicates(allItems)
     val retainedSourceIds = corroboratedItems.map { it.provider to it.providerId }.toSet()
     val eligibleSections = sections.map { section ->

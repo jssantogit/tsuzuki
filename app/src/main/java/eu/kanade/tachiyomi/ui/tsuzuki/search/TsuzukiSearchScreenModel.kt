@@ -324,6 +324,7 @@ class TsuzukiSearchScreenModel(
         try {
             withContext(computationDispatcher) {
                 val publicationGate = Mutex()
+                // Keep provider-order rows separate so visible dedup never shifts enrichment indices.
                 val rawBlocks = mutableMapOf<DiscoverKind, DiscoverBlock>()
                 var snapshot = SearchState.Discover(recentSearches, emptyList())
 
