@@ -411,6 +411,7 @@ private fun Throwable.toPublishedCreditStatus(): CatalogPublishedCreditStatus = 
         KitsuPublicCreatorFailureKind.ACCESS_STOP -> CatalogPublishedCreditStatus.ACCESS_STOP
         KitsuPublicCreatorFailureKind.RATE_LIMITED -> CatalogPublishedCreditStatus.RATE_LIMITED
         KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        KitsuPublicCreatorFailureKind.INCOMPLETE -> CatalogPublishedCreditStatus.INCOMPLETE
         KitsuPublicCreatorFailureKind.FAILED -> CatalogPublishedCreditStatus.FAILED
     }
     else -> when (val mapped = asCatalogError()) {
