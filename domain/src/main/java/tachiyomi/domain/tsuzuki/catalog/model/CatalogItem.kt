@@ -246,16 +246,7 @@ private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
             )
         }
     }
-    val identities = buildSet {
-        add(nativeIdentity)
-        externalIds.forEach { (targetProvider, targetWorkId) ->
-            add(targetProvider to targetWorkId)
-        }
-        edges.forEach { (source, target) ->
-            add(source)
-            add(target)
-        }
-    }
+    val identities = identityKeys()
     val reachable = mutableSetOf(nativeIdentity)
     var changed: Boolean
     do {
@@ -265,7 +256,9 @@ private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
             if (target in reachable && reachable.add(source)) changed = true
         }
     } while (changed)
-    return identities.any { it !in reachable }
+    val reachableProviders = reachable.mapTo(mutableSetOf()) { it.first }
+    val scoreProviders = (scores.ifEmpty { listOfNotNull(score) }).map { it.provider }
+    return identities.any { it !in reachable } || scoreProviders.any { it !in reachableProviders }
 }
 
 private fun CatalogItem.quarantineIdentity(
@@ -441,17 +434,7 @@ fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
     ) {
         return null
     }
-    val identities = buildList {
-        add(provider to providerId)
-        externalIds.forEach { (targetProvider, targetWorkId) ->
-            add(targetProvider to targetWorkId)
-        }
-        identityEvidence.forEach { evidence ->
-            add(evidence.sourceProvider to evidence.sourceWorkId)
-            add(evidence.targetProvider to evidence.targetWorkId)
-        }
-    }
-    val grouped = identities.groupBy({ it.first }, { it.second })
+    val grouped = identityKeys().groupBy({ it.first }, { it.second })
     if (grouped.values.any { values -> values.distinct().size != 1 }) return null
     return grouped.filterKeys { it != provider }.mapValues { (_, values) -> values.first() }
 }
@@ -466,5 +449,14 @@ private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     identityEvidence.forEach { evidence ->
         add(evidence.sourceProvider to evidence.sourceWorkId)
         add(evidence.targetProvider to evidence.targetWorkId)
+    }
+    titleEvidence.forEach { evidence ->
+        add(evidence.provider to evidence.providerWorkId)
+    }
+    metadataEvidence.forEach { evidence ->
+        add(evidence.provider to evidence.providerWorkId)
+    }
+    tagEvidence.forEach { evidence ->
+        add(evidence.provider to evidence.providerWorkId)
     }
 }
