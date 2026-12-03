@@ -433,6 +433,7 @@ class Tests(unittest.TestCase):
             works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
             readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
             diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+            catalogVerdicts=[dict(index=INDEX, status="RESOLVED", candidates=1, reasons=[])],
         )
         for lane in ("lookupFailures", "chapterFailures"):
             for code, category, http in (
