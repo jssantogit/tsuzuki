@@ -65,7 +65,7 @@ object AnilistCatalogProjector {
 
     fun project(media: AnilistMediaObservation): AnilistCatalogProjection {
         require(media.id > 0 && media.type == "MANGA")
-        require(media.isAdult != true)
+        require(media.isAdult == false)
         require(media.format == null || media.format in setOf("MANGA", "NOVEL", "ONE_SHOT"))
         require(media.idMal == null || media.idMal > 0)
         require(media.averageScore == null || media.averageScore in 0..100)
