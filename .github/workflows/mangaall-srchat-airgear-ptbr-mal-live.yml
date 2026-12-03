@@ -23,9 +23,9 @@ jobs:
       - name: Require compile gate and serialize live provider requests
         run: |
           set -euo pipefail
-          gh run watch 47030429197 --exit-status
-          gh api repos/$GH_REPO/actions/runs/47030429197 | jq -e '.head_sha=="b98d2a7ac478eeb64c5dffae88c29b52ad1718a9" and .status=="completed" and .conclusion=="success"'
-          gh run watch 47030603184
+          gh run watch 47031475300 --exit-status
+          gh api repos/$GH_REPO/actions/runs/47030429197 | jq -e '.head_sha=="41f3cf59d892030a9abc544261aeb8814e7c695c" and .status=="completed" and .conclusion=="success"'
+          gh run watch 47031570467
           gh api repos/$GH_REPO/actions/runs/47030603184 | jq -e '.status=="completed"'
       - name: Verify immutable Air Gear, PT-BR and frozen plan evidence
         run: |
