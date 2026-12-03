@@ -41,11 +41,13 @@ jobs:
         if: failure()
         run: |
           find data/build/test-results/testDebugUnitTest -type f -name '*Anilist*xml' -print -exec sed -n '1,220p' {} \; || true
+          find app/build/test-results/testDebugUnitTest -type f -name '*DefaultIntegrationRegistryTest.xml' -print -exec sed -n '1,220p' {} \; || true
+          find domain/build/test-results/testDebugUnitTest -type f \( -name '*CatalogModelTest.xml' -o -name '*CatalogIdentityConflictTest.xml' -o -name '*MaterializeCanonicalTitleTest.xml' -o -name '*MaterializeCanonicalTitleFromCatalogTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
       - name: Verify tests were actually discovered
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          required = {'domain': ['CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest']}
+          required = {'domain': ['CatalogModelTest','CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest']}
           for module, names in required.items():
               reports = list(pathlib.Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               for name in names:
