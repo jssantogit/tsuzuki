@@ -33,7 +33,7 @@ jobs:
           cache-read-only: true
       - name: Catalog models and canonical materialization regressions
         run: |
-          ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --stacktrace
+          ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --tests '*ResolveCanonicalMetadataCachingTest' --stacktrace
       - name: AniList provider, transport, projection and registry contracts
         run: |
           ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest' --stacktrace
@@ -43,12 +43,12 @@ jobs:
         run: |
           find data/build/test-results/testDebugUnitTest -type f -name '*Anilist*xml' -print -exec sed -n '1,220p' {} \; || true
           find app/build/test-results/testDebugUnitTest -type f -name '*DefaultIntegrationRegistryTest.xml' -print -exec sed -n '1,220p' {} \; || true
-          find domain/build/test-results/testDebugUnitTest -type f \( -name '*CatalogModelTest.xml' -o -name '*CatalogIdentityConflictTest.xml' -o -name '*MaterializeCanonicalTitleTest.xml' -o -name '*MaterializeCanonicalTitleFromCatalogTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
+          find domain/build/test-results/testDebugUnitTest -type f \( -name '*CatalogModelTest.xml' -o -name '*CatalogIdentityConflictTest.xml' -o -name '*MaterializeCanonicalTitleTest.xml' -o -name '*MaterializeCanonicalTitleFromCatalogTest.xml' -o -name '*ResolveCanonicalMetadataCachingTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
       - name: Verify tests were actually discovered
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          required = {'domain': ['CatalogModelTest','CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest']}
+          required = {'domain': ['CatalogModelTest','CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest','ResolveCanonicalMetadataCachingTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest']}
           for module, names in required.items():
               reports = list(pathlib.Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               for name in names:
