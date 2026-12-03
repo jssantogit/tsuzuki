@@ -560,6 +560,8 @@ class Tests(unittest.TestCase):
     def test_malformed_source_row_invalidates_collect(self):
         raw = (
             "INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123|facet=en\n"
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
+            "|status=RESOLVED|candidates=1|reasons=\n"
             f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
             f"|index={INDEX}|outcome=COLLECTED|catalog={OWNER}\n"
             f"INSTRUMENTATION_STATUS: stream=MANGAALL_CHAPTER_FAILURE|index={INDEX}|source=UNEXPECTED\n"
@@ -637,6 +639,11 @@ class Tests(unittest.TestCase):
             works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
             readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
             diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+            catalogVerdicts=[dict(index=INDEX, status="RESOLVED", candidates=1, reasons=[])],
+            catalogVerdictCapture={
+                "status": "COMPLETE", "expectedIndices": [INDEX], "observedIndices": [INDEX],
+                "missingIndices": [], "unexpectedIndices": [], "statusMismatches": [],
+            },
         )
         for lane in ("lookupFailures", "chapterFailures"):
             for code, category, http in (
