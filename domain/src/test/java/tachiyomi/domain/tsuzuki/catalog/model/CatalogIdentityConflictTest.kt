@@ -134,6 +134,7 @@ class CatalogIdentityConflictTest {
             titles = mapOf("en" to "Native English"),
             tagEvidence = listOf(malTag),
             score = CatalogScore("mal", 85.0, 100.0),
+            scores = listOf(CatalogScore("mal", 85.0, 100.0)),
             format = CatalogItemFormat.UNKNOWN,
             country = null,
         )
@@ -141,6 +142,7 @@ class CatalogIdentityConflictTest {
             titles = mapOf("ja" to "Kitsu Japanese"),
             tagEvidence = listOf(kitsuTag),
             score = CatalogScore("kitsu", 90.0, 100.0),
+            scores = listOf(CatalogScore("kitsu", 90.0, 100.0)),
             format = CatalogItemFormat.MANHWA,
             country = "KR",
         )
@@ -157,6 +159,7 @@ class CatalogIdentityConflictTest {
             titles = mapOf("en" to "AniList English"),
             tagEvidence = listOf(anilistTag),
             score = CatalogScore("anilist", 95.0, 100.0),
+            scores = listOf(CatalogScore("anilist", 95.0, 100.0)),
         )
         val result = mergeCatalogItemsByVerifiedIdentity(listOf(previouslyMerged, conflictingAniList))
 
