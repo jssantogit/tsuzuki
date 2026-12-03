@@ -79,6 +79,18 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `harmonized sections preserve complete crosswalks when later merged`() {
+        val mal = row("mal", "1").copy(titles = mapOf("en" to "One Piece"))
+        val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(titles = mapOf("ja" to "ワンピース"))
+        val harmonized = harmonizeCatalogTitlesAcrossSections(listOf(listOf(mal), listOf(kitsu)))
+        val merged = mergeCatalogItemsByVerifiedIdentity(harmonized.flatten()).single()
+
+        merged.externalIds shouldBe mapOf("mal" to "1", "kitsu" to "2")
+        merged.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
+        merged.titleEvidence.map { it.provider }.toSet() shouldBe setOf("mal", "kitsu")
+    }
+
+    @Test
     fun `quarantine strips aliases inherited from a previously merged provider`() {
         val mal = row("mal", "1").copy(titles = mapOf("en" to "Native English"))
         val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(
