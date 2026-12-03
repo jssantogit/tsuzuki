@@ -41,7 +41,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
-internal const val CLEAR_LOGO_CACHE_VERSION = 2
+internal const val CLEAR_LOGO_CACHE_VERSION = 3
 
 internal fun clearLogoCacheKey(identityKey: String): String =
     "clear-logo-v$CLEAR_LOGO_CACHE_VERSION:$identityKey"
@@ -181,10 +181,11 @@ class ClearLogoRepositoryImpl(
         }
         val best = ClearLogoCandidatePolicy
             .preferReadableVariants(candidates) { it.logo.fileTitle }
-            .maxByOrNull { it.score } ?: run {
-                Log.w(TAG, "ClearLogo stopped: all candidates were rejected for " + wikidataId)
-                return null
-            }
+            .maxByOrNull { it.score }
+        if (best == null) {
+            Log.w(TAG, "ClearLogo stopped: all candidates were rejected for " + wikidataId)
+            return null
+        }
         Log.d(
             TAG,
             "ClearLogo selected " + best.logo.fileTitle + " for " + wikidataId +

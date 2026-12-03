@@ -20,7 +20,7 @@ class ClearLogoCacheMapperTest {
 
     @Test
     fun `cache key is versioned to invalidate previous resolution policy results`() {
-        clearLogoCacheKey("manga:mal:12") shouldBe "clear-logo-v2:manga:mal:12"
+        clearLogoCacheKey("manga:mal:12") shouldBe "clear-logo-v3:manga:mal:12"
     }
 
     @Test

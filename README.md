@@ -53,6 +53,9 @@ Examples covered by the live ClearLogo validation:
 - [Bleach (manga) Logo.png](https://commons.wikimedia.org/wiki/File:Bleach_(manga)_Logo.png) — Tite Kubo; marked public domain as a text logo.
 - [Chainsaw Man logo.png](https://commons.wikimedia.org/wiki/File:Chainsaw_Man_logo.png) — Tatsuki Fujimoto; marked public domain as a text logo, with a trademark notice.
 - [Naruto logo.svg](https://commons.wikimedia.org/wiki/File:Naruto_logo.svg) — the existing live-resolution reference.
+- [Mashle manga logo.svg](https://commons.wikimedia.org/wiki/File:Mashle_manga_logo.svg) — Hajime Kōmoto/Shueisha; Commons marks it as a public-domain text logo and includes a trademark notice.
+- [Spy × Family logo.svg](https://commons.wikimedia.org/wiki/File:Spy_%C3%97_Family_logo.svg) — Tatsuya Endō/Shueisha and the SPY×FAMILY Production Committee; public-domain text-logo designation with a trademark notice.
+- [My Hero Academia logo in Japan 20150106.png](https://commons.wikimedia.org/wiki/File:My_Hero_Academia_logo_in_Japan_20150106.png) — Kōhei Horikoshi/Shueisha; bilingual English/Japanese public-domain text logo with a trademark notice.
 
 ## Disclaimer
 
