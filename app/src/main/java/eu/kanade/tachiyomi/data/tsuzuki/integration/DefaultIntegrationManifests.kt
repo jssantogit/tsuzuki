@@ -13,7 +13,8 @@ internal object DefaultIntegrationManifests {
         policy: IntegrationPolicy,
         vararg capabilities: IntegrationCapability,
         attribution: String? = null,
-    ) = capabilities.associateWith { CapabilityPolicy(policy, attribution = attribution) }
+        notes: String? = null,
+    ) = capabilities.associateWith { CapabilityPolicy(policy, attribution = attribution, notes = notes) }
 
     val all = listOf(
         IntegrationManifest(
@@ -25,12 +26,14 @@ internal object DefaultIntegrationManifests {
                 IntegrationCapability.RATINGS,
             ),
         ),
+        // Public API use and local cache retention remain permission-gated; keep every live
+        // capability unavailable until both are explicitly clarified.
         IntegrationManifest(
             integrationId = IntegrationId("anilist"),
             displayName = "AniList",
             category = IntegrationCategory.METADATA_SERVICE,
             capabilities = policies(
-                IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION,
+                IntegrationPolicy.PERMISSION_REQUIRED,
                 IntegrationCapability.SEARCH,
                 IntegrationCapability.DISCOVERY,
                 IntegrationCapability.METADATA_BASIC,
@@ -41,6 +44,7 @@ internal object DefaultIntegrationManifests {
                 IntegrationCapability.RELATIONS,
                 IntegrationCapability.CROSSWALK,
                 attribution = "AniList",
+                notes = "Pending clarification of permitted API use and local cache retention.",
             ),
         ),
         IntegrationManifest(
