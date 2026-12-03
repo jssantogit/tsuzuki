@@ -3,6 +3,7 @@ package tachiyomi.data.tsuzuki.anilist
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 
@@ -38,9 +39,9 @@ class AnilistCatalogProjectorTest {
             ),
         )
 
-        novel.item.format shouldBe tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.NOVEL
-        manhwa.item.format shouldBe tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANHWA
-        unknown.item.format shouldBe tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.UNKNOWN
+        novel.item.format shouldBe CatalogItemFormat.NOVEL
+        manhwa.item.format shouldBe CatalogItemFormat.MANHWA
+        unknown.item.format shouldBe CatalogItemFormat.UNKNOWN
     }
 
     @Test
