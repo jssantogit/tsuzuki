@@ -62,7 +62,9 @@ class CollectionBrowseScreen(
         }
 
         val collection = (state as? CollectionBrowseScreenState.Ready)?.collection
-        if (collection != null && collection.displayMode == CollectionDisplayMode.TABS && collection.folders.isNotEmpty()) {
+        if (collection != null && collection.displayMode == CollectionDisplayMode.TABS &&
+            collection.folders.isNotEmpty()
+        ) {
             val activeFolder = collection.folders.firstOrNull { it.folderId == selectedFolderId }
                 ?: collection.folders.first()
             FolderBrowseContent(
@@ -72,7 +74,10 @@ class CollectionBrowseScreen(
                 collectionTitle = collection.title,
                 onSelectFolder = { selectedFolderId = it },
                 onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
-                onEditFolder = { adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, activeFolder.folderId) },
+                onEditFolder = {
+                    adminTarget =
+                        CollectionBrowseEditorTarget.EditFolder(collectionId, activeFolder.folderId)
+                },
             )
             return
         }
