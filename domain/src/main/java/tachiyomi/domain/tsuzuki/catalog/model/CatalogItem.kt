@@ -204,7 +204,6 @@ private fun CatalogItem.quarantineIdentity(): CatalogItem {
     val nativeTitles = nativeTitleEvidence
         .filterNot { it.sourceKey == "primary" }
         .associate { it.sourceKey to it.value }
-    val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
     val quarantined = copy(
         title = nativePrimary,
         titles = nativeTitles,
