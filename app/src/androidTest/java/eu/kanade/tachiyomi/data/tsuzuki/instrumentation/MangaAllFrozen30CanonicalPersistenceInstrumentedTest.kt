@@ -497,8 +497,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                         "Unexpected inventory scope in exact research lane"
                     }
                 }
-                val result = exactCall { actualGateway.chapters(providerId, request) }
-                if (inventoryMode == "1" && phase == "COLLECT" && result is ProviderCallResult.Success) {
+                val result = exactCall { actualGateway.chapters(providerId, request) }                if (inventoryMode == "1" && phase == "COLLECT" && result is ProviderCallResult.Success) {
                     inventoryAudit.observe(request.binding, request.cursor, result.value)
                 }
                 return result
@@ -997,8 +996,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
             val creatorGroups = if (japanese || historical) {
                 mangaAllCatalogCreatorGroups(required, creatorAliases)
             } else {
-                emptyList()
-            }
+                emptyList()            }
             if (japanese) {
                 val observed = (owner.authors + owner.artists).map(::mangaAllCatalogCreatorKey).toSet()
                 if (creatorGroups.any { group -> group.none(observed::contains) }) return "EDITION_CREDITS_UNVERIFIED"
@@ -1497,8 +1495,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     Bundle().apply {
                         putString(
                             "stream",
-                            "MANGAALL_CANONICAL_RANGE|index=$index|source=$source|mapped=${mappedIds.size}" +
-                                "|regular=${regular.size}|min=${numbers.minOrNull() ?: -1}" +
+                            "MANGAALL_CANONICAL_RANGE|index=$index|source=$source|mapped=${mappedIds.size}" +                                "|regular=${regular.size}|min=${numbers.minOrNull() ?: -1}" +
                                 "|max=${numbers.maxOrNull() ?: -1}|chapterOne=$exactOnes",
                         )
                     },
@@ -1680,7 +1677,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 inventoryDiagnostics.stop()
             }
             if (phase == "COLLECT") {
-                for (fact in synchronized(reconciliationFacts) { reconciliationFacts.toList() }) {
+                for (fact in synchronizedSnapshot(reconciliationFacts) { reconciliationFacts.toList() }) {
                     instrument.sendStatus(
                         1,
                         Bundle().apply {
@@ -1690,7 +1687,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val counts = synchronized(acquisitionFacts) { acquisitionFacts.toList().groupingBy { it }.eachCount() }
+                val counts = synchronizedSnapshot(acquisitionFacts) { acquisitionFacts.toList().groupingBy { it }.eachCount() }
                 for ((fact, count) in counts.toSortedMap()) {
                     instrument.sendStatus(
                         1,
@@ -1701,7 +1698,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val failures = synchronized(lookupFailureFacts) {
+                val failures = synchronizedSnapshot(lookupFailureFacts) {
                     lookupFailureFacts.toList().groupingBy { it }.eachCount()
                 }
                 for ((fact, count) in failures.toSortedMap()) {
@@ -1714,7 +1711,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val failures = synchronized(chapterFailureFacts) {
+                val failures = synchronizedSnapshot(chapterFailureFacts) {
                     chapterFailureFacts.toList().groupingBy { it }.eachCount()
                 }
                 for ((fact, count) in failures.toSortedMap()) {
@@ -1727,7 +1724,7 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val credits = synchronized(requiredCreditFacts) {
+                val credits = synchronizedSnapshot(requiredCreditFacts) {
                     requiredCreditFacts.toList().groupingBy { it }.eachCount()
                 }
                 for ((fact, count) in credits.toSortedMap()) {
@@ -1791,6 +1788,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
         // Runner validates every outcome, including the failures, after restart.
         // A successful instrumentation process is not a cohort pass.
     }
+
+    // Keep monitor analysis outside the large suspend instrumentation state machine.
+    private fun <T> synchronizedSnapshot(lock: Any, block: () -> T): T = synchronized(lock, block)
 
     private fun hash(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray())
