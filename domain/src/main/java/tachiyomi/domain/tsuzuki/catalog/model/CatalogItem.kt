@@ -41,7 +41,20 @@ data class CatalogItem(
     val identityConflict: Boolean = false,
     val titleEvidence: List<CatalogTitleEvidence> = emptyList(),
     val identityEvidence: List<CatalogIdentityEvidence> = emptyList(),
+    val metadataEvidence: List<CatalogMetadataEvidence> = emptyList(),
 )
+
+/** Provider-native format and origin evidence retained when metadata is harmonized. */
+data class CatalogMetadataEvidence(
+    val provider: String,
+    val providerWorkId: String,
+    val format: CatalogItemFormat,
+    val country: String?,
+) {
+    init {
+        require(provider.isNotBlank() && providerWorkId.isNotBlank())
+    }
+}
 
 /** Provider-published crosswalk provenance; never inferred from title similarity. */
 data class CatalogIdentityEvidence(
@@ -207,15 +220,25 @@ private fun CatalogItem.quarantineIdentity(
     val nativeTitles = nativeTitleEvidence
         .filterNot { it.sourceKey == "primary" }
         .associate { it.sourceKey to it.value }
+    val nativeMetadata = sourceMetadataEvidence().firstOrNull {
+        it.provider == provider && it.providerWorkId == providerId
+    }
     val quarantined = copy(
         title = nativePrimary,
         titles = nativeTitles,
+        format = nativeMetadata?.format ?: CatalogItemFormat.UNKNOWN,
+        country = nativeMetadata?.country,
         externalIds = emptyMap(),
         identityConflict = true,
         titleEvidence = nativeTitleEvidence,
         identityEvidence = componentIdentityEvidence,
+        metadataEvidence = sourceMetadataEvidence(),
     )
     return quarantined.copy(score = quarantined.safeScores().firstOrNull())
+}
+
+private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> = metadataEvidence.ifEmpty {
+    listOf(CatalogMetadataEvidence(provider, providerId, format, country))
 }
 
 private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> = identityEvidence.ifEmpty {
@@ -277,6 +300,7 @@ private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
         tagEvidence = group.flatMap { it.tagEvidence }.distinct(),
         titleEvidence = group.flatMap(CatalogItem::sourceTitleEvidence).distinct(),
         identityEvidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct(),
+        metadataEvidence = group.flatMap(CatalogItem::sourceMetadataEvidence).distinct(),
     )
 }
 
@@ -319,6 +343,7 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
                     country = item.country ?: shared.country,
                     titleEvidence = (item.sourceTitleEvidence() + shared.titleEvidence).distinct(),
                     identityEvidence = (item.sourceIdentityEvidence() + shared.identityEvidence).distinct(),
+                    metadataEvidence = (item.sourceMetadataEvidence() + shared.metadataEvidence).distinct(),
                 )
             }
         }
