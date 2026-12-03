@@ -33,13 +33,13 @@ jobs:
           ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --stacktrace
       - name: Projection and cache compatibility
         run: |
-          ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*CatalogPageCacheJsonCodecTest' --stacktrace
+          ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*CatalogPageCacheJsonCodecTest' --tests '*CanonicalTitleRepositoryIdentitySafetyTest' --stacktrace
           ./gradlew :app:testDebugUnitTest --tests '*CatalogPageCacheJsonCodecTest' --tests '*KitsuCatalogProviderTest' --stacktrace
       - name: Verify tests were actually discovered
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          required = {'domain': ['CatalogIdentityConflictTest','MaterializeCanonicalTitleTest'], 'data':['AnilistCatalogProjectorTest'], 'app':['CatalogPageCacheJsonCodecTest']}
+          required = {'domain': ['CatalogIdentityConflictTest','MaterializeCanonicalTitleTest'], 'data':['AnilistCatalogProjectorTest','CanonicalTitleRepositoryIdentitySafetyTest'], 'app':['CatalogPageCacheJsonCodecTest']}
           for module, names in required.items():
               reports = list(pathlib.Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               for name in names:
