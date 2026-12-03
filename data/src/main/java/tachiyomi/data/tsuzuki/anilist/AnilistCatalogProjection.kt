@@ -4,6 +4,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 
 /**
  * Offline research boundary, deliberately not registered in the integration graph.
@@ -38,7 +39,7 @@ data class AnilistTagObservation(
 /**
  * idMal is a published work-level claim, not an edition binding. Keep it outside
  * CatalogItem.externalIds until conflict-aware reconciliation is available.
- * The current CatalogItem tags field is not a weighted taxonomy.
+ * Preserve weighted tag observations separately from the display-only tag labels.
  */
 data class AnilistCatalogProjection(
     val item: CatalogItem,
@@ -100,6 +101,16 @@ object AnilistCatalogProjector {
                 volumeCount = media.volumeCount,
                 genres = media.genres.distinct(),
                 tags = media.tags.filter { it.isMediaSpoiler == false }.map { it.name }.distinct(),
+                tagEvidence = media.tags.map {
+                    CatalogTagEvidence(
+                        provider = "anilist",
+                        providerWorkId = media.id.toString(),
+                        providerTagId = it.id.toString(),
+                        label = it.name,
+                        relevance = it.rank,
+                        isSpoiler = it.isMediaSpoiler,
+                    )
+                },
             ),
             malClaim = media.idMal,
             tagEvidence = media.tags.toList(),
