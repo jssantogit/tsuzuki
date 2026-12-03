@@ -184,7 +184,7 @@ class ClearLogoRepositoryImpl(
             .addQueryParameter("formatversion", "2")
             .addQueryParameter("prop", "imageinfo|categories")
             .addQueryParameter("titles", "File:$fileTitle")
-            .addQueryParameter("iiprop", "url|size|mime|extmetadata")
+            .addQueryParameter("iiprop", "url|size|mime|thumbmime|extmetadata")
             .addQueryParameter("iiurlwidth", THUMBNAIL_WIDTH.toString())
             .addQueryParameter(
                 "iiextmetadatafilter",
