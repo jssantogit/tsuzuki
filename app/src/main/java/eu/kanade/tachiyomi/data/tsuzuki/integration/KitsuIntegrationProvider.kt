@@ -7,6 +7,8 @@ import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
@@ -404,8 +406,14 @@ class KitsuIntegrationProvider private constructor(
     }
 }
 
-private fun Throwable.toPublishedCreditStatus(): CatalogPublishedCreditStatus =
-    when (val mapped = asCatalogError()) {
+private fun Throwable.toPublishedCreditStatus(): CatalogPublishedCreditStatus = when (this) {
+    is KitsuPublicCreatorFailure -> when (kind) {
+        KitsuPublicCreatorFailureKind.ACCESS_STOP -> CatalogPublishedCreditStatus.ACCESS_STOP
+        KitsuPublicCreatorFailureKind.RATE_LIMITED -> CatalogPublishedCreditStatus.RATE_LIMITED
+        KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        KitsuPublicCreatorFailureKind.FAILED -> CatalogPublishedCreditStatus.FAILED
+    }
+    else -> when (val mapped = asCatalogError()) {
         is CatalogError.HttpError -> when (mapped.statusCode) {
             401, 403 -> CatalogPublishedCreditStatus.ACCESS_STOP
             429 -> CatalogPublishedCreditStatus.RATE_LIMITED
@@ -421,3 +429,4 @@ private fun Throwable.toPublishedCreditStatus(): CatalogPublishedCreditStatus =
         is IOException -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
         else -> CatalogPublishedCreditStatus.FAILED
     }
+}
