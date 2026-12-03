@@ -39,6 +39,7 @@ object SettingsAppearanceScreen : SearchableSettings {
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
             getDisplayGroup(uiPreferences = uiPreferences),
+            getCatalogGroup(uiPreferences = uiPreferences),
         )
     }
 
@@ -142,6 +143,20 @@ object SettingsAppearanceScreen : SearchableSettings {
             ),
         )
     }
+    @Composable
+    private fun getCatalogGroup(
+        uiPreferences: UiPreferences,
+    ): Preference.PreferenceGroup = Preference.PreferenceGroup(
+        title = stringResource(MR.strings.tsuzuki_appearance_catalog),
+        preferenceItems = listOf(
+            Preference.PreferenceItem.SwitchPreference(
+                preference = uiPreferences.customCatalogTitles,
+                title = stringResource(MR.strings.tsuzuki_appearance_custom_titles),
+                subtitle = stringResource(MR.strings.tsuzuki_appearance_custom_titles_summary),
+                testTag = "appearance_custom_titles",
+            ),
+        ),
+    )
 }
 
 private val DateFormats = listOf(

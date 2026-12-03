@@ -39,6 +39,8 @@ class UiPreferences(
 
     val collectionsGrid: Preference<Boolean> = preferenceStore.getBoolean("tsuzuki_collections_grid", true)
 
+    val customCatalogTitles: Preference<Boolean> = preferenceStore.getBoolean("tsuzuki_custom_catalog_titles", true)
+
     companion object {
         fun dateFormat(format: String): DateTimeFormatter = when (format) {
             "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)

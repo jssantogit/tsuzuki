@@ -61,6 +61,8 @@ import tachiyomi.domain.tsuzuki.download.model.CanonicalDownloadPreparation
 import tachiyomi.domain.tsuzuki.download.repository.CanonicalDownloadRepository
 import tachiyomi.domain.tsuzuki.integration.interactor.ResolveCanonicalMetadata
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.catalogTitleIdentityFromMetadata
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.interactor.RefreshReportedChapterCounts
@@ -101,6 +103,7 @@ sealed interface CanonicalTitleScreenState {
         val tags: List<String> = emptyList(),
         val editorialStatus: String? = null,
         val editorialFormat: String? = null,
+        val titleLogoIdentity: CatalogTitleIdentity? = null,
         val ratingValue: Double? = null,
         val ratingMaxValue: Double? = null,
         val ratingVoteCount: Int? = null,
@@ -960,6 +963,8 @@ class CanonicalTitleScreenModel(
             tags = metadata.tags?.value ?: tags,
             editorialStatus = metadata.status?.value ?: editorialStatus,
             editorialFormat = metadata.format?.value ?: editorialFormat,
+            titleLogoIdentity = catalogTitleIdentityFromMetadata(metadata.format?.value, metadata.externalIds)
+                .takeIf { it.clearLogoLookupKey() != null } ?: titleLogoIdentity,
             ratingValue = integrationRatings.firstOrNull()?.value ?: ratingValue,
             ratingMaxValue = integrationRatings.firstOrNull()?.maxValue ?: ratingMaxValue,
             ratingVoteCount = integrationRatings.firstOrNull()?.voteCount ?: ratingVoteCount,
@@ -987,6 +992,7 @@ class CanonicalTitleScreenModel(
             tags = tags.ifEmpty { previous.tags },
             editorialStatus = editorialStatus ?: previous.editorialStatus,
             editorialFormat = editorialFormat ?: previous.editorialFormat,
+            titleLogoIdentity = titleLogoIdentity ?: previous.titleLogoIdentity,
             ratingValue = ratingValue ?: previous.ratingValue,
             ratingMaxValue = ratingMaxValue ?: previous.ratingMaxValue,
             ratingVoteCount = ratingVoteCount ?: previous.ratingVoteCount,

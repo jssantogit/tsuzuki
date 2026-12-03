@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
@@ -79,6 +80,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -96,7 +98,9 @@ internal fun CanonicalDetailsHero(
     onVisualHeightChanged: (Int) -> Unit = {},
     onArtworkLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
 ) {
-    val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
+    val context = LocalContext.current
+    val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()
+    val recorder = context.appGraph.structuredDiagnosticRecorder
     val trace = remember(state.title.id, recorder.sessionId) {
         DiagnosticTrace.start(
             recorder = recorder,
@@ -161,13 +165,14 @@ internal fun CanonicalDetailsHero(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        state.title.displayTitle,
-                        Modifier.fillMaxWidth().semantics { heading() }.testTag("canonical_details_hero_title"),
-                        color = skinColors.foreground,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
+                    CatalogClearLogoTitle(
+                        title = state.title.displayTitle,
+                        identity = state.titleLogoIdentity,
+                        enabled = customTitlesEnabled,
+                        modifier = Modifier.fillMaxWidth(),
+                        imageHeight = 104.dp,
+                        textStyle = MaterialTheme.typography.headlineLarge,
+                        testTag = "canonical_details_hero_title",
                     )
                     val genres = detailsHeroGenres(state.genres)
                     if (genres.isNotEmpty()) {
