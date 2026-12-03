@@ -1,12 +1,14 @@
 package eu.kanade.tachiyomi.data.tsuzuki.catalog
 
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mihon.app.di.appGraph
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +59,38 @@ class ClearLogoLiveInstrumentedTest {
         }
         assertEquals("A persisted positive cache entry should survive a second lookup", logo, cached)
         assertTrue(File(requireNotNull(cached).imagePath).isFile)
+
+        context.appGraph.uiPreferences.customCatalogTitles.set(false)
+        assertFalse(context.appGraph.uiPreferences.customCatalogTitles.get())
+    }
+
+    @Test
+    fun verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val preference = context.appGraph.uiPreferences.customCatalogTitles
+        assertFalse("Appearance preference should survive the app process restart", preference.get())
+
+        try {
+            val identity = CatalogTitleIdentity(
+                format = CatalogItemFormat.MANGA,
+                provider = "anilist",
+                providerId = "30011",
+                externalIds = mapOf("mal" to "11"),
+            )
+            val cached = withTimeout(10_000L) {
+                context.appGraph.resolveClearLogo.execute(identity)
+            }
+            assertNotNull("The positive ClearLogo cache and asset should survive process restart", cached)
+            assertEquals("Q26971382", requireNotNull(cached).wikidataId)
+            assertEquals("Naruto logo.svg", cached.fileTitle)
+            assertTrue(File(cached.imagePath).isFile)
+
+            val secondLookup = context.appGraph.resolveClearLogo.execute(identity)
+            assertEquals(cached, secondLookup)
+        } finally {
+            preference.set(true)
+        }
+        assertTrue("Appearance preference is restored for subsequent tests", preference.get())
     }
 
     @Test
