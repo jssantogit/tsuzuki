@@ -15,6 +15,7 @@ interface CanonicalTitleRepository {
     fun getAllAsFlow(): Flow<List<CanonicalTitle>> = flowOf(emptyList())
     suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle?
     suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> = emptyList()
+
     /** Production repositories must serialize catalog identity preflight and writes in one transaction. */
     suspend fun resolveCatalogIdentityAtomically(resolve: suspend () -> CanonicalTitle): CanonicalTitle = resolve()
 
