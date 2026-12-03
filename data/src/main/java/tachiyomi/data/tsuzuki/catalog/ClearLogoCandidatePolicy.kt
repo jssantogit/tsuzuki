@@ -7,7 +7,7 @@ internal object ClearLogoCandidatePolicy {
 
     private val logoMarker = Regex("\\blogo\\b", RegexOption.IGNORE_CASE)
     private val adaptationMarker = Regex(
-        "\\b(anime television series|anime tv series|anime film|anime movie|television series|tv series|movie|film|season [0-9])\\b",
+        "\\b(anime|television series|tv series|movie|film|season [0-9]|arc)\\b",
         RegexOption.IGNORE_CASE,
     )
     private val englishVariant = Regex(

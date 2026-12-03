@@ -22,7 +22,7 @@ class ClearLogoCandidatePolicyTest {
 
         (english != null) shouldBe true
         (japanese != null) shouldBe true
-        requireNotNull(english) > requireNotNull(japanese) shouldBe true
+        (requireNotNull(english) > requireNotNull(japanese)) shouldBe true
     }
 
     @Test
@@ -61,6 +61,13 @@ class ClearLogoCandidatePolicyTest {
             description = "English logo of Chainsaw Man",
             categories = listOf("Category:Anime logos"),
             workLabels = listOf("Chainsaw Man"),
+        ) shouldBe null
+
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach anime logo.png",
+            description = "Bleach logo",
+            categories = listOf("Category:Bleach"),
+            workLabels = listOf("Bleach"),
         ) shouldBe null
     }
 }
