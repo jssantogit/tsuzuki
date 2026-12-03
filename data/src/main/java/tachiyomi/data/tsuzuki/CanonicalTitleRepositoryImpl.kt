@@ -81,6 +81,10 @@ class CanonicalTitleRepositoryImpl(
         return getById(titleId)
     }
 
+    override suspend fun resolveCatalogIdentityAtomically(
+        resolve: suspend () -> CanonicalTitle,
+    ): CanonicalTitle = database.transactionWithResult { resolve() }
+
     override suspend fun getOrCreateByExternalIdentity(
         title: CanonicalTitle,
         identity: ExternalIdentity,
