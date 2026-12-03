@@ -4,6 +4,9 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -138,6 +141,41 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         repository.getByExternalIdentity("kitsu", "2") shouldBe mal
         repository.getExternalIdentities("mal-title").map { it.provider to it.externalId }.toSet() shouldBe
             setOf("mal" to "1", "kitsu" to "2")
+    }
+
+    @Test
+    fun `concurrent provider claims for the same external work converge atomically`() = runBlocking<Unit> {
+        val anilist = materializer("anilist-title")
+        val kitsu = materializer("kitsu-title")
+
+        val results = coroutineScope {
+            listOf(
+                async {
+                    anilist.fromCatalog(
+                        displayTitle = "Work from AniList",
+                        provider = "anilist",
+                        externalId = "3",
+                        externalIds = mapOf("mal" to "1"),
+                    )
+                },
+                async {
+                    kitsu.fromCatalog(
+                        displayTitle = "Work from Kitsu",
+                        provider = "kitsu",
+                        externalId = "2",
+                        externalIds = mapOf("mal" to "1"),
+                    )
+                },
+            ).awaitAll()
+        }
+
+        results.map { it.id }.distinct().size shouldBe 1
+        val canonicalId = results.first().id
+        repository.getByExternalIdentity("mal", "1")?.id shouldBe canonicalId
+        repository.getByExternalIdentity("anilist", "3")?.id shouldBe canonicalId
+        repository.getByExternalIdentity("kitsu", "2")?.id shouldBe canonicalId
+        repository.getExternalIdentities(canonicalId).map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("mal" to "1", "anilist" to "3", "kitsu" to "2")
     }
 
     private suspend fun seed(
