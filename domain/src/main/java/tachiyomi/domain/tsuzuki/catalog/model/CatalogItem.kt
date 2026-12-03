@@ -212,6 +212,7 @@ private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
             put(candidate.provider, candidate.providerId)
             putAll(candidate.externalIds)
             candidate.identityEvidence.forEach { evidence ->
+                put(evidence.sourceProvider, evidence.sourceWorkId)
                 put(evidence.targetProvider, evidence.targetWorkId)
             }
         }
