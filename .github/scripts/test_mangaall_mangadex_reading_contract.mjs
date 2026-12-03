@@ -58,4 +58,23 @@ globalThis.mangaDexFixture=async()=>({data:[chapter(a,1,"https://publisher.examp
 const externalOnly=await adapter.chapters({binding});
 assert.deepEqual(externalOnly.items,[]);
 assert.equal(externalOnly.nextCursor,null);
-console.log("MANGADEX_READING_CONTRACT|authorArtist=PASS|externalDelivery=PASS|duplicateIds=PASS|rawCursor=PASS");
+const preserveUnnumbered = process.argv[3] === "--unnumbered-evidence";
+const noNumber = { ...chapter(a, 0), attributes: {
+  chapter: null, title: "Chapter 1: misleading title only", translatedLanguage: "en",
+}};
+globalThis.mangaDexFixture=async()=>({data:[noNumber, chapter(b,1)],total:2,offset:0});
+const withUnnumbered = await adapter.chapters({binding});
+assert.equal(withUnnumbered.nextCursor,null);
+assert.deepEqual(withUnnumbered.items.map(r=>r.rawNumber),preserveUnnumbered ? [null,1] : [1]);
+if (preserveUnnumbered) {
+  assert.equal(withUnnumbered.items[0].providerChapterId,"mangadex:"+a);
+  assert.equal(withUnnumbered.items[0].rawLabel,"Unnumbered chapter");
+  assert.equal(withUnnumbered.items[0].title,noNumber.attributes.title);
+  globalThis.mangaDexFixture=async()=>({data:[noNumber],total:1,offset:0});
+  const onlyUnnumbered = await adapter.chapters({binding});
+  assert.equal(onlyUnnumbered.items.length,1);
+  assert.equal(onlyUnnumbered.items[0].rawNumber,null);
+  assert.equal(onlyUnnumbered.nextCursor,null);
+}
+console.log("MANGADEX_READING_CONTRACT|authorArtist=PASS|externalDelivery=PASS|duplicateIds=PASS|rawCursor=PASS"
+  + "|unnumberedEvidence=" + (preserveUnnumbered ? "VERIFIED" : "UNCHANGED"));

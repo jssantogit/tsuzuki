@@ -1,0 +1,32 @@
+name: MangaALL — unnumbered MangaDex observations (OFFLINE)
+on:
+  push:
+    branches: ['research/srchat-mangaall-unnumbered-evidence-20261203']
+    paths:
+      - '.github/workflows/mangaall-unnumbered-evidence-offline.yml'
+      - '.github/scripts/*mangadex_reading_contract*'
+      - '.github/scripts/mangaall_code11_dual_source_unsigned.py'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: 89b5979fff297c2a099359258c9f9249e0089db4
+          path: future-code11-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify legacy and opt-in inventory using actual package code with mock transport
+        run: |
+          set -euo pipefail
+          test "$(git -C future-code11-source rev-parse HEAD)" = '89b5979fff297c2a099359258c9f9249e0089db4'
+          python3 .github/scripts/verify_mangaall_mangadex_reading_contract.py --source future-code11-source

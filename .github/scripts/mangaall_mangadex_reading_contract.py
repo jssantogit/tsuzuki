@@ -24,7 +24,7 @@ def patch_mangadex_creator_contract(blob: bytes) -> bytes:
     return blob
 
 
-def patch_mangadex_reading_contract(blob: bytes) -> bytes:
+def patch_mangadex_reading_contract(blob: bytes, *, retain_unnumbered_evidence: bool = False) -> bytes:
     blob = patch_mangadex_creator_contract(blob)
 
     def change(old: bytes, new: bytes, label: str):
@@ -61,4 +61,15 @@ def patch_mangadex_reading_contract(blob: bytes) -> bytes:
         b'    if (number === null) continue;',
         "INTERNAL_CHAPTERS",
     )
+    if retain_unnumbered_evidence:
+        # An exact source row can exist without a structured chapter number.
+        # Keep its release ID/title for inventory; do not use title text as a
+        # chapter number or imply that an unknown row is a canonical chapter.
+        change(b"    if (number === null) continue;\n", b"", "UNNUMBERED_OBSERVATION")
+        change(
+            b'      rawLabel: "Ch. " + rawChapter + (title ? " - " + title.slice(0, 4000) : ""),',
+            b'      rawLabel: number === null ? "Unnumbered chapter" :\n'
+            b'        "Ch. " + rawChapter + (title ? " - " + title.slice(0, 4000) : ""),',
+            "UNNUMBERED_LABEL",
+        )
     return blob

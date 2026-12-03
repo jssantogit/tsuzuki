@@ -34,7 +34,10 @@ def change_one(blob: bytes, old: bytes, new: bytes, label: str) -> bytes:
 def candidate_bytes(source_root: Path, manhwa_only: bool = False,
                     mangadot_creators: bool = False,
                     original_language: str | None = None,
-                    mangadex_internal_reading: bool = False) -> bytes:
+                    mangadex_internal_reading: bool = False,
+                    mangadex_unnumbered_evidence: bool = False) -> bytes:
+    if mangadex_unnumbered_evidence and not mangadex_internal_reading:
+        raise ValueError("UNNUMBERED_EVIDENCE_REQUIRES_INTERNAL_READING")
     if original_language not in (None, "ko", "ja", "zh"):
         raise ValueError("INVALID_RESEARCH_ORIGINAL_LANGUAGE")
     if manhwa_only and original_language not in (None, "ko"):
@@ -152,7 +155,9 @@ def candidate_bytes(source_root: Path, manhwa_only: bool = False,
     if mangadex_internal_reading:
         from mangaall_mangadex_reading_contract import patch_mangadex_reading_contract
         dex_name = "modules/sources/mangadex/modules/mangadex.js"
-        files[dex_name] = patch_mangadex_reading_contract(files[dex_name])
+        files[dex_name] = patch_mangadex_reading_contract(
+            files[dex_name], retain_unnumbered_evidence=mangadex_unnumbered_evidence,
+        )
     if mangadot_creators and not mangadex_internal_reading:
         # The explicit catalog live requires both writer and illustrator.
         # Keep this metadata-only patch independent of Reader delivery policy.
@@ -239,12 +244,15 @@ def main():
                         help="Research-only exact MangaDot JSON-LD creator evidence")
     parser.add_argument("--mangadex-internal-reading", action="store_true",
                         help="Research-only staff expansion and internally deliverable chapters")
+    parser.add_argument("--mangadex-unnumbered-evidence", action="store_true",
+                        help="Research-only inventory observations, no number inferred from titles")
     args = parser.parse_args()
     source = args.source.resolve()
     raw = candidate_bytes(source, manhwa_only=args.manhwa_only,
                           mangadot_creators=args.mangadot_creators,
                           original_language=args.original_language,
-                          mangadex_internal_reading=args.mangadex_internal_reading)
+                          mangadex_internal_reading=args.mangadex_internal_reading,
+                          mangadex_unnumbered_evidence=args.mangadex_unnumbered_evidence)
     if args.output is not None:
         destination = args.output.resolve()
         if "androidTest/assets" not in str(destination):
