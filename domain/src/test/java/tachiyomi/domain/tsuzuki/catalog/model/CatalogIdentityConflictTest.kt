@@ -76,7 +76,13 @@ class CatalogIdentityConflictTest {
             CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
             CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
         )
-        result.safeExternalIdsOrNull() shouldBe mapOf("mal" to "1", "kitsu" to "2", "anilist" to "3")
+        result.safeExternalIdsOrNull() shouldBe mapOf("kitsu" to "2", "anilist" to "3")
+    }
+
+    @Test
+    fun `safe external projection excludes the native provider identity`() {
+        row("kitsu", "42").safeExternalIdsOrNull() shouldBe emptyMap()
+        row("kitsu", "42", mapOf("mal" to "13")).safeExternalIdsOrNull() shouldBe mapOf("mal" to "13")
     }
 
     @Test
