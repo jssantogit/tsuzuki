@@ -101,8 +101,9 @@ def check_evidence(metadata,ptbr,lock,plan,receipts):
 def collect_inventory_evidence(log,indices):
     pattern=re.compile(
         r"MANGAALL_HID_INVENTORY\|index=([1-9][0-9]?)\|source=(mangadex|mangadot)"
-        r"\|hid=([0-9a-f]{64})\|outcome=([A-Z_0-9]+)\|pages=(\d+)"
-        r"\|observations=(\d+)\|mapped=(\d+)\|chapterOneReleaseDigests=([0-9a-f,]*)(?=\s|$)"
+        r"\|hid=([0-9a-f]{64})\|outcome=([A-Z_0-9]+)\|sourceOutcome=([A-Z_0-9]+)\|pages=(\d+)"
+        r"\|observations=(\d+)\|mapped=(\d+)\|storedComplete=([01])"
+        r"\|unmappedNumberless=(\d+)\|unmappedNumbered=(\d+)\|chapterOneReleaseDigests=([0-9a-f,]*)(?=\s|$)"
     )
     matches=list(pattern.finditer(log))
     count=log.count("MANGAALL_HID_INVENTORY|")
@@ -112,16 +113,21 @@ def collect_inventory_evidence(log,indices):
         return dict(status="INVALID",rows=[])
     rows={}
     for m in matches:
-        idx,source,hid,outcome,pages,observations,mapped,digests=m.groups()
+        idx,source,hid,outcome,source_outcome,pages,observations,mapped,stored_complete,unmapped_numberless,unmapped_numbered,digests=m.groups()
         idx=int(idx)
         ds=digests.split(",") if digests else []
         if idx not in set(indices) or (idx,source,hid) in rows or len(ds)!=len(set(ds)):
             return dict(status="INVALID",rows=[])
-        page_count,observation_count,mapped_count=map(int,(pages,observations,mapped))
-        if mapped_count>observation_count or min(page_count,observation_count,mapped_count)<0:
+        page_count,observation_count,mapped_count,stored_value,numberless_count,numbered_count=map(
+            int,(pages,observations,mapped,stored_complete,unmapped_numberless,unmapped_numbered))
+        if (mapped_count>observation_count or min(page_count,observation_count,mapped_count,
+            numberless_count,numbered_count)<0 or
+            numberless_count+numbered_count!=observation_count-mapped_count):
             return dict(status="INVALID",rows=[])
         rows[(idx,source,hid)]=dict(index=idx,source=source,hidDigest=hid,outcome=outcome,
-            pages=page_count,observations=observation_count,mapped=mapped_count,
+            sourceOutcome=source_outcome,pages=page_count,observations=observation_count,
+            mapped=mapped_count,storedComplete=bool(stored_value),
+            unmappedNumberless=numberless_count,unmappedNumbered=numbered_count,
             chapterOneReleaseDigests=ds)
     return dict(status="VALID",rows=[rows[k] for k in sorted(rows)])
 
@@ -144,10 +150,17 @@ def collect_release_evidence(log,inventory,reader_outcomes,restore_outcomes):
         candidates=[r for r in inventory["rows"] if r["index"]==idx and r["source"]==source and r["hidDigest"]==hid]
         if len(candidates)!=1:
             return dict(status="MISMATCH",rows=[])
-        exact=candidates[0]["outcome"]=="TERMINAL_MAPPED" and release in candidates[0]["chapterOneReleaseDigests"]
+        exact=inventory_supports_chapter_one(candidates[0]) and release in candidates[0]["chapterOneReleaseDigests"]
         rows.append(dict(index=idx,source=source,hidDigest=hid,releaseIdDigest=release,
                          outcome="FIRST_PAGE_DECODED",inventoryMatch="EXACT" if exact else "MISMATCH"))
     return dict(status="CORRELATED" if len(rows)==1 and rows[0]["inventoryMatch"]=="EXACT" else "MISMATCH",rows=rows)
+
+
+def inventory_supports_chapter_one(row):
+    return (row.get("sourceOutcome")=="TERMINAL_OBSERVED"
+        and row.get("outcome")=="TERMINAL_MAPPED"
+        and row.get("storedComplete") is True
+        and row.get("unmappedNumberless")==0 and row.get("unmappedNumbered")==0)
 
 
 def exact_inventory(inventory):
@@ -156,7 +169,7 @@ def exact_inventory(inventory):
         return False
     row=rows[0]
     return (row.get("index")==INDEX and row.get("source")=="mangadex"
-        and row.get("hidDigest")==HID_DIGEST and row.get("outcome")=="TERMINAL_MAPPED"
+        and row.get("hidDigest")==HID_DIGEST and inventory_supports_chapter_one(row)
         and row.get("pages")==PAGES and row.get("observations")==COUNT
         and row.get("mapped")==MAPPED and row.get("chapterOneReleaseDigests")==[RELEASE])
 
@@ -318,8 +331,9 @@ def run():
 class Tests(unittest.TestCase):
     def setUp(self):
         self.inventory=dict(status="VALID",rows=[dict(index=INDEX,source="mangadex",
-            hidDigest=HID_DIGEST,outcome="TERMINAL_MAPPED",pages=PAGES,observations=COUNT,
-            mapped=MAPPED,chapterOneReleaseDigests=[RELEASE])])
+            hidDigest=HID_DIGEST,outcome="TERMINAL_MAPPED",sourceOutcome="TERMINAL_OBSERVED",
+            pages=PAGES,observations=COUNT,mapped=MAPPED,storedComplete=True,
+            unmappedNumberless=0,unmappedNumbered=0,chapterOneReleaseDigests=[RELEASE])])
 
     def test_collect_retains_sanitized_refusal_when_phase_parser_crashes(self):
         raw = (
@@ -438,6 +452,26 @@ class Tests(unittest.TestCase):
     def test_incomplete_inventory_rejected(self):
         self.inventory["rows"][0]["mapped"]=357
         self.assertFalse(exact_inventory(self.inventory))
+
+    def test_unmapped_chapter_rejected(self):
+        row=self.inventory["rows"][0]
+        row["mapped"]=MAPPED-1
+        row["unmappedNumberless"]=1
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_incomplete_evidence_storage_rejected(self):
+        self.inventory["rows"][0]["storedComplete"]=False
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_inventory_parser_preserves_terminal_counts(self):
+        marker=(f"INSTRUMENTATION_STATUS: stream=MANGAALL_HID_INVENTORY|index={INDEX}|source=mangadex"
+            f"|hid={HID_DIGEST}|outcome=TERMINAL_MAPPED|sourceOutcome=TERMINAL_OBSERVED"
+            f"|pages={PAGES}|observations={COUNT}|mapped={MAPPED}|storedComplete=1"
+            f"|unmappedNumberless=0|unmappedNumbered=0|chapterOneReleaseDigests={RELEASE}\n")
+        parsed=collect_inventory_evidence(marker,INDICES)
+        self.assertEqual(parsed["status"],"VALID")
+        self.assertTrue(parsed["rows"][0]["storedComplete"])
+        self.assertEqual(parsed["rows"][0]["unmappedNumbered"],0)
 
     def test_wrong_page_count_rejected(self):
         self.inventory["rows"][0]["pages"]=3

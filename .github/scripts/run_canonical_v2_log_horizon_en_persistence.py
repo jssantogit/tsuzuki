@@ -114,8 +114,9 @@ def check_evidence(discovery, metadata, editorial, lock, plan, receipts):
 
 INVENTORY_PATTERN = re.compile(
     r"MANGAALL_HID_INVENTORY\|index=([1-9][0-9]?)\|source=(mangadex|mangadot)"
-    r"\|hid=([0-9a-f]{64})\|outcome=([A-Z_0-9]+)\|pages=(\d+)"
-    r"\|observations=(\d+)\|mapped=(\d+)\|chapterOneReleaseDigests=([0-9a-f,]*)(?=\s|$)"
+    r"\|hid=([0-9a-f]{64})\|outcome=([A-Z_0-9]+)\|sourceOutcome=([A-Z_0-9]+)\|pages=(\d+)"
+    r"\|observations=(\d+)\|mapped=(\d+)\|storedComplete=([01])"
+    r"\|unmappedNumberless=(\d+)\|unmappedNumbered=(\d+)\|chapterOneReleaseDigests=([0-9a-f,]*)(?=\s|$)"
 )
 READER_RELEASE_PATTERN = re.compile(
     r"MANGAALL_READER_RELEASE\|index=([1-9][0-9]?)\|source=(mangadex|mangadot)"
@@ -133,18 +134,25 @@ def collect_inventory_evidence(log, indices):
     expected = set(indices)
     rows = {}
     for match in matches:
-        raw_index, source, hid, outcome, pages, observations, mapped, digest_text = match.groups()
+        raw_index, source, hid, outcome, source_outcome, pages, observations, mapped, stored_complete, unmapped_numberless, unmapped_numbered, digest_text = match.groups()
         index = int(raw_index)
         key = (index, source, hid)
         digests = digest_text.split(",") if digest_text else []
         if (index not in expected or key in rows or len(digests) != len(set(digests))
                 or any(re.fullmatch(r"[0-9a-f]{64}", d) is None for d in digests)):
             return dict(status="INVALID", rows=[])
-        page_count, observation_count, mapped_count = map(int, (pages, observations, mapped))
-        if min(page_count, observation_count, mapped_count) < 0 or mapped_count > observation_count:
+        page_count, observation_count, mapped_count, stored_value, numberless_count, numbered_count = map(
+            int, (pages, observations, mapped, stored_complete, unmapped_numberless, unmapped_numbered)
+        )
+        if (min(page_count, observation_count, mapped_count, numberless_count, numbered_count) < 0
+                or mapped_count > observation_count
+                or numberless_count + numbered_count != observation_count - mapped_count):
             return dict(status="INVALID", rows=[])
-        rows[key] = dict(index=index,source=source,hidDigest=hid,outcome=outcome,pages=page_count,
-                         observations=observation_count,mapped=mapped_count,chapterOneReleaseDigests=digests)
+        rows[key] = dict(index=index,source=source,hidDigest=hid,outcome=outcome,
+                         sourceOutcome=source_outcome,pages=page_count,observations=observation_count,
+                         mapped=mapped_count,storedComplete=bool(stored_value),
+                         unmappedNumberless=numberless_count,unmappedNumbered=numbered_count,
+                         chapterOneReleaseDigests=digests)
     return dict(status="VALID", rows=[rows[k] for k in sorted(rows)])
 
 
@@ -166,13 +174,25 @@ def collect_release_evidence(log, indices, outcomes, restored, inventory):
         if len(candidates) != 1:
             return dict(status="MISMATCH",rows=[])
         row = candidates[0]
-        exact = row["outcome"] == "TERMINAL_MAPPED" and release in row["chapterOneReleaseDigests"]
+        exact = inventory_supports_chapter_one(row) and release in row["chapterOneReleaseDigests"]
         rows[index] = dict(index=index,source=source,hidDigest=hid,releaseIdDigest=release,
                            outcome=outcomes.get(index,"NOT_OBSERVED"),
                            inventoryMatch="EXACT" if exact else "RELEASE_NOT_IN_CHAPTER_ONE_INVENTORY")
         mismatch = mismatch or not exact
     return dict(status="MISMATCH" if mismatch else "CORRELATED",
                 rows=[rows[i] for i in sorted(rows)])
+
+
+def inventory_supports_chapter_one(row):
+    return (
+        row.get("sourceOutcome") == "TERMINAL_OBSERVED"
+        and row.get("storedComplete") is True
+        and row.get("unmappedNumbered") == 0
+        and (
+            (row.get("outcome") == "TERMINAL_MAPPED" and row.get("unmappedNumberless") == 0)
+            or (row.get("outcome") == "MAPPING_INCOMPLETE" and row.get("unmappedNumberless") == 1)
+        )
+    )
 
 
 def exact_inventory(inventory):
@@ -182,9 +202,11 @@ def exact_inventory(inventory):
     row = rows[0]
     return (
         row.get("index") == INDEX and row.get("source") == "mangadex"
-        and row.get("hidDigest") == HID_DIGEST and row.get("outcome") == "TERMINAL_MAPPED"
-        and row.get("pages") == 1 and row.get("observations") in (5,6)
-        and row.get("mapped") == MAPPED
+        and row.get("hidDigest") == HID_DIGEST and row.get("outcome") == "MAPPING_INCOMPLETE"
+        and row.get("sourceOutcome") == "TERMINAL_OBSERVED"
+        and row.get("pages") == 1 and row.get("observations") == COUNT
+        and row.get("mapped") == MAPPED and row.get("storedComplete") is True
+        and row.get("unmappedNumberless") == 1 and row.get("unmappedNumbered") == 0
         and row.get("chapterOneReleaseDigests") == [RELEASE]
     )
 
@@ -233,7 +255,8 @@ def stage():
         previousShikimoriCrosswalk="NOT_ESTABLISHED",
         originalPlanSha256=sha(plan_raw), corpusSha256=sha(lock_raw),
         planSha256=sha(new_plan), hidDigest=HID_DIGEST, releaseDigest=RELEASE,
-        expectedObservations=COUNT, expectedMapped=MAPPED, eligible=1, baseline=99,
+        expectedObservations=COUNT, expectedMapped=MAPPED, expectedUnmappedNumberless=1,
+        eligible=1, baseline=99,
         creatorDigests=list(CREATOR_DIGESTS), editionBinding="NOT_ESTABLISHED",
         canonicalSQLite="NOT_EXECUTED", reader="NOT_EXECUTED",
         oracleStatus="UNREVIEWED", canonicalPromotion=False, providerRequests=0,
@@ -269,6 +292,7 @@ def verdict(collect, restore, stopped):
         providerAccessStopObserved=exact_provider_access_stop_observed(collect),
         canonicalSQLite="PASS" if passed else "NOT_VERIFIED",
         editionBinding="NOT_ESTABLISHED", oracleStatus="UNREVIEWED",
+        fullSeriesCoverage="NOT_ESTABLISHED",
         canonicalPromotion=False, readerUI="NOT_TESTED", signed="NO",
         collect={k:v for k,v in collect.items() if k != "pid"},
         restore={k:v for k,v in restore.items() if k != "pid"},
@@ -369,8 +393,9 @@ class Tests(unittest.TestCase):
     def setUp(self):
         self.inventory = dict(status="VALID", rows=[dict(
             index=INDEX, source="mangadex", hidDigest=HID_DIGEST,
-            outcome="TERMINAL_MAPPED", pages=1, observations=COUNT, mapped=MAPPED,
-            chapterOneReleaseDigests=[RELEASE])])
+            outcome="MAPPING_INCOMPLETE", sourceOutcome="TERMINAL_OBSERVED",
+            pages=1, observations=COUNT, mapped=MAPPED, storedComplete=True,
+            unmappedNumberless=1, unmappedNumbered=0, chapterOneReleaseDigests=[RELEASE])])
 
     def test_collect_retains_sanitized_refusal_when_phase_parser_crashes(self):
         raw = (
@@ -505,8 +530,37 @@ class Tests(unittest.TestCase):
         self.assertFalse(exact_inventory(self.inventory))
 
     def test_nonterminal_rejected(self):
-        self.inventory["rows"][0]["outcome"] = "MAPPING_INCOMPLETE"
+        self.inventory["rows"][0]["sourceOutcome"] = "CURSOR_STALLED"
         self.assertFalse(exact_inventory(self.inventory))
+
+    def test_numbered_unmapped_rejected(self):
+        row = self.inventory["rows"][0]
+        row["unmappedNumberless"] = 0
+        row["unmappedNumbered"] = 1
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_incomplete_evidence_storage_rejected(self):
+        self.inventory["rows"][0]["storedComplete"] = False
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_multiple_numberless_rows_rejected(self):
+        row = self.inventory["rows"][0]
+        row["unmappedNumberless"] = 2
+        row["unmappedNumbered"] = 0
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_inventory_parser_retains_terminal_unmapped_special(self):
+        marker = (
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_HID_INVENTORY|index={INDEX}|source=mangadex"
+            f"|hid={HID_DIGEST}|outcome=MAPPING_INCOMPLETE|sourceOutcome=TERMINAL_OBSERVED"
+            f"|pages=1|observations=6|mapped=5|storedComplete=1"
+            f"|unmappedNumberless=1|unmappedNumbered=0|chapterOneReleaseDigests={RELEASE}\n"
+        )
+        parsed = collect_inventory_evidence(marker, INDICES)
+        self.assertEqual(parsed["status"], "VALID")
+        self.assertTrue(parsed["rows"][0]["storedComplete"])
+        self.assertEqual(parsed["rows"][0]["unmappedNumberless"], 1)
+
 
     def test_extra_source_rejected(self):
         sources = {"MANGADEX", "MANGADOT"}

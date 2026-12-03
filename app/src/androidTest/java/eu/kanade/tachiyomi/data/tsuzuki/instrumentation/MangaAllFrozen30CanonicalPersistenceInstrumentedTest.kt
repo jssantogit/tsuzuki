@@ -933,7 +933,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     }
                 if (identity.status != MangaAllCatalogIdentityStatus.CATALOG_UNAVAILABLE ||
                     !retryableSearch
-                ) break
+                ) {
+                    break
+                }
                 delay(attempt * 2_000L)
                 identity = bootstrap.execute(
                     editionTitle,
@@ -1356,6 +1358,20 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                             chapter.confirmation != CanonicalChapterConfirmation.CONFLICTED &&
                             chapter.type != CanonicalChapterType.UNKNOWN
                     }
+                    val storedComplete = storedByKey.keys == observedKeys &&
+                        storedByKey.values.all { it.size == 1 }
+                    val unmappedObservations = inventory.observations.filter { observation ->
+                        val row = storedByKey[observation.providerChapterId]?.singleOrNull()
+                        val chapter = row?.mappedCanonicalChapterId?.let(canonicalById::get)
+                        row == null || chapter == null ||
+                            row.evidence.rawLabel != observation.rawLabel ||
+                            row.evidence.rawNumber != observation.rawNumber ||
+                            row.evidence.volume != observation.volume ||
+                            chapter.confirmation == CanonicalChapterConfirmation.CONFLICTED ||
+                            chapter.type == CanonicalChapterType.UNKNOWN
+                    }
+                    val unmappedNumberless = unmappedObservations.count { it.rawNumber == null }
+                    val unmappedNumbered = unmappedObservations.count { it.rawNumber != null }
                     val outcome = when {
                         inventory.outcome != "TERMINAL_OBSERVED" -> inventory.outcome
                         duplicateRegular -> "DUPLICATE_CANONICAL_IDENTITY"
@@ -1375,8 +1391,10 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                             putString(
                                 "stream",
                                 "MANGAALL_HID_INVENTORY|index=$index|source=$sourceId" +
-                                    "|hid=${hash(producer)}|outcome=$outcome|pages=${inventory.pages}" +
-                                    "|observations=${inventory.observations.size}|mapped=$mapped" +
+                                    "|hid=${hash(producer)}|outcome=$outcome|sourceOutcome=${inventory.outcome}" +
+                                    "|pages=${inventory.pages}|observations=${inventory.observations.size}" +
+                                    "|mapped=$mapped|storedComplete=${if (storedComplete) 1 else 0}" +
+                                    "|unmappedNumberless=$unmappedNumberless|unmappedNumbered=$unmappedNumbered" +
                                     "|chapterOneReleaseDigests=${chapterOneReleaseDigests.joinToString(",")}",
                             )
                         },
