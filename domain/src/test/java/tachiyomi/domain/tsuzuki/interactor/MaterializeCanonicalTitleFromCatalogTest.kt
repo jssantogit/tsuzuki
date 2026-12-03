@@ -11,16 +11,16 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
+import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
-import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
+import tachiyomi.domain.tsuzuki.model.TitleNameObservation
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import tachiyomi.domain.tsuzuki.repository.TitleFormatObservationRepository
 import tachiyomi.domain.tsuzuki.repository.TitleNameObservationRepository
-import tachiyomi.domain.tsuzuki.model.TitleNameObservation
 
 class MaterializeCanonicalTitleFromCatalogTest {
 
