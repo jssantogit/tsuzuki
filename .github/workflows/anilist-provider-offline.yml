@@ -29,6 +29,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
         with:
           cache-read-only: false
+      - name: Enforce offline-only AniList validation
+        run: |
+          test ! -e .github/workflows/anilist-public-live-smoke.yml
+          if grep -R -n --fixed-strings 'graphql.anilist.co' data/src/test/java/tachiyomi/data/tsuzuki/anilist; then
+            echo "AniList tests must use local fixtures and mock HTTP only" >&2
+            exit 1
+          fi
       - name: Run AniList provider and registry regressions
         run: |
           cat > "$RUNNER_TEMP/maven-central-mirror.init.gradle" <<'GRADLE'
