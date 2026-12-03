@@ -22,7 +22,13 @@ internal object ClearLogoIdentityMatcher {
                 values.map { ClearLogoExternalId(it.propertyId, it.value) }.toSet().size
             }
         val bestScore = scores.values.maxOrNull() ?: return null
-        return scores.filterValues { it == bestScore }.keys.singleOrNull()
+        val bestEntity = scores.filterValues { it == bestScore }.keys.singleOrNull() ?: return null
+        val mappedIdentifiers = matches.groupBy { ClearLogoExternalId(it.propertyId, it.value) }
+        val contradictoryMapping = mappedIdentifiers.any { (identifier, entities) ->
+            bestEntity !in entities.map(WikidataIdentifierMatch::wikidataId) &&
+                identifier in requested
+        }
+        return bestEntity.takeUnless { contradictoryMapping }
     }
 
 }

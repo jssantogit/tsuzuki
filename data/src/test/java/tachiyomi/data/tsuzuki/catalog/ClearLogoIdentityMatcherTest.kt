@@ -44,6 +44,21 @@ class ClearLogoIdentityMatcherTest {
     }
 
     @Test
+    fun `a lower scoring identifier mapped only to another work rejects the candidate`() {
+        val identifiers = listOf(
+            ClearLogoExternalId("P4087", "11"),
+            ClearLogoExternalId("P8731", "30011"),
+            ClearLogoExternalId("P11494", "12"),
+        )
+        val matches = listOf(
+            WikidataIdentifierMatch("Q1", "P4087", "11"),
+            WikidataIdentifierMatch("Q1", "P8731", "30011"),
+            WikidataIdentifierMatch("Q2", "P11494", "12"),
+        )
+        ClearLogoIdentityMatcher.selectBestEntity(matches, identifiers) shouldBe null
+    }
+
+    @Test
     fun `one uniquely mapped provider identifier can be used when others are absent`() {
         val identifiers = listOf(
             ClearLogoExternalId("P4087", "11"),

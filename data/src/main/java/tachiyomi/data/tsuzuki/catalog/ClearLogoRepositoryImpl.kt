@@ -219,7 +219,6 @@ class ClearLogoRepositoryImpl(
             .get()
             .header("Accept", accept)
             .header("User-Agent", USER_AGENT)
-            .header("Accept-Encoding", "gzip")
             .build()
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) throw IOException("ClearLogo source returned HTTP ${response.code}")

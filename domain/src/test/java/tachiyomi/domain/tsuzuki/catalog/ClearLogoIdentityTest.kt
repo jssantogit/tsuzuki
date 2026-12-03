@@ -37,6 +37,24 @@ class ClearLogoIdentityTest {
     }
 
     @Test
+    fun `supported secondary manga identifiers retain their property semantics`() {
+        CatalogTitleIdentity(
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf(
+                "animeplanet" to "naruto",
+                "ann" to "1598",
+                "mangabaka" to "270",
+                "mangaseek" to "14516",
+            ),
+        ).clearLogoIdentifiers() shouldBe listOf(
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11348", "naruto"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11515", "14516"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P14262", "270"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P1984", "1598"),
+        )
+    }
+
+    @Test
     fun `contradictory ids from the same provider reject the identity`() {
         CatalogTitleIdentity(
             format = CatalogItemFormat.MANGA,
