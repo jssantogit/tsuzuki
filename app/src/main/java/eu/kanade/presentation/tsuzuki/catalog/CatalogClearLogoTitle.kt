@@ -158,6 +158,5 @@ internal fun CatalogClearLogoTitle(
     }
 }
 
-
 internal fun shouldShowCatalogTitleTextFallback(logoAvailable: Boolean, imageLoaded: Boolean): Boolean =
     !logoAvailable || !imageLoaded
