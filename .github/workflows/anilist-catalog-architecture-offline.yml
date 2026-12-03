@@ -5,9 +5,10 @@ on:
     paths:
       - '.github/workflows/anilist-catalog-architecture-offline.yml'
       - 'domain/src/**'
-      - 'data/src/**'
-      - 'data/build.gradle.kts'
-      - 'gradle/libs.versions.toml'
+      - 'data/src/main/java/tachiyomi/data/tsuzuki/collections/**'
+      - 'data/src/test/java/tachiyomi/data/tsuzuki/collections/**'
+      - 'data/src/main/java/tachiyomi/data/tsuzuki/CanonicalTitleRepositoryImpl.kt'
+      - 'data/src/test/java/tachiyomi/data/tsuzuki/CanonicalTitleRepositoryIdentitySafetyTest.kt'
       - 'app/src/test/**'
       - 'app/src/main/**'
 permissions:
