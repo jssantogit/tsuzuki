@@ -22,6 +22,10 @@ internal object ClearLogoCandidatePolicy {
         "\\b(japanese|japan|katakana|kanji|chinese|korean|native language|original language)\\b",
         RegexOption.IGNORE_CASE,
     )
+    private val removableTitleMarkers = Regex(
+        "\\b(logo|manga|manhwa|manhua|webtoon|english|portuguese|português|brazilian|brasileiro|japanese|international|romanized|romanised|white|black)\\b",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun score(
         fileTitle: String,
@@ -36,6 +40,11 @@ internal object ClearLogoCandidatePolicy {
         val explicitMangaEvidence = ClearLogoMetadataPolicy.hasMangaEvidence(cleanDescription, categories)
         val normalizedLabels = workLabels.map(::normalize).filter(String::isNotBlank).toSet()
         val exactWorkCategory = categories.any { category -> normalize(category) in normalizedLabels }
+        val normalizedFileTitle = normalize(
+            removableTitleMarkers.replace(fileTitle.substringBeforeLast('.'), " "),
+        )
+        val exactWorkTitle = normalizedFileTitle in normalizedLabels
+        if (!exactWorkTitle) return null
         if (!explicitMangaEvidence && !exactWorkCategory) return null
         if (adaptationMarker.containsMatchIn(titleAndDescription)) return null
 

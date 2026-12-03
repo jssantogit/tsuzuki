@@ -48,6 +48,16 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun mangaLogoForAnotherWorkIsRejectedEvenWhenCategoryEvidenceIsBroad() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach vs Naruto manga logo.png",
+            description = "Bleach and Naruto manga logo",
+            categories = listOf("Category:Bleach (manga)"),
+            workLabels = listOf("Bleach"),
+        ) shouldBe null
+    }
+
+    @Test
     fun genericLogoRequiresExactWorkCategoryMatch() {
         ClearLogoCandidatePolicy.score(
             fileTitle = "Chainsaw Man logo.png",
