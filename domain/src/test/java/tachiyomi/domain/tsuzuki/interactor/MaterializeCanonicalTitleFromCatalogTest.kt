@@ -9,12 +9,18 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
+import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
+import tachiyomi.domain.tsuzuki.repository.TitleFormatObservationRepository
+import tachiyomi.domain.tsuzuki.repository.TitleNameObservationRepository
+import tachiyomi.domain.tsuzuki.model.TitleNameObservation
 
 class MaterializeCanonicalTitleFromCatalogTest {
 
@@ -210,6 +216,51 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
+    fun `harmonized materialization persists only native title and format evidence`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val names = FakeTitleNameObservationRepository()
+        val formats = FakeTitleFormatObservationRepository()
+        val materializer = MaterializeCanonicalTitle(
+            repository = repository,
+            idFactory = { "uuid-native-evidence" },
+            clock = { 5000L },
+        )
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = materializer,
+            reportedChapterCountRepository = null,
+            clock = { 6000L },
+            titleFormatObservationRepository = formats,
+            titleNameObservationRepository = names,
+        )
+
+        interactor.execute(
+            CatalogItem(
+                provider = "kitsu",
+                providerId = "2",
+                title = "Kitsu primary",
+                titles = mapOf("en" to "Kitsu English", "source:mal" to "MAL alias"),
+                format = CatalogItemFormat.MANGA,
+                identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1")),
+                titleEvidence = listOf(
+                    CatalogTitleEvidence("kitsu", "2", "primary", "Kitsu primary"),
+                    CatalogTitleEvidence("kitsu", "2", "en", "Kitsu English"),
+                    CatalogTitleEvidence("mal", "1", "primary", "MAL alias"),
+                ),
+                metadataEvidence = listOf(
+                    CatalogMetadataEvidence("kitsu", "2", CatalogItemFormat.UNKNOWN, "KR"),
+                    CatalogMetadataEvidence("mal", "1", CatalogItemFormat.MANGA, "JP"),
+                ),
+            ),
+        )
+
+        names.values.map { it.provider to it.sourceKey to it.value } shouldBe listOf(
+            Triple("kitsu", "primary", "Kitsu primary"),
+            Triple("kitsu", "en", "Kitsu English"),
+        )
+        formats.values shouldBe emptyList()
+    }
+
+    @Test
     fun `quarantined catalog row cannot attach any external identity`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val materializer = MaterializeCanonicalTitle(
@@ -229,6 +280,35 @@ class MaterializeCanonicalTitleFromCatalogTest {
 
         title.id shouldBe "quarantined-native"
         repository.identities.map { it.provider to it.externalId } shouldBe listOf("anilist" to "3")
+    }
+
+    private class FakeTitleNameObservationRepository : TitleNameObservationRepository {
+        val values = mutableListOf<TitleNameObservation>()
+
+        override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+            values.filter { it.canonicalTitleId == canonicalTitleId }
+
+        override suspend fun upsert(observation: TitleNameObservation) {
+            values.removeAll {
+                it.canonicalTitleId == observation.canonicalTitleId &&
+                    it.provider == observation.provider &&
+                    it.sourceKey == observation.sourceKey
+            }
+            values += observation
+        }
+    }
+
+    private class FakeTitleFormatObservationRepository : TitleFormatObservationRepository {
+        private val state = MutableStateFlow<List<TitleFormatObservation>>(emptyList())
+        val values: List<TitleFormatObservation> get() = state.value
+
+        override fun observeAll(): Flow<List<TitleFormatObservation>> = state
+
+        override suspend fun upsert(observation: TitleFormatObservation) {
+            state.value = state.value.filterNot {
+                it.canonicalTitleId == observation.canonicalTitleId && it.provider == observation.provider
+            } + observation
+        }
     }
 
     private class FakeReportedChapterCountRepository : ReportedChapterCountRepository {
