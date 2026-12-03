@@ -1,0 +1,54 @@
+name: MangaALL — provisional pagination failure policy (OFFLINE)
+on:
+  push:
+    branches: ['research/srchat-mangaall-provisional-pagination-20261203']
+    paths:
+      - '.github/workflows/mangaall-provisional-pagination-offline.yml'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidence.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceTest.kt'
+permissions:
+  contents: read
+jobs:
+  provisional-pagination:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Verify collector refusal, valid partials and saved continuations
+        run: |
+          set -euo pipefail
+          args=(:domain:testDebugUnitTest --tests '*CollectProviderReadingEvidenceTest' --tests '*RefreshProviderReadingChaptersTest' --stacktrace)
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          if ./gradlew "${args[@]}" --offline >"$log" 2>&1; then
+            cat "$log"
+          else
+            cat "$log"
+            grep -Eiq 'no cached version|offline mode|not available for offline' "$log"
+            # This is the only online attempt; a Maven limit ends the job.
+            ./gradlew "${args[@]}"
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = Path("domain/build/test-results/testDebugUnitTest").glob("TEST-*.xml")
+          cases = [case for report in reports for case in ET.parse(report).getroot().findall("testcase")]
+          required = (
+              "provisional source preserves progress only for recoverable failures",
+              "source scoped lookup stops refused aliases without suppressing an independent lane",
+          )
+          for name in required:
+              matching = [case for case in cases if name in case.get("name", "")]
+              assert len(matching) == 1
+              assert all(matching[0].find(tag) is None for tag in ("skipped", "failure", "error"))
+          print("MANGAALL_PROVISIONAL_PAGINATION|named_regressions=PASS|live=NOT_STARTED")
+          PY

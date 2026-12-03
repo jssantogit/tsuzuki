@@ -2797,18 +2797,37 @@ class CollectProviderReadingEvidenceTest {
     @Test
     fun `provisional source preserves progress only for recoverable failures`() = runTest {
         val errors = listOf(
-            ProviderError(ProviderErrorCode.TIMEOUT, retryable = true),
-            ProviderError(ProviderErrorCode.PERMISSION_DENIED, retryable = false),
-            ProviderError(ProviderErrorCode.NETWORK_POLICY, retryable = false),
-            ProviderError(ProviderErrorCode.CHAPTER_IDENTITY_UNVERIFIED, retryable = false),
-            ProviderError(ProviderErrorCode.MALFORMED_RESULT, retryable = false),
+            ProviderError(ProviderErrorCode.TIMEOUT, retryable = true) to true,
+            ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, retryable = false) to false,
+            ProviderError(ProviderErrorCode.PERMISSION_DENIED, retryable = false) to false,
+            ProviderError(ProviderErrorCode.NETWORK_POLICY, retryable = false) to false,
+            ProviderError(ProviderErrorCode.CHAPTER_IDENTITY_UNVERIFIED, retryable = false) to false,
+            ProviderError(ProviderErrorCode.MALFORMED_RESULT, retryable = false) to false,
+            ProviderError(
+                ProviderErrorCode.SOURCE_READ_ERROR,
+                retryable = true,
+                sourceFailureCode = ProviderLookupFailureCode.HTTP_ERROR,
+                httpStatus = 503,
+            ) to true,
+            ProviderError(
+                ProviderErrorCode.SOURCE_READ_ERROR,
+                retryable = true,
+                sourceFailureCode = ProviderLookupFailureCode.CHALLENGE_BLOCKED,
+            ) to false,
             ProviderError(
                 ProviderErrorCode.SOURCE_READ_ERROR,
                 retryable = false,
                 sourceFailureCode = ProviderLookupFailureCode.INVALID_RESPONSE,
-            ),
-        )
-        for (failure in errors) {
+            ) to false,
+        ) + listOf(401, 403, 429).map { status ->
+            ProviderError(
+                ProviderErrorCode.SOURCE_READ_ERROR,
+                retryable = true,
+                sourceFailureCode = ProviderLookupFailureCode.HTTP_ERROR,
+                httpStatus = status,
+            ) to false
+        }
+        for ((failure, recoverable) in errors) {
             val id = IntegrationId("mal")
             val metadata = mockk<CanonicalMetadataSnapshotRepository>()
             coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
@@ -2820,6 +2839,7 @@ class CollectProviderReadingEvidenceTest {
                 ),
                 refreshedAt = 42L,
             )
+            val failedLaneCursors = mutableListOf<ProviderCursor?>()
             val collector = CollectProviderReadingEvidence(
                 canonicalTitleRepository = titleRepository(canonicalTitle),
                 providerRegistry = registry(),
@@ -2847,6 +2867,7 @@ class CollectProviderReadingEvidenceTest {
                     },
                     chaptersHandler = { request ->
                         val work = request.binding.externalWorkId
+                        if (work == "failed-hid") failedLaneCursors += request.cursor
                         if (request.cursor != null) {
                             ProviderCallResult.Failure(failure)
                         } else {
@@ -2869,13 +2890,13 @@ class CollectProviderReadingEvidenceTest {
             )
 
             val result = collector.execute(canonicalTitle.id)
-            val recoverable = failure.code == ProviderErrorCode.TIMEOUT
             result.complete shouldBe false
             result.bindingCount shouldBe 0
             result.snapshots shouldBe emptyList()
             result.partialEvidence.mapNotNull { it.externalChapterKey }.toSet() shouldBe
                 if (recoverable) setOf("chapter-healthy-hid", "chapter-failed-hid") else setOf("chapter-healthy-hid")
             result.cursorProgress.any { it.ref.externalWorkId == "failed-hid" } shouldBe recoverable
+            failedLaneCursors shouldBe listOf(null, ProviderCursor("more"))
         }
     }
 

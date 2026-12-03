@@ -1079,7 +1079,7 @@ class CollectProviderReadingEvidence private constructor(
                         errorCode = result.error.code,
                         malformedStage = result.error.malformedStage,
                     )
-                    if (mangaAll && queryIndex < titles.lastIndex && canContinueAliasLookup(result.error)) {
+                    if (mangaAll && queryIndex < titles.lastIndex && isRecoverableSourceFailure(result.error)) {
                         incompleteResearchLookup = true
                         unresolved = true
                         continue
@@ -1149,7 +1149,7 @@ class CollectProviderReadingEvidence private constructor(
                 // evidence only; they cannot create an exact edition binding.
                 if (confirmedSources.isEmpty() && queryIndex < titles.lastIndex &&
                     (nativeMangaDotPortfolioResearch || mangaAll) &&
-                    (lookup.partialError == null || canContinueAliasLookup(lookup.partialError))
+                    (lookup.partialError == null || isRecoverableSourceFailure(lookup.partialError))
                 ) {
                     incompleteResearchLookup = true
                     unresolved = true
@@ -2868,10 +2868,9 @@ class CollectProviderReadingEvidence private constructor(
         ),
     )
 
-    // Continue a different consented alias only after a transient failure.
-    // Do not repeat access refusals, rate limits, malformed/policy failures,
-    // or a source's explicit authorization challenge.
-    private fun canContinueAliasLookup(error: ProviderError): Boolean =
+    // Alias lookup and provisional pagination may recover only from transient
+    // failures. Access refusals, malformed data and policy errors fail closed.
+    private fun isRecoverableSourceFailure(error: ProviderError): Boolean =
         error.retryable && !isExplicitSourceRefusal(error) &&
             error.sourceFailureCode != ProviderLookupFailureCode.INVALID_RESPONSE &&
             error.code in RECOVERABLE_LOOKUP_ERRORS
@@ -2886,8 +2885,7 @@ class CollectProviderReadingEvidence private constructor(
             )
 
     private fun canRetainProvisionalPages(error: ProviderError): Boolean =
-        error.code in RECOVERABLE_LOOKUP_ERRORS &&
-            error.sourceFailureCode != ProviderLookupFailureCode.INVALID_RESPONSE
+        isRecoverableSourceFailure(error)
 
     private data class LookupSnapshot(
         val items: List<ProviderWorkCandidate>,
