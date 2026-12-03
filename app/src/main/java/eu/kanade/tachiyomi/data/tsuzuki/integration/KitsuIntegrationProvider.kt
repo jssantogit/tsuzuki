@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
@@ -417,4 +418,6 @@ private fun Throwable.toPublishedCreditStatus(): CatalogPublishedCreditStatus =
             CatalogPublishedCreditStatus.TRANSIENT_FAILURE
         is CatalogError.ItemNotFound -> CatalogPublishedCreditStatus.UNAVAILABLE
         is CatalogError.SerializationError -> CatalogPublishedCreditStatus.INCOMPLETE
+        is IOException -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        else -> CatalogPublishedCreditStatus.FAILED
     }

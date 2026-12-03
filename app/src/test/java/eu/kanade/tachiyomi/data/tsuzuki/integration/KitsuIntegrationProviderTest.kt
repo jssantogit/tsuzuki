@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffData
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaTitles
 import eu.kanade.tachiyomi.network.HttpException
+import java.io.IOException
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -357,6 +358,8 @@ class KitsuIntegrationProviderTest {
         detailWith(null, HttpException(403)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.ACCESS_STOP
         detailWith(null, HttpException(429)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.RATE_LIMITED
         detailWith(null, HttpException(503)).publishedCreditStatus shouldBe
+            CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        detailWith(null, IOException("offline")).publishedCreditStatus shouldBe
             CatalogPublishedCreditStatus.TRANSIENT_FAILURE
     }
 
