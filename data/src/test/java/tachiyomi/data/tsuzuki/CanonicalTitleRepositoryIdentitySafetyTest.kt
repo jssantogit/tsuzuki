@@ -178,6 +178,29 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
             setOf("mal" to "1", "anilist" to "3", "kitsu" to "2")
     }
 
+    @Test
+    fun `two native works cannot claim the same persisted foreign id`() = runBlocking<Unit> {
+        val first = materializer("anilist-one").fromCatalog(
+            displayTitle = "First AniList work",
+            provider = "anilist",
+            externalId = "1",
+            externalIds = mapOf("mal" to "5"),
+        )
+        val second = materializer("anilist-two").fromCatalog(
+            displayTitle = "Second AniList work",
+            provider = "anilist",
+            externalId = "2",
+            externalIds = mapOf("mal" to "5"),
+        )
+
+        (first.id == second.id) shouldBe false
+        repository.getByExternalIdentity("mal", "5") shouldBe first
+        repository.getByExternalIdentity("anilist", "1") shouldBe first
+        repository.getByExternalIdentity("anilist", "2") shouldBe second
+        repository.getExternalIdentities(second.id).map { it.provider to it.externalId } shouldBe
+            listOf("anilist" to "2")
+    }
+
     private suspend fun seed(
         titleId: String,
         title: String,
