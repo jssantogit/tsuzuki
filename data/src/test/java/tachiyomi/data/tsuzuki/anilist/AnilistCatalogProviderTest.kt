@@ -42,11 +42,11 @@ class AnilistCatalogProviderTest {
         item.title shouldBe "Solo Leveling"
         item.format shouldBe CatalogItemFormat.MANHWA
         item.externalIds shouldBe mapOf("mal" to "202")
-        item.authors shouldBe listOf("Chugong")
-        item.artists shouldBe listOf("DUBU")
-        item.synopsis shouldBe "A hunter awakens a unique system."
+        item.authors shouldBe emptyList()
+        item.artists shouldBe emptyList()
+        item.synopsis shouldBe null
         item.coverUrl shouldBe "https://img.example/cover.jpg"
-        item.bannerUrl shouldBe "https://img.example/banner.jpg"
+        item.bannerUrl shouldBe null
         item.startDate shouldBe "2018-03-04"
         item.tagEvidence.single().relevance shouldBe 95
         item.identityEvidence.single().sourceProvider shouldBe "anilist"
@@ -76,7 +76,12 @@ class AnilistCatalogProviderTest {
         val client = FakeAnilistGraphqlClient(mediaResponse(media()))
         val provider = AnilistCatalogProvider(client, json)
 
-        provider.getDetails("101").getOrThrow().providerId shouldBe "101"
+        val details = provider.getDetails("101").getOrThrow()
+        details.providerId shouldBe "101"
+        details.synopsis shouldBe "A hunter awakens a unique system."
+        details.bannerUrl shouldBe "https://img.example/banner.jpg"
+        details.authors shouldBe listOf("Chugong")
+        details.artists shouldBe listOf("DUBU")
         (provider.getDetails("not-an-id").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
     }
 
