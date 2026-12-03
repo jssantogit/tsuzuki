@@ -18,8 +18,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.identity.foldLatinIdentityDiacritics
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
-import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import java.io.IOException
+import tachiyomi.domain.tsuzuki.integration.SearchProvider
 
 /**
  * Fail-closed identity bootstrap for arbitrary MangaAll CI input.
