@@ -59,6 +59,8 @@ class AnilistCatalogProjectorTest {
                         isAdult = false,
                     ),
                     AnilistTagObservation(5, "Unknown", null, null),
+                    AnilistTagObservation(6, "General spoiler", 60, false, "Theme", true, false),
+                    AnilistTagObservation(7, "Adult", 70, false, "Theme", false, true),
                 ),
             ),
         )
@@ -71,6 +73,8 @@ class AnilistCatalogProjectorTest {
             CatalogTagEvidence("anilist", "1", "3", "Theme", 95, false, "Theme", false, false),
             CatalogTagEvidence("anilist", "1", "4", "Spoiler", 80, true, "Theme", true, false),
             CatalogTagEvidence("anilist", "1", "5", "Unknown", null, null),
+            CatalogTagEvidence("anilist", "1", "6", "General spoiler", 60, false, "Theme", true, false),
+            CatalogTagEvidence("anilist", "1", "7", "Adult", 70, false, "Theme", false, true),
         )
         result.item.externalIds shouldBe emptyMap()
         result.item.identityEvidence shouldBe emptyList()
