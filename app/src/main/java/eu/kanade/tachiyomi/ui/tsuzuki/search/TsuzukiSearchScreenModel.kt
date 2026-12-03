@@ -35,6 +35,7 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
@@ -323,6 +324,7 @@ class TsuzukiSearchScreenModel(
         try {
             withContext(computationDispatcher) {
                 val publicationGate = Mutex()
+                val rawBlocks = mutableMapOf<DiscoverKind, DiscoverBlock>()
                 var snapshot = SearchState.Discover(recentSearches, emptyList())
 
                 suspend fun publishSnapshot() {
@@ -332,15 +334,42 @@ class TsuzukiSearchScreenModel(
                     }
                 }
 
-                suspend fun publishBlock(block: DiscoverBlock) = publicationGate.withLock {
-                    snapshot = mergeDiscoverBlock(snapshot, block)
+                suspend fun publishVisibleSnapshot() {
+                    val ordered = rawBlocks.values.sortedBy { it.kind.ordinal }
+                    val harmonized = harmonizeCatalogTitlesAcrossSections(
+                        ordered.map(DiscoverBlock::items),
+                    )
+                    val deduplicated = deduplicateCatalogItemsAcrossSections(harmonized)
+                    snapshot = SearchState.Discover(
+                        recentSearches = recentSearches,
+                        blocks = ordered.mapIndexedNotNull { index, block ->
+                            deduplicated[index].takeIf { it.isNotEmpty() }?.let { items ->
+                                block.copy(items = items)
+                            }
+                        },
+                    )
                     publishSnapshot()
+                }
+
+                suspend fun publishBlock(block: DiscoverBlock) = publicationGate.withLock {
+                    if (block.items.isEmpty()) {
+                        rawBlocks.remove(block.kind)
+                    } else {
+                        rawBlocks[block.kind] = block
+                    }
+                    publishVisibleSnapshot()
                 }
 
                 suspend fun publishItem(kind: DiscoverKind, index: Int, item: CatalogItem) =
                     publicationGate.withLock {
-                        snapshot = updateDiscoverItem(snapshot, kind, index, item)
-                        publishSnapshot()
+                        val block = rawBlocks[kind] ?: return@withLock
+                        if (index !in block.items.indices) return@withLock
+                        rawBlocks[kind] = block.copy(
+                            items = block.items.toMutableList().apply {
+                                this[index] = item.copy(titles = item.titles + block.items[index].titles)
+                            },
+                        )
+                        publishVisibleSnapshot()
                     }
 
                 coroutineScope {
@@ -452,46 +481,6 @@ class TsuzukiSearchScreenModel(
                 )
             }
         }
-    }
-
-    private fun mergeDiscoverBlock(
-        discover: SearchState.Discover,
-        block: DiscoverBlock,
-    ): SearchState.Discover {
-        val blocks = discover.blocks.associateBy(DiscoverBlock::kind).toMutableMap()
-        if (block.items.isEmpty()) {
-            blocks.remove(block.kind)
-        } else {
-            blocks[block.kind] = block
-        }
-        val ordered = blocks.values.sortedBy { it.kind.ordinal }
-        val harmonized = harmonizeCatalogTitlesAcrossSections(ordered.map(DiscoverBlock::items))
-        return discover.copy(
-            blocks = ordered.mapIndexed { index, current ->
-                current.copy(items = harmonized[index])
-            },
-        )
-    }
-
-    private fun updateDiscoverItem(
-        discover: SearchState.Discover,
-        kind: DiscoverKind,
-        index: Int,
-        item: CatalogItem,
-    ): SearchState.Discover {
-        val blockIndex = discover.blocks.indexOfFirst { it.kind == kind }
-        if (blockIndex < 0) return discover
-        val block = discover.blocks[blockIndex]
-        if (index !in block.items.indices) return discover
-        return discover.copy(
-            blocks = discover.blocks.toMutableList().apply {
-                this[blockIndex] = block.copy(
-                    items = block.items.toMutableList().apply {
-                        this[index] = item.copy(titles = item.titles + block.items[index].titles)
-                    },
-                )
-            },
-        )
     }
 
     private suspend fun discoverBlock(
