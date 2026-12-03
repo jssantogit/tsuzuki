@@ -18,8 +18,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.identity.foldLatinIdentityDiacritics
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
-import java.io.IOException
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import java.io.IOException
 
 /**
  * Fail-closed identity bootstrap for arbitrary MangaAll CI input.
@@ -430,7 +430,9 @@ class ResolveMangaAllIndependentCatalogIdentity(
                     return@withTimeoutOrNull SourceSearchResult(failure = error.toCatalogSearchFailure())
                 }
                 val page: CatalogPage = result.getOrNull()
-                    ?: return@withTimeoutOrNull SourceSearchResult(failure = MangaAllCatalogSearchFailure.INVALID_RESPONSE)
+                    ?: return@withTimeoutOrNull SourceSearchResult(
+                        failure = MangaAllCatalogSearchFailure.INVALID_RESPONSE,
+                    )
                 if (page.items.size > pageSize ||
                     page.items.any { it.provider != source.integrationId.value || it.providerId.isBlank() }
                 ) {
@@ -484,7 +486,6 @@ class ResolveMangaAllIndependentCatalogIdentity(
         const val DETAIL_RETRY_DELAY_MILLIS = 1_000L
     }
 }
-
 
 private fun Throwable.toCatalogSearchFailure(): MangaAllCatalogSearchFailure = when (this) {
     is CatalogError.RateLimitExceeded -> MangaAllCatalogSearchFailure.RATE_LIMITED

@@ -21,6 +21,7 @@ import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
+import java.io.IOException
 
 /** Test fixtures exercise the identity policy, not live catalog availability. */
 class ResolveMangaAllIndependentCatalogIdentityTest {
@@ -518,7 +519,11 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
                 detailResult = { id ->
                     id shouldBe "42"
                     calls++
-                    if (calls < 3) Result.failure(CatalogError.NetworkError(IOException("Unavailable"))) else Result.success(row)
+                    if (calls < 3) {
+                        Result.failure(CatalogError.NetworkError(IOException("Unavailable")))
+                    } else {
+                        Result.success(row)
+                    }
                 },
             )
             val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute("Work")
