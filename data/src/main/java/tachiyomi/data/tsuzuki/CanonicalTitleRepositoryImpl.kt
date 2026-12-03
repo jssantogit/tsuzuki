@@ -122,6 +122,8 @@ class CanonicalTitleRepositoryImpl(
                     title
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             getByExternalIdentity(identity.provider, identity.externalId)?.let { return it }
             throw e
