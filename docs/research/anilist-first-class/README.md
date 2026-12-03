@@ -21,7 +21,7 @@ GraphQL public media queries require no OAuth. Page depth is limited to 5000 ent
 
 ## Shared catalog architecture changes
 
-The shared domain model now keeps provider/work/tag provenance with each tag's native relevance (0–100 or unknown) and spoiler flag. AniList documents `MediaTag.rank` as the tag's relevance ranking out of 100 for that media; it is not popularity and must not be averaged across providers. Provider title observations also retain their source/work identity so an already-merged row can be safely quarantined without leaking aliases from another provider.
+The shared domain model now keeps provider/work/tag provenance with each tag's native relevance (0–100 or unknown), category, media-specific/general spoiler flags and adult-only flag. AniList documents `MediaTag.rank` as the tag's relevance ranking out of 100 for that media; it is not popularity and must not be averaged across providers. Provider title observations also retain their source/work identity so an already-merged row can be safely quarantined without leaking aliases from another provider.
 
 Catalog cache schema v5 persists provider-published external-ID claims with their source/work provenance, weighted tag evidence, title provenance and the quarantine marker. Readers remain compatible with legacy v2, v3 and v4 payloads; each legacy version receives only its historically available evidence, with no fabricated weights, mappings or provenance.
 
