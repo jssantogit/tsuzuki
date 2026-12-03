@@ -135,16 +135,21 @@ class AnilistCatalogProviderTest {
         client.callCount shouldBe 0
     }
 
-    private fun pageResponse(vararg rows: String): JsonObject = parse(
-        """
-        {
-          "Page": {
-            "pageInfo": {"currentPage": 1, "hasNextPage": true},
-            "media": [${rows.joinToString(",")}]
-          }
+    private fun pageResponse(vararg rows: String): JsonObject {
+        val searchRows = rows.map { row ->
+            row.substringBefore(",\\n  \"staff\":") + "\\n}"
         }
-        """,
-    )
+        return parse(
+            """
+            {
+              "Page": {
+                "pageInfo": {"currentPage": 1, "hasNextPage": true},
+                "media": [${searchRows.joinToString(",")}]
+              }
+            }
+            """,
+        )
+    }
 
     private fun mediaResponse(row: String): JsonObject = parse("""{"Media":$row}""")
 
