@@ -378,7 +378,7 @@ fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
     }
     val grouped = identities.groupBy({ it.first }, { it.second })
     if (grouped.values.any { values -> values.distinct().size != 1 }) return null
-    return grouped.mapValues { (_, values) -> values.first() }
+    return grouped.filterKeys { it != provider }.mapValues { (_, values) -> values.first() }
 }
 
 private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
