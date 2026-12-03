@@ -202,6 +202,67 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
     }
 }
 
+/**
+ * Removes repeated appearances of a corroborated work from later Discover shelves.
+ *
+ * Sections are processed in display order, so the first occurrence wins. This is a
+ * presentation-only projection: provider IDs are never inferred, and known format
+ * conflicts or contradictory external IDs keep their candidates separate.
+ */
+fun deduplicateCatalogItemsAcrossSections(
+    sections: List<List<CatalogItem>>,
+): List<List<CatalogItem>> {
+    val allItems = sections.flatten()
+    if (allItems.isEmpty()) return sections
+
+    // Reuse the same conservative evidence rules as typed search. This only suppresses
+    // cross-provider candidates with matching titles and independent bibliographic support.
+    val corroboratedItems = collapseCorroboratedSearchDuplicates(allItems)
+    val retainedSourceIds = corroboratedItems.map { it.provider to it.providerId }.toSet()
+    val eligibleSections = sections.map { section ->
+        section.filter { (it.provider to it.providerId) in retainedSourceIds }
+    }
+    val eligibleItems = eligibleSections.flatten()
+    if (eligibleItems.isEmpty()) return eligibleSections
+
+    // Exact provider-published IDs also deduplicate sparse rows that lack enough metadata
+    // for heuristic corroboration. The merge routine fails closed on contradictory mappings.
+    val merged = mergeCatalogItemsByVerifiedIdentity(eligibleItems)
+    val groupByIdentity = buildMap<Pair<String, String>, Int> {
+        merged.forEachIndexed { groupId, item ->
+            item.identityKeys().forEach { key -> put(key, groupId) }
+        }
+    }
+    val groupBySourceId = mutableMapOf<Pair<String, String>, Int>()
+    var nextGroupId = merged.size
+    eligibleItems
+        .groupBy { item -> groupByIdentity[item.provider to item.providerId] }
+        .forEach { (verifiedGroupId, items) ->
+            val sourceIds = items.map { it.provider to it.providerId }.distinct()
+            val knownFormats = items.map { it.format }
+                .filter { it != CatalogItemFormat.UNKNOWN }
+                .distinct()
+            if (verifiedGroupId == null || knownFormats.size > 1) {
+                // A verified crosswalk cannot erase a known Manga/Novel/etc. distinction.
+                sourceIds.forEach { sourceId -> groupBySourceId[sourceId] = nextGroupId++ }
+            } else {
+                sourceIds.forEach { sourceId -> groupBySourceId[sourceId] = verifiedGroupId }
+            }
+        }
+
+    val seenGroups = mutableSetOf<Int>()
+    return eligibleSections.map { section ->
+        section.filter { item ->
+            val sourceId = item.provider to item.providerId
+            if (sourceId.first.isBlank() || sourceId.second.isBlank()) {
+                true
+            } else {
+                groupBySourceId[sourceId]?.let(seenGroups::add) ?: true
+            }
+        }
+    }
+}
+
 private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
     externalIds.forEach { (providerId, externalId) ->
