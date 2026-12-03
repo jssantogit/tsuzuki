@@ -355,25 +355,25 @@ class AnilistCatalogProvider(
 
         private val PAGE_QUERY = """
             query MangaCatalogPage(
-                $page: Int!,
-                $perPage: Int!,
-                $search: String,
-                $sort: [MediaSort],
-                $genres: [String],
-                $status: MediaStatus,
-                $format: MediaFormat,
-                $countryOfOrigin: CountryCode
+                ${'$'}page: Int!,
+                ${'$'}perPage: Int!,
+                ${'$'}search: String,
+                ${'$'}sort: [MediaSort],
+                ${'$'}genres: [String],
+                ${'$'}status: MediaStatus,
+                ${'$'}format: MediaFormat,
+                ${'$'}countryOfOrigin: CountryCode
             ) {
-                Page(page: $page, perPage: $perPage) {
+                Page(page: ${'$'}page, perPage: ${'$'}perPage) {
                     pageInfo { currentPage hasNextPage }
                     media(
                         type: MANGA,
-                        search: $search,
-                        sort: $sort,
-                        genre_in: $genres,
-                        status: $status,
-                        format: $format,
-                        countryOfOrigin: $countryOfOrigin
+                        search: ${'$'}search,
+                        sort: ${'$'}sort,
+                        genre_in: ${'$'}genres,
+                        status: ${'$'}status,
+                        format: ${'$'}format,
+                        countryOfOrigin: ${'$'}countryOfOrigin
                     ) {
                         id
                         idMal
@@ -414,8 +414,8 @@ class AnilistCatalogProvider(
         """
 
         private val DETAIL_QUERY = """
-            query MangaCatalogDetails($id: Int!) {
-                Media(id: $id, type: MANGA) {
+            query MangaCatalogDetails(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA) {
                     id
                     idMal
                     type
@@ -454,8 +454,8 @@ class AnilistCatalogProvider(
         """
 
         private val RELATED_QUERY = """
-            query MangaRelatedWorks($id: Int!) {
-                Media(id: $id, type: MANGA) {
+            query MangaRelatedWorks(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA) {
                     relations {
                         edges {
                             relationType(version: 3)
@@ -477,8 +477,8 @@ class AnilistCatalogProvider(
         """
 
         private val RECOMMENDATIONS_QUERY = """
-            query MangaRecommendations($id: Int!) {
-                Media(id: $id, type: MANGA) {
+            query MangaRecommendations(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA) {
                     recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
                         nodes {
                             rating
