@@ -228,6 +228,11 @@ class DefaultSkinVisualContractTest {
         clearLogoTitle shouldContain "ColorFilter.tint(Color.White.copy(alpha = 0.16f))"
         clearLogoTitle shouldContain "ColorFilter.tint(Color.Black.copy(alpha = 0.32f))"
         clearLogoTitle shouldContain "scaleX = 1.045f"
+        clearLogoTitle shouldContain "contentDescription = title"
+        clearLogoTitle shouldContain "imageModifier.alpha(if (loaded) 1f else 0f)"
+        val originalArtwork = clearLogoTitle.substringAfter("contentDescription = title")
+            .substringBefore("if (shouldShowCatalogTitleTextFallback")
+        originalArtwork shouldNotContain "ColorFilter.tint"
         clearLogoTitle shouldNotContain "resolvedLogo.attribution"
         clearLogoTitle shouldNotContain "resolvedLogo.licenseName"
         clearLogoTitle shouldNotContain "LinkAnnotation.Url"
