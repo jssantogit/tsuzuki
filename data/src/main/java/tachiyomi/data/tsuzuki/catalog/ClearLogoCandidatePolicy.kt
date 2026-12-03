@@ -39,7 +39,9 @@ internal object ClearLogoCandidatePolicy {
 
         val explicitMangaEvidence = ClearLogoMetadataPolicy.hasMangaEvidence(cleanDescription, categories)
         val normalizedLabels = workLabels.map(::normalize).filter(String::isNotBlank).toSet()
-        val exactWorkCategory = categories.any { category -> normalize(category) in normalizedLabels }
+        val exactWorkCategory = categories.any { category ->
+            normalize(category.removePrefix("Category:")) in normalizedLabels
+        }
         val normalizedFileTitle = normalize(
             removableTitleMarkers.replace(fileTitle.substringBeforeLast('.'), " "),
         )
@@ -75,7 +77,7 @@ internal object ClearLogoCandidatePolicy {
     }
 
     private fun normalize(value: String): String = Normalizer.normalize(
-        value.substringAfter(':').trim(),
+        value.trim(),
         Normalizer.Form.NFKC,
     ).lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
 }

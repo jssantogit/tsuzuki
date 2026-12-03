@@ -48,6 +48,18 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun exactTitleAndCategoryKeepColonInWorkName() {
+        val score = ClearLogoCandidatePolicy.score(
+            fileTitle = "Fruits Basket: Another logo.png",
+            description = "English logo of Fruits Basket: Another",
+            categories = listOf("Category:Fruits Basket: Another"),
+            workLabels = listOf("Fruits Basket: Another"),
+        )
+
+        (score != null) shouldBe true
+    }
+
+    @Test
     fun mangaLogoForAnotherWorkIsRejectedEvenWhenCategoryEvidenceIsBroad() {
         ClearLogoCandidatePolicy.score(
             fileTitle = "Bleach vs Naruto manga logo.png",
