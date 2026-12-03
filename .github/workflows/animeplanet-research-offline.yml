@@ -1,0 +1,20 @@
+name: Anime-Planet research (offline)
+
+on:
+  push:
+    branches: [research/animeplanet-first-class]
+    paths:
+      - 'docs/research/animeplanet-first-class/**'
+      - '.github/workflows/animeplanet-research-offline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Synthetic bibliographic page contract (no source HTTP)
+        run: node docs/research/animeplanet-first-class/catalog-contract.test.cjs
