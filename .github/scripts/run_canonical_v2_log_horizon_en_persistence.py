@@ -299,7 +299,9 @@ def catalog_verdict_capture(collect):
                 observed=verdict_row.get("status", "MISSING"),
             ))
     complete = (
-        sorted(work_by_index) == expected
+        len(works) == len(INDICES)
+        and len(verdicts) == len(INDICES)
+        and sorted(work_by_index) == expected
         and observed == expected
         and not missing
         and not unexpected
@@ -551,6 +553,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(report["outcome"], "RED")
         self.assertEqual(report["canonicalSQLite"], "NOT_VERIFIED")
         self.assertFalse(report["canonicalPromotion"])
+
+    def test_catalog_verdict_capture_requires_matching_identity_status(self):
+        collect = dict(
+            works=[dict(index=INDEX, status="CATALOG_UNVERIFIED")],
+            catalogVerdicts=[dict(
+                index=INDEX, status="CATALOG_UNVERIFIED", candidates=1,
+                reasons=[dict(reason="ACCESS_STOP", count=1)],
+            )],
+        )
+        self.assertEqual(catalog_verdict_capture(collect)["status"], "COMPLETE")
+        collect["catalogVerdicts"][0]["status"] = "RESOLVED"
+        capture = catalog_verdict_capture(collect)
+        self.assertEqual(capture["status"], "INCOMPLETE")
+        self.assertEqual(capture["statusMismatches"], [{
+            "index": INDEX, "expected": "CATALOG_UNVERIFIED", "observed": "RESOLVED",
+        }])
 
     def test_restart_requires_positive_mangadex_isolation(self):
         collect = dict(
