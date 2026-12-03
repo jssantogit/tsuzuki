@@ -100,6 +100,26 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `section harmonization quarantines a previously merged transitive conflict`() {
+        val mal = row("mal", "1").copy(titles = mapOf("en" to "Native English"))
+        val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(titles = mapOf("romaji" to "Foreign Alias"))
+        val previouslyMerged = mergeCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).single()
+        val ani = row("anilist", "3", mapOf("kitsu" to "2", "mal" to "9"))
+
+        val result = harmonizeCatalogTitlesAcrossSections(listOf(listOf(previouslyMerged), listOf(ani)))
+
+        result.flatten().all { it.identityConflict && it.safeExternalIdsOrNull() == null } shouldBe true
+        val quarantinedMal = result[0].single()
+        quarantinedMal.titles shouldBe mapOf("en" to "Native English")
+        quarantinedMal.title shouldBe "mal:1"
+        quarantinedMal.identityEvidence.toSet() shouldBe setOf(
+            CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
+            CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
+            CatalogIdentityEvidence("anilist", "3", "mal", "9"),
+        )
+    }
+
+    @Test
     fun `quarantine strips aliases inherited from a previously merged provider`() {
         val malTag = CatalogTagEvidence("mal", "1", "m1", "Action", 70)
         val kitsuTag = CatalogTagEvidence("kitsu", "2", "k1", "Adventure", 80)
