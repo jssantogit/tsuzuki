@@ -519,5 +519,4 @@ class CatalogSearchResultPresentationTest {
         visible.scores.map { it.provider } shouldBe listOf("mal")
         visible.scores.single().value shouldBe 9.2
     }
-
 }
