@@ -29,9 +29,6 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/maven-central-mirror.init.gradle" <<'GRADLE'
           gradle.beforeSettings { settings ->
-              settings.pluginManagement.repositories {
-                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
-              }
               settings.dependencyResolutionManagement.repositories {
                   maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
               }
