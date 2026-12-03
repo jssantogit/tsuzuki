@@ -27,8 +27,8 @@ jobs:
       - name: Require the matching Android compile and offline contracts gate
         run: |
           set -euo pipefail
-          gh run watch 47032880919 --exit-status
-          gh api repos/$GH_REPO/actions/runs/47032880919 | jq -e '.head_sha=="47692f49035787b1c1176e511723121f134585c3" and .status=="completed" and .conclusion=="success"'
+          gh run watch 47033084856 --exit-status
+          gh api repos/$GH_REPO/actions/runs/47032880919 | jq -e '.head_sha=="39fbc53fb1d130914e58183e001ec18366b5682e" and .status=="completed" and .conclusion=="success"'
       - name: Verify immutable source, release and plan evidence
         run: |
           set -euo pipefail
