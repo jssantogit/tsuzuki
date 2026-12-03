@@ -49,10 +49,7 @@ jobs:
             ./gradlew :app:assembleDebugAndroidTest --max-workers=2 --stacktrace
             find app/build -type f -name '*.apk' -print | tee app/build/clearlogo-live-first-run/apk-files.txt
             TEST_APK="$(grep -i 'androidtest' app/build/clearlogo-live-first-run/apk-files.txt | head -n 1)"
-            if [ -z "$TEST_APK" ]; then
-              echo "Android instrumentation APK was not found after assembleDebugAndroidTest"
-              exit 1
-            fi
+            test -n "$TEST_APK" || (echo "Android instrumentation APK was not found after assembleDebugAndroidTest"; exit 1)
             test -f "$TEST_APK"
             echo "CLEARLOGO_TEST_APK=$TEST_APK"
             PREFS_XML="app/build/clearlogo-live-first-run/preferences-before-restart.xml"
@@ -65,11 +62,7 @@ jobs:
             grep -q 'name="tsuzuki_custom_catalog_titles" value="false"' app/build/clearlogo-live-first-run/preferences-after-test-apk-install.xml
             adb logcat -c
             INSTRUMENTATION="$(adb shell pm list instrumentation | tr -d '\r' | awk '/target=app[.]tsuzuki[.]dev([)]|$)/ { sub(/^instrumentation:/, ""); sub(/[[:space:]].*$/, ""); print; exit }')"
-            if [ -z "$INSTRUMENTATION" ]; then
-              echo "No installed instrumentation targets app.tsuzuki.dev"
-              adb shell pm list packages | grep -E 'tsuzuki|kanade' || true
-              exit 1
-            fi
+            test -n "$INSTRUMENTATION" || (echo "No installed instrumentation targets app.tsuzuki.dev"; adb shell pm list packages | grep -E 'tsuzuki|kanade' || true; exit 1)
             echo "CLEARLOGO_INSTRUMENTATION=$INSTRUMENTATION"
             INSTRUMENTATION_OUTPUT="$(adb shell am instrument -w -e class eu.kanade.tachiyomi.data.tsuzuki.catalog.ClearLogoLiveInstrumentedTest#verifiesPositiveCacheAndAppearancePreferenceAfterProcessRestart "$INSTRUMENTATION" 2>&1)"
             printf '%s\\n' "$INSTRUMENTATION_OUTPUT"
