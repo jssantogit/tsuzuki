@@ -56,7 +56,7 @@ class AnilistCatalogProviderTest {
         client.lastQuery.contains("idMal") shouldBe true
         client.lastVariables["search"]?.jsonPrimitive?.content shouldBe "Solo Leveling"
         client.lastVariables["sort"]?.jsonArray?.single()?.jsonPrimitive?.content shouldBe "SEARCH_MATCH"
-        client.lastVariables["countryOfOrigin"]?.jsonPrimitive?.content shouldBe "KR"
+        client.lastVariables["countryOfOrigins"]?.jsonArray?.map { it.jsonPrimitive.content } shouldBe listOf("KR")
         client.lastVariables["perPage"]?.jsonPrimitive?.content shouldBe "20"
     }
 
@@ -82,6 +82,34 @@ class AnilistCatalogProviderTest {
         details.authors shouldBe listOf("Chugong")
         details.artists shouldBe listOf("DUBU")
         (provider.getDetails("not-an-id").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+    }
+
+    @Test
+    fun `manhua filter includes mainland China and Taiwan`() = runTest {
+        val client = FakeAnilistGraphqlClient(pageResponse())
+        val provider = AnilistCatalogProvider(client, json)
+
+        provider.search(CatalogQuery(format = CatalogItemFormat.MANHUA)).getOrThrow()
+
+        client.lastVariables["countryOfOrigins"]?.jsonArray?.map { it.jsonPrimitive.content } shouldBe
+            listOf("CN", "TW")
+    }
+
+    @Test
+    fun `ratings query only the native average score field`() = runTest {
+        val client = FakeAnilistGraphqlClient(
+            mediaResponse("""{"id":101,"type":"MANGA","averageScore":84}"""),
+        )
+        val provider = AnilistCatalogProvider(client, json)
+
+        val rating = provider.ratings("101").getOrThrow().single()
+
+        rating.providerId shouldBe "anilist"
+        rating.value shouldBe 84.0
+        rating.scaleMax shouldBe 100.0
+        client.lastQuery.contains("averageScore") shouldBe true
+        client.lastQuery.contains("description") shouldBe false
+        client.lastQuery.contains("staff") shouldBe false
     }
 
     @Test
