@@ -3,6 +3,7 @@ package tachiyomi.data.tsuzuki.collections
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
@@ -101,7 +102,10 @@ class CollectionPortableJsonCodecTest {
 
     @Test
     fun `portable collection exports layout but never includes a device local artwork reference`() {
-        val collection = collection("c").copy(coverAssetId = "a".repeat(64))
+        val collection = collection("c").copy(
+            coverAssetId = "a".repeat(64),
+            displayMode = CollectionDisplayMode.TABS,
+        )
         val folder = folder("f", collection.id).copy(
             coverAssetId = "b".repeat(64),
             tileFormat = CollectionTileFormat.SQUARE,
@@ -114,6 +118,7 @@ class CollectionPortableJsonCodecTest {
         )
         val restored = codec.decode(codec.encode(document))
         restored.collections.single().coverAssetId shouldBe null
+        restored.collections.single().displayMode shouldBe CollectionDisplayMode.TABS
         restored.folders.single().coverAssetId shouldBe null
         restored.folders.single().tileFormat shouldBe CollectionTileFormat.SQUARE
         restored.folders.single().hideTitle shouldBe true

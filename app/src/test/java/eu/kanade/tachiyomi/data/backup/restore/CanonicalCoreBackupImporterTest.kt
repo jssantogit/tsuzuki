@@ -389,6 +389,7 @@ class CanonicalCoreBackupImporterTest {
             deletedAt = null,
             coverAssetId = null,
             pinnedOnHome = false,
+            displayMode = "ROWS",
         )
 
         shouldThrow<IllegalStateException> {
@@ -508,6 +509,7 @@ class CanonicalCoreBackupImporterTest {
             deletedAt = collection.deletedAt,
             coverAssetId = null,
             pinnedOnHome = false,
+            displayMode = "ROWS",
         )
     }
 

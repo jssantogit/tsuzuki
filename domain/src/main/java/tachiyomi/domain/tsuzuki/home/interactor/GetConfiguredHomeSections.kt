@@ -29,6 +29,7 @@ class GetConfiguredHomeSections(
                     collectionId = collection.id,
                     title = collection.title,
                     coverAssetId = collection.coverAssetId,
+                    displayMode = collection.displayMode,
                     folders = store.getFolders(collection.id)
                         .rootFolders()
                         .map { it.asHomeTile() },
@@ -99,6 +100,7 @@ class GetConfiguredHomeSections(
                 collectionId = collection.id,
                 title = collection.title,
                 coverAssetId = collection.coverAssetId,
+                displayMode = collection.displayMode,
                 folders = folders
                     .rootFolders()
                     .map { it.asHomeTile() },
@@ -113,6 +115,7 @@ class GetConfiguredHomeSections(
             HomeCollectionBrowse(
                 collectionId = collection.id,
                 title = collection.title,
+                displayMode = collection.displayMode,
                 folders = folders
                     .rootFolders()
                     .map { it.asHomeTile() },

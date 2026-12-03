@@ -1696,4 +1696,7 @@
     <string name="tsuzuki_collection_home_position">Home position</string>
     <string name="tsuzuki_collection_home_regular">Regular</string>
     <string name="tsuzuki_collection_home_pinned">Pinned</string>
+    <string name="tsuzuki_collection_display_mode">Collection view</string>
+    <string name="tsuzuki_collection_display_rows">Rows</string>
+    <string name="tsuzuki_collection_display_tabs">Tabs</string>
 </resources>

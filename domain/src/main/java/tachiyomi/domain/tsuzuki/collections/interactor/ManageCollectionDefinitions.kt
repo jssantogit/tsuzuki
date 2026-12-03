@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.collections.interactor
 
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
@@ -91,6 +92,7 @@ class ManageCollectionDefinitions internal constructor(
         sortOrder: Long,
         coverAssetId: String? = null,
         pinnedOnHome: Boolean = false,
+        displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
     ): TsuzukiCollection {
         val now = clock()
         return TsuzukiCollection(
@@ -102,6 +104,7 @@ class ManageCollectionDefinitions internal constructor(
             updatedAt = now,
             coverAssetId = coverAssetId,
             pinnedOnHome = pinnedOnHome,
+            displayMode = displayMode,
         ).also { store.upsertCollection(it) }
     }
 

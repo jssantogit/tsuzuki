@@ -9,6 +9,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
@@ -73,6 +74,7 @@ class CollectionStoreImpl(
             deletedAt = collection.deletedAt,
             coverAssetId = collection.coverAssetId,
             pinnedOnHome = collection.pinnedOnHome,
+            displayMode = collection.displayMode.name,
         )
     }
 
@@ -253,6 +255,7 @@ class CollectionStoreImpl(
         deletedAt: Long?,
         coverAssetId: String?,
         pinnedOnHome: Boolean,
+        displayMode: String,
     ): TsuzukiCollection = TsuzukiCollection(
         id = id,
         title = title,
@@ -265,6 +268,7 @@ class CollectionStoreImpl(
         deletedAt = deletedAt,
         coverAssetId = coverAssetId,
         pinnedOnHome = pinnedOnHome,
+        displayMode = CollectionDisplayMode.valueOf(displayMode),
     )
 
     private fun mapFolder(

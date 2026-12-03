@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +17,8 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseEditorTarget
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreen
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
+import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseScreen as CollectionBrowseScreenContent
@@ -24,6 +27,7 @@ import eu.kanade.presentation.tsuzuki.collections.FolderCatalogScreen as FolderC
 
 class CollectionBrowseScreen(
     private val collectionId: String,
+    private val initialFolderId: String? = null,
 ) : Screen() {
 
     @Composable
@@ -36,6 +40,7 @@ class CollectionBrowseScreen(
             screenModel.bind(collectionId)
         }
 
+        var selectedFolderId by rememberSaveable(collectionId, initialFolderId) { mutableStateOf(initialFolderId) }
         var adminTarget by remember { mutableStateOf<CollectionBrowseEditorTarget?>(null) }
         val target = adminTarget
         if (target != null) {
@@ -52,6 +57,22 @@ class CollectionBrowseScreen(
                 onOpenCollection = {},
                 directEditor = target,
                 onCloseDirectEditor = { adminTarget = null },
+            )
+            return
+        }
+
+        val collection = (state as? CollectionBrowseScreenState.Ready)?.collection
+        if (collection != null && collection.displayMode == CollectionDisplayMode.TABS && collection.folders.isNotEmpty()) {
+            val activeFolder = collection.folders.firstOrNull { it.folderId == selectedFolderId }
+                ?: collection.folders.first()
+            FolderBrowseContent(
+                collectionId = collectionId,
+                folderId = activeFolder.folderId,
+                folderTabs = collection.folders,
+                collectionTitle = collection.title,
+                onSelectFolder = { selectedFolderId = it },
+                onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
+                onEditFolder = { adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, activeFolder.folderId) },
             )
             return
         }
@@ -102,6 +123,11 @@ private fun FolderBrowseContent(
     collectionId: String,
     folderId: String,
     preferredListId: String? = null,
+    folderTabs: List<HomeFolderTile> = emptyList(),
+    collectionTitle: String? = null,
+    onSelectFolder: ((String) -> Unit)? = null,
+    onCreateFolder: (() -> Unit)? = null,
+    onEditFolder: (() -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val context = LocalContext.current
@@ -118,8 +144,14 @@ private fun FolderBrowseContent(
         )
     }
 
+    val ready = state as? FolderCatalogScreenState.Ready
+    val visibleState = if (ready != null && ready.folder.folderId != folderId) {
+        FolderCatalogScreenState.Loading
+    } else {
+        state
+    }
     FolderCatalogScreenContent(
-        state = state,
+        state = visibleState,
         navigateUp = navigator::pop,
         onChildFolder = { childFolderId ->
             navigator.push(
@@ -135,6 +167,12 @@ private fun FolderBrowseContent(
         onLoadMore = screenModel::loadMore,
         onRetry = screenModel::retry,
         preferredListId = preferredListId,
+        folderTabs = folderTabs,
+        selectedFolderId = folderId,
+        collectionTitle = collectionTitle,
+        onSelectFolder = onSelectFolder,
+        onCreateFolder = onCreateFolder,
+        onEditFolder = onEditFolder,
     )
 
     LaunchedEffect(screenModel) {

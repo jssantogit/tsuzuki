@@ -55,6 +55,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
 import tachiyomi.domain.tsuzuki.collections.capability.ProviderQueryCapabilities
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
@@ -78,6 +79,9 @@ internal fun CollectionEditorScreen(
     val collection = graph?.collection
     val artwork = rememberCollectionArtworkPicker(collection?.coverAssetId)
     var pinnedOnHome by rememberSaveable(collection?.id) { mutableStateOf(collection?.pinnedOnHome ?: false) }
+    var displayMode by rememberSaveable(collection?.id) {
+        mutableStateOf(collection?.displayMode ?: CollectionDisplayMode.ROWS)
+    }
     var title by remember(collection?.id) { mutableStateOf(collection?.title.orEmpty()) }
     var draftFolders by remember(collection?.id) { mutableStateOf(emptyList<DraftFolderEntry>()) }
     var folderEditor by remember(collection?.id) { mutableStateOf<CollectionFolderEditorRoute?>(null) }
@@ -231,7 +235,7 @@ internal fun CollectionEditorScreen(
         onFooterClick = {
             if (persistentMode) {
                 if (title.trim() != collection.title || artwork.assetId != collection.coverAssetId ||
-                    pinnedOnHome != collection.pinnedOnHome
+                    pinnedOnHome != collection.pinnedOnHome || displayMode != collection.displayMode
                 ) {
                     onAction(
                         CollectionsAction.RenameCollection(
@@ -239,6 +243,7 @@ internal fun CollectionEditorScreen(
                             title = title.trim(),
                             coverAssetId = artwork.assetId,
                             pinnedOnHome = pinnedOnHome,
+                            displayMode = displayMode,
                         ),
                     )
                 }
@@ -249,6 +254,7 @@ internal fun CollectionEditorScreen(
                         folders = draftFolders.map(DraftFolderEntry::draft),
                         coverAssetId = artwork.assetId,
                         pinnedOnHome = pinnedOnHome,
+                        displayMode = displayMode,
                     ),
                 )
             }
@@ -276,6 +282,21 @@ internal fun CollectionEditorScreen(
                         label = stringResource(MR.strings.tsuzuki_collections_admin_collection_name),
                     )
                     CollectionArtworkEditor(artwork)
+                    EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_display_mode))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DefaultSkinChoiceChip(
+                            text = stringResource(MR.strings.tsuzuki_collection_display_rows),
+                            selected = displayMode == CollectionDisplayMode.ROWS,
+                            onClick = { displayMode = CollectionDisplayMode.ROWS },
+                            modifier = Modifier.weight(1f),
+                        )
+                        DefaultSkinChoiceChip(
+                            text = stringResource(MR.strings.tsuzuki_collection_display_tabs),
+                            selected = displayMode == CollectionDisplayMode.TABS,
+                            onClick = { displayMode = CollectionDisplayMode.TABS },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_home_position))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DefaultSkinChoiceChip(

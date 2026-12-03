@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import tachiyomi.data.tsuzuki.collections.CollectionQueryJsonCodec
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
@@ -119,6 +120,7 @@ class CollectionsSyncAdapter(
                 // The current cloud protocol does not transport image objects yet.
                 coverAssetId = existing?.coverAssetId,
                 pinnedOnHome = existing?.pinnedOnHome ?: false,
+                displayMode = existing?.displayMode ?: CollectionDisplayMode.ROWS,
             ),
         )
     }

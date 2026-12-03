@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
@@ -106,6 +107,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
         put("origin", collection.origin.name)
         put("sortOrder", collection.sortOrder)
         put("pinnedOnHome", collection.pinnedOnHome)
+        put("displayMode", collection.displayMode.name)
         put("schemaVersion", collection.schemaVersion)
         put("revision", collection.revision)
         put("createdAt", collection.createdAt)
@@ -125,6 +127,8 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
             updatedAt = jsonObject.long("updatedAt"),
             deletedAt = jsonObject.longOrNull("deletedAt"),
             pinnedOnHome = jsonObject["pinnedOnHome"]?.jsonPrimitive?.booleanOrNull ?: false,
+            displayMode = jsonObject.stringOrNull("displayMode")?.let(CollectionDisplayMode::valueOf)
+                ?: CollectionDisplayMode.ROWS,
         )
     }
 

@@ -7,6 +7,11 @@ enum class CollectionOrigin {
     USER,
 }
 
+enum class CollectionDisplayMode {
+    ROWS,
+    TABS,
+}
+
 data class TsuzukiCollection(
     val id: String,
     val title: String,
@@ -19,6 +24,7 @@ data class TsuzukiCollection(
     val deletedAt: Long? = null,
     val coverAssetId: String? = null,
     val pinnedOnHome: Boolean = false,
+    val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
 ) {
     init {
         require(coverAssetId == null || isCollectionArtworkId(coverAssetId)) { "Invalid collection artwork ID" }

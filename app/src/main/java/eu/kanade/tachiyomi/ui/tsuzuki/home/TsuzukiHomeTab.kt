@@ -17,10 +17,13 @@ import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.search.TsuzukiSearchTab
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
+import tachiyomi.domain.tsuzuki.home.model.HomeSection
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -62,6 +65,8 @@ data object TsuzukiHomeTab : Tab {
                     homeFolderDestination(
                         collectionId = collectionId,
                         folderId = folderId,
+                        displayMode = state.sections.filterIsInstance<HomeSection.CollectionSection>()
+                            .firstOrNull { it.collectionId == collectionId }?.displayMode ?: CollectionDisplayMode.ROWS,
                     ),
                 )
             },
@@ -83,5 +88,11 @@ data object TsuzukiHomeTab : Tab {
     }
 }
 
-internal fun homeFolderDestination(collectionId: String, folderId: String) =
-    FolderCatalogScreen(collectionId = collectionId, folderId = folderId)
+internal fun homeFolderDestination(
+    collectionId: String,
+    folderId: String,
+    displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+) = when (displayMode) {
+    CollectionDisplayMode.ROWS -> FolderCatalogScreen(collectionId = collectionId, folderId = folderId)
+    CollectionDisplayMode.TABS -> CollectionBrowseScreen(collectionId = collectionId, initialFolderId = folderId)
+}

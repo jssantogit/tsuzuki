@@ -155,11 +155,17 @@ fun FolderCatalogScreen(
     modifier: Modifier = Modifier,
     preferredListId: String? = null,
     onSaveCatalogItem: ((CatalogItem) -> Unit)? = null,
+    folderTabs: List<HomeFolderTile> = emptyList(),
+    selectedFolderId: String? = null,
+    collectionTitle: String? = null,
+    onSelectFolder: ((String) -> Unit)? = null,
+    onCreateFolder: (() -> Unit)? = null,
+    onEditFolder: (() -> Unit)? = null,
 ) {
     val ready = state as? FolderCatalogScreenState.Ready
     val requestedList = preferredListId ?: ready?.preferredListId
     val direct = requestedList != null
-    val title = if (direct) {
+    val title = collectionTitle ?: if (direct) {
         ready?.folder?.lists?.firstOrNull { it.id == requestedList }?.title
             ?: stringResource(MR.strings.tsuzuki_direct_list_title)
     } else {
@@ -176,6 +182,16 @@ fun FolderCatalogScreen(
         modifier,
         statusTitle = title,
         actions = {
+            onCreateFolder?.let { create ->
+                DefaultSkinToolbarAction(onClick = create) {
+                    Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+                }
+            }
+            onEditFolder?.let { edit ->
+                DefaultSkinToolbarAction(onClick = edit) {
+                    Icon(MaterialSymbols.Rounded.Edit, stringResource(MR.strings.tsuzuki_collections_edit))
+                }
+            }
             if (ready != null) {
                 DefaultSkinToolbarAction(
                     onClick = {
@@ -200,32 +216,64 @@ fun FolderCatalogScreen(
             }
         },
     ) { contentModifier ->
-        when (state) {
-            FolderCatalogScreenState.Loading -> BrowseLoading(contentModifier)
-            FolderCatalogScreenState.Missing, is FolderCatalogScreenState.Error -> BrowseMessage(
-                stringResource(
-                    if (direct) MR.strings.tsuzuki_direct_list_unavailable else MR.strings.tsuzuki_folder_unavailable,
-                ),
-                contentModifier,
-            )
-            is FolderCatalogScreenState.Ready -> FolderCatalogReady(
-                state,
-                query,
-                showSearch,
-                filters,
-                { query = it },
-                {
-                    query = ""
-                    filters = CatalogViewFilters()
-                },
-                onChildFolder,
-                onSelectList,
-                onCatalogItem,
-                onLoadMore,
-                onRetry,
-                contentModifier,
-                onSaveCatalogItem,
-            )
+        Column(contentModifier) {
+            if (folderTabs.isNotEmpty() && onSelectFolder != null) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    contentPadding = PaddingValues(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(folderTabs, key = { it.folderId }) { folder ->
+                        val selected = folder.folderId == selectedFolderId
+                        Box(
+                            modifier = Modifier.widthIn(max = 240.dp)
+                                .heightIn(min = 44.dp)
+                                .clip(DefaultSkinShape.Pill)
+                                .background(if (selected) colors.surfaceMuted else Color.Transparent)
+                                .selectable(selected, role = Role.Tab, onClick = { onSelectFolder(folder.folderId) })
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = folder.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) colors.foreground else colors.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when (state) {
+                    FolderCatalogScreenState.Loading -> BrowseLoading(Modifier.fillMaxSize())
+                    FolderCatalogScreenState.Missing, is FolderCatalogScreenState.Error -> BrowseMessage(
+                        stringResource(
+                            if (direct) MR.strings.tsuzuki_direct_list_unavailable else MR.strings.tsuzuki_folder_unavailable,
+                        ),
+                        Modifier.fillMaxSize(),
+                    )
+                    is FolderCatalogScreenState.Ready -> FolderCatalogReady(
+                        state,
+                        query,
+                        showSearch,
+                        filters,
+                        { query = it },
+                        {
+                            query = ""
+                            filters = CatalogViewFilters()
+                        },
+                        onChildFolder,
+                        onSelectList,
+                        onCatalogItem,
+                        onLoadMore,
+                        onRetry,
+                        Modifier.fillMaxSize(),
+                        onSaveCatalogItem,
+                    )
+                }
+            }
         }
     }
     if (showFilters) {

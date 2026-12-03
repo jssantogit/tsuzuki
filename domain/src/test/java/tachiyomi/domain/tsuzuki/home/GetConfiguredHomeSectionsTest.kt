@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
@@ -103,6 +104,18 @@ class GetConfiguredHomeSectionsTest {
         interactor.execute().filterIsInstance<HomeSection.CollectionSection>().map { it.collectionId } shouldBe expected
         interactor.subscribe().first().filterIsInstance<HomeSection.CollectionSection>()
             .map { it.collectionId } shouldBe expected
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
+    fun `collection display mode is projected without executing provider lists`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
+        val original = requireNotNull(store.getCollection("collection-1"))
+        store.upsertCollection(original.copy(displayMode = CollectionDisplayMode.TABS))
+        val interactor = GetConfiguredHomeSections(store)
+        interactor.execute().filterIsInstance<HomeSection.CollectionSection>()
+            .single().displayMode shouldBe CollectionDisplayMode.TABS
+        interactor.subscribeCollection(original.id).first()?.displayMode shouldBe CollectionDisplayMode.TABS
         store.getListsCalls shouldBe 0
     }
 

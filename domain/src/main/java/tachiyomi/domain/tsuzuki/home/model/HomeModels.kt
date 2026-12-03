@@ -1,6 +1,7 @@
 package tachiyomi.domain.tsuzuki.home.model
 
 import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 
@@ -33,6 +34,7 @@ data class HomeCollectionBrowse(
     val collectionId: String,
     val title: String,
     val folders: List<HomeFolderTile>,
+    val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
 )
 
 data class HomeFolderBrowse(
@@ -49,5 +51,6 @@ sealed interface HomeSection {
         val title: String,
         val folders: List<HomeFolderTile>,
         val coverAssetId: String? = null,
+        val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
     ) : HomeSection
 }

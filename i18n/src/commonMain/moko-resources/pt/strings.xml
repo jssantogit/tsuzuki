@@ -1020,4 +1020,7 @@
     <string name="tsuzuki_collection_home_position">Posição na página inicial</string>
     <string name="tsuzuki_collection_home_regular">Normal</string>
     <string name="tsuzuki_collection_home_pinned">Fixada</string>
+    <string name="tsuzuki_collection_display_mode">Vista da coleção</string>
+    <string name="tsuzuki_collection_display_rows">Linhas</string>
+    <string name="tsuzuki_collection_display_tabs">Separadores</string>
 </resources>
