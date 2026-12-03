@@ -89,7 +89,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         repository.getByExternalIdentity("kitsu", "2") shouldBe kitsu
         repository.getByExternalIdentity("anilist", "3")?.id shouldBe result.id
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
-        repository.getExternalIdentities("anilist-title").map { it.provider to it.externalId } shouldBe
+        repository.getExternalIdentities(result.id).map { it.provider to it.externalId } shouldBe
             listOf("anilist" to "3")
     }
 
