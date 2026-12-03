@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -29,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +76,9 @@ import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.collections.model.CollectionList
+import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
+import tachiyomi.domain.tsuzuki.home.model.HomeFolderBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
@@ -135,6 +140,131 @@ fun CollectionBrowseScreen(
                         }
                         item(key = "folder_directory") {
                             BrowseFolderDirectory(state.collection.folders, onFolder, onEditFolder)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CollectionRowsScreen(
+    collection: HomeCollectionBrowse,
+    folders: List<HomeFolderBrowse>?,
+    navigateUp: () -> Unit,
+    onCreateFolder: () -> Unit,
+    onEditFolder: (String) -> Unit,
+    onFolder: (String) -> Unit,
+    onList: (String, String) -> Unit,
+    preview: suspend (CollectionList) -> FolderCatalogContent,
+    onCatalogItem: (CatalogItem) -> Unit,
+    onSaveCatalogItem: (CatalogItem) -> Unit,
+) {
+    BrowseScaffold(
+        navigateUp,
+        Modifier,
+        statusTitle = collection.title,
+        actions = {
+            DefaultSkinToolbarAction(onClick = onCreateFolder) {
+                Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+            }
+        },
+    ) { contentModifier ->
+        if (folders == null) {
+            BrowseLoading(contentModifier)
+        } else {
+            LazyColumn(
+                modifier = contentModifier,
+                contentPadding = PaddingValues(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                collection.folders.forEach { tile ->
+                    item(key = "folder:${tile.folderId}") {
+                        Box(Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
+                            BrowseFolderRow(
+                                folder = tile,
+                                onClick = { onFolder(tile.folderId) },
+                                onEdit = { onEditFolder(tile.folderId) },
+                            )
+                        }
+                    }
+                    val folder = folders.firstOrNull { it.folderId == tile.folderId }
+                    items(folder?.lists.orEmpty(), key = { "list:${it.id}" }) { list ->
+                        CollectionCatalogPreview(
+                            list = list,
+                            preview = preview,
+                            onOpenList = { onList(tile.folderId, list.id) },
+                            onCatalogItem = onCatalogItem,
+                            onSaveCatalogItem = onSaveCatalogItem,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectionCatalogPreview(
+    list: CollectionList,
+    preview: suspend (CollectionList) -> FolderCatalogContent,
+    onOpenList: () -> Unit,
+    onCatalogItem: (CatalogItem) -> Unit,
+    onSaveCatalogItem: (CatalogItem) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    var content by remember(list) { mutableStateOf<FolderCatalogContent>(FolderCatalogContent.Loading) }
+    var retry by remember(list) { mutableStateOf(0) }
+    LaunchedEffect(list, retry) {
+        content = FolderCatalogContent.Loading
+        content = preview(list)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                DefaultSkinSectionLabel(list.title)
+            }
+            DefaultSkinSecondaryButton(
+                text = stringResource(MR.strings.tsuzuki_details_view_all),
+                onClick = onOpenList,
+            )
+        }
+        when (val state = content) {
+            FolderCatalogContent.Idle -> Unit
+            FolderCatalogContent.Loading -> BrowseLoading(Modifier.fillMaxWidth().heightIn(min = 120.dp))
+            is FolderCatalogContent.Error -> Box(
+                Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+            ) {
+                DefaultSkinSecondaryButton(
+                    text = stringResource(MR.strings.action_retry),
+                    onClick = { retry += 1 },
+                )
+            }
+            is FolderCatalogContent.Content -> {
+                if (state.items.isEmpty()) {
+                    Text(
+                        stringResource(MR.strings.tsuzuki_catalog_empty),
+                        modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                        color = colors.secondary,
+                    )
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = DefaultSkinSpacing.PageHorizontal),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(state.items, key = { "${it.provider}:${it.providerId}" }) { item ->
+                            Box(Modifier.width(112.dp)) {
+                                CatalogGridItem(
+                                    item = item,
+                                    onClick = { onCatalogItem(item) },
+                                    onSave = { onSaveCatalogItem(item) },
+                                )
+                            }
                         }
                     }
                 }

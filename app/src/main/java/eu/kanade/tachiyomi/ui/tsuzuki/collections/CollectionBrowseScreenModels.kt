@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.collections.execution.CollectionCacheMode
 import tachiyomi.domain.tsuzuki.collections.execution.CollectionExecutionCachePolicy
@@ -181,6 +183,7 @@ class FolderCatalogScreenModel(
     private val eventChannel = Channel<FolderCatalogEvent>(Channel.BUFFERED)
     private var listJob: Job? = null
     private val librarySaveGate = Mutex()
+    private val previewGate = Semaphore(2)
 
     val events = eventChannel.receiveAsFlow()
 
@@ -270,6 +273,36 @@ class FolderCatalogScreenModel(
                     )
                 }
             }
+        }
+    }
+
+    fun observeRows(collectionId: String) = getConfiguredHomeSections.subscribeCollectionRows(collectionId)
+
+    /** First-page preview only. The full list owns its own pagination and selection. */
+    suspend fun previewList(list: CollectionList): FolderCatalogContent = previewGate.withPermit {
+        if (!list.enabled || list.deletedAt != null) return@withPermit FolderCatalogContent.Idle
+        try {
+            val result = executeCollectionList.execute(
+                ExecuteCollectionListRequest(
+                    listId = list.id,
+                    pageSize = 12,
+                    cursor = ResidualPageCursor(),
+                    cachePolicy = CollectionExecutionCachePolicy(mode = CollectionCacheMode.CACHE_FIRST),
+                    priority = QuerySchedulePriority.VISIBLE,
+                ),
+            )
+            if (result is ExecuteCollectionListResult.Page) {
+                FolderCatalogContent.Content(
+                    items = result.page.items.distinctBy { it.provider to it.providerId }.take(12),
+                    nextCursor = result.page.nextCursor,
+                )
+            } else {
+                FolderCatalogContent.Error("Collection preview unavailable")
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            FolderCatalogContent.Error(error.message ?: "Collection preview failed")
         }
     }
 

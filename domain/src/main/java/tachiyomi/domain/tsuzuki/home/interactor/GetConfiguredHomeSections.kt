@@ -68,6 +68,21 @@ class GetConfiguredHomeSections(
         }
     }
 
+    /** Browse-only projection. Home tiles never subscribe to catalog definitions. */
+    fun subscribeCollectionRows(collectionId: String): Flow<List<HomeFolderBrowse>> =
+        subscribeCollection(collectionId).flatMapLatest { collection ->
+            val folders = collection?.folders.orEmpty()
+            if (folders.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(folders.map { subscribeFolder(collectionId, it.folderId) }) { rows ->
+                    rows.filterNotNull().map { folder ->
+                        folder.copy(lists = folder.lists.filter { it.enabled && it.deletedAt == null })
+                    }
+                }
+            }
+        }
+
     fun subscribeFolder(
         collectionId: String,
         folderId: String,

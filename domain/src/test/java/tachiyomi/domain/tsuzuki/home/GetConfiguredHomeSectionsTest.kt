@@ -175,6 +175,39 @@ class GetConfiguredHomeSectionsTest {
             listOf("nested-folder")
     }
 
+    @Test
+    fun `row projection preserves root order and only enabled list definitions`() = runTest {
+        val store = FakeCollectionStore().apply {
+            addGraph(CollectionOrigin.USER)
+            lists["folder-1"] = listOf(
+                list("later", true, 2),
+                list("disabled", false, 0),
+                list("first", true, 1),
+                list("deleted", true, 0).copy(deletedAt = 2),
+            )
+            addRootFolder("folder-2", "Second", 1, listOf(list("other", true, 0, "folder-2")))
+        }
+        store.upsertFolder(
+            requireNotNull(store.getFolder("folder-1")).copy(
+                id = "nested",
+                parentFolderId = "folder-1",
+            ),
+        )
+        val rows = GetConfiguredHomeSections(store).subscribeCollectionRows("collection-1").first()
+        rows.map { it.folderId } shouldBe listOf("folder-1", "folder-2")
+        rows.map { row -> row.lists.map { it.id } } shouldBe listOf(listOf("first", "later"), listOf("other"))
+        rows.first().childFolders.map { it.folderId } shouldBe listOf("nested")
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
+    fun `rows do not expose system or missing collection definitions`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.SYSTEM) }
+        val interactor = GetConfiguredHomeSections(store)
+        interactor.subscribeCollectionRows("collection-1").first() shouldBe emptyList()
+        interactor.subscribeCollectionRows("missing").first() shouldBe emptyList()
+    }
+
     private class FakeCollectionStore : CollectionStore {
         private val collections = mutableListOf<TsuzukiCollection>()
         private val collectionFlow = MutableStateFlow<List<TsuzukiCollection>>(emptyList())

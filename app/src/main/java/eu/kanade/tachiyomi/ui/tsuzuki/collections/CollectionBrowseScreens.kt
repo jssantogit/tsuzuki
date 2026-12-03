@@ -15,9 +15,11 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseEditorTarget
+import eu.kanade.presentation.tsuzuki.collections.CollectionRowsScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreen
 import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
+import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -82,6 +84,19 @@ class CollectionBrowseScreen(
             return
         }
 
+        if (collection != null && collection.displayMode == CollectionDisplayMode.ROWS &&
+            collection.folders.isNotEmpty()
+        ) {
+            CollectionRowsContent(
+                collection = collection,
+                onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
+                onEditFolder = { folderId ->
+                    adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, folderId)
+                },
+            )
+            return
+        }
+
         CollectionBrowseScreenContent(
             state = state,
             onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
@@ -124,6 +139,35 @@ class DirectListScreen(
 }
 
 @Composable
+private fun CollectionRowsContent(
+    collection: HomeCollectionBrowse,
+    onCreateFolder: () -> Unit,
+    onEditFolder: (String) -> Unit,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    val screenModel = metroViewModel<FolderCatalogScreenModel>()
+    val flow = remember(collection.collectionId) { screenModel.observeRows(collection.collectionId) }
+    val folders by flow.collectAsStateWithLifecycle(initialValue = null)
+    CollectionRowsScreen(
+        collection = collection,
+        folders = folders,
+        navigateUp = navigator::pop,
+        onCreateFolder = onCreateFolder,
+        onEditFolder = onEditFolder,
+        onFolder = { folderId ->
+            navigator.push(FolderCatalogScreen(collection.collectionId, folderId))
+        },
+        onList = { folderId, listId ->
+            navigator.push(DirectListScreen(collection.collectionId, folderId, listId))
+        },
+        preview = screenModel::previewList,
+        onCatalogItem = screenModel::openCatalogItem,
+        onSaveCatalogItem = { screenModel.saveCatalogItem(it) },
+    )
+    ObserveFolderCatalogEvents(screenModel)
+}
+
+@Composable
 private fun FolderBrowseContent(
     collectionId: String,
     folderId: String,
@@ -135,9 +179,6 @@ private fun FolderBrowseContent(
     onEditFolder: (() -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
-    val context = LocalContext.current
-    val savedMessage = stringResource(MR.strings.manga_added_library)
-    val failedMessage = stringResource(MR.strings.tsuzuki_details_library_error)
     val screenModel = metroViewModel<FolderCatalogScreenModel>()
     val state by screenModel.state.collectAsStateWithLifecycle()
 
@@ -180,6 +221,15 @@ private fun FolderBrowseContent(
         onEditFolder = onEditFolder,
     )
 
+    ObserveFolderCatalogEvents(screenModel)
+}
+
+@Composable
+private fun ObserveFolderCatalogEvents(screenModel: FolderCatalogScreenModel) {
+    val navigator = LocalNavigator.currentOrThrow
+    val context = LocalContext.current
+    val savedMessage = stringResource(MR.strings.manga_added_library)
+    val failedMessage = stringResource(MR.strings.tsuzuki_details_library_error)
     LaunchedEffect(screenModel) {
         screenModel.events.collect { event ->
             when (event) {
