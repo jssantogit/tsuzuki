@@ -127,6 +127,26 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `title metadata and tag evidence must belong to a connected provider work`() {
+        val item = row("kitsu", "2", mapOf("mal" to "1")).copy(
+            titleEvidence = listOf(CatalogTitleEvidence("mal", "9", "en", "Unrelated title")),
+            metadataEvidence = listOf(CatalogMetadataEvidence("mal", "9", CatalogItemFormat.MANHWA, "KR")),
+            tagEvidence = listOf(
+                CatalogTagEvidence("mal", "9", "tag-1", "Unrelated tag", 88, false, "Theme", false, false),
+            ),
+        )
+
+        item.safeExternalIdsOrNull() shouldBe null
+        item.preferredDisplayTitle() shouldBe item.title
+        item.safeTagEvidence() shouldBe emptyList()
+
+        val quarantined = mergeCatalogItemsByVerifiedIdentity(listOf(item)).single()
+        quarantined.identityConflict shouldBe true
+        quarantined.externalIds shouldBe emptyMap()
+        quarantined.safeTagEvidence() shouldBe emptyList()
+    }
+
+    @Test
     fun `harmonized sections preserve complete crosswalks when later merged`() {
         val mal = row("mal", "1").copy(titles = mapOf("en" to "One Piece"))
         val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(titles = mapOf("ja" to "ワンピース"))
