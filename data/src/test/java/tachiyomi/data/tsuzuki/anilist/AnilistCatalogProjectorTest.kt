@@ -9,6 +9,41 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 class AnilistCatalogProjectorTest {
 
     @Test
+    fun `format mapping distinguishes novels from manga origin and missing formats`() {
+        val novel = AnilistCatalogProjector.project(
+            AnilistMediaObservation(
+                id = 1,
+                type = "MANGA",
+                format = "NOVEL",
+                romaji = "Light novel",
+                countryOfOrigin = "JP",
+            ),
+        )
+        val manhwa = AnilistCatalogProjector.project(
+            AnilistMediaObservation(
+                id = 2,
+                type = "MANGA",
+                format = "MANGA",
+                romaji = "Manhwa",
+                countryOfOrigin = "KR",
+            ),
+        )
+        val unknown = AnilistCatalogProjector.project(
+            AnilistMediaObservation(
+                id = 3,
+                type = "MANGA",
+                format = null,
+                romaji = "Unclassified",
+                countryOfOrigin = "KR",
+            ),
+        )
+
+        novel.item.format shouldBe tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.NOVEL
+        manhwa.item.format shouldBe tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANHWA
+        unknown.item.format shouldBe tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.UNKNOWN
+    }
+
+    @Test
     fun `page rejects two AniList works claiming the same MAL identity`() {
         val first = AnilistMediaObservation(
             id = 1,
