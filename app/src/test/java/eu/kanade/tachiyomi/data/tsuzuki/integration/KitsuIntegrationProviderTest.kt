@@ -374,6 +374,8 @@ class KitsuIntegrationProviderTest {
             .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.RATE_LIMITED
         detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE))
             .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
     }
 
     @Test
@@ -443,6 +445,20 @@ class KitsuIntegrationProviderTest {
         val rateFailure = runCatching { rateLimited.requireCreditsOrThrow() }.exceptionOrNull()
         (rateFailure as? KitsuPublicCreatorFailure)?.kind shouldBe
             KitsuPublicCreatorFailureKind.RATE_LIMITED
+    }
+
+    @Test
+    fun `kitsu empty GraphQL envelope is incomplete but explicit missing manga is unavailable`() {
+        val notFound = Json.decodeFromString<KitsuPublicCreatorResponse>(
+            """{"data":{"findMangaById":null},"errors":[]}""",
+        )
+        notFound.requireCreditsOrThrow() shouldBe null
+
+        for (body in listOf("""{"errors":[]}""", """{"data":null,"errors":[]}""")) {
+            val response = Json.decodeFromString<KitsuPublicCreatorResponse>(body)
+            val failure = runCatching { response.requireCreditsOrThrow() }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.INCOMPLETE
+        }
     }
 
     @Test
