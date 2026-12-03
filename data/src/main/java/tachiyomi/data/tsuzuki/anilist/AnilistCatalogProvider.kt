@@ -9,8 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -143,6 +143,9 @@ class AnilistCatalogProvider(
             }
             val averageScore = media["averageScore"]?.jsonPrimitive?.intOrNull
                 ?: return@mapMedia emptyList()
+            if (averageScore !in 0..100) {
+                throw SerializationException("AniList average score was outside the expected 0..100 range")
+            }
             listOf(
                 ExternalRating(
                     providerId = PROVIDER_ID,
@@ -238,7 +241,7 @@ class AnilistCatalogProvider(
             )
             CatalogPage(
                 items = projected.map { it.item },
-                hasNextPage = hasNextPage && pageNumber * safeLimit < MAX_PAGE_DEPTH.toLong(),
+                hasNextPage = hasNextPage && pageNumber < (MAX_PAGE_DEPTH / safeLimit).toLong(),
                 // AniList documents PageInfo.total as potentially inaccurate; do not expose it as a contract.
                 totalCount = null,
             )
