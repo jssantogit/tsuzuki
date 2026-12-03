@@ -217,11 +217,27 @@ class ResolveMangaAllIndependentCatalogIdentity(
         // matches; they never synthesize an owner ID, alias or creator credit.
         // Missing detail/credits, or partially matching credits, cannot rule
         // out an edition. Do not select the first available candidate.
-        val verified = exact.map { candidate ->
+        // Candidates owned by the same provider must not race a refusal.
+        // Other independently enabled owners retain their own bounded lane.
+        val verified = exact.groupBy { it.provider }.values.map { candidates ->
             async {
-                gate.withPermit { verifyDetail(candidate, query, retrievalQuery, format) }
+                gate.withPermit {
+                    buildList {
+                        for (candidate in candidates) {
+                            val detail = verifyDetail(candidate, query, retrievalQuery, format)
+                            add(detail)
+                            if (detail.rejection in setOf(
+                                    MangaAllCatalogDetailRejection.ACCESS_STOP,
+                                    MangaAllCatalogDetailRejection.RATE_LIMITED,
+                                )
+                            ) {
+                                break
+                            }
+                        }
+                    }
+                }
             }
-        }.awaitAll()
+        }.awaitAll().flatten()
         val rejections = verified.mapNotNull { it.rejection }.groupingBy { it }.eachCount()
         if (rejections.isNotEmpty()) {
             return@coroutineScope fields.copy(
@@ -375,6 +391,17 @@ class ResolveMangaAllIndependentCatalogIdentity(
                 else -> MangaAllCatalogDetailRejection.DETAIL_UNAVAILABLE
             },
         )
+        // A public-credit refusal remains terminal even when credits were
+        // optional or another identity field would also reject the response.
+        if (selected.provider == "kitsu") {
+            when (item.publishedCreditStatus) {
+                CatalogPublishedCreditStatus.ACCESS_STOP ->
+                    return reject(MangaAllCatalogDetailRejection.ACCESS_STOP)
+                CatalogPublishedCreditStatus.RATE_LIMITED ->
+                    return reject(MangaAllCatalogDetailRejection.RATE_LIMITED)
+                else -> Unit
+            }
+        }
         val names = listOf(item.title) + item.titles.values
         return when {
             item.provider != selected.provider || item.providerId != selected.providerId ->

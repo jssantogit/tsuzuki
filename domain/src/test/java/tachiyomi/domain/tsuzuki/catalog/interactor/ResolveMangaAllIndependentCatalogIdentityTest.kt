@@ -633,6 +633,56 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
     }
 
     @Test
+    fun `same owner detail candidates stop after HTTP or public credit refusal`() = runTest {
+        val cases = listOf(
+            Result.failure<CatalogItem>(CatalogError.HttpError(403, "Forbidden")) to
+                MangaAllCatalogDetailRejection.ACCESS_STOP,
+            Result.failure<CatalogItem>(CatalogError.RateLimitExceeded()) to
+                MangaAllCatalogDetailRejection.RATE_LIMITED,
+            Result.success(item("kitsu", "42", "Work").copy(
+                publishedCreditStatus = CatalogPublishedCreditStatus.ACCESS_STOP,
+            )) to MangaAllCatalogDetailRejection.ACCESS_STOP,
+            Result.success(item("kitsu", "42", "Work").copy(
+                publishedCreditStatus = CatalogPublishedCreditStatus.RATE_LIMITED,
+            )) to MangaAllCatalogDetailRejection.RATE_LIMITED,
+        )
+        for ((response, reason) in cases) {
+            val rows = listOf(item("kitsu", "42", "Work"), item("kitsu", "43", "Work"))
+            val calls = mutableListOf<String>()
+            val catalog = source(
+                "kitsu",
+                search = { CatalogPage(rows, false) },
+                detailResult = { id ->
+                    calls += id
+                    delay(10)
+                    response
+                },
+            )
+            val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute(
+                "Work",
+                requiredCreatorNames = listOf("Author"),
+            )
+            result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+            result.identity shouldBe null
+            result.candidateCount shouldBe 2
+            result.detailRejections shouldBe mapOf(reason to 1)
+            calls.size shouldBe 1
+        }
+    }
+
+    @Test
+    fun `optional Kitsu credits do not erase a provider refusal`() = runTest {
+        val row = item("kitsu", "42", "Work")
+        val detail = row.copy(publishedCreditStatus = CatalogPublishedCreditStatus.ACCESS_STOP)
+        val result = ResolveMangaAllIndependentCatalogIdentity(
+            registry(source("kitsu", search = { CatalogPage(listOf(row), false) }, detail = { detail })),
+        ).execute("Work")
+        result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+        result.detailRejections shouldBe mapOf(MangaAllCatalogDetailRejection.ACCESS_STOP to 1)
+        result.identity shouldBe null
+    }
+
+    @Test
     fun `Kitsu base staff cannot satisfy creators without exact public credit record`() = runTest {
         val incomplete = item(
             "kitsu",
