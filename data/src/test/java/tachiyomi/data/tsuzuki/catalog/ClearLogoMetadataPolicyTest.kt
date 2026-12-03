@@ -26,24 +26,29 @@ class ClearLogoMetadataPolicyTest {
     }
 
     @Test
-    fun `anime-only logos are rejected when Commons metadata identifies them as anime`() {
-        ClearLogoMetadataPolicy.isNotAnimeOnly("The logo of a Japanese manga series", emptyList()) shouldBe true
-        ClearLogoMetadataPolicy.isNotAnimeOnly("", listOf("Category:1999 manga logos")) shouldBe true
-        ClearLogoMetadataPolicy.isNotAnimeOnly(
+    fun `only manga-specific Commons metadata can qualify a logo`() {
+        ClearLogoMetadataPolicy.hasMangaEvidence("The logo of a Japanese manga series", emptyList()) shouldBe true
+        ClearLogoMetadataPolicy.hasMangaEvidence("", listOf("Category:1999 manga logos")) shouldBe true
+        ClearLogoMetadataPolicy.hasMangaEvidence(
             "Logo for an anime television series",
             listOf("Category:Anime logos"),
         ) shouldBe false
-        ClearLogoMetadataPolicy.isNotAnimeOnly(
+        ClearLogoMetadataPolicy.hasMangaEvidence(
             "Logo for an anime television series",
             listOf("Category:1999 manga logos"),
+        ) shouldBe false
+        ClearLogoMetadataPolicy.hasMangaEvidence(
+            "Logo of Naruto",
+            listOf("Category:1999 manga logos", "Category:2002 anime television series logos"),
         ) shouldBe true
-        ClearLogoMetadataPolicy.isNotAnimeOnly("", emptyList()) shouldBe true
+        ClearLogoMetadataPolicy.hasMangaEvidence("", emptyList()) shouldBe false
     }
 
     @Test
     fun `Commons HTML attribution is normalized without leaking escaped markup`() {
         ClearLogoMetadataPolicy.plainText("<span>Artist &quot;Name&quot;</span> &amp; Studio") shouldBe
             "Artist \"Name\" & Studio"
+        ClearLogoMetadataPolicy.plainText("A &lt; B &gt; C &#039;D&#039;") shouldBe "A < B > C 'D'"
     }
 
     @Test

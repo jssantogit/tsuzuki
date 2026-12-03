@@ -29,7 +29,6 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import tachiyomi.data.Database
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.ClearLogo
 import tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId
@@ -230,7 +229,7 @@ class ClearLogoRepositoryImpl(
         val categories = page["categories"]?.jsonArray.orEmpty().mapNotNull { category ->
             category.jsonObject["title"]?.jsonPrimitive?.contentOrNull
         }
-        if (!ClearLogoMetadataPolicy.isNotAnimeOnly(description, categories)) return null
+        if (!ClearLogoMetadataPolicy.hasMangaEvidence(description, categories)) return null
 
         val asset = downloadAndPersistThumbnail(thumbnailUrl, thumbnailMime) ?: return null
         val restrictions = metadata.extValue("Restrictions").orEmpty()
@@ -263,7 +262,7 @@ class ClearLogoRepositoryImpl(
             } catch (error: IOException) {
                 if (error is ClearLogoHttpException && error.responseCode !in 500..599) throw error
                 if (index == WIKIDATA_ENDPOINTS.lastIndex) {
-                    lastFailure?.let(error::addSuppressed)
+                    lastFailure?.let { error.addSuppressed(it) }
                     throw error
                 }
                 Log.w(

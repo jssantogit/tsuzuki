@@ -19,11 +19,12 @@ internal object ClearLogoMetadataPolicy {
 
     fun requiresAttribution(licenseName: String): Boolean = licenseName.startsWith("CC BY", ignoreCase = true)
 
-    fun isNotAnimeOnly(description: String, categories: List<String>): Boolean {
-        val evidence = "$description ${categories.joinToString(" ")}"
-        val mentionsAnime = evidence.contains("anime", ignoreCase = true)
-        val mentionsManga = mangaEvidence.containsMatchIn(evidence)
-        return !mentionsAnime || mentionsManga
+    fun hasMangaEvidence(description: String, categories: List<String>): Boolean {
+        val descriptionHasMangaEvidence = mangaEvidence.containsMatchIn(description)
+        val categoryHasMangaEvidence = categories.any(mangaEvidence::containsMatchIn)
+        val descriptionIsAnimeOnly = description.contains("anime", ignoreCase = true) &&
+            !descriptionHasMangaEvidence
+        return (descriptionHasMangaEvidence || categoryHasMangaEvidence) && !descriptionIsAnimeOnly
     }
 
     fun isTrustedThumbnailUrl(value: String): Boolean = runCatching {
@@ -41,7 +42,12 @@ internal object ClearLogoMetadataPolicy {
         .replace("&nbsp;", " ", ignoreCase = true)
         .replace("&amp;", "&", ignoreCase = true)
         .replace("&quot;", "\"", ignoreCase = true)
+        .replace("&lt;", "<", ignoreCase = true)
+        .replace("&gt;", ">", ignoreCase = true)
         .replace("&#39;", "'", ignoreCase = true)
+        .replace("&#039;", "'", ignoreCase = true)
+        .replace("&#x27;", "'", ignoreCase = true)
+        .replace("&#160;", " ", ignoreCase = true)
         .replace(Regex("\\s+"), " ")
         .trim()
 }
