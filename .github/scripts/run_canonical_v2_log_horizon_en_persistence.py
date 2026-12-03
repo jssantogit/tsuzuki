@@ -316,8 +316,14 @@ def catalog_verdict_capture(collect):
 
 
 def can_restart(collect):
+    capture = collect.get("catalogVerdictCapture", {})
     return (collect.get("complete") is True
-            and collect.get("catalogVerdictCapture", {}).get("status") == "COMPLETE"
+            and capture.get("status") == "COMPLETE"
+            and capture.get("expectedIndices") == sorted(INDICES)
+            and capture.get("observedIndices") == sorted(INDICES)
+            and not capture.get("missingIndices")
+            and not capture.get("unexpectedIndices")
+            and not capture.get("statusMismatches")
             and not exact_provider_access_stop_observed(collect)
             and exact_inventory(collect.get("readerInventory", {}))
             and exact_mangadex_isolation(collect, INDEX, OWNER) == "MANGADEX_ONLY")
@@ -553,11 +559,20 @@ class Tests(unittest.TestCase):
             readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
             diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
             catalogVerdicts=[dict(index=INDEX, status="RESOLVED", candidates=1, reasons=[])],
-            catalogVerdictCapture={"status": "COMPLETE"},
+            catalogVerdictCapture={
+                "status": "COMPLETE", "expectedIndices": [INDEX], "observedIndices": [INDEX],
+                "missingIndices": [], "unexpectedIndices": [], "statusMismatches": [],
+            },
         )
         self.assertTrue(can_restart(collect))
         self.assertFalse(can_restart(dict(collect, catalogVerdictCapture={"status": "INCOMPLETE"})))
-        self.assertFalse(can_restart(dict(collect, catalogVerdictCapture={"status": "COMPLETE", "missingIndices": [INDEX]})))
+        self.assertFalse(can_restart(dict(
+            collect,
+            catalogVerdictCapture={
+                "status": "COMPLETE", "expectedIndices": [INDEX], "observedIndices": [],
+                "missingIndices": [INDEX], "unexpectedIndices": [], "statusMismatches": [],
+            },
+        )))
         self.assertFalse(can_restart(dict(collect, acquisition=[])))
         self.assertFalse(can_restart(dict(collect, invalid=1)))
         self.assertFalse(can_restart(dict(collect, diagnostics=[])))
