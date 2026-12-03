@@ -62,6 +62,14 @@ class ClearLogoLiveInstrumentedTest {
         assertEquals("A persisted positive cache entry should survive a second lookup", logo, cached)
         assertTrue(File(requireNotNull(cached).imagePath).isFile)
 
+        val novelResult = context.appGraph.resolveClearLogo.execute(
+            CatalogTitleIdentity(
+                format = CatalogItemFormat.NOVEL,
+                externalIds = mapOf("mal" to "11"),
+            ),
+        )
+        assertEquals("Novel formats must remain ineligible", null, novelResult)
+
         context.appGraph.uiPreferences.customCatalogTitles.set(false)
         assertFalse(context.appGraph.uiPreferences.customCatalogTitles.get())
     }
@@ -95,15 +103,4 @@ class ClearLogoLiveInstrumentedTest {
         assertTrue("Appearance preference is restored for subsequent tests", preference.get())
     }
 
-    @Test
-    fun unsupportedNovelFormatNeverReturnsAClearLogo() = runBlocking {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val result = context.appGraph.resolveClearLogo.execute(
-            CatalogTitleIdentity(
-                format = CatalogItemFormat.NOVEL,
-                externalIds = mapOf("mal" to "11"),
-            ),
-        )
-        assertEquals(null, result)
-    }
 }
