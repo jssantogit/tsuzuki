@@ -2,8 +2,8 @@ package eu.kanade.tachiyomi.data.tsuzuki.catalog
 
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.preference.PreferenceManager
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
