@@ -26,6 +26,10 @@ class SettingsAppearanceCatalogClearLogoTest {
         val title = source("presentation/tsuzuki/catalog/CatalogClearLogoTitle.kt")
 
         home shouldContain "customTitlesEnabled = customTitlesEnabled"
+        home shouldContain "private fun HomeHeroTitle("
+        home shouldContain "CatalogClearLogoTitle("
+        home shouldContain "enabled = customTitlesEnabled"
+        details shouldContain "CatalogClearLogoTitle("
         details shouldContain "enabled = customTitlesEnabled"
         title shouldContain "enabled && it.clearLogoLookupKey() != null"
         title shouldContain "if (!loaded)"
