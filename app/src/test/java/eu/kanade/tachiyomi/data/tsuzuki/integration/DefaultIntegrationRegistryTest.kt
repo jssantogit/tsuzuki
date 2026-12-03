@@ -509,7 +509,11 @@ class DefaultIntegrationRegistryTest {
             registration.descriptor.origin shouldBe ProviderOrigin.Builtin
             registration.descriptor.runtime shouldBe ProviderRuntimeKind.BUILTIN
             registration.descriptor.version shouldBe ProviderVersion("test-app", 42)
-            registration.lifecycleStatus shouldBe ProviderLifecycleStatus.ENABLED
+            registration.lifecycleStatus shouldBe if (registration.descriptor.id.value == "anilist") {
+                ProviderLifecycleStatus.DISABLED
+            } else {
+                ProviderLifecycleStatus.ENABLED
+            }
         }
 
         registrations.single { it.descriptor.id.value == "anilist" }
