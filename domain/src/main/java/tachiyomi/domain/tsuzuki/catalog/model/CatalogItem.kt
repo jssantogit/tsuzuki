@@ -157,7 +157,8 @@ fun CatalogItem.preferredDisplayTitle(): String {
 fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
     return catalogIdentityComponents(items).flatMap { group ->
         if (group.hasIdentityConflict()) {
-            group.map(CatalogItem::quarantineIdentity)
+            val componentEvidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct()
+            group.map { it.quarantineIdentity(componentEvidence) }
         } else {
             listOf(mergeVerifiedComponent(group))
         }
@@ -196,7 +197,9 @@ private fun List<CatalogItem>.hasIdentityConflict(): Boolean =
         flatMap { it.identityKeys() }.groupBy({ it.first }, { it.second })
             .values.any { ids -> ids.distinct().size > 1 }
 
-private fun CatalogItem.quarantineIdentity(): CatalogItem {
+private fun CatalogItem.quarantineIdentity(
+    componentIdentityEvidence: List<CatalogIdentityEvidence> = sourceIdentityEvidence(),
+): CatalogItem {
     val nativeTitleEvidence = sourceTitleEvidence().filter {
         it.provider == provider && it.providerWorkId == providerId
     }
@@ -210,7 +213,7 @@ private fun CatalogItem.quarantineIdentity(): CatalogItem {
         externalIds = emptyMap(),
         identityConflict = true,
         titleEvidence = nativeTitleEvidence,
-        identityEvidence = sourceIdentityEvidence(),
+        identityEvidence = componentIdentityEvidence,
     )
     return quarantined.copy(score = quarantined.safeScores().firstOrNull())
 }
@@ -283,8 +286,16 @@ private fun mergeVerifiedComponent(group: List<CatalogItem>): CatalogItem {
  */
 fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): List<List<CatalogItem>> {
     val components = catalogIdentityComponents(sections.flatten())
-    val conflictedKeys = components.filter { it.hasIdentityConflict() }
-        .flatMap { group -> group.map { it.provider to it.providerId } }.toSet()
+    val conflictedComponents = components.filter { it.hasIdentityConflict() }
+    val conflictedKeys = conflictedComponents.flatMap { group ->
+        group.flatMap(CatalogItem::identityKeys)
+    }.toSet()
+    val conflictEvidenceByKey = buildMap<Pair<String, String>, List<CatalogIdentityEvidence>> {
+        conflictedComponents.forEach { group ->
+            val evidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct()
+            group.flatMap(CatalogItem::identityKeys).forEach { key -> put(key, evidence) }
+        }
+    }
     val sharedById = buildMap {
         components.filterNot { it.hasIdentityConflict() }.forEach { group ->
             val item = mergeVerifiedComponent(group)
@@ -293,8 +304,10 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
     }
     return sections.map { rows ->
         rows.map itemMap@{ item ->
-            if ((item.provider to item.providerId) in conflictedKeys) {
-                return@itemMap item.quarantineIdentity()
+            val conflictEvidence = item.identityKeys()
+                .firstNotNullOfOrNull { key -> conflictEvidenceByKey[key] }
+            if (conflictEvidence != null || item.identityKeys().any(conflictedKeys::contains)) {
+                return@itemMap item.quarantineIdentity(conflictEvidence ?: item.sourceIdentityEvidence())
             }
             val shared = item.identityKeys().firstNotNullOfOrNull { sharedById[it] }
             if (shared == null) {
