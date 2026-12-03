@@ -227,6 +227,17 @@ class AnilistCatalogProviderTest {
     }
 
     @Test
+    fun `pagination rejects a response for a different page number`() = runTest {
+        val client = FakeAnilistGraphqlClient(pageResponse(media(), currentPage = 2))
+        val provider = AnilistCatalogProvider(client, json)
+
+        val error = provider.search(CatalogQuery(offset = 0, limit = 50)).exceptionOrNull()
+
+        (error is CatalogError.SerializationError) shouldBe true
+        client.callCount shouldBe 1
+    }
+
+    @Test
     fun `pagination safely stops for an offset that would overflow the page number`() = runTest {
         val client = FakeAnilistGraphqlClient(pageResponse(media()))
         val provider = AnilistCatalogProvider(client, json)
