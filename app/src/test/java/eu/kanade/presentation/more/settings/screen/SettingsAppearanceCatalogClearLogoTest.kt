@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import eu.kanade.presentation.tsuzuki.catalog.shouldShowCatalogTitleTextFallback
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
