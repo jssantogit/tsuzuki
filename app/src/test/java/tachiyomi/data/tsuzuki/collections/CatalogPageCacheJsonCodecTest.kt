@@ -8,11 +8,12 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 
 class CatalogPageCacheJsonCodecTest {
 
     @Test
-    fun `cache payload v2 round trips complete catalog pages`() {
+    fun `cache payload v3 round trips complete catalog pages`() {
         val page = CatalogPage(
             items = listOf(
                 CatalogItem(
@@ -33,6 +34,8 @@ class CatalogPageCacheJsonCodecTest {
                     ),
                     genres = listOf("Action"),
                     tags = listOf("Adventure"),
+                    tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false)),
+                    identityConflict = true,
                     startDate = "2026-01-01",
                     endDate = null,
                     chapterCount = 50,
@@ -56,10 +59,19 @@ class CatalogPageCacheJsonCodecTest {
             totalCount = 0,
         )
         val encoded = CatalogPageCacheJsonCodec.encode(page)
-            .replaceFirst("\"schemaVersion\":2", "\"schemaVersion\":3")
+            .replaceFirst("\"schemaVersion\":3", "\"schemaVersion\":4")
 
         shouldThrow<IllegalArgumentException> {
             CatalogPageCacheJsonCodec.decode(encoded)
         }
+    }
+    @Test
+    fun `legacy v2 cache has unknown tag weights and no conflict marker`() {
+        val page = CatalogPage(listOf(CatalogItem("kitsu", "42", "Title")), false)
+        val legacy = CatalogPageCacheJsonCodec.encode(page)
+            .replaceFirst("\"schemaVersion\":3", "\"schemaVersion\":2")
+            .replace(",\"tagEvidence\":[]", "")
+            .replace(",\"identityConflict\":false", "")
+        CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 }
