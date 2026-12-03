@@ -193,6 +193,33 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `legacy merged rows do not invent provenance and retain every later crosswalk claim`() {
+        val previouslyMerged = row(
+            "mal",
+            "1",
+            mapOf("kitsu" to "2", "bangumi" to "8"),
+        ).copy(
+            titles = mapOf("source:kitsu" to "Kitsu alias", "en" to "Shared English"),
+            format = CatalogItemFormat.MANHWA,
+        )
+        val contradictory = row("anilist", "3", mapOf("kitsu" to "2", "mal" to "9"))
+
+        val result = mergeCatalogItemsByVerifiedIdentity(listOf(previouslyMerged, contradictory))
+        val quarantined = result.single { it.provider == "mal" }
+
+        quarantined.title shouldBe "mal:1"
+        quarantined.titles shouldBe emptyMap()
+        quarantined.format shouldBe CatalogItemFormat.UNKNOWN
+        quarantined.metadataEvidence shouldBe emptyList()
+        quarantined.identityEvidence.toSet() shouldBe setOf(
+            CatalogIdentityEvidence("mal", "1", "kitsu", "2"),
+            CatalogIdentityEvidence("mal", "1", "bangumi", "8"),
+            CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
+            CatalogIdentityEvidence("anilist", "3", "mal", "9"),
+        )
+    }
+
+    @Test
     fun `unflagged transitive conflict cannot expose a foreign display alias`() {
         val mal = row("mal", "1").copy(
             format = CatalogItemFormat.MANGA,
