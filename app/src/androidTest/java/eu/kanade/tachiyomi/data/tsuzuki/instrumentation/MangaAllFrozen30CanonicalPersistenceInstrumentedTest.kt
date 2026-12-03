@@ -1690,7 +1690,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                 }
             }
             if (phase == "COLLECT") {
-                val counts = synchronizedSnapshot(acquisitionFacts) { acquisitionFacts.toList().groupingBy { it }.eachCount() }
+                val counts = synchronizedSnapshot(acquisitionFacts) {
+                    acquisitionFacts.toList().groupingBy { it }.eachCount()
+                }
                 for ((fact, count) in counts.toSortedMap()) {
                     instrument.sendStatus(
                         1,
