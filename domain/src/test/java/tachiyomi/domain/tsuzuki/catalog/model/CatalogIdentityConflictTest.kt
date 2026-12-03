@@ -223,6 +223,18 @@ class CatalogIdentityConflictTest {
     }
 
     @Test
+    fun `merged projection never attributes later unprovenanced IDs to its representative`() {
+        val mergedProjection = row("mal", "1").copy(
+            titles = mapOf("source:kitsu" to "Kitsu alias"),
+            externalIds = mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "8"),
+            identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1")),
+        )
+
+        mergeCatalogItemsByVerifiedIdentity(listOf(mergedProjection)).single().identityEvidence shouldBe
+            listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
+    }
+
+    @Test
     fun `legacy merged rows do not invent provenance and retain every later crosswalk claim`() {
         val previouslyMerged = row(
             "mal",
