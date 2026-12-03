@@ -321,6 +321,7 @@ def can_restart(collect):
     capture = collect.get("catalogVerdictCapture", {})
     return (collect.get("complete") is True
             and capture.get("status") == "COMPLETE"
+            and all(row.get("status") == "RESOLVED" for row in collect.get("catalogVerdicts", []))
             and capture.get("expectedIndices") == sorted(INDICES)
             and capture.get("observedIndices") == sorted(INDICES)
             and not capture.get("missingIndices")
@@ -615,6 +616,21 @@ class Tests(unittest.TestCase):
             },
         )
         self.assertTrue(can_restart(collect))
+        for status in ("CATALOG_UNVERIFIED", "CATALOG_INCOMPLETE"):
+            unverified = dict(
+                collect,
+                works=[dict(index=INDEX, catalog=OWNER, status=status)],
+                catalogVerdicts=[dict(
+                    index=INDEX,
+                    status=status,
+                    candidates=1,
+                    reasons=[dict(reason="CREATOR_MISSING_OR_PARTIAL", count=1)],
+                )],
+            )
+            unverified["catalogVerdictCapture"] = catalog_verdict_capture(unverified)
+            self.assertEqual(unverified["catalogVerdictCapture"]["status"], "COMPLETE")
+            self.assertFalse(can_restart(unverified))
+            self.assertEqual(verdict(unverified, {}, False)["outcome"], "RED")
         self.assertFalse(can_restart(dict(collect, catalogVerdictCapture={"status": "INCOMPLETE"})))
         self.assertFalse(can_restart(dict(
             collect,
