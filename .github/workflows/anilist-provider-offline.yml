@@ -59,7 +59,11 @@ jobs:
         run: |
           set -euo pipefail
           for test in AnilistCatalogProjectorTest AnilistCatalogProviderTest AnilistHttpClientTest; do
-            file="data/build/test-results/testDebugUnitTest/TEST-tachiyomi.data.tsuzuki.anilist.$test.xml"
+            if [ "$test" = "AnilistHttpClientTest" ]; then
+              file="data/build/test-results/testDebugUnitTest/TEST-tachiyomi.data.tsuzuki.anilist.client.$test.xml"
+            else
+              file="data/build/test-results/testDebugUnitTest/TEST-tachiyomi.data.tsuzuki.anilist.$test.xml"
+            fi
             test -s "$file"
             grep -q '<testsuite' "$file"
           done
