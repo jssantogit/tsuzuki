@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicat
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
+import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -246,7 +247,8 @@ class SearchIntegrations(
         val providers = registry.ratingsProviders()
         if (providers.isEmpty()) {
             val cleared = items.map { item ->
-                item.copy(
+                val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+                safeItem.copy(
                     score = null,
                     scores = emptyList(),
                     tsuzukiRating = null,
@@ -261,7 +263,8 @@ class SearchIntegrations(
         val publishMutex = Mutex()
 
         val preparedItems = items.map { item ->
-            item.withRatingScores(item.activeScores(activeProviderIds))
+            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
         preparedItems.forEachIndexed { index, prepared ->
             if (prepared != items[index]) {
@@ -306,6 +309,8 @@ class SearchIntegrations(
         configurationFingerprint: String,
         semaphore: Semaphore,
     ): CatalogItem = coroutineScope {
+        // A quarantined row must not acquire new crosswalks from rating enrichment.
+        if (item.hasIdentityConflict) return@coroutineScope item
         val existingScores = item.activeScores(activeProviderIds)
         val existingProviders = existingScores.map(CatalogScore::provider).toSet()
         val providersNeedingRating = providers.filterNot { provider ->

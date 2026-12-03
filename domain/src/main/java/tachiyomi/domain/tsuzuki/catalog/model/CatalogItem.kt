@@ -37,6 +37,8 @@ data class CatalogItem(
     val endDate: String? = null,
     val chapterCount: Int? = null,
     val volumeCount: Int? = null,
+    /** In-memory quarantine after contradictory verified mappings; never a canonical crosswalk. */
+    val hasIdentityConflict: Boolean = false,
 )
 
 /**
@@ -111,14 +113,25 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
         val conflicting = group.flatMap { it.identityKeys() }
             .groupBy({ it.first }, { it.second })
             .any { (_, ids) -> ids.distinct().size > 1 }
-        if (conflicting) {
+        if (conflicting || group.any { it.hasIdentityConflict }) {
             group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
-                mergeVerifiedCatalogGroup(nativeRows.map { it.copy(externalIds = emptyMap()) })
+                mergeVerifiedCatalogGroup(nativeRows.map { it.withQuarantinedIdentity() })
             }
         } else {
             listOf(mergeVerifiedCatalogGroup(group))
         }
     }
+}
+
+internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
+    val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
+    return copy(
+        externalIds = mapOf(provider to providerId),
+        score = nativeScores.firstOrNull(),
+        scores = nativeScores,
+        tsuzukiRating = null,
+        hasIdentityConflict = true,
+    )
 }
 
 private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
@@ -215,12 +228,24 @@ fun deduplicateCatalogItemsAcrossSections(
     val allItems = sections.flatten()
     if (allItems.isEmpty()) return sections
 
-    // Reuse the same conservative evidence rules as typed search. This only suppresses
-    // cross-provider candidates with matching titles and independent bibliographic support.
-    // Title-only matches remain visible; reuse typed search's corroboration threshold without inventing IDs.
-    val corroboratedItems = collapseCorroboratedSearchDuplicates(allItems)
+    // Inspect every raw row before presentation-only suppression can remove a conflicting bridge.
+    val initialMerged = mergeCatalogItemsByVerifiedIdentity(allItems)
+    val quarantinedIds = initialMerged.filter { it.hasIdentityConflict }
+        .map { it.provider to it.providerId }.toSet()
+    val safeSections = sections.map { section ->
+        section.map { item ->
+            if ((item.provider to item.providerId) in quarantinedIds) item.withQuarantinedIdentity() else item
+        }
+    }
+
+    // Repeated snapshots of the same native row are not independent competing works.
+    // Ignore rating-only differences, but keep any difference in bibliographic or identity evidence.
+    val evidenceRows = safeSections.flatten().distinctBy { item ->
+        item.copy(score = null, scores = emptyList(), tsuzukiRating = null)
+    }
+    val corroboratedItems = collapseCorroboratedSearchDuplicates(evidenceRows)
     val retainedSourceIds = corroboratedItems.map { it.provider to it.providerId }.toSet()
-    val eligibleSections = sections.map { section ->
+    val eligibleSections = safeSections.map { section ->
         section.filter { (it.provider to it.providerId) in retainedSourceIds }
     }
     val eligibleItems = eligibleSections.flatten()
@@ -228,7 +253,11 @@ fun deduplicateCatalogItemsAcrossSections(
 
     // Exact provider-published IDs also deduplicate sparse rows that lack enough metadata
     // for heuristic corroboration. The merge routine fails closed on contradictory mappings.
-    val merged = mergeCatalogItemsByVerifiedIdentity(eligibleItems)
+    val merged = if (eligibleItems.size == allItems.size) {
+        initialMerged
+    } else {
+        mergeCatalogItemsByVerifiedIdentity(eligibleItems)
+    }
     val groupByIdentity = buildMap<Pair<String, String>, Int> {
         merged.forEachIndexed { groupId, item ->
             item.identityKeys().forEach { key -> put(key, groupId) }
@@ -280,9 +309,11 @@ private val DISCOVER_FULL_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
-    externalIds.forEach { (providerId, externalId) ->
-        if (providerId.isNotBlank() && externalId.isNotBlank()) {
-            add(providerId to externalId)
+    if (!hasIdentityConflict) {
+        externalIds.forEach { (providerId, externalId) ->
+            if (providerId.isNotBlank() && externalId.isNotBlank()) {
+                add(providerId to externalId)
+            }
         }
     }
 }

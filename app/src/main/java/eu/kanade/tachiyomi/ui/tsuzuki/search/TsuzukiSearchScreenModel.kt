@@ -215,7 +215,8 @@ class TsuzukiSearchScreenModel(
                         val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
                             if (index !in candidates.indices) return@enrichRatingsProgressively
                             publicationGate.withLock {
-                                val identityChanged = candidates[index].externalIds != item.externalIds
+                                val identityChanged = candidates[index].externalIds != item.externalIds ||
+                                    candidates[index].hasIdentityConflict != item.hasIdentityConflict
                                 candidates[index] = item
                                 ratingsStarted = true
                                 if (identityChanged) {
@@ -373,6 +374,7 @@ class TsuzukiSearchScreenModel(
                             },
                         )
                         val identityChanged = previous.externalIds != updated.externalIds ||
+                            previous.hasIdentityConflict != updated.hasIdentityConflict ||
                             previous.title != updated.title ||
                             previous.titles != updated.titles ||
                             previous.format != updated.format ||
@@ -382,7 +384,13 @@ class TsuzukiSearchScreenModel(
                             previous.coverUrl != updated.coverUrl ||
                             previous.chapterCount != updated.chapterCount ||
                             previous.volumeCount != updated.volumeCount
-                        if (identityChanged) {
+                        // A conflict can be discovered across shelves while this raw row stays unmarked.
+                        // Never replace its quarantined visible projection with the raw rating update.
+                        val visibleConflict = snapshot.blocks.firstOrNull { it.kind == kind }?.items?.any {
+                            it.provider == updated.provider && it.providerId == updated.providerId &&
+                                it.hasIdentityConflict
+                        } == true
+                        if (identityChanged || visibleConflict) {
                             publishVisibleSnapshot()
                         } else {
                             val visible = updateVisibleDiscoverItem(snapshot, kind, updated)

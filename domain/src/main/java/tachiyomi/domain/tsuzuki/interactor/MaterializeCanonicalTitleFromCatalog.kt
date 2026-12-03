@@ -66,7 +66,7 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
             displayTitle = catalogItem.preferredDisplayTitle(),
             provider = catalogItem.provider,
             externalId = catalogItem.providerId,
-            externalIds = catalogItem.externalIds,
+            externalIds = if (catalogItem.hasIdentityConflict) emptyMap() else catalogItem.externalIds,
         )
         val now = clock()
         reportedChapterCountRepository?.upsert(

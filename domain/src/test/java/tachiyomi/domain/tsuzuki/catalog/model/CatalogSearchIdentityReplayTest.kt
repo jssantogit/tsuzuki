@@ -32,11 +32,53 @@ class CatalogSearchIdentityReplayTest {
             val base = mergeCatalogItemsByVerifiedIdentity(raw)
             base.map { it.provider to it.providerId } shouldBe expected
             base.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+            base.all { it.hasIdentityConflict } shouldBe true
 
             collapseCorroboratedSearchDuplicates(base).map { it.provider to it.providerId } shouldBe expected
             applySearchDuplicateEvidence(base, emptyMap(), collapse = true)
                 .map { it.provider to it.providerId } shouldBe expected
         }
+    }
+
+    @Test
+    fun `quarantined row cannot recover a conflicting crosswalk on a subsequent merge`() {
+        val base = mergeCatalogItemsByVerifiedIdentity(listOf(original, peer))
+        val late = base.first().copy(externalIds = mapOf("bangumi" to "fixture-b"))
+        val result = mergeCatalogItemsByVerifiedIdentity(listOf(late, base.last()))
+        result shouldBe base
+        result.all { it.hasIdentityConflict } shouldBe true
+    }
+
+    @Test
+    fun `unconnected clean identity group is not contaminated by conflict`() {
+        val cleanA = original.copy(providerId = "independent-k", externalIds = mapOf("mal" to "303"))
+        val cleanB = peer.copy(
+            providerId = "independent-b",
+            externalIds = mapOf("kitsu" to "independent-k", "mal" to "303"),
+        )
+        val result = mergeCatalogItemsByVerifiedIdentity(listOf(original, peer, cleanA, cleanB))
+        result.size shouldBe 3
+        result.take(2).all { it.hasIdentityConflict } shouldBe true
+        result.last().hasIdentityConflict shouldBe false
+        result.last().externalIds["mal"] shouldBe "303"
+    }
+
+    @Test
+    fun `discover normalizes repeated snapshots that differ only in rating`() {
+        val first = original.copy(externalIds = emptyMap())
+        val second = peer.copy(externalIds = emptyMap())
+        val rated = first.copy(score = CatalogScore("kitsu", 8.0), scores = listOf(CatalogScore("kitsu", 8.0)))
+        val result = deduplicateCatalogItemsAcrossSections(listOf(listOf(first), listOf(second), listOf(rated)))
+        result.flatten().size shouldBe 1
+        result.flatten().single().scores.single().value shouldBe 8.0
+    }
+
+    @Test
+    fun `discover keeps known identity conflict before heuristic suppression`() {
+        val result = deduplicateCatalogItemsAcrossSections(listOf(listOf(original), listOf(peer)))
+        result.flatten().size shouldBe 2
+        result.flatten().all { it.hasIdentityConflict } shouldBe true
+        result.flatten().all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
     }
 
     @Test
