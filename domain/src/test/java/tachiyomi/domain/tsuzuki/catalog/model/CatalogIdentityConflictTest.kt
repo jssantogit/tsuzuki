@@ -72,6 +72,10 @@ class CatalogIdentityConflictTest {
         result.externalIds shouldBe mapOf("mal" to "1", "kitsu" to "2", "anilist" to "3")
         result.tagEvidence.toSet() shouldBe setOf(tag1, tag2)
         result.titleEvidence.map { it.provider }.toSet() shouldBe setOf("mal", "kitsu", "anilist")
+        result.identityEvidence.toSet() shouldBe setOf(
+            CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
+            CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
+        )
     }
 
     @Test
@@ -98,6 +102,12 @@ class CatalogIdentityConflictTest {
         quarantinedMal.titles shouldBe mapOf("en" to "Native English")
         quarantinedMal.titleEvidence.all { it.provider == "mal" && it.providerWorkId == "1" } shouldBe true
         quarantinedMal.externalIds shouldBe emptyMap()
+        quarantinedMal.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
+        val quarantinedAniList = result.single { it.provider == "anilist" }
+        quarantinedAniList.identityEvidence.toSet() shouldBe setOf(
+            CatalogIdentityEvidence("anilist", "3", "kitsu", "2"),
+            CatalogIdentityEvidence("anilist", "3", "mal", "9"),
+        )
     }
 
     @Test
