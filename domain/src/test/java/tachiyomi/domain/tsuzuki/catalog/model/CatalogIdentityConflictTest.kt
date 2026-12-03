@@ -246,8 +246,13 @@ class CatalogIdentityConflictTest {
             identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1")),
         )
 
-        mergeCatalogItemsByVerifiedIdentity(listOf(mergedProjection)).single().identityEvidence shouldBe
-            listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
+        mergedProjection.safeExternalIdsOrNull() shouldBe null
+
+        val result = mergeCatalogItemsByVerifiedIdentity(listOf(mergedProjection)).single()
+        result.identityConflict shouldBe true
+        result.externalIds shouldBe emptyMap()
+        result.safeExternalIdsOrNull() shouldBe null
+        result.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
     }
 
     @Test
