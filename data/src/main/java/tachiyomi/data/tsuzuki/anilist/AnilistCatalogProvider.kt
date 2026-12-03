@@ -1,0 +1,418 @@
+package tachiyomi.data.tsuzuki.anilist
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoSet
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import dev.zacsweers.metro.binding
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import tachiyomi.data.tsuzuki.anilist.client.AnilistGraphqlClient
+import tachiyomi.data.tsuzuki.anilist.dto.AnilistFuzzyDateDto
+import tachiyomi.data.tsuzuki.anilist.dto.AnilistMediaDto
+import tachiyomi.data.tsuzuki.anilist.dto.AnilistPageDto
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.MetadataProvider
+import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
+
+@Inject
+@SingleIn(AppScope::class)
+@ContributesIntoSet(AppScope::class, binding = binding<SearchProvider>())
+@ContributesIntoSet(AppScope::class, binding = binding<DiscoveryProvider>())
+@ContributesIntoSet(AppScope::class, binding = binding<MetadataProvider>())
+@ContributesIntoSet(AppScope::class, binding = binding<RatingsProvider>())
+class AnilistCatalogProvider(
+    private val client: AnilistGraphqlClient,
+    private val json: Json,
+) : SearchProvider, DiscoveryProvider, MetadataProvider, RatingsProvider {
+
+    override val integrationId = IntegrationId(PROVIDER_ID)
+
+    override suspend fun search(query: CatalogQuery): Result<CatalogPage> = page(
+        search = query.query,
+        sort = query.sort.toAnilistSort(),
+        offset = query.offset,
+        limit = query.limit,
+        genres = query.genres,
+        status = query.status,
+        format = query.format,
+    )
+
+    override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> = page(
+        sort = "TRENDING_DESC",
+        offset = offset,
+        limit = limit,
+    )
+
+    override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> = page(
+        sort = "POPULARITY_DESC",
+        offset = offset,
+        limit = limit,
+    )
+
+    override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> = page(
+        sort = "UPDATED_AT_DESC",
+        offset = offset,
+        limit = limit,
+    )
+
+    override suspend fun topRated(offset: Int, limit: Int): Result<CatalogPage> = page(
+        sort = "SCORE_DESC",
+        offset = offset,
+        limit = limit,
+    )
+
+    override suspend fun favorites(offset: Int, limit: Int): Result<CatalogPage> = page(
+        sort = "FAVOURITES_DESC",
+        offset = offset,
+        limit = limit,
+    )
+
+    override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+        val id = externalId.toIntOrNull()?.takeIf { it > 0 }
+            ?: return Result.failure(CatalogError.ItemNotFound(externalId))
+        return client.execute(DETAIL_QUERY, buildJsonObject { put("id", id) })
+            .mapMedia { data ->
+                val media = data["Media"]?.jsonObject?.let(json::decodeFromJsonElement<AnilistMediaDto>)
+                    ?: throw CatalogError.ItemNotFound(externalId)
+                AnilistCatalogProjector.project(media.toObservation()).item
+            }
+    }
+
+    override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+        getDetails(externalId).map { item ->
+            item.score?.let { score ->
+                listOf(
+                    ExternalRating(
+                        providerId = PROVIDER_ID,
+                        label = DISPLAY_NAME,
+                        value = score.value,
+                        scaleMax = score.maxValue,
+                        voteCount = score.voteCount,
+                    ),
+                )
+            }.orEmpty()
+        }
+
+    private suspend fun page(
+        search: String? = null,
+        sort: String,
+        offset: Int,
+        limit: Int,
+        genres: List<String> = emptyList(),
+        status: CatalogItemStatus? = null,
+        format: CatalogItemFormat? = null,
+    ): Result<CatalogPage> {
+        val safeLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
+        val safeOffset = offset.coerceAtLeast(0)
+        if (safeOffset % safeLimit != 0) {
+            return Result.failure(
+                CatalogError.ProviderUnavailable("AniList pagination requires page-aligned offsets"),
+            )
+        }
+        val pageNumber = safeOffset / safeLimit + 1
+        if (pageNumber > MAX_PAGE_NUMBER) {
+            return Result.success(CatalogPage(items = emptyList(), hasNextPage = false))
+        }
+
+        val variables = buildJsonObject {
+            put("page", pageNumber)
+            put("perPage", safeLimit)
+            search?.trim()?.takeIf(String::isNotBlank)?.let { put("search", it) }
+            put("sort", buildJsonArray { add(sort) })
+            genres.map(String::trim).filter(String::isNotBlank).distinct().takeIf { it.isNotEmpty() }
+                ?.let { values -> put("genres", buildJsonArray { values.forEach(::add) }) }
+            status?.toAnilistStatus()?.let { put("status", it) }
+            format?.toAnilistFilter()?.let { filter ->
+                filter.format?.let { put("format", it) }
+                filter.countryOfOrigin?.let { put("countryOfOrigin", it) }
+            }
+        }
+
+        return client.execute(PAGE_QUERY, variables).mapMedia { data ->
+            val pageElement = data["Page"]?.jsonObject
+                ?: throw SerializationException("AniList response did not contain Page")
+            val result = json.decodeFromJsonElement<AnilistPageDto>(pageElement)
+            val currentPage = result.pageInfo?.currentPage
+                ?: throw SerializationException("AniList response did not contain currentPage")
+            val hasNextPage = result.pageInfo.hasNextPage
+                ?: throw SerializationException("AniList response did not contain hasNextPage")
+            require(currentPage == pageNumber) { "AniList returned an unexpected page number" }
+
+            val projected = AnilistCatalogProjector.projectPage(result.media.map(AnilistMediaDto::toObservation))
+            CatalogPage(
+                items = projected.map { it.item },
+                hasNextPage = hasNextPage && pageNumber * safeLimit < MAX_PAGE_DEPTH,
+                // AniList documents PageInfo.total as potentially inaccurate; do not expose it as a contract.
+                totalCount = null,
+            )
+        }
+    }
+
+    private fun AnilistMediaDto.toObservation(): AnilistMediaObservation {
+        val title = title
+        val staff = staff?.edges.orEmpty().mapNotNull { edge ->
+            val name = edge.node?.name?.full?.trim()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            edge.role.orEmpty().lowercase() to name
+        }
+        return AnilistMediaObservation(
+            id = id,
+            type = type,
+            format = format,
+            romaji = title?.romaji,
+            english = title?.english,
+            nativeTitle = title?.native,
+            countryOfOrigin = countryOfOrigin,
+            status = status,
+            idMal = idMal,
+            averageScore = averageScore,
+            popularity = popularity,
+            favourites = favourites,
+            chapterCount = chapters,
+            volumeCount = volumes,
+            genres = genres,
+            tags = tags.map { tag ->
+                AnilistTagObservation(
+                    id = tag.id,
+                    name = tag.name,
+                    rank = tag.rank,
+                    isMediaSpoiler = tag.isMediaSpoiler,
+                    category = tag.category,
+                    isGeneralSpoiler = tag.isGeneralSpoiler,
+                    isAdult = tag.isAdult,
+                )
+            },
+            synopsis = description,
+            coverUrl = coverImage?.extraLarge ?: coverImage?.large ?: coverImage?.medium,
+            bannerUrl = bannerImage,
+            authors = staff.filter { (role, _) ->
+                "story" in role || "author" in role || "original creator" in role
+            }.map { it.second }.distinct(),
+            artists = staff.filter { (role, _) ->
+                "art" in role || "illustration" in role
+            }.map { it.second }.distinct(),
+            startDate = startDate.toCatalogDate(),
+            endDate = endDate.toCatalogDate(),
+        )
+    }
+
+    private fun AnilistFuzzyDateDto?.toCatalogDate(): String? {
+        if (this == null || year == null) return null
+        return when {
+            month == null -> year.toString()
+            day == null -> "%04d-%02d".format(year, month)
+            else -> "%04d-%02d-%02d".format(year, month, day)
+        }
+    }
+
+    private fun CatalogSort.toAnilistSort(): String = when (this) {
+        CatalogSort.POPULARITY_DESC -> "POPULARITY_DESC"
+        CatalogSort.POPULARITY_ASC -> "POPULARITY"
+        CatalogSort.RATING_DESC -> "SCORE_DESC"
+        CatalogSort.RATING_ASC -> "SCORE"
+        CatalogSort.UPDATED_DESC -> "UPDATED_AT_DESC"
+        CatalogSort.RELEVANCE -> "SEARCH_MATCH"
+    }
+
+    private fun CatalogItemStatus.toAnilistStatus(): String? = when (this) {
+        CatalogItemStatus.ONGOING -> "RELEASING"
+        CatalogItemStatus.COMPLETED -> "FINISHED"
+        CatalogItemStatus.CANCELLED -> "CANCELLED"
+        CatalogItemStatus.ON_HIATUS -> "HIATUS"
+        CatalogItemStatus.UNKNOWN -> null
+    }
+
+    private fun CatalogItemFormat.toAnilistFilter(): AnilistFormatFilter? = when (this) {
+        CatalogItemFormat.MANGA -> AnilistFormatFilter(format = "MANGA")
+        CatalogItemFormat.NOVEL -> AnilistFormatFilter(format = "NOVEL")
+        CatalogItemFormat.ONE_SHOT -> AnilistFormatFilter(format = "ONE_SHOT")
+        CatalogItemFormat.MANHWA -> AnilistFormatFilter(format = "MANGA", countryOfOrigin = "KR")
+        CatalogItemFormat.MANHUA -> AnilistFormatFilter(format = "MANGA", countryOfOrigin = "CN")
+        CatalogItemFormat.DOUJIN,
+        CatalogItemFormat.WEBTOON,
+        CatalogItemFormat.UNKNOWN,
+        -> null
+    }
+
+    private data class AnilistFormatFilter(
+        val format: String,
+        val countryOfOrigin: String? = null,
+    )
+
+    private inline fun <T> Result<JsonObject>.mapMedia(transform: (JsonObject) -> T): Result<T> =
+        fold(
+            onSuccess = { data ->
+                try {
+                    Result.success(transform(data))
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: CatalogError) {
+                    Result.failure(error)
+                } catch (error: Exception) {
+                    Result.failure(CatalogError.SerializationError(error))
+                }
+            },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                Result.failure(error)
+            },
+        )
+
+    companion object {
+        const val PROVIDER_ID = "anilist"
+        const val DISPLAY_NAME = "AniList"
+
+        private const val MAX_PAGE_SIZE = 25
+        private const val MAX_PAGE_DEPTH = 5_000
+        private const val MAX_PAGE_NUMBER = MAX_PAGE_DEPTH / MAX_PAGE_SIZE
+
+        private const val PAGE_QUERY = """
+            query MangaCatalogPage(
+                $page: Int!,
+                $perPage: Int!,
+                $search: String,
+                $sort: [MediaSort],
+                $genres: [String],
+                $status: MediaStatus,
+                $format: MediaFormat,
+                $countryOfOrigin: CountryCode
+            ) {
+                Page(page: $page, perPage: $perPage) {
+                    pageInfo { currentPage hasNextPage }
+                    media(
+                        type: MANGA,
+                        search: $search,
+                        sort: $sort,
+                        genre_in: $genres,
+                        status: $status,
+                        format: $format,
+                        countryOfOrigin: $countryOfOrigin
+                    ) {
+                        id
+                        idMal
+                        type
+                        format
+                        countryOfOrigin
+                        status
+                        title { romaji english native }
+                        description(asHtml: false)
+                        coverImage { extraLarge large medium }
+                        bannerImage
+                        startDate { year month day }
+                        endDate { year month day }
+                        averageScore
+                        popularity
+                        favourites
+                        chapters
+                        volumes
+                        genres
+                        tags {
+                            id
+                            name
+                            rank
+                            isMediaSpoiler
+                            isGeneralSpoiler
+                            isAdult
+                            category
+                        }
+                        staff(page: 1, perPage: 25) {
+                            edges {
+                                role
+                                node { id name { full } }
+                            }
+                        }
+                    }
+                }
+            }
+        """
+
+        private const val DETAIL_QUERY = """
+            query MangaCatalogDetails($id: Int!) {
+                Media(id: $id, type: MANGA) {
+                    id
+                    idMal
+                    type
+                    format
+                    countryOfOrigin
+                    status
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
+                        }
+                    }
+                    relations {
+                        edges {
+                            relationType(version: 3)
+                            node {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                    recommendations(sort: RATING_DESC, page: 1, perPage: 20) {
+                        nodes {
+                            rating
+                            mediaRecommendation {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
