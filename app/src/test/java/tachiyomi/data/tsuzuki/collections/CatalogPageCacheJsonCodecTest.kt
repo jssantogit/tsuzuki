@@ -36,7 +36,7 @@ class CatalogPageCacheJsonCodecTest {
                     ),
                     genres = listOf("Action"),
                     tags = listOf("Adventure"),
-                    tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false)),
+                    tagEvidence = listOf(CatalogTagEvidence("kitsu", "42", "t1", "Adventure", 0, false, "Theme", false, false)),
                     externalIds = mapOf("mal" to "13"),
                     identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "42", "mal", "13")),
                     titleEvidence = listOf(CatalogTitleEvidence("kitsu", "42", "en", "Title")),
