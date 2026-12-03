@@ -43,6 +43,7 @@ fun IntegrationBrandIcon(
 @DrawableRes
 internal fun integrationBrandDrawable(providerId: String): Int? = when (providerId.lowercase()) {
     "tsuzuki" -> R.drawable.ic_mihon
+    "anilist" -> R.drawable.brand_anilist
     "mal" -> R.drawable.brand_myanimelist
     "kitsu" -> R.drawable.brand_kitsu
     "mangaupdates" -> R.drawable.brand_mangaupdates
@@ -55,6 +56,7 @@ internal fun integrationBrandDrawable(providerId: String): Int? = when (provider
 
 internal fun integrationDisplayName(providerId: String): String = when (providerId.lowercase()) {
     "tsuzuki" -> "Tsuzuki"
+    "anilist" -> "AniList"
     "mal" -> "MyAnimeList"
     "kitsu" -> "Kitsu"
     "mangaupdates" -> "MangaUpdates"
