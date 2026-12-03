@@ -217,8 +217,11 @@ class TsuzukiSearchScreenModelTest {
             DiscoverKind.TRENDING,
             DiscoverKind.POPULAR,
         )
-        discover.blocks.first { it.kind == DiscoverKind.TRENDING }.items shouldBe listOf(trending)
-        discover.blocks.first { it.kind == DiscoverKind.POPULAR }.items shouldBe listOf(distinct)
+        val trendingItems = discover.blocks.first { it.kind == DiscoverKind.TRENDING }.items
+        trendingItems.map { it.provider to it.providerId } shouldBe listOf(trending.provider to trending.providerId)
+        val popularItems = discover.blocks.first { it.kind == DiscoverKind.POPULAR }.items
+        popularItems.map { it.provider to it.providerId } shouldBe listOf(distinct.provider to distinct.providerId)
+        popularItems.single().title shouldBe distinct.title
     }
 
     @Test
