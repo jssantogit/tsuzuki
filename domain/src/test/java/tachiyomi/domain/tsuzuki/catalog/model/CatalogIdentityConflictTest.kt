@@ -108,15 +108,20 @@ class CatalogIdentityConflictTest {
             titles = mapOf("en" to "Native English"),
             tagEvidence = listOf(malTag),
             score = CatalogScore("mal", 85.0, 100.0),
+            format = CatalogItemFormat.UNKNOWN,
+            country = null,
         )
         val kitsu = row("kitsu", "2", mapOf("mal" to "1")).copy(
             titles = mapOf("ja" to "Kitsu Japanese"),
             tagEvidence = listOf(kitsuTag),
             score = CatalogScore("kitsu", 90.0, 100.0),
+            format = CatalogItemFormat.MANHWA,
+            country = "KR",
         )
         val previouslyMerged = mergeCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).single()
         previouslyMerged.titles["source:kitsu"] shouldBe "kitsu:2"
         previouslyMerged.titleEvidence.map { it.provider }.toSet() shouldBe setOf("mal", "kitsu")
+        previouslyMerged.format shouldBe CatalogItemFormat.MANHWA
 
         val conflictingAniList = row(
             "anilist",
@@ -133,6 +138,8 @@ class CatalogIdentityConflictTest {
         val quarantinedMal = result.single { it.provider == "mal" }
         quarantinedMal.identityConflict shouldBe true
         quarantinedMal.title shouldBe "mal:1"
+        quarantinedMal.format shouldBe CatalogItemFormat.UNKNOWN
+        quarantinedMal.country shouldBe null
         quarantinedMal.titles shouldBe mapOf("en" to "Native English")
         quarantinedMal.titleEvidence.all { it.provider == "mal" && it.providerWorkId == "1" } shouldBe true
         quarantinedMal.externalIds shouldBe emptyMap()
