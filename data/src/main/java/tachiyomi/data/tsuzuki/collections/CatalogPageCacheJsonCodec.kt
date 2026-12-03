@@ -156,12 +156,22 @@ object CatalogPageCacheJsonCodec {
         val isSpoiler: Boolean? = null,
     ) {
         fun toDomain(): CatalogTagEvidence = CatalogTagEvidence(
-            provider, providerWorkId, providerTagId, label, relevance, isSpoiler,
+            provider = provider,
+            providerWorkId = providerWorkId,
+            providerTagId = providerTagId,
+            label = label,
+            relevance = relevance,
+            isSpoiler = isSpoiler,
         )
 
         companion object {
             fun fromDomain(tag: CatalogTagEvidence): CacheTagEvidence = CacheTagEvidence(
-                tag.provider, tag.providerWorkId, tag.providerTagId, tag.label, tag.relevance, tag.isSpoiler,
+                provider = tag.provider,
+                providerWorkId = tag.providerWorkId,
+                providerTagId = tag.providerTagId,
+                label = tag.label,
+                relevance = tag.relevance,
+                isSpoiler = tag.isSpoiler,
             )
         }
     }
