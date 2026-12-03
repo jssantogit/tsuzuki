@@ -8,12 +8,12 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider

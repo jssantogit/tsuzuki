@@ -435,7 +435,7 @@ def reject_incomplete_exact_source_rows(log, collect):
         "catalogVerdicts": "MANGAALL_CATALOG_VERDICT",
     }
     mismatched = sum(
-        log.count(marker + "|") != len(collect[key])
+        log.count(marker + "|") != len(collect.get(key, []))
         for key, marker in markers.items()
     )
     if mismatched:

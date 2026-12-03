@@ -15,6 +15,7 @@ from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
     collect_acquisition, collect_lookup_failures, collect_option_rejections,
     collect_reader_failures, collect_required_credits, collect_catalog_search_failures,
+    collect_catalog_verdicts,
     collect_evidence_ranges, collect_ranges, exact_mangadex_isolation,
     reject_incomplete_exact_source_rows, write_exact_collect_diagnostics,
     exact_provider_access_stop_observed,
@@ -258,7 +259,7 @@ def invoke(phase,preflight,inventory=None,*,checkpoint=None):
         "-e","class",TEST,RUNNER]
     try:
         result=adb(*args,timeout=1850,check=False)
-        raw=result.stdout
+        raw=(result.stdout or "") + "\n" + (result.stderr or "")
         ok=result.returncode==0 and "INSTRUMENTATION_CODE: -1" in raw and "OK (1 test)" in raw
     except subprocess.SubprocessError:
         raw,ok="",False
@@ -273,6 +274,7 @@ def invoke(phase,preflight,inventory=None,*,checkpoint=None):
         parsed["lookupFailures"]=collect_lookup_failures(raw,SHARD,INDICES)
         parsed["chapterFailures"]=collect_lookup_failures(raw,SHARD,INDICES,chapter=True)
         parsed["catalogSearchFailures"]=collect_catalog_search_failures(raw,SHARD,INDICES)
+        parsed["catalogVerdicts"]=collect_catalog_verdicts(raw,SHARD,INDICES)
         parsed["requiredCredits"]=collect_required_credits(raw,SHARD,INDICES)
         parsed["ranges"]=collect_ranges(raw,SHARD,INDICES)
         parsed["evidenceRanges"]=collect_evidence_ranges(raw,SHARD,INDICES)
@@ -353,7 +355,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(json.loads(checkpoint.read_bytes()), {
                 "caseId": CASE, "facet": FACET, "phase": "COLLECT",
                 "diagnosticsOnly": True, "processOk": False,
-                "lookupFailures": [], "catalogSearchFailures": [],
+                "lookupFailures": [], "catalogSearchFailures": [], "catalogVerdicts": [],
                 "chapterFailures": [{"index": INDEX, "source": "MANGADEX",
                     "code": "PERMISSION_DENIED", "category": "HTTP", "http": 403, "count": 1}],
             })
