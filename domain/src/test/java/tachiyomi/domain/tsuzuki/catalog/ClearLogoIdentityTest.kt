@@ -75,6 +75,22 @@ class ClearLogoIdentityTest {
     }
 
     @Test
+    fun `case-sensitive provider identifiers are canonicalized before matching`() {
+        CatalogTitleIdentity(
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf(
+                "comicwalker" to "kdcw_ks01000004010000_68",
+                "dlsite" to "rj01144225",
+                "mediaartsdb" to "m12345",
+            ),
+        ).clearLogoIdentifiers() shouldBe listOf(
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P11501", "KDCW_KS01000004010000_68"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P14042", "RJ01144225"),
+            tachiyomi.domain.tsuzuki.catalog.model.ClearLogoExternalId("P7886", "M12345"),
+        )
+    }
+
+    @Test
     fun `contradictory ids from the same provider reject the identity`() {
         CatalogTitleIdentity(
             format = CatalogItemFormat.MANGA,

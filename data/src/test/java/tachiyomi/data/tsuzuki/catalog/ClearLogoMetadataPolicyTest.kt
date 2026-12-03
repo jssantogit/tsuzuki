@@ -26,7 +26,7 @@ class ClearLogoMetadataPolicyTest {
     }
 
     @Test
-    fun `manga descriptions or categories are required and anime-only logos are rejected`() {
+    fun `anime-only logos are rejected when Commons metadata identifies them as anime` {
         ClearLogoMetadataPolicy.isNotAnimeOnly("The logo of a Japanese manga series", emptyList()) shouldBe true
         ClearLogoMetadataPolicy.isNotAnimeOnly("", listOf("Category:1999 manga logos")) shouldBe true
         ClearLogoMetadataPolicy.isNotAnimeOnly(
@@ -38,6 +38,12 @@ class ClearLogoMetadataPolicyTest {
             listOf("Category:1999 manga logos"),
         ) shouldBe true
         ClearLogoMetadataPolicy.isNotAnimeOnly("", emptyList()) shouldBe true
+    }
+
+    @Test
+    fun `Commons HTML attribution is normalized without leaking escaped markup`() {
+        ClearLogoMetadataPolicy.plainText("<span>Artist &quot;Name&quot;</span> &amp; Studio") shouldBe
+            "Artist \"Name\" & Studio"
     }
 
     @Test
