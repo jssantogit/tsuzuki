@@ -133,6 +133,12 @@ class ClearLogoRepositoryImpl(
             }
         }
         val fileTitles = (searchedLogos + directLogos).distinct().take(MAX_LOGO_CANDIDATES)
+        Log.d(
+            TAG,
+            "ClearLogo discovery for " + wikidataId + ": labels=" + labels.size +
+                ", Commons search candidates=" + searchedLogos.size +
+                ", direct P154 candidates=" + directLogos.size,
+        )
         if (fileTitles.isEmpty()) {
             Log.w(TAG, "ClearLogo stopped: Wikidata item " + wikidataId + " has no direct or discoverable Commons logo")
             return null
