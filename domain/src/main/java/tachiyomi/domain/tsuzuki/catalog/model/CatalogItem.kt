@@ -137,12 +137,13 @@ fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
  * Never guess a transliteration from Japanese/Chinese/Korean script or a translated title.
  */
 fun CatalogItem.preferredDisplayTitle(): String {
+    val safeExternalIds = safeExternalIdsOrNull()
     val hasUnattributedMergedAliases = titleEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") }
     val displayTitles = when {
-        safeExternalIdsOrNull() == null && titleEvidence.isNotEmpty() -> titleEvidence.filter {
+        safeExternalIds == null && titleEvidence.isNotEmpty() -> titleEvidence.filter {
             it.provider == provider && it.providerWorkId == providerId && it.sourceKey != "primary"
         }.associate { it.sourceKey to it.value }
-        hasUnattributedMergedAliases -> emptyMap()
+        safeExternalIds == null || hasUnattributedMergedAliases -> emptyMap()
         else -> titles
     }
     val normalized = displayTitles.entries
