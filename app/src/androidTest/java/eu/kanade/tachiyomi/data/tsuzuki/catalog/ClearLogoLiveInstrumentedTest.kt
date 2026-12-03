@@ -120,5 +120,6 @@ class ClearLogoLiveInstrumentedTest {
             assertTrue("Appearance preference restoration must be durable", restored)
         }
         assertTrue("Appearance preference is restored for subsequent tests", preference.get())
+        println("CLEARLOGO_PREFERENCE_RESTORED value=${preference.get()}")
     }
 }
