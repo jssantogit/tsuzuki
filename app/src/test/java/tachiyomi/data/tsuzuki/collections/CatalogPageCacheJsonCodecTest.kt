@@ -67,6 +67,7 @@ class CatalogPageCacheJsonCodecTest {
             CatalogPageCacheJsonCodec.decode(encoded)
         }
     }
+
     @Test
     fun `legacy v2 cache has unknown tag weights and no conflict marker`() {
         val page = CatalogPage(listOf(CatalogItem("kitsu", "42", "Title")), false)
@@ -74,6 +75,7 @@ class CatalogPageCacheJsonCodecTest {
             .replaceFirst("\"schemaVersion\":3", "\"schemaVersion\":2")
             .replace(",\"tagEvidence\":[]", "")
             .replace(",\"identityConflict\":false", "")
+            .replace(",\"titleEvidence\":[]", "")
         CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
     }
 }
