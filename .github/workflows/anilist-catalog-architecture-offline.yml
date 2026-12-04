@@ -72,16 +72,16 @@ jobs:
                   assert all(int(r.get('failures',0))==int(r.get('errors',0))==0 for r in matches)
           required_methods = {
               'CatalogRetentionRepositoryBoundaryTest': [
-                  'legacyAniListObservationsArePhysicallyPurgedBeforeRepositoryReadsReturn',
-                  'aniListObservationsCannotBeReinsertedThroughRepositoryBoundaries',
-                  'independentObservationsSurviveGlobalRetentionCleanup',
+                  'legacyAniListObservationsRemainReadableThroughAllRepositoryBoundaries',
+                  'aniListObservationsCanBeInsertedThroughRepositoryBoundaries',
+                  'independentAndAniListObservationsCoexistWithSourceProvenance',
               ],
               'CanonicalMetadataSnapshotRepositoryImplTest': [
-                  'legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead',
+                  'legacyAniListSnapshotsRemainReadableAcrossAllRepositoryPaths',
                   'staleRetentionDeletionCannotRemoveIndependentReplacement',
               ],
               'PersistentCatalogCacheStoreRetentionTest': [
-                  'legacyAniListAndMixedRowsArePurgedGloballyOnFirstCacheAccess',
+                  'first cache access preserves AniList and independent provider rows',
               ],
               'CanonicalTitleRepositoryIdentitySafetyTest': [
                   'displayTitleUpdateIsCompareAndSetAndPreservesCanonicalIdentity',
