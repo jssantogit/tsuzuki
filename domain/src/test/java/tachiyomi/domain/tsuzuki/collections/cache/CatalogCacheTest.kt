@@ -185,15 +185,15 @@ class CatalogCacheTest {
     }
 
     @Test
-    fun `persistent retention rejects native AniList keys including empty pages`() {
+    fun `persistent retention allows native AniList keys including empty pages`() {
         val aniListKey = key().copy(providerId = "anilist")
-        aniListKey.allowsPersistentPage() shouldBe false
-        aniListKey.allowsPersistentPage(page.copy(items = emptyList())) shouldBe false
+        aniListKey.allowsPersistentPage() shouldBe true
+        aniListKey.allowsPersistentPage(page.copy(items = emptyList())) shouldBe true
         key().allowsPersistentPage(page) shouldBe true
     }
 
     @Test
-    fun `persistent retention rejects AniList evidence hidden in a mixed page`() {
+    fun `persistent retention preserves AniList evidence hidden in a mixed page`() {
         val native = page.items.single()
         val affected = listOf(
             native.copy(provider = "anilist"),
@@ -209,12 +209,18 @@ class CatalogCacheTest {
             native.copy(tsuzukiRating = TsuzukiRating(7.0, listOf(TsuzukiRatingSource("anilist", 70.0, 100.0)))),
         )
         affected.forEach { item ->
-            key().allowsPersistentPage(page.copy(items = listOf(native, item))) shouldBe false
+            key().allowsPersistentPage(page.copy(items = listOf(native, item))) shouldBe true
         }
     }
 
     @Test
-    fun `independent target crosswalk is not treated as AniList source content`() {
+    fun `persistent retention still rejects malformed catalog identity`() {
+        val invalid = page.items.single().copy(providerId = "")
+        key().allowsPersistentPage(page.copy(items = listOf(invalid))) shouldBe false
+    }
+
+    @Test
+    fun `independent target crosswalk is preserved with AniList source provenance`() {
         val native = page.items.single().copy(
             externalIds = mapOf("anilist" to "2"),
             identityEvidence = listOf(CatalogIdentityEvidence("fake", "1", "anilist", "2")),
