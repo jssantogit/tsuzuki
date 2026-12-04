@@ -27,9 +27,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -109,44 +111,77 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     fun globalWorkCardRadiusPreferenceUpdatesOnlyWorkCardShape() = withHost { activity ->
         val preference = activity.appGraph.uiPreferences.workCardCornerRadius
         val previous = preference.get()
+        val observedShapes = AtomicReference<List<Shape>>(emptyList())
         try {
-            for (radius in listOf(0, 4, 8, 12, 16)) {
-                instrumentation.runOnMainSync {
-                    preference.set(radius)
-                    activity.setValidationContent(sceneId = "global-work-card-radius-$radius") {
-                        TachiyomiTheme {
-                            val expectedShape = RoundedCornerShape(radius.dp)
-                            Column {
-                                Text(
-                                    (DefaultSkinShape.WorkCard == expectedShape).toString(),
-                                    Modifier.testTag("work-card-radius"),
-                                )
-                                Text(
-                                    (DefaultSkinShape.Card == RoundedCornerShape(18.dp)).toString(),
-                                    Modifier.testTag("default-skin-card-radius"),
-                                )
-                                Text(
-                                    (DefaultSkinShape.Control == RoundedCornerShape(14.dp)).toString(),
-                                    Modifier.testTag("default-skin-control-radius"),
-                                )
-                                Text(
-                                    (CardDefaults.shape == MaterialTheme.shapes.medium).toString(),
-                                    Modifier.testTag("material-card-radius"),
-                                )
-                            }
+            instrumentation.runOnMainSync {
+                preference.set(12)
+                activity.setValidationContent(sceneId = "global-work-card-radius-interaction") {
+                    TachiyomiTheme {
+                        val shapes = listOf(
+                            DefaultSkinShape.WorkCard,
+                            DefaultSkinShape.Card,
+                            DefaultSkinShape.Control,
+                            CardDefaults.shape,
+                            MaterialTheme.shapes.medium,
+                        )
+                        SideEffect { observedShapes.set(shapes) }
+                        Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
+                            SettingsAppearanceScreen.Content()
                         }
                     }
                 }
-                val nodes = awaitSemantics(activity) { snapshot ->
-                    snapshot.any { it.tag == "work-card-radius" && it.text == listOf("true") } &&
-                        snapshot.any { it.tag == "default-skin-card-radius" && it.text == listOf("true") } &&
-                        snapshot.any { it.tag == "default-skin-control-radius" && it.text == listOf("true") } &&
-                        snapshot.any { it.tag == "material-card-radius" && it.text == listOf("true") }
+            }
+            awaitSemantics(activity) { snapshot ->
+                snapshot.any { it.tag == "appearance_theme_mode" } &&
+                    observedShapes.get().size == 5
+            }
+            val initialShapes = observedShapes.get()
+            assertEquals(RoundedCornerShape(12.dp), initialShapes[0])
+            assertEquals(RoundedCornerShape(18.dp), initialShapes[1])
+            assertEquals(RoundedCornerShape(14.dp), initialShapes[2])
+            assertEquals(initialShapes[3], initialShapes[4])
+            val sceneGeneration = activity.validationSceneGeneration
+            val location = screenLocation(activity)
+            val centerX = location[0] + activity.composeView.width / 2
+            val device = UiDevice.getInstance(instrumentation)
+            device.swipe(
+                centerX,
+                location[1] + (activity.composeView.height * 0.90f).toInt(),
+                centerX,
+                location[1] + (activity.composeView.height * 0.10f).toInt(),
+                16,
+            )
+            val radii = listOf(0, 4, 8, 12, 16)
+            fun radiusOptions(nodes: List<NodeSnapshot>): List<NodeSnapshot> =
+                nodes.filter { node -> radii.any { node.tag == "appearance_work_card_radius_$it" } }
+            var nodes = awaitSemantics(activity) { snapshot ->
+                radiusOptions(snapshot).size == radii.size &&
+                    radiusOptions(snapshot).all { it.bounds.width > 0f && it.bounds.height > 0f }
+            }
+            for (radius in listOf(0, 4, 8, 16, 12)) {
+                val tag = "appearance_work_card_radius_$radius"
+                val option = nodes.singleNode(tag)
+                assertTrue(
+                    "Radius preset $radius accepts a real tap",
+                    device.click(
+                        location[0] + option.bounds.center.x.toInt(),
+                        location[1] + option.bounds.center.y.toInt(),
+                    ),
+                )
+                val expectedShape = RoundedCornerShape(radius.dp)
+                nodes = awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == tag && it.selected == true } &&
+                        observedShapes.get().firstOrNull() == expectedShape
                 }
-                assertEquals(listOf("true"), nodes.singleNode("work-card-radius").text)
-                assertEquals(listOf("true"), nodes.singleNode("default-skin-card-radius").text)
-                assertEquals(listOf("true"), nodes.singleNode("default-skin-control-radius").text)
-                assertEquals(listOf("true"), nodes.singleNode("material-card-radius").text)
+                assertEquals("Selection must persist to the real preference", radius, preference.get())
+                assertEquals("Exactly one preset is selected", 1, radiusOptions(nodes).count { it.selected == true })
+                assertEquals(expectedShape, observedShapes.get().first())
+                assertEquals(
+                    "Generic cards, controls and Material shapes must not change",
+                    initialShapes.drop(1),
+                    observedShapes.get().drop(1),
+                )
+                assertEquals("No fixture recreation between selections", sceneGeneration, activity.validationSceneGeneration)
             }
         } finally {
             instrumentation.runOnMainSync { preference.set(previous) }
