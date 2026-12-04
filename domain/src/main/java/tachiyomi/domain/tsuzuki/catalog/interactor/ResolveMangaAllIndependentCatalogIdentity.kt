@@ -85,6 +85,9 @@ class ResolveMangaAllIndependentCatalogIdentity(
         registry.awaitReady()
         // A reading provider can never self-corroborate its own candidate.
         val sources = registry.searchProviders()
+            // AniList is restricted to user-initiated bibliographic lookup; never include it in
+            // the multi-work MangaALL identity certification sweep.
+            .filterNot { it.integrationId.value.equals("anilist", ignoreCase = true) }
             .filterNot { it.integrationId.value.startsWith("app.tsuzuki.mangaall") }
             .sortedBy { it.integrationId.value }
         if (sources.size != sources.distinctBy { it.integrationId }.size) {
