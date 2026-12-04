@@ -8,12 +8,17 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from run_mangaall_frozen30_canonical_persistence import (
     APP, RUNNER, TEST, adb, parse_phase, parse_reader, collect_diagnostics,
     collect_acquisition, collect_lookup_failures, collect_option_rejections,
     collect_reader_failures, collect_required_credits, collect_catalog_search_failures,
-    collect_evidence_ranges, collect_ranges,
+    collect_catalog_verdicts,
+    collect_evidence_ranges, collect_ranges, exact_mangadex_isolation,
+    reject_incomplete_exact_source_rows, write_exact_collect_diagnostics,
+    exact_provider_access_stop_observed,
 )
 
 CASE = "fv30c-02"
@@ -23,6 +28,10 @@ INDICES = frozenset((INDEX,))
 FACET = "en"
 OWNER = "kitsu"
 OWNER_ID = "1762"
+KITSU_RUN = 47320915550
+KITSU_HEAD = "ae86030a020a893276032fe1df8cbcd031bd991d"
+KITSU_ARTIFACT = 15833981508
+KITSU_RECEIPT_SHA256 = "0ea54d21d68fcd3eb150ffa6cdf81cae67645ce970a8188676a027e030147834"
 HID = "mangadex:fead53e5-f3b5-4793-b19f-b483208ad04e"
 RELEASE = "3b4a31450331afe99e475616f061ca859ce947864fc4ff566e6cb45a32c39230"
 COUNT = 6
@@ -46,6 +55,21 @@ def one(root, filename):
     raw = matches[0].read_bytes()
     assert 0 < len(raw) <= 4_000_000
     return raw
+
+
+def validate_kitsu_receipt(raw):
+    line = raw.decode("utf-8").strip()
+    fields = line.split("|")
+    assert len(fields) == 7 and fields[0] == "KITSU_1762_AUTONOMOUS", line
+    values = dict(field.split("=", 1) for field in fields[1:])
+    assert values.get("status") == "CREDITS_RETURNED", line
+    assert values.get("attempts") in {"1", "2", "3"}, line
+    assert values.get("title") == "Log Horizon", line
+    assert values.get("subtype") == "MANGA", line
+    assert values.get("creators") == "Story:Mamare Touno;Art:Kazuhiro Hara", line
+    assert values.get("promotion") == "false", line
+    assert set(values) == {"status", "attempts", "title", "subtype", "creators", "promotion"}
+    return values
 
 
 HID_DIGEST = sha(("provider-binding:" + sha(
@@ -110,8 +134,9 @@ def check_evidence(discovery, metadata, editorial, lock, plan, receipts):
 
 INVENTORY_PATTERN = re.compile(
     r"MANGAALL_HID_INVENTORY\|index=([1-9][0-9]?)\|source=(mangadex|mangadot)"
-    r"\|hid=([0-9a-f]{64})\|outcome=([A-Z_0-9]+)\|pages=(\d+)"
-    r"\|observations=(\d+)\|mapped=(\d+)\|chapterOneReleaseDigests=([0-9a-f,]*)(?=\s|$)"
+    r"\|hid=([0-9a-f]{64})\|outcome=([A-Z_0-9]+)\|sourceOutcome=([A-Z_0-9]+)\|pages=(\d+)"
+    r"\|observations=(\d+)\|mapped=(\d+)\|storedComplete=([01])"
+    r"\|unmappedNumberless=(\d+)\|unmappedNumbered=(\d+)\|chapterOneReleaseDigests=([0-9a-f,]*)(?=\s|$)"
 )
 READER_RELEASE_PATTERN = re.compile(
     r"MANGAALL_READER_RELEASE\|index=([1-9][0-9]?)\|source=(mangadex|mangadot)"
@@ -129,18 +154,25 @@ def collect_inventory_evidence(log, indices):
     expected = set(indices)
     rows = {}
     for match in matches:
-        raw_index, source, hid, outcome, pages, observations, mapped, digest_text = match.groups()
+        raw_index, source, hid, outcome, source_outcome, pages, observations, mapped, stored_complete, unmapped_numberless, unmapped_numbered, digest_text = match.groups()
         index = int(raw_index)
         key = (index, source, hid)
         digests = digest_text.split(",") if digest_text else []
         if (index not in expected or key in rows or len(digests) != len(set(digests))
                 or any(re.fullmatch(r"[0-9a-f]{64}", d) is None for d in digests)):
             return dict(status="INVALID", rows=[])
-        page_count, observation_count, mapped_count = map(int, (pages, observations, mapped))
-        if min(page_count, observation_count, mapped_count) < 0 or mapped_count > observation_count:
+        page_count, observation_count, mapped_count, stored_value, numberless_count, numbered_count = map(
+            int, (pages, observations, mapped, stored_complete, unmapped_numberless, unmapped_numbered)
+        )
+        if (min(page_count, observation_count, mapped_count, numberless_count, numbered_count) < 0
+                or mapped_count > observation_count
+                or numberless_count + numbered_count != observation_count - mapped_count):
             return dict(status="INVALID", rows=[])
-        rows[key] = dict(index=index,source=source,hidDigest=hid,outcome=outcome,pages=page_count,
-                         observations=observation_count,mapped=mapped_count,chapterOneReleaseDigests=digests)
+        rows[key] = dict(index=index,source=source,hidDigest=hid,outcome=outcome,
+                         sourceOutcome=source_outcome,pages=page_count,observations=observation_count,
+                         mapped=mapped_count,storedComplete=bool(stored_value),
+                         unmappedNumberless=numberless_count,unmappedNumbered=numbered_count,
+                         chapterOneReleaseDigests=digests)
     return dict(status="VALID", rows=[rows[k] for k in sorted(rows)])
 
 
@@ -162,13 +194,25 @@ def collect_release_evidence(log, indices, outcomes, restored, inventory):
         if len(candidates) != 1:
             return dict(status="MISMATCH",rows=[])
         row = candidates[0]
-        exact = row["outcome"] == "TERMINAL_MAPPED" and release in row["chapterOneReleaseDigests"]
+        exact = inventory_supports_chapter_one(row) and release in row["chapterOneReleaseDigests"]
         rows[index] = dict(index=index,source=source,hidDigest=hid,releaseIdDigest=release,
                            outcome=outcomes.get(index,"NOT_OBSERVED"),
                            inventoryMatch="EXACT" if exact else "RELEASE_NOT_IN_CHAPTER_ONE_INVENTORY")
         mismatch = mismatch or not exact
     return dict(status="MISMATCH" if mismatch else "CORRELATED",
                 rows=[rows[i] for i in sorted(rows)])
+
+
+def inventory_supports_chapter_one(row):
+    return (
+        row.get("sourceOutcome") == "TERMINAL_OBSERVED"
+        and row.get("storedComplete") is True
+        and row.get("unmappedNumbered") == 0
+        and (
+            (row.get("outcome") == "TERMINAL_MAPPED" and row.get("unmappedNumberless") == 0)
+            or (row.get("outcome") == "MAPPING_INCOMPLETE" and row.get("unmappedNumberless") == 1)
+        )
+    )
 
 
 def exact_inventory(inventory):
@@ -178,9 +222,11 @@ def exact_inventory(inventory):
     row = rows[0]
     return (
         row.get("index") == INDEX and row.get("source") == "mangadex"
-        and row.get("hidDigest") == HID_DIGEST and row.get("outcome") == "TERMINAL_MAPPED"
-        and row.get("pages") == 1 and row.get("observations") in (5,6)
-        and row.get("mapped") == MAPPED
+        and row.get("hidDigest") == HID_DIGEST and row.get("outcome") == "MAPPING_INCOMPLETE"
+        and row.get("sourceOutcome") == "TERMINAL_OBSERVED"
+        and row.get("pages") == 1 and row.get("observations") == COUNT
+        and row.get("mapped") == MAPPED and row.get("storedComplete") is True
+        and row.get("unmappedNumberless") == 1 and row.get("unmappedNumbered") == 0
         and row.get("chapterOneReleaseDigests") == [RELEASE]
     )
 
@@ -195,6 +241,7 @@ def stage():
     )
     lock, plan, receipts = map(json.loads, (lock_raw, plan_raw, receipt_raw))
     evidence = check_evidence(discovery, metadata, editorial, lock, plan, receipts)
+    kitsu_receipt = validate_kitsu_receipt(one("inputs/kitsu", "status.txt"))
     # Preserve the fixed cohort and original failed Shikimori candidate. Create
     # a separate one-row diagnostic owner from the explicit MangaDex Kitsu link.
     candidate = dict(evidence["originalCandidate"])
@@ -224,12 +271,16 @@ def stage():
     OUT.mkdir(exist_ok=True)
     preflight = dict(
         caseId=CASE, facet=FACET, catalog=OWNER, ownerId=OWNER_ID,
-        ownerEvidence="MANGADEX_DECLARED_KITSU_LINK_PENDING_LIVE_CATALOG_DETAIL",
+        ownerEvidence="KITSU_1762_LIVE_IDENTITY_AND_CREDITS_VERIFIED",
+        kitsuVerificationRunId=KITSU_RUN, kitsuVerificationHead=KITSU_HEAD,
+        kitsuVerificationArtifactId=KITSU_ARTIFACT, kitsuVerificationSha256=KITSU_RECEIPT_SHA256,
+        kitsuVerificationAttempts=int(kitsu_receipt["attempts"]),
         previousShikimoriOwnerDigest=OLD_SHIKIMORI_DIGEST,
         previousShikimoriCrosswalk="NOT_ESTABLISHED",
         originalPlanSha256=sha(plan_raw), corpusSha256=sha(lock_raw),
         planSha256=sha(new_plan), hidDigest=HID_DIGEST, releaseDigest=RELEASE,
-        expectedObservations=COUNT, expectedMapped=MAPPED, eligible=1, baseline=99,
+        expectedObservations=COUNT, expectedMapped=MAPPED, expectedUnmappedNumberless=1,
+        eligible=1, baseline=99,
         creatorDigests=list(CREATOR_DIGESTS), editionBinding="NOT_ESTABLISHED",
         canonicalSQLite="NOT_EXECUTED", reader="NOT_EXECUTED",
         oracleStatus="UNREVIEWED", canonicalPromotion=False, providerRequests=0,
@@ -238,14 +289,79 @@ def stage():
     print("LOG_HORIZON_EN_PREFLIGHT|" + json.dumps(preflight, sort_keys=True))
 
 
+def catalog_verdict_capture(collect):
+    works = collect.get("works", [])
+    verdicts = collect.get("catalogVerdicts", [])
+    work_by_index = {row.get("index"): row for row in works}
+    verdict_by_index = {row.get("index"): row for row in verdicts}
+    expected = sorted(INDICES)
+    observed = sorted(verdict_by_index)
+    missing = sorted(set(expected) - set(observed))
+    unexpected = sorted(set(observed) - set(expected))
+    status_mismatches = []
+    identity_statuses = {
+        "RESOLVED",
+        "CATALOG_AMBIGUOUS",
+        "CATALOG_NOT_FOUND",
+        "CATALOG_UNAVAILABLE",
+        "CATALOG_INCOMPLETE",
+        "CATALOG_UNVERIFIED",
+        "CATALOG_FORMAT_UNSUPPORTED",
+    }
+    for index in expected:
+        work = work_by_index.get(index)
+        verdict_row = verdict_by_index.get(index)
+        if work is None or verdict_row is None:
+            continue
+        work_status = work.get("status")
+        expected_status = work_status if work_status in identity_statuses else "RESOLVED"
+        if verdict_row.get("status") != expected_status:
+            status_mismatches.append(dict(
+                index=index,
+                expected=expected_status,
+                observed=verdict_row.get("status", "MISSING"),
+            ))
+    complete = (
+        len(works) == len(INDICES)
+        and len(verdicts) == len(INDICES)
+        and sorted(work_by_index) == expected
+        and observed == expected
+        and not missing
+        and not unexpected
+        and not status_mismatches
+    )
+    return dict(
+        status="COMPLETE" if complete else "INCOMPLETE",
+        expectedIndices=expected,
+        observedIndices=observed,
+        missingIndices=missing,
+        unexpectedIndices=unexpected,
+        statusMismatches=status_mismatches,
+    )
+
+
+def can_restart(collect):
+    capture = collect.get("catalogVerdictCapture", {})
+    return (collect.get("complete") is True
+            and capture.get("status") == "COMPLETE"
+            and all(row.get("status") == "RESOLVED" for row in collect.get("catalogVerdicts", []))
+            and capture.get("expectedIndices") == sorted(INDICES)
+            and capture.get("observedIndices") == sorted(INDICES)
+            and not capture.get("missingIndices")
+            and not capture.get("unexpectedIndices")
+            and not capture.get("statusMismatches")
+            and not exact_provider_access_stop_observed(collect)
+            and exact_inventory(collect.get("readerInventory", {}))
+            and exact_mangadex_isolation(collect, INDEX, OWNER) == "MANGADEX_ONLY")
+
+
 def verdict(collect, restore, stopped):
     restart = bool(stopped and collect.get("pid") and restore.get("pid")
                    and collect["pid"] != restore["pid"])
     reader = restore.get("reader", {})
     exact = reader.get("releaseEvidence", {})
     passed = bool(
-        restart and collect.get("complete") is True and restore.get("complete") is True
-        and exact_inventory(collect.get("readerInventory", {}))
+        restart and can_restart(collect) and restore.get("complete") is True
         and reader.get("complete") is True and exact.get("status") == "CORRELATED"
         and exact.get("rows") == [dict(index=INDEX, source="mangadex",
              hidDigest=HID_DIGEST, releaseIdDigest=RELEASE,
@@ -255,15 +371,19 @@ def verdict(collect, restore, stopped):
         caseId=CASE, facet=FACET, catalog=OWNER, ownerDigest=OWNER_DIGEST,
         hidDigest=HID_DIGEST, releaseDigest=RELEASE, restartObserved=restart,
         outcome="PASS" if passed else "RED",
+        sourceIsolation=exact_mangadex_isolation(collect, INDEX, OWNER),
+        providerAccessStopObserved=exact_provider_access_stop_observed(collect),
+        catalogVerdictCapture=collect.get("catalogVerdictCapture", {"status": "INCOMPLETE"}),
         canonicalSQLite="PASS" if passed else "NOT_VERIFIED",
         editionBinding="NOT_ESTABLISHED", oracleStatus="UNREVIEWED",
+        fullSeriesCoverage="NOT_ESTABLISHED",
         canonicalPromotion=False, readerUI="NOT_TESTED", signed="NO",
         collect={k:v for k,v in collect.items() if k != "pid"},
         restore={k:v for k,v in restore.items() if k != "pid"},
     )
 
 
-def invoke(phase, preflight, inventory=None):
+def invoke(phase, preflight, inventory=None, *, checkpoint=None):
     args = [
         "shell", "am", "instrument", "-w", "-r",
         "-e", "mangaAllCanonicalOptIn", "I_ACCEPT_FROZEN30_CANONICAL_RESEARCH",
@@ -282,10 +402,12 @@ def invoke(phase, preflight, inventory=None):
     ]
     try:
         result = adb(*args, timeout=1850, check=False)
-        raw = result.stdout
+        raw = (result.stdout or "") + "\n" + (result.stderr or "")
         ok = result.returncode == 0 and "INSTRUMENTATION_CODE: -1" in raw and "OK (1 test)" in raw
     except subprocess.SubprocessError:
         raw, ok = "", False
+    if phase == "COLLECT" and checkpoint is not None:
+        write_exact_collect_diagnostics(checkpoint, raw, 0, INDICES, CASE, FACET, ok)
     owners = {INDEX: OWNER}
     parsed = parse_phase(raw, 0, phase, ok, "explicit_plan", owners, INDICES,
                          reading_facet=FACET)
@@ -296,10 +418,16 @@ def invoke(phase, preflight, inventory=None):
         parsed["lookupFailures"] = collect_lookup_failures(raw, 0, INDICES)
         parsed["chapterFailures"] = collect_lookup_failures(raw, 0, INDICES, chapter=True)
         parsed["catalogSearchFailures"] = collect_catalog_search_failures(raw, 0, INDICES)
+        parsed["catalogVerdicts"] = collect_catalog_verdicts(raw, 0, INDICES)
+        parsed["catalogVerdictCapture"] = catalog_verdict_capture(parsed)
+        if parsed["catalogVerdictCapture"]["status"] != "COMPLETE":
+            parsed["complete"] = False
+            parsed["diagnostics"].append(dict(index=INDEX, code="CATALOG_VERDICT_CAPTURE_INCOMPLETE"))
         parsed["requiredCredits"] = collect_required_credits(raw, 0, INDICES)
         parsed["ranges"] = collect_ranges(raw, 0, INDICES)
         parsed["evidenceRanges"] = collect_evidence_ranges(raw, 0, INDICES)
         parsed["optionRejections"] = collect_option_rejections(raw, 0, INDICES)
+        reject_incomplete_exact_source_rows(raw, parsed)
     else:
         parsed["reader"] = parse_reader(raw, 0, parsed, ok, "explicit_plan", owners, INDICES)
         outcomes = {r["index"]: r["status"] for r in parsed["reader"]["works"]}
@@ -315,6 +443,12 @@ def run():
     preflight = json.loads((OUT / "preflight.json").read_bytes())
     assert preflight["caseId"] == CASE and preflight["facet"] == FACET
     assert preflight["catalog"] == OWNER and preflight["ownerId"] == OWNER_ID
+    assert preflight["ownerEvidence"] == "KITSU_1762_LIVE_IDENTITY_AND_CREDITS_VERIFIED"
+    assert preflight["kitsuVerificationRunId"] == KITSU_RUN
+    assert preflight["kitsuVerificationHead"] == KITSU_HEAD
+    assert preflight["kitsuVerificationArtifactId"] == KITSU_ARTIFACT
+    assert preflight["kitsuVerificationSha256"] == KITSU_RECEIPT_SHA256
+    assert preflight["kitsuVerificationAttempts"] in (1, 2, 3)
     assert preflight["releaseDigest"] == RELEASE and preflight["hidDigest"] == HID_DIGEST
     assert preflight["eligible"] == 1 and preflight["canonicalPromotion"] is False
     assert preflight["editionBinding"] == "NOT_ESTABLISHED"
@@ -331,32 +465,15 @@ def run():
         adb("install", "-r", str(targets[0]))
         adb("install", "-r", str(tests[0]))
         assert "Success" in adb("shell", "pm", "clear", APP).stdout
-        collect = invoke("COLLECT", preflight)
+        collect = invoke("COLLECT", preflight, checkpoint=OUT / "collect-diagnostics.json")
         restore = {}
         stopped = False
-        if collect["complete"] and exact_inventory(collect["readerInventory"]):
+        if can_restart(collect):
             adb("shell", "am", "force-stop", APP)
             stopped = not adb("shell", "pidof", APP, check=False).stdout.strip()
             if stopped:
                 restore = invoke("RESTORE", preflight, collect["readerInventory"])
         report = verdict(collect, restore, stopped)
-        # Do not accept a hidden MangaDot fallback or an unexpected second source.
-        sources = {r["source"] for r in collect.get("acquisition", [])}
-        dot_options = [r.get("dotOptions") for r in collect.get("diagnostics", [])]
-        if sources != {"MANGADEX"}:
-            report["outcome"] = "RED"
-            report["canonicalSQLite"] = "NOT_VERIFIED"
-            report["sourceIsolation"] = "FAILED"
-        elif dot_options != [0]:
-            report["outcome"] = "RED"
-            report["canonicalSQLite"] = "NOT_VERIFIED"
-            report["sourceIsolation"] = "FAILED"
-        elif any(x.get("source") == "MANGADOT" for x in collect.get("lookupFailures", []) + collect.get("chapterFailures", [])):
-            report["outcome"] = "RED"
-            report["canonicalSQLite"] = "NOT_VERIFIED"
-            report["sourceIsolation"] = "FAILED"
-        else:
-            report["sourceIsolation"] = "MANGADEX_ONLY"
         (OUT / "verdict.json").write_bytes(encode(report))
         print("LOG_HORIZON_EN_CANONICAL|" + report["outcome"] + "|promotions=0")
         print("LOG_HORIZON_EN_RECEIPT|" + json.dumps(report, sort_keys=True))
@@ -371,8 +488,246 @@ class Tests(unittest.TestCase):
     def setUp(self):
         self.inventory = dict(status="VALID", rows=[dict(
             index=INDEX, source="mangadex", hidDigest=HID_DIGEST,
-            outcome="TERMINAL_MAPPED", pages=1, observations=COUNT, mapped=MAPPED,
-            chapterOneReleaseDigests=[RELEASE])])
+            outcome="MAPPING_INCOMPLETE", sourceOutcome="TERMINAL_OBSERVED",
+            pages=1, observations=COUNT, mapped=MAPPED, storedComplete=True,
+            unmappedNumberless=1, unmappedNumbered=0, chapterOneReleaseDigests=[RELEASE])])
+
+    def test_collect_retains_sanitized_refusal_when_phase_parser_crashes(self):
+        raw = (
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CHAPTER_FAILURE|index={INDEX}"
+            "|source=MANGADEX|code=PERMISSION_DENIED|category=HTTP|http=403|count=1\n"
+            "PRIVATE_OUTPUT_MUST_NOT_BE_PERSISTED\n"
+        )
+        preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
+        with TemporaryDirectory() as output:
+            checkpoint = Path(output) / "collect-diagnostics.json"
+            with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 1, raw)) as mocked:
+                with patch(__name__ + ".parse_phase", side_effect=TypeError("parser contract mismatch")):
+                    with self.assertRaisesRegex(TypeError, "parser contract mismatch"):
+                        invoke("COLLECT", preflight, checkpoint=checkpoint)
+            mocked.assert_called_once()
+            self.assertTrue(checkpoint.exists())
+            self.assertEqual(json.loads(checkpoint.read_bytes()), {
+                "caseId": CASE, "facet": FACET, "phase": "COLLECT",
+                "diagnosticsOnly": True, "processOk": False,
+                "lookupFailures": [], "catalogSearchFailures": [], "catalogVerdicts": [],
+                "chapterFailures": [{"index": INDEX, "source": "MANGADEX",
+                    "code": "PERMISSION_DENIED", "category": "HTTP", "http": 403, "count": 1}],
+            })
+
+    def test_collect_retains_kitsu_access_stop_verdict_from_stderr(self):
+        raw = (
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
+            "|status=CATALOG_UNVERIFIED|candidates=1|reasons=ACCESS_STOP:1"
+        )
+        stdout = "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
+        preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
+        with TemporaryDirectory() as output:
+            checkpoint = Path(output) / "collect-diagnostics.json"
+            result = subprocess.CompletedProcess([], 0, stdout, raw)
+            with patch(__name__ + ".adb", return_value=result) as mocked:
+                parsed = invoke("COLLECT", preflight, checkpoint=checkpoint)
+            mocked.assert_called_once()
+            saved = json.loads(checkpoint.read_bytes())
+        self.assertEqual(saved["catalogVerdicts"], [{
+            "index": INDEX, "status": "CATALOG_UNVERIFIED", "candidates": 1,
+            "reasons": [{"reason": "ACCESS_STOP", "count": 1}],
+        }])
+        self.assertEqual(parsed["catalogVerdicts"], saved["catalogVerdicts"])
+        self.assertTrue(exact_provider_access_stop_observed(saved))
+        self.assertTrue(exact_provider_access_stop_observed(parsed))
+
+    def test_missing_catalog_verdict_marks_collect_incomplete(self):
+        raw = (
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123|facet={FACET}\n"
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
+            f"|index={INDEX}|outcome=CATALOG_UNVERIFIED|catalog={OWNER}\n"
+            "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
+        )
+        preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
+        with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 0, raw)) as mocked:
+            parsed = invoke("COLLECT", preflight)
+        mocked.assert_called_once()
+        self.assertEqual(parsed["works"], [{
+            "index": INDEX, "catalog": OWNER, "status": "CATALOG_UNVERIFIED",
+        }])
+        self.assertEqual(parsed["catalogVerdictCapture"]["status"], "INCOMPLETE")
+        self.assertEqual(parsed["catalogVerdictCapture"]["missingIndices"], [INDEX])
+        self.assertFalse(parsed["complete"])
+        self.assertIn(
+            dict(index=INDEX, code="CATALOG_VERDICT_CAPTURE_INCOMPLETE"),
+            parsed["diagnostics"],
+        )
+        self.assertFalse(can_restart(dict(
+            parsed,
+            complete=True,
+            readerInventory=self.inventory,
+            acquisition=[dict(index=INDEX, source="MANGADEX")],
+            diagnostics=[dict(index=INDEX, dotOptions=0)],
+            catalogVerdictCapture=parsed["catalogVerdictCapture"],
+        )))
+
+    def test_invoke_validates_exact_collect_facet(self):
+        for facet in ("en", "pt-br", None):
+            with self.subTest(facet=facet):
+                suffix = f"|facet={facet}" if facet is not None else ""
+                raw = (
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123{suffix}\n"
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
+                    "|status=RESOLVED|candidates=1|reasons=\n"
+                    f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
+                    f"|index={INDEX}|outcome=COLLECTED|catalog={OWNER}\n"
+                    "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
+                )
+                preflight = {"corpusSha256": "f" * 64, "planSha256": "e" * 64}
+                with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 0, raw)) as mocked:
+                    parsed = invoke("COLLECT", preflight)
+                mocked.assert_called_once()
+                self.assertEqual(parsed["complete"], facet == FACET)
+                self.assertEqual(parsed["pid"], 123 if facet == FACET else None)
+                self.assertEqual(parsed["works"], [{"index": INDEX, "catalog": OWNER, "status": "COLLECTED"}])
+
+    def test_malformed_source_row_invalidates_collect(self):
+        raw = (
+            "INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PROCESS|phase=COLLECT|shard=0|pid=123|facet=en\n"
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CATALOG_VERDICT|index={INDEX}"
+            "|status=RESOLVED|candidates=1|reasons=\n"
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CANONICAL_PERSISTENCE|phase=COLLECT"
+            f"|index={INDEX}|outcome=COLLECTED|catalog={OWNER}\n"
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_CHAPTER_FAILURE|index={INDEX}|source=UNEXPECTED\n"
+            "OK (1 test)\nINSTRUMENTATION_CODE: -1\n"
+        )
+        with patch(__name__ + ".adb", return_value=subprocess.CompletedProcess([], 0, raw)):
+            parsed = invoke("COLLECT", {"corpusSha256": "f" * 64, "planSha256": "e" * 64})
+        self.assertFalse(parsed["complete"])
+        self.assertEqual(parsed["invalid"], 1)
+        self.assertFalse(can_restart(parsed))
+
+    def test_catalog_gate_does_not_claim_source_isolation_failure(self):
+        collect = dict(
+            processOk=True, invalid=0, complete=False,
+            works=[dict(index=INDEX, catalog=OWNER, status="CATALOG_ATTESTED_CREDITS_CHANGED")],
+            readerInventory=dict(status="NOT_OBSERVED", rows=[]),
+            acquisition=[], diagnostics=[], lookupFailures=[], chapterFailures=[],
+        )
+        report = verdict(collect, {}, False)
+        self.assertEqual(report["sourceIsolation"], "NOT_EXERCISED")
+        self.assertEqual(report["outcome"], "RED")
+        self.assertEqual(report["canonicalSQLite"], "NOT_VERIFIED")
+        self.assertFalse(report["canonicalPromotion"])
+
+    def test_catalog_verdict_capture_requires_matching_identity_status(self):
+        collect = dict(
+            works=[dict(index=INDEX, status="CATALOG_UNVERIFIED")],
+            catalogVerdicts=[dict(
+                index=INDEX, status="CATALOG_UNVERIFIED", candidates=1,
+                reasons=[dict(reason="ACCESS_STOP", count=1)],
+            )],
+        )
+        self.assertEqual(catalog_verdict_capture(collect)["status"], "COMPLETE")
+        collect["catalogVerdicts"][0]["status"] = "RESOLVED"
+        capture = catalog_verdict_capture(collect)
+        self.assertEqual(capture["status"], "INCOMPLETE")
+        self.assertEqual(capture["statusMismatches"], [{
+            "index": INDEX, "expected": "CATALOG_UNVERIFIED", "observed": "RESOLVED",
+        }])
+
+    def test_restart_requires_positive_mangadex_isolation(self):
+        collect = dict(
+            processOk=True, invalid=0, complete=True, pid=100,
+            works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
+            readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
+            diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+            catalogVerdicts=[dict(index=INDEX, status="RESOLVED", candidates=1, reasons=[])],
+            catalogVerdictCapture={
+                "status": "COMPLETE", "expectedIndices": [INDEX], "observedIndices": [INDEX],
+                "missingIndices": [], "unexpectedIndices": [], "statusMismatches": [],
+            },
+        )
+        self.assertTrue(can_restart(collect))
+        for status in ("CATALOG_UNVERIFIED", "CATALOG_INCOMPLETE"):
+            unverified = dict(
+                collect,
+                works=[dict(index=INDEX, catalog=OWNER, status=status)],
+                catalogVerdicts=[dict(
+                    index=INDEX,
+                    status=status,
+                    candidates=1,
+                    reasons=[dict(reason="CREATOR_MISSING_OR_PARTIAL", count=1)],
+                )],
+            )
+            unverified["catalogVerdictCapture"] = catalog_verdict_capture(unverified)
+            self.assertEqual(unverified["catalogVerdictCapture"]["status"], "COMPLETE")
+            self.assertFalse(can_restart(unverified))
+            self.assertEqual(verdict(unverified, {}, False)["outcome"], "RED")
+        self.assertFalse(can_restart(dict(collect, catalogVerdictCapture={"status": "INCOMPLETE"})))
+        self.assertFalse(can_restart(dict(
+            collect,
+            catalogVerdictCapture={
+                "status": "COMPLETE", "expectedIndices": [INDEX], "observedIndices": [],
+                "missingIndices": [INDEX], "unexpectedIndices": [], "statusMismatches": [],
+            },
+        )))
+        self.assertFalse(can_restart(dict(collect, acquisition=[])))
+        self.assertFalse(can_restart(dict(collect, invalid=1)))
+        self.assertFalse(can_restart(dict(collect, diagnostics=[])))
+        self.assertFalse(can_restart(dict(collect, ranges=[dict(index=INDEX, source="mangadot")])))
+        for other in ("MANGADOT", "UNKNOWN"):
+            with self.subTest(source=other):
+                wrong = dict(collect, chapterFailures=[dict(index=INDEX, source=other)])
+                self.assertFalse(can_restart(wrong))
+                self.assertEqual(verdict(wrong, {}, False)["sourceIsolation"], "FAILED")
+
+    def test_access_stop_blocks_restart_even_with_exact_inventory(self):
+        collect = dict(
+            processOk=True, invalid=0, complete=True, pid=100,
+            works=[dict(index=INDEX, catalog=OWNER, status="COLLECTED")],
+            readerInventory=self.inventory, acquisition=[dict(index=INDEX, source="MANGADEX")],
+            diagnostics=[dict(index=INDEX, dotOptions=0)], lookupFailures=[], chapterFailures=[],
+            catalogVerdicts=[dict(index=INDEX, status="RESOLVED", candidates=1, reasons=[])],
+            catalogVerdictCapture={
+                "status": "COMPLETE", "expectedIndices": [INDEX], "observedIndices": [INDEX],
+                "missingIndices": [], "unexpectedIndices": [], "statusMismatches": [],
+            },
+        )
+        for lane in ("lookupFailures", "chapterFailures"):
+            for code, category, http in (
+                ("SOURCE_READ_ERROR", "HTTP", 401),
+                ("SOURCE_READ_ERROR", "HTTP", 403),
+                ("SOURCE_READ_ERROR", "HTTP", 429),
+                ("SOURCE_READ_ERROR", "CAPTCHA", 0),
+                ("AUTH_REQUIRED", "NONE", 0),
+                ("PERMISSION_DENIED", "NONE", 0),
+                ("NETWORK_POLICY", "NONE", 0),
+            ):
+                with self.subTest(lane=lane, code=code, category=category, http=http):
+                    row = dict(index=INDEX, source="MANGADEX", code=code, category=category, http=http, count=1)
+                    refused = dict(collect, **{lane: [row]})
+                    self.assertFalse(can_restart(refused))
+                    report = verdict(refused, {}, False)
+                    self.assertEqual(report["sourceIsolation"], "MANGADEX_ONLY")
+                    self.assertTrue(report["providerAccessStopObserved"])
+                    self.assertEqual(report["outcome"], "RED")
+        for reason in ("ACCESS_STOP", "RATE_LIMITED"):
+            refused = dict(
+                collect,
+                catalogVerdicts=[dict(
+                    index=INDEX,
+                    status="CATALOG_UNVERIFIED",
+                    candidates=1,
+                    reasons=[dict(reason=reason, count=1)],
+                )],
+            )
+            self.assertFalse(can_restart(refused))
+            report = verdict(refused, {}, False)
+            self.assertTrue(report["providerAccessStopObserved"])
+            self.assertEqual(report["outcome"], "RED")
+
+        transient = dict(collect, chapterFailures=[dict(
+            index=INDEX, source="MANGADEX", code="TIMEOUT", category="NONE", http=0, count=1,
+        )])
+        self.assertTrue(can_restart(transient))
+        self.assertFalse(verdict(transient, {}, False)["providerAccessStopObserved"])
 
     def test_exact_inventory(self):
         self.assertTrue(exact_inventory(self.inventory))
@@ -390,12 +745,57 @@ class Tests(unittest.TestCase):
         self.assertFalse(exact_inventory(self.inventory))
 
     def test_nonterminal_rejected(self):
-        self.inventory["rows"][0]["outcome"] = "MAPPING_INCOMPLETE"
+        self.inventory["rows"][0]["sourceOutcome"] = "CURSOR_STALLED"
         self.assertFalse(exact_inventory(self.inventory))
+
+    def test_numbered_unmapped_rejected(self):
+        row = self.inventory["rows"][0]
+        row["unmappedNumberless"] = 0
+        row["unmappedNumbered"] = 1
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_incomplete_evidence_storage_rejected(self):
+        self.inventory["rows"][0]["storedComplete"] = False
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_multiple_numberless_rows_rejected(self):
+        row = self.inventory["rows"][0]
+        row["unmappedNumberless"] = 2
+        row["unmappedNumbered"] = 0
+        self.assertFalse(exact_inventory(self.inventory))
+
+    def test_inventory_parser_retains_terminal_unmapped_special(self):
+        marker = (
+            f"INSTRUMENTATION_STATUS: stream=MANGAALL_HID_INVENTORY|index={INDEX}|source=mangadex"
+            f"|hid={HID_DIGEST}|outcome=MAPPING_INCOMPLETE|sourceOutcome=TERMINAL_OBSERVED"
+            f"|pages=1|observations=6|mapped=5|storedComplete=1"
+            f"|unmappedNumberless=1|unmappedNumbered=0|chapterOneReleaseDigests={RELEASE}\n"
+        )
+        parsed = collect_inventory_evidence(marker, INDICES)
+        self.assertEqual(parsed["status"], "VALID")
+        self.assertTrue(parsed["rows"][0]["storedComplete"])
+        self.assertEqual(parsed["rows"][0]["unmappedNumberless"], 1)
+
 
     def test_extra_source_rejected(self):
         sources = {"MANGADEX", "MANGADOT"}
         self.assertNotEqual(sources, {"MANGADEX"})
+
+    def test_kitsu_receipt_requires_exact_identity_and_credit_evidence(self):
+        raw = (
+            "KITSU_1762_AUTONOMOUS|status=CREDITS_RETURNED|attempts=1|"
+            "title=Log Horizon|subtype=MANGA|"
+            "creators=Story:Mamare Touno;Art:Kazuhiro Hara|promotion=false"
+        ).encode()
+        self.assertEqual(validate_kitsu_receipt(raw)["attempts"], "1")
+        for invalid in (
+            raw.replace(b"Log Horizon", b"Different Work"),
+            raw.replace(b"promotion=false", b"promotion=true"),
+            raw.replace(b"status=CREDITS_RETURNED", b"status=GRAPHQL_FAILED"),
+        ):
+            with self.subTest(receipt=invalid):
+                with self.assertRaises(AssertionError):
+                    validate_kitsu_receipt(invalid)
 
     def test_numeric_namespace_collision_is_not_crosswalk(self):
         self.assertNotEqual(OLD_SHIKIMORI_DIGEST, OWNER_DIGEST)

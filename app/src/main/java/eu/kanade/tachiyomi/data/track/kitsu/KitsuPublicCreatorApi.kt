@@ -25,6 +25,12 @@ data class KitsuPublicMangaCredits(
     val id: String,
     val subtype: String,
     val staff: KitsuPublicStaffConnection,
+    val titles: KitsuPublicMangaTitles? = null,
+)
+
+@Serializable
+data class KitsuPublicMangaTitles(
+    val preferred: String,
 )
 
 @Serializable

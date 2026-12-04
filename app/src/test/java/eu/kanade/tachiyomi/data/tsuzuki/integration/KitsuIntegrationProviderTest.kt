@@ -1,11 +1,17 @@
 package eu.kanade.tachiyomi.data.tsuzuki.integration
 
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorResponse
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaCredits
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaTitles
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffConnection
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
+import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
+import eu.kanade.tachiyomi.data.track.kitsu.decodeKitsuPublicCreatorCredits
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPoster
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPosters
@@ -13,9 +19,18 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaff
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffData
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaTitles
+import eu.kanade.tachiyomi.data.track.kitsu.kitsuPublicCreatorCreditsQuery
+import eu.kanade.tachiyomi.data.track.kitsu.requireCompleteKitsuPublicCreatorCredits
+import eu.kanade.tachiyomi.data.track.kitsu.requireCreditsOrThrow
+import eu.kanade.tachiyomi.data.track.kitsu.requireExactKitsuPublicCreatorWork
+import eu.kanade.tachiyomi.data.track.kitsu.shouldRetryKitsuPublicCreatorFailure
+import eu.kanade.tachiyomi.data.track.kitsu.shouldRetryKitsuPublicCreatorHttpStatus
+import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.data.tsuzuki.kitsu.client.KitsuClient
@@ -32,11 +47,13 @@ import tachiyomi.data.tsuzuki.kitsu.dto.KitsuSingleMangaResponse
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
+import java.io.IOException
 import kotlin.time.Instant
 
 class KitsuIntegrationProviderTest {
@@ -289,6 +306,116 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
+    fun kitsuPublicCreatorResponseMismatchIsTypedIncomplete() {
+        val complete = KitsuPublicMangaCredits(
+            "42",
+            "MANGA",
+            KitsuPublicStaffConnection(emptyList(), KitsuPublicStaffPageInfo(false)),
+        )
+        requireCompleteKitsuPublicCreatorCredits("42", complete) shouldBe complete
+        val invalid = listOf(
+            complete.copy(id = "43"),
+            complete.copy(staff = complete.staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))),
+            complete.copy(
+                staff = complete.staff.copy(
+                    nodes = List(33) { KitsuMangaStaff("Story", KitsuMangaStaffPerson("Author")) },
+                ),
+            ),
+        )
+        for (credits in invalid) {
+            val failure = runCatching {
+                requireCompleteKitsuPublicCreatorCredits("42", credits)
+            }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.INCOMPLETE
+        }
+    }
+
+    @Test
+    fun kitsuPublicCreatorGraphQlQueryPreservesServerVariableSyntax() {
+        val query = kitsuPublicCreatorCreditsQuery()
+        val idVariable = '\u0024'.toString() + "id"
+        query.contains("query Credits(" + idVariable + ": ID!)") shouldBe true
+        query.contains("findMangaById(id: " + idVariable + ")") shouldBe true
+        query.contains("titles { preferred }") shouldBe true
+        query.contains("query Credits(1762: ID!)") shouldBe false
+        query.contains("findMangaById(id: 1762)") shouldBe false
+    }
+
+    @Test
+    fun kitsuPublicCreatorGraphQlResponsePreservesPreferredTitle() {
+        val response = Json.parseToJsonElement(
+            """
+                {
+                  "data": {
+                    "findMangaById": {
+                      "id": "1762",
+                      "subtype": "MANGA",
+                      "titles": { "preferred": "Log Horizon" },
+                      "staff": {
+                        "nodes": [
+                          { "role": "Story", "person": { "name": "Mamare Touno" } },
+                          { "role": "Art", "person": { "name": "Kazuhiro Hara" } }
+                        ],
+                        "pageInfo": { "hasNextPage": false }
+                      }
+                    }
+                  }
+                }
+            """.trimIndent(),
+        ).jsonObject
+        decodeKitsuPublicCreatorCredits(response)?.titles?.preferred shouldBe "Log Horizon"
+    }
+
+    @Test
+    fun kitsuPublicCreatorExactWorkRequiresMatchingMangaTitleAndId() {
+        val staff = KitsuPublicStaffConnection(
+            nodes = listOf(
+                KitsuMangaStaff("Story", KitsuMangaStaffPerson("Mamare Touno")),
+                KitsuMangaStaff("Art", KitsuMangaStaffPerson("Kazuhiro Hara")),
+            ),
+            pageInfo = KitsuPublicStaffPageInfo(false),
+        )
+        val valid = KitsuPublicMangaCredits(
+            id = "1762",
+            subtype = "MANGA",
+            staff = staff,
+            titles = KitsuPublicMangaTitles("Log Horizon"),
+        )
+        requireExactKitsuPublicCreatorWork("1762", "Log Horizon", valid) shouldBe valid
+        requireExactKitsuPublicCreatorWork("1762", "log horizon", valid) shouldBe valid
+
+        val invalid = listOf(
+            valid.copy(id = "1763"),
+            valid.copy(subtype = "NOVEL"),
+            valid.copy(titles = null),
+            valid.copy(titles = KitsuPublicMangaTitles("Different Work")),
+        )
+        for (credits in invalid) {
+            val failure = runCatching {
+                requireExactKitsuPublicCreatorWork("1762", "Log Horizon", credits)
+            }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.INCOMPLETE
+        }
+    }
+
+    @Test
+    fun kitsuPublicCreatorRetryPolicyRetriesOnlyTransientFailures() {
+        shouldRetryKitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE) shouldBe true
+        listOf(
+            KitsuPublicCreatorFailureKind.ACCESS_STOP,
+            KitsuPublicCreatorFailureKind.RATE_LIMITED,
+            KitsuPublicCreatorFailureKind.INCOMPLETE,
+            KitsuPublicCreatorFailureKind.FAILED,
+        ).forEach { kind ->
+            shouldRetryKitsuPublicCreatorFailure(kind) shouldBe false
+        }
+        shouldRetryKitsuPublicCreatorHttpStatus(503) shouldBe true
+        shouldRetryKitsuPublicCreatorHttpStatus(429) shouldBe false
+        shouldRetryKitsuPublicCreatorHttpStatus(403) shouldBe false
+        shouldRetryKitsuPublicCreatorHttpStatus(404) shouldBe false
+    }
+
+    @Test
     fun `kitsu public credits require same exact manga id format and terminal staff page`() = runTest {
         val detail = KitsuSingleMangaResponse(
             data = KitsuMangaResource(
@@ -305,8 +432,13 @@ class KitsuIntegrationProviderTest {
             ),
             pageInfo = KitsuPublicStaffPageInfo(false),
         )
-        val verified = KitsuPublicMangaCredits("42", "MANGA", staff)
-        suspend fun detailWith(credits: KitsuPublicMangaCredits?): CatalogItem {
+        val verified = KitsuPublicMangaCredits(
+            "42",
+            "MANGA",
+            staff,
+            KitsuPublicMangaTitles("Work"),
+        )
+        suspend fun detailWith(credits: KitsuPublicMangaCredits?, failure: Exception? = null): CatalogItem {
             val provider = KitsuIntegrationProvider.forTest(
                 delegate = KitsuCatalogProvider(
                     FakeKitsuClient(
@@ -319,12 +451,14 @@ class KitsuIntegrationProviderTest {
                 },
                 publicCreatorApi = KitsuPublicCreatorApi { id ->
                     id shouldBe "42"
+                    if (failure != null) throw failure
                     credits
                 },
             )
             return provider.getDetails("42").getOrThrow()
         }
         val accepted = detailWith(verified)
+        accepted.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.VERIFIED
         accepted.authors shouldBe listOf("Author")
         accepted.artists shouldBe listOf("Artist")
         accepted.publishedCreditRecord?.provider shouldBe "kitsu"
@@ -337,15 +471,161 @@ class KitsuIntegrationProviderTest {
         val wrongId = detailWith(verified.copy(id = "43"))
         wrongId.authors shouldBe emptyList()
         wrongId.publishedCreditRecord shouldBe null
+        wrongId.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val wrongFormat = detailWith(verified.copy(subtype = "NOVEL"))
         wrongFormat.artists shouldBe emptyList()
         wrongFormat.publishedCreditRecord shouldBe null
+        wrongFormat.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
+        val wrongTitle = detailWith(verified.copy(titles = KitsuPublicMangaTitles("Different Work")))
+        wrongTitle.authors shouldBe emptyList()
+        wrongTitle.publishedCreditRecord shouldBe null
+        wrongTitle.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
+        val missingTitle = detailWith(verified.copy(titles = null))
+        missingTitle.authors shouldBe emptyList()
+        missingTitle.artists shouldBe emptyList()
+        missingTitle.publishedCreditRecord shouldBe null
+        missingTitle.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val partial = detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
         partial.authors shouldBe emptyList()
         partial.publishedCreditRecord shouldBe null
+        partial.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val unavailable = detailWith(null)
         unavailable.authors shouldBe emptyList()
         unavailable.publishedCreditRecord shouldBe null
+        unavailable.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.UNAVAILABLE
+        detailWith(null, HttpException(403)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.ACCESS_STOP
+        detailWith(null, HttpException(429)).publishedCreditStatus shouldBe CatalogPublishedCreditStatus.RATE_LIMITED
+        detailWith(null, HttpException(503)).publishedCreditStatus shouldBe
+            CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        detailWith(null, IOException("offline")).publishedCreditStatus shouldBe
+            CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.ACCESS_STOP))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.ACCESS_STOP
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.RATE_LIMITED))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.RATE_LIMITED
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        detailWith(null, KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE))
+            .publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
+    }
+
+    @Test
+    fun `kitsu public GraphQL errors preserve structured refusal classification`() {
+        val forbidden = Json.parseToJsonElement(
+            """{"message":"Denied","extensions":{"code":"FORBIDDEN"}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(forbidden)) shouldBe
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
+
+        val forbiddenStatus = Json.parseToJsonElement(
+            """{"message":"Denied","extensions":{"status":"403"}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(forbiddenStatus)) shouldBe
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
+
+        val rateLimited = Json.parseToJsonElement(
+            """{"message":"Busy","extensions":{"code":"TOO_MANY_REQUESTS"}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(rateLimited)) shouldBe
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
+
+        val rateLimitStatus = Json.parseToJsonElement(
+            """{"message":"Busy","extensions":{"status_code":429}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(rateLimitStatus)) shouldBe
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
+
+        val transient = Json.parseToJsonElement(
+            """{"message":"Unavailable","extensions":{"statusCode":503}}""",
+        ).jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(transient)) shouldBe
+            KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
+
+        val unstructured = Json.parseToJsonElement("""{"message":"403 Forbidden"}""").jsonObject
+        classifyKitsuPublicCreatorErrors(listOf(unstructured)) shouldBe
+            KitsuPublicCreatorFailureKind.FAILED
+    }
+
+    @Test
+    fun `kitsu GraphQL envelope never accepts partial data when errors are present`() {
+        val partial = Json.decodeFromString<KitsuPublicCreatorResponse>(
+            """
+                {
+                  "data": {
+                    "findMangaById": {
+                      "id": "1762",
+                      "subtype": "manga",
+                      "staff": {"nodes": [], "pageInfo": {"hasNextPage": false}}
+                    }
+                  },
+                  "errors": [
+                    {"message": "Denied", "extensions": {"code": "FORBIDDEN"}}
+                  ]
+                }
+            """.trimIndent(),
+        )
+        partial.errors.size shouldBe 1
+        partial.data?.findMangaById?.id shouldBe "1762"
+        val accessFailure = runCatching { partial.requireCreditsOrThrow() }.exceptionOrNull()
+        (accessFailure as? KitsuPublicCreatorFailure)?.kind shouldBe
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
+
+        val rateLimited = Json.decodeFromString<KitsuPublicCreatorResponse>(
+            """
+                {
+                  "data": {"findMangaById": null},
+                  "errors": [
+                    {"message": "Busy", "extensions": {"statusCode": 429}}
+                  ]
+                }
+            """.trimIndent(),
+        )
+        val rateFailure = runCatching { rateLimited.requireCreditsOrThrow() }.exceptionOrNull()
+        (rateFailure as? KitsuPublicCreatorFailure)?.kind shouldBe
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
+    }
+
+    @Test
+    fun `kitsu empty GraphQL envelope is incomplete but explicit missing manga is unavailable`() {
+        val notFound = Json.decodeFromString<KitsuPublicCreatorResponse>(
+            """{"data":{"findMangaById":null},"errors":[]}""",
+        )
+        notFound.requireCreditsOrThrow() shouldBe null
+
+        for (body in listOf("""{"errors":[]}""", """{"data":null,"errors":[]}""")) {
+            val response = Json.decodeFromString<KitsuPublicCreatorResponse>(body)
+            val failure = runCatching { response.requireCreditsOrThrow() }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.INCOMPLETE
+        }
+    }
+
+    @Test
+    fun `kitsu GraphQL raw envelope classifies errors before malformed partial credits`() {
+        val cases = listOf(
+            """{"data":{"findMangaById":{"staff":null}},"errors":[{"extensions":{"status":403}}]}""" to
+                KitsuPublicCreatorFailureKind.ACCESS_STOP,
+            """{"data":"broken","errors":[{"extensions":{"status":429}},null]}""" to
+                KitsuPublicCreatorFailureKind.RATE_LIMITED,
+            """{"data":{},"errors":[{"message":"403 Forbidden"}]}""" to
+                KitsuPublicCreatorFailureKind.FAILED,
+            """{"data":{},"errors":[null]}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+            """{"data":{"findMangaById":null},"errors":null}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+            """{"data":{}}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+            """{"data":{"findMangaById":{"staff":null}}}""" to KitsuPublicCreatorFailureKind.INCOMPLETE,
+        )
+        for ((body, expected) in cases) {
+            val response = Json.parseToJsonElement(body).jsonObject
+            val failure = runCatching { Json.decodeKitsuPublicCreatorCredits(response) }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe expected
+        }
+        val notFound = Json.parseToJsonElement("""{"data":{"findMangaById":null}}""").jsonObject
+        Json.decodeKitsuPublicCreatorCredits(notFound) shouldBe null
+        val valid = Json.parseToJsonElement(
+            """
+                {"data":{"findMangaById":{"id":"1762","subtype":"manga","staff":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}
+            """.trimIndent(),
+        ).jsonObject
+        Json.decodeKitsuPublicCreatorCredits(valid)?.id shouldBe "1762"
     }
 
     @Test

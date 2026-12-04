@@ -88,7 +88,8 @@ def adb(*args, check=True, timeout=120):
                           stderr=subprocess.STDOUT, timeout=timeout, check=check)
 
 
-def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False):
+def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=None, focused=False, *,
+                reading_facet=None):
     indices = expected_indices(shard, focused)
     rows = {}
     invalid = 0
@@ -106,9 +107,14 @@ def parse_phase(log, shard, phase, process_ok, catalog="mangaupdates", owners=No
             invalid += 1
             continue
         rows[index] = status
-    pids = re.findall(r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)", log)
+    pids = re.findall(
+        r"MANGAALL_CANONICAL_PROCESS\|phase=(COLLECT|RESTORE)\|shard=([012])\|pid=(\d+)"
+        r"(?:\|facet=([^\s|]+))?(?=\s|$)",
+        log,
+    )
     pid = None
-    if len(pids) == 1 and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0:
+    if (len(pids) == 1 and pids[0][:2] == (phase, str(shard)) and int(pids[0][2]) > 0
+            and (reading_facet is None or pids[0][3] == reading_facet)):
         pid = int(pids[0][2])
     else:
         invalid += 1
@@ -155,7 +161,7 @@ def parse_reader(log, shard, restored, process_ok, catalog, owners, focused=Fals
 
 def collect_catalog_search_failures(log, shard, focused=False):
     pattern = (r"MANGAALL_CATALOG_SEARCH_FAILURE\|index=(\d+)\|attempt=([123])"
-               r"\|reason=(REQUEST_FAILED|INVALID_RESPONSE|TIMEOUT)\|count=(\d{1,2})(?=\s|$)")
+               r"\|reason=(REQUEST_FAILED|INVALID_RESPONSE|TIMEOUT|ACCESS_STOP|RATE_LIMITED|HTTP_REJECTED)\|count=(\d{1,2})(?=\s|$)")
     rows = {}
     for match in re.finditer(pattern, log):
         index, attempt, reason, count = match.groups()
@@ -165,6 +171,38 @@ def collect_catalog_search_failures(log, shard, focused=False):
             return []
         rows[key] = dict(index=index, attempt=attempt, reason=reason, count=count)
     return [rows[k] for k in sorted(rows)]
+
+
+def collect_catalog_verdicts(log, shard, focused=False):
+    pattern = (r"MANGAALL_CATALOG_VERDICT\|index=(\d+)\|status=([A-Z_]{1,64})"
+               r"\|candidates=(\d{1,4})\|reasons=([A-Z0-9_,:]{0,512})(?=\s|$)")
+    rows = {}
+    marker_count = log.count("MANGAALL_CATALOG_VERDICT|")
+    matches = list(re.finditer(pattern, log))
+    if marker_count != len(matches):
+        return []
+    for match in matches:
+        raw_index, status, candidates, raw_reasons = match.groups()
+        index, candidate_count = int(raw_index), int(candidates)
+        if (index not in expected_indices(shard, focused) or index in rows
+                or status not in {"RESOLVED", "CATALOG_UNVERIFIED", "CATALOG_AMBIGUOUS",
+                                  "CATALOG_NOT_FOUND", "CATALOG_UNAVAILABLE", "CATALOG_INCOMPLETE", "CATALOG_FORMAT_UNSUPPORTED"}
+                or candidate_count > 1024):
+            return []
+        reasons = []
+        seen = set()
+        if raw_reasons:
+            for part in raw_reasons.split(","):
+                if ":" not in part:
+                    return []
+                reason, raw_count = part.rsplit(":", 1)
+                if (re.fullmatch(r"[A-Z_]{1,64}", reason) is None or not raw_count.isdigit()
+                        or not 0 < int(raw_count) <= 32 or reason in seen):
+                    return []
+                seen.add(reason)
+                reasons.append(dict(reason=reason, count=int(raw_count)))
+        rows[index] = dict(index=index, status=status, candidates=candidate_count, reasons=reasons)
+    return [rows[index] for index in sorted(rows)]
 
 
 # These are diagnostic-only rows. They cannot grant a chapter or a Reader verdict.
@@ -195,6 +233,24 @@ def collect_lookup_failures(log, shard, focused=False, chapter=False):
         rows[key] = dict(index=index, source=source, code=code, category=category,
                          http=http, count=count)
     return [rows[k] for k in sorted(rows)]
+
+
+def write_exact_collect_diagnostics(destination, log, shard, indices, case_id, facet, process_ok):
+    """Keep typed errors if the phase parser fails; never persist raw stdout."""
+    checkpoint = {
+        "caseId": case_id,
+        "facet": facet,
+        "phase": "COLLECT",
+        "diagnosticsOnly": True,
+        "processOk": process_ok,
+        "lookupFailures": collect_lookup_failures(log, shard, indices),
+        "chapterFailures": collect_lookup_failures(log, shard, indices, chapter=True),
+        "catalogSearchFailures": collect_catalog_search_failures(log, shard, indices),
+        "catalogVerdicts": collect_catalog_verdicts(log, shard, indices),
+    }
+    temporary = destination.with_suffix(".tmp")
+    temporary.write_text(json.dumps(checkpoint, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(destination)
 
 
 def collect_reader_failures(log, shard, reader, focused=False):
@@ -363,6 +419,74 @@ def collect_acquisition(log, shard, focused=False):
         rows.append(dict(index=index, source=source, event=event, outcome=outcome,
                          reason=reason, candidates=candidates, count=count))
     return rows
+
+
+def reject_incomplete_exact_source_rows(log, collect):
+    """Exact runners must not mistake dropped malformed/duplicate rows for no observations."""
+    markers = {
+        "acquisition": "MANGAALL_CANONICAL_ACQUISITION",
+        "diagnostics": "MANGAALL_CANONICAL_DIAGNOSTIC",
+        "lookupFailures": "MANGAALL_LOOKUP_FAILURE",
+        "chapterFailures": "MANGAALL_CHAPTER_FAILURE",
+        "requiredCredits": "MANGAALL_REQUIRED_CREDITS",
+        "ranges": "MANGAALL_CANONICAL_RANGE",
+        "evidenceRanges": "MANGAALL_EVIDENCE_RANGE",
+        "optionRejections": "MANGAALL_CANONICAL_OPTION_REJECTION",
+        "catalogVerdicts": "MANGAALL_CATALOG_VERDICT",
+    }
+    mismatched = sum(
+        log.count(marker + "|") != len(collect.get(key, []))
+        for key, marker in markers.items()
+    )
+    if mismatched:
+        collect["invalid"] += mismatched
+        collect["complete"] = False
+
+
+def exact_provider_access_stop_observed(collect):
+    """A refusal blocks the next operation even when inventory is already available."""
+    return any(
+        row.get("http") in (401, 403, 429)
+        or row.get("category") == "CAPTCHA"
+        or row.get("code") in ("AUTH_REQUIRED", "PERMISSION_DENIED", "NETWORK_POLICY")
+        for lane in ("lookupFailures", "chapterFailures")
+        for row in collect.get(lane, [])
+    ) or any(
+        row.get("reason") in ("ACCESS_STOP", "RATE_LIMITED")
+        for row in collect.get("catalogSearchFailures", [])
+    ) or any(
+        reason.get("reason") in ("ACCESS_STOP", "RATE_LIMITED")
+        for verdict in collect.get("catalogVerdicts", [])
+        for reason in verdict.get("reasons", [])
+    )
+
+
+def exact_mangadex_isolation(collect, index, owner):
+    """Classify only exact-scope receipts; missing evidence cannot authorize RESTORE."""
+    acquisition = collect.get("acquisition", [])
+    upper = acquisition + collect.get("lookupFailures", []) + collect.get("chapterFailures", [])
+    upper += collect.get("requiredCredits", [])
+    lower = (collect.get("ranges", []) + collect.get("evidenceRanges", [])
+             + collect.get("optionRejections", []))
+    diagnostics = collect.get("diagnostics", [])
+    if (any(row.get("source") != "MANGADEX" or row.get("index") != index for row in upper)
+            or any(row.get("source") != "mangadex" or row.get("index") != index for row in lower)
+            or any(row.get("index") != index or row.get("dotOptions") not in (0, None)
+                   for row in diagnostics)):
+        return "FAILED"
+    if collect.get("processOk") is not True or collect.get("invalid") != 0:
+        return "NOT_VERIFIED"
+    if acquisition and [row.get("dotOptions") for row in diagnostics] == [0]:
+        return "MANGADEX_ONLY"
+    works = collect.get("works", [])
+    if (len(works) == 1 and works[0].get("index") == index and works[0].get("catalog") == owner
+            and works[0].get("status") in STATUS
+            and works[0]["status"].startswith("CATALOG_")
+            and collect.get("complete") is False
+            and collect.get("readerInventory") == {"status": "NOT_OBSERVED", "rows": []}
+            and not (upper or lower or diagnostics)):
+        return "NOT_EXERCISED"
+    return "NOT_VERIFIED"
 
 
 def source_diagnostics(collect):
@@ -656,11 +780,25 @@ def selftest():
     assert collect_reader_failures(failure, 0, {"works": [dict(index=1, status="FIRST_PAGE_DECODED")]}) == []
     assert collect_reader_failures(failure.replace("http=403", "http=600"), 0, reader) == []
 
+    verdict = ("MANGAALL_CATALOG_VERDICT|index=1|status=CATALOG_UNVERIFIED|candidates=1"
+               "|reasons=ACCESS_STOP:1,CREATOR_MISSING_OR_PARTIAL:1")
+    parsed_verdict = collect_catalog_verdicts(verdict, 0)
+    assert parsed_verdict == [dict(index=1, status="CATALOG_UNVERIFIED", candidates=1,
+                                   reasons=[dict(reason="ACCESS_STOP", count=1),
+                                            dict(reason="CREATOR_MISSING_OR_PARTIAL", count=1)])]
+    assert collect_catalog_verdicts(verdict + "\n" + verdict, 0) == []
+    assert exact_provider_access_stop_observed({"catalogVerdicts": parsed_verdict})
+    assert not exact_provider_access_stop_observed({"catalogVerdicts": collect_catalog_verdicts(
+        verdict.replace("ACCESS_STOP:1,", ""), 0)})
     failure = "MANGAALL_CATALOG_SEARCH_FAILURE|index=1|attempt=1|reason=TIMEOUT|count=1"
     assert collect_catalog_search_failures(failure, 0) == [
         dict(index=1, attempt=1, reason="TIMEOUT", count=1)]
     assert collect_catalog_search_failures(failure + "\n" + failure, 0) == []
     assert collect_catalog_search_failures(failure, 1) == []
+    search_stop = failure.replace("TIMEOUT", "ACCESS_STOP")
+    parsed_search_stop = collect_catalog_search_failures(search_stop, 0)
+    assert parsed_search_stop == [dict(index=1, attempt=1, reason="ACCESS_STOP", count=1)]
+    assert exact_provider_access_stop_observed({"catalogSearchFailures": parsed_search_stop})
     assert collect_catalog_search_failures(failure.replace("TIMEOUT", "OTHER"), 0) == []
     assert collect_catalog_search_failures(failure.replace("count=1", "count=0"), 0) == []
     assert collect_catalog_search_failures(failure.replace("count=1", "count=33"), 0) == []

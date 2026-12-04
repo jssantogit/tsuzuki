@@ -7,18 +7,22 @@ import dev.zacsweers.metro.SingleIn
 import dev.zacsweers.metro.binding
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCredit
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditRecord
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPublishedCreditStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
@@ -35,6 +39,7 @@ import tachiyomi.domain.tsuzuki.integration.model.UserLibrarySnapshot
 import tachiyomi.domain.tsuzuki.integration.model.UserListDefinition
 import tachiyomi.domain.tsuzuki.integration.model.matchRatingOnlyCandidate
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 
@@ -105,16 +110,18 @@ class KitsuIntegrationProvider private constructor(
             api.getPublicCreatorCredits(externalId)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
-            // Preserve ordinary metadata availability; no fabricated creator
-            // evidence is returned when the public staff query fails.
-            null
-        } ?: return@captureResult item
-        if (credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
+        } catch (error: Exception) {
+            return@captureResult item.copy(publishedCreditStatus = error.toPublishedCreditStatus())
+        } ?: return@captureResult item.copy(
+            publishedCreditStatus = CatalogPublishedCreditStatus.UNAVAILABLE,
+        )
+        if (credits.id != externalId ||
+            credits.titles?.preferred?.trim()?.equals(item.title.trim(), ignoreCase = true) != true ||
+            credits.subtype.toCatalogFormat() != item.format ||
             item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
             credits.staff.nodes.size > 32
         ) {
-            return@captureResult item
+            return@captureResult item.copy(publishedCreditStatus = CatalogPublishedCreditStatus.INCOMPLETE)
         }
         val nodes = credits.staff.nodes
         fun names(vararg roles: String): List<String> = nodes
@@ -122,6 +129,8 @@ class KitsuIntegrationProvider private constructor(
             .map { it.person.name.trim() }
             .filter { it.isNotBlank() && it.length <= 128 }
             .distinct()
+        val authors = names("story", "story & art")
+        val artists = names("art", "story & art")
         val published = runCatching {
             CatalogPublishedCreditRecord(
                 provider = item.provider,
@@ -129,10 +138,14 @@ class KitsuIntegrationProvider private constructor(
                 credits = nodes.map { CatalogPublishedCredit(it.role, it.person.name) }.distinct(),
             )
         }.getOrNull()
+        if (published == null || (authors.isEmpty() && artists.isEmpty())) {
+            return@captureResult item.copy(publishedCreditStatus = CatalogPublishedCreditStatus.INCOMPLETE)
+        }
         item.copy(
-            authors = names("story", "story & art"),
-            artists = names("art", "story & art"),
+            authors = authors,
+            artists = artists,
             publishedCreditRecord = published,
+            publishedCreditStatus = CatalogPublishedCreditStatus.VERIFIED,
         )
     }
 
@@ -392,5 +405,31 @@ class KitsuIntegrationProvider private constructor(
             connection = connection,
             publicCreatorApi = publicCreatorApi,
         )
+    }
+}
+
+private fun Throwable.toPublishedCreditStatus(): CatalogPublishedCreditStatus = when (this) {
+    is KitsuPublicCreatorFailure -> when (kind) {
+        KitsuPublicCreatorFailureKind.ACCESS_STOP -> CatalogPublishedCreditStatus.ACCESS_STOP
+        KitsuPublicCreatorFailureKind.RATE_LIMITED -> CatalogPublishedCreditStatus.RATE_LIMITED
+        KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        KitsuPublicCreatorFailureKind.INCOMPLETE -> CatalogPublishedCreditStatus.INCOMPLETE
+        KitsuPublicCreatorFailureKind.FAILED -> CatalogPublishedCreditStatus.FAILED
+    }
+    else -> when (val mapped = asCatalogError()) {
+        is CatalogError.HttpError -> when (mapped.statusCode) {
+            401, 403 -> CatalogPublishedCreditStatus.ACCESS_STOP
+            429 -> CatalogPublishedCreditStatus.RATE_LIMITED
+            404 -> CatalogPublishedCreditStatus.UNAVAILABLE
+            in 500..599 -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+            else -> CatalogPublishedCreditStatus.FAILED
+        }
+        is CatalogError.RateLimitExceeded -> CatalogPublishedCreditStatus.RATE_LIMITED
+        is CatalogError.NetworkError, is CatalogError.ProviderUnavailable ->
+            CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        is CatalogError.ItemNotFound -> CatalogPublishedCreditStatus.UNAVAILABLE
+        is CatalogError.SerializationError -> CatalogPublishedCreditStatus.INCOMPLETE
+        is IOException -> CatalogPublishedCreditStatus.TRANSIENT_FAILURE
+        else -> CatalogPublishedCreditStatus.FAILED
     }
 }
