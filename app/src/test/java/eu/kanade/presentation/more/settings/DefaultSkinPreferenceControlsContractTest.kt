@@ -106,14 +106,16 @@ class DefaultSkinPreferenceControlsContractTest {
     }
 
     @Test
-    fun `catalog appearance keeps custom titles beside global card radius`() {
+    fun `catalog appearance keeps custom titles beside the global work-card radius`() {
         val appearance = readSource("screen/SettingsAppearanceScreen.kt")
 
         appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_catalog)"
         appearance shouldContain "preference = uiPreferences.customCatalogTitles"
         appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_custom_titles)"
         appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_card_radius)"
-        appearance shouldContain "uiPreferences.cardCornerRadius.set(it)"
+        appearance shouldContain "uiPreferences.workCardCornerRadius.set(it)"
+        appearance shouldContain "valueRange = 0..16 step 4"
+        appearance shouldContain "steps = 3"
         appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
         appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
     }
