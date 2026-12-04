@@ -455,6 +455,7 @@ class AnilistCatalogProvider(
                     id
                     idMal
                     type
+                    isAdult
                     format
                     countryOfOrigin
                     status
