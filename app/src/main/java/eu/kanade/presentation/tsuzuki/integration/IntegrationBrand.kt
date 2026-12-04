@@ -2,10 +2,14 @@ package eu.kanade.presentation.tsuzuki.integration
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
@@ -36,6 +40,26 @@ fun IntegrationBrandIcon(
             modifier = modifier
                 .size(size)
                 .clip(MaterialTheme.shapes.small),
+        )
+    }
+}
+
+@Composable
+fun IntegrationAttribution(
+    providerId: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 14.dp,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IntegrationBrandIcon(providerId = providerId, size = size)
+        Text(
+            text = integrationDisplayName(providerId),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
