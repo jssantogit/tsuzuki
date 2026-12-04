@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import coil3.compose.AsyncImage
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
 
@@ -37,7 +38,7 @@ enum class MangaCover(val ratio: Float) {
         fallbackData: List<Any?> = emptyList(),
         modifier: Modifier = Modifier,
         contentDescription: String = "",
-        shape: Shape = MaterialTheme.shapes.extraSmall,
+        shape: Shape = DefaultSkinShape.WorkCard,
         onClick: (() -> Unit)? = null,
         onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
         contentScale: ContentScale = ContentScale.Crop,
