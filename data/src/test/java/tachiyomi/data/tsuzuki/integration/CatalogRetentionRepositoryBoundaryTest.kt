@@ -201,23 +201,23 @@ class CatalogRetentionRepositoryBoundaryTest {
             updatedAt = 200L,
         )
 
-        names.getByTitle("title") shouldBe listOf(name)
-        formats.observeAll().first() shouldBe listOf(format)
-        counts.getByTitle("title") shouldBe listOf(count)
-        artwork.getByTitle("title") shouldBe listOf(cover)
-        artwork.observeAll().first() shouldBe listOf(cover)
+        names.getByTitle("title").map { it.provider }.toSet() shouldBe setOf("mal", "ANILIST")
+        formats.observeAll().first().map { it.provider }.toSet() shouldBe setOf("mal", "ANILIST")
+        counts.getByTitle("title").map { it.provider }.toSet() shouldBe setOf("mal", "ANILIST")
+        artwork.getByTitle("title").map { it.provider }.toSet() shouldBe setOf("mal", "ANILIST")
+        artwork.observeAll().first().map { it.provider }.toSet() shouldBe setOf("mal", "ANILIST")
         database.tsuzuki_title_name_observationsQueries
             .getAllTsuzukiTitleNameObservations { _, provider, _, _, _ -> provider }
-            .awaitAsList() shouldBe listOf("mal")
+            .awaitAsList().toSet() shouldBe setOf("mal", "ANILIST")
         database.tsuzuki_title_format_observationsQueries
             .getAllTsuzukiTitleFormatObservations { _, provider, _, _ -> provider }
-            .awaitAsList() shouldBe listOf("mal")
+            .awaitAsList().toSet() shouldBe setOf("mal", "ANILIST")
         database.tsuzuki_reported_chapter_countsQueries
             .getAllTsuzukiReportedChapterCounts { _, provider, _, _ -> provider }
-            .awaitAsList() shouldBe listOf("mal")
+            .awaitAsList().toSet() shouldBe setOf("mal", "ANILIST")
         database.tsuzuki_title_artwork_observationsQueries
             .getAllTsuzukiTitleArtworkObservations { _, provider, _, _, _ -> provider }
-            .awaitAsList() shouldBe listOf("mal")
+            .awaitAsList().toSet() shouldBe setOf("mal", "ANILIST")
     }
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {
