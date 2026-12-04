@@ -75,7 +75,15 @@ class Kitsu1762AutonomousCreatorDiagnosticInstrumentedTest {
         val creators = credits?.staff?.nodes
             ?.joinToString(";") { "${it.role}:${it.person.name}" }
             ?.let(::safe) ?: "NONE"
-        val receipt = "KITSU_1762_AUTONOMOUS|status=$status|attempts=$attempts|title=$title|subtype=$subtype|creators=$creators|promotion=false"
+        val receipt = listOf(
+            "KITSU_1762_AUTONOMOUS",
+            "status=$status",
+            "attempts=$attempts",
+            "title=$title",
+            "subtype=$subtype",
+            "creators=$creators",
+            "promotion=false",
+        ).joinToString("|")
         instrument.sendStatus(1, Bundle().apply { putString("stream", receipt) })
         assertEquals("Kitsu 1762 must return exact Log Horizon manga credits", "CREDITS_RETURNED", status)
     }
