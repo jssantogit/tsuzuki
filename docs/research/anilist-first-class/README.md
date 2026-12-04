@@ -1,6 +1,6 @@
 # AniList — first-class read-only catalog provider
 
-The user redirected the Anime-Planet workstream to AniList on 2026-12-02. Implementation remains isolated in Draft PR #283 on `research/anilist-first-class`, based on MangaALL PR #275 at `f9412628d2aea69928b16752da3100739bb6d241`. Preserve Anime-Planet PR #282 for future consideration. No changes to MangaALL, its frozen cohorts, production packages or MAIN. Further real integration use is paused pending clarification of permitted API use and cache behavior.
+The user redirected the Anime-Planet workstream to AniList on 2026-12-02. Implementation remains isolated in Draft PR #283 on `research/anilist-first-class`, based on MangaALL PR #275 at `f9412628d2aea69928b16752da3100739bb6d241`. Preserve Anime-Planet PR #282 for future consideration. No changes to MangaALL, its frozen cohorts, production packages or MAIN. On 2026-12-03 the project owner lifted the internal offline-only instruction. Runtime activation and durable AniList data retention still require a provider-terms assessment.
 
 ## Verified repository audit
 
@@ -30,11 +30,17 @@ The implementation is deliberately complementary to the manga-reading workflow a
 - No OAuth, authenticated owner data, tracking, user lists, mutations or write-back.
 - No chapter inventory, reader content, bulk crawling, mass collection, export, backup or offline catalog mirror.
 - Every AniList capability is marked `PERMISSION_REQUIRED` while permitted API use and local cache retention remain unresolved. The runtime registry blocks provider exposure even if stale settings say enabled; the provider lifecycle remains disabled.
-- No further live AniList requests are authorized pending clarification. The live-smoke workflow has been removed; remaining AniList workflows are offline-only.
+- The owner-imposed offline-only instruction is superseded. The current live-smoke workflow remains removed; remaining AniList workflows use offline fixtures. No new source request or activation has been performed.
 - The configuration fingerprint includes manifest policies and attribution, so metadata snapshots and search-cache entries created under a previous policy are not reused after this permission hold. This invalidates reads; it does not claim physical deletion of old rows.
 - Existing cache compatibility tests are offline only; they do not establish permission to retain live AniList data.
 - The transport implementation has a 2.1-second minimum interval, observes `X-RateLimit-Remaining` and `X-RateLimit-Reset`, honors `Retry-After`, does not auto-retry and fails closed on HTTP 403/access denial. No proxy rotation, evasion or rate-limit bypass. These safeguards do not themselves establish permission to use the API.
 - The API terms' prohibition on competing non-complementary anime/manga list or tracker services remains a boundary: do not add list/tracker functionality or present Tsuzuki as an AniList replacement.
+
+## Provider-terms review (2026-12-03)
+
+The official terms permit non-commercial access but prohibit API use as a storage/backup service, mass collection, and competing non-complementary services. Public metadata does not require OAuth (https://docs.anilist.co/guide/auth/). The current published degraded rate limit is 30 requests/minute. A complementary reader-side metadata use is the intended design, not a claim of provider endorsement. Durable cache retention is not explicitly clarified by the published terms. Keep source data out of persistent cache until the scope is resolved; an ephemeral presentation path is a design candidate, not an implemented feature.
+
+Transport hardening: explicitly disable inherited connection recovery, redirects and authentication follow-ups. Recheck the server deadline after a suspended rate-gate acquisition. Offline regressions cover configuration, a local 307 response, and a deadline extended during a pending wait. These settings do not prove that every possible OkHttp internal follow-up is disabled. CI validation is pending.
 
 ## Shared catalog architecture and implementation
 
@@ -56,6 +62,6 @@ The projection maps `NOVEL` separately, classifies `MANHWA` from native `MANGA` 
 - [Formatting CI #47210729776](https://github.com/jssantogit/tsuzuki/actions/runs/47210729776) GREEN.
 - [Synthetic research CI #47211086837](https://github.com/jssantogit/tsuzuki/actions/runs/47211086837) GREEN after documentation reconciliation; no source HTTP.
 - One historical bounded public GraphQL HTTP request was executed in [run #47105540516](https://github.com/jssantogit/tsuzuki/actions/runs/47105540516): a single unauthenticated POST, no retry, HTTP 200. This is historical evidence only, not authorization for further requests.
-- The live-smoke workflow was removed while API/cache clarification is pending, so branch pushes cannot trigger another AniList request. The current branch HEAD is `833ab0d7` (implementation checkpoint `e8fd0c4e`); no further live request, integration activation, Android device smoke, UI acceptance, promotion or merge is authorized.
+- The live-smoke workflow remains removed, so branch pushes do not trigger an AniList source request. Previous validated implementation: `e8fd0c4e`. New transport candidate: `7e8988e0`, CI not yet confirmed. No new source request, activation, device smoke, promotion or merge has occurred.
 
 A 30-work fixed comparison (10 manga / 10 manhwa / 10 manhua) remains a proposed future offline benchmark, not executed. Measure false matches and provenance rather than treating same title or totals as proof.
