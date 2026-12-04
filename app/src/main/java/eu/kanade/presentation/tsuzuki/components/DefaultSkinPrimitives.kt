@@ -296,6 +296,7 @@ fun DefaultSkinChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalContentPadding: Dp = 12.dp,
 ) {
     val colors = defaultSkinColors()
     Box(
@@ -315,7 +316,7 @@ fun DefaultSkinChoiceChip(
             tonalElevation = 0.dp,
         ) {
             Box(
-                modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = horizontalContentPadding, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
