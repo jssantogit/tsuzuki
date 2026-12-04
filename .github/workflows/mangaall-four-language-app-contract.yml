@@ -6,8 +6,10 @@ on:
     paths:
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentity.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolio.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderReadingModels.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentityTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolioTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/chapter/evidence/ReconcileChapterEvidenceTest.kt'
       - '.github/workflows/mangaall-four-language-app-contract.yml'
 
 permissions:
@@ -38,8 +40,9 @@ jobs:
             :domain:testDebugUnitTest \
             --tests '*MangaAllReadingIdentityTest' \
             --tests '*ProviderWorkSourcePortfolioTest' \
+            --tests '*ReconcileChapterEvidenceTest' \
             --stacktrace
       - name: Compile Android app against updated domain policy
         run: ./gradlew :app:compileDebugKotlin --stacktrace
       - name: State exact nonshipping boundary
-        run: echo 'MANGAALL_FOUR_LANGUAGE_APP|offline=PASS|facets=mangadex:en,pt-br,pt,es|mangadot=en,pt-br|mangafire=en|signed_package=UNCHANGED|live=NOT_RUN|promotion=FALSE'
+        run: echo 'MANGAALL_FOUR_LANGUAGE_APP|offline=PASS|facets=mangadex:en,pt-br,pt,es|unnumbered=PROVISIONAL_ONLY|mangadot=en,pt-br|mangafire=en|signed_package=UNCHANGED|live=NOT_RUN|promotion=FALSE'
