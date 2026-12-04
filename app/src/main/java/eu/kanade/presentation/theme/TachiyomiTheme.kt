@@ -34,7 +34,7 @@ import mihon.app.di.appGraph
 import tachiyomi.presentation.core.util.collectAsState
 
 internal val LocalWorkCardShape = staticCompositionLocalOf<Shape> {
-    RoundedCornerShape(18.dp)
+    RoundedCornerShape(12.dp)
 }
 
 @Composable

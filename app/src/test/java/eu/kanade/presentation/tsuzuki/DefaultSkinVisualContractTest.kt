@@ -1227,7 +1227,7 @@ class DefaultSkinVisualContractTest {
         appearance shouldContain "uiPreferences.customCatalogTitles"
         appearance shouldContain "uiPreferences.workCardCornerRadius"
         appearance shouldContain "Preference.PreferenceItem.SliderPreference("
-        appearance shouldContain "valueRange = 8..28 step 2"
+        appearance shouldContain "valueRange = 0..16 step 4"
         appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
         appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
         theme shouldContain "workCardCornerRadius = workCardCornerRadius"

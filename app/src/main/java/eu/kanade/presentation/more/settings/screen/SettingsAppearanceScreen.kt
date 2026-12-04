@@ -181,7 +181,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                         MR.strings.tsuzuki_appearance_card_radius_value,
                         workCardCornerRadius,
                     ),
-                    valueRange = 8..28 step 2,
+                    valueRange = 0..16 step 4,
                     steps = 9,
                     onValueChanged = { uiPreferences.workCardCornerRadius.set(it) },
                 ),

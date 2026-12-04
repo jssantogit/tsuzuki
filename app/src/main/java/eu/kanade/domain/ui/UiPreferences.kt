@@ -43,7 +43,7 @@ class UiPreferences(
 
     val customCatalogTitles: Preference<Boolean> = preferenceStore.getBoolean("tsuzuki_custom_catalog_titles", true)
 
-    val workCardCornerRadius: Preference<Int> = preferenceStore.getInt("tsuzuki_card_corner_radius", 18)
+    val workCardCornerRadius: Preference<Int> = preferenceStore.getInt("tsuzuki_card_corner_radius", 12)
 
     val catalogLandscapeMode: Preference<Boolean> = preferenceStore.getBoolean("tsuzuki_catalog_landscape_mode", false)
 

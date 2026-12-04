@@ -106,7 +106,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val preference = activity.appGraph.uiPreferences.workCardCornerRadius
         val previous = preference.get()
         try {
-            for (radius in listOf(8, 28)) {
+            for (radius in listOf(0, 16)) {
                 instrumentation.runOnMainSync {
                     preference.set(radius)
                     activity.setValidationContent(sceneId = "global-work-card-radius-$radius") {
