@@ -1216,7 +1216,7 @@ class DefaultSkinVisualContractTest {
         )
         val primitives = readSource("components/DefaultSkinPrimitives.kt")
         val surfaces = readSource("components/DefaultSkinSurfaces.kt")
-        val mangaCover = readSource("manga/components/MangaCover.kt")
+        val mangaCover = readMangaCoverSource()
         val search = readSource("search/TsuzukiSearchScreen.kt")
         val searchRow = sourceBlockStartingAt(search, "private fun SearchResultRow(")
         val searchArtwork = sourceBlockStartingAt(search, "internal fun SearchCompactArtwork(")
@@ -1260,8 +1260,10 @@ class DefaultSkinVisualContractTest {
         catalog shouldContain "shape = DefaultSkinShape.WorkCard"
         cover shouldContain "shape = DefaultSkinShape.WorkCard"
         cover shouldNotContain "DefaultSkinShape.Control"
-        mangaCover.substringBefore("internal fun MangaCoverFrame(") shouldContain "shape: Shape = DefaultSkinShape.WorkCard"
-        mangaCover.substringAfter("internal fun MangaCoverFrame(") shouldContain "shape: Shape = MaterialTheme.shapes.extraSmall"
+        mangaCover.substringBefore("internal fun MangaCoverFrame(") shouldContain
+            "shape: Shape = DefaultSkinShape.WorkCard"
+        mangaCover.substringAfter("internal fun MangaCoverFrame(") shouldContain
+            "shape: Shape = MaterialTheme.shapes.extraSmall"
         home shouldContain "if (customTitlesEnabled) resolveHeroTitleLogo(item) else null"
         home shouldContain "effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)"
         home shouldContain "internal fun effectiveHomeFolderTileFormat("
