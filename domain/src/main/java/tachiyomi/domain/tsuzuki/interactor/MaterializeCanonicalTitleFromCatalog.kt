@@ -67,12 +67,13 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
         require(catalogItem.allowsPersistentCatalogContent()) {
             "Catalog item requires independently sourced metadata before persistent materialization"
         }
-        val title = materializeCanonicalTitle.fromCatalog(
+        val materializedTitle = materializeCanonicalTitle.fromCatalog(
             displayTitle = catalogItem.preferredDisplayTitle(),
             provider = catalogItem.provider,
             externalId = catalogItem.providerId,
             externalIds = catalogItem.safeExternalIdsOrNull().orEmpty(),
         )
+        val title = refreshDisplayTitleFromIndependentSource(materializedTitle, catalogItem)
         val now = clock()
         reportedChapterCountRepository?.upsert(
             ReportedChapterCount(
@@ -118,6 +119,23 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
             )
         }
         return title
+    }
+
+    private suspend fun refreshDisplayTitleFromIndependentSource(
+        title: CanonicalTitle,
+        catalogItem: CatalogItem,
+    ): CanonicalTitle {
+        val repository = titleNameObservationRepository ?: return title
+        if (catalogItem.safeExternalIdsOrNull() == null) return title
+        val currentNameHasIndependentEvidence = repository.getByTitle(title.id).any { observation ->
+            !observation.provider.equals("anilist", ignoreCase = true) &&
+                normalizeForDiscovery(observation.value) == normalizeForDiscovery(title.displayTitle)
+        }
+        if (currentNameHasIndependentEvidence) return title
+        return materializeCanonicalTitle.updateDisplayTitleIfUnchanged(
+            title = title,
+            displayTitle = catalogItem.preferredDisplayTitle(),
+        )
     }
 
     private suspend fun persistTitleNames(

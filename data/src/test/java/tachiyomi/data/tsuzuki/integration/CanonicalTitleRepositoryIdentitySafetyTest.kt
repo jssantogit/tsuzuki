@@ -1,4 +1,4 @@
-package tachiyomi.data.tsuzuki
+package tachiyomi.data.tsuzuki.integration
 
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -20,6 +20,7 @@ import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.data.tsuzuki.CanonicalTitleRepositoryImpl
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
@@ -79,8 +80,8 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         val materializer = materializer()
 
         val result = materializer.fromCatalog(
-            displayTitle = "AniList result",
-            provider = "anilist",
+            displayTitle = "Qobuz result",
+            provider = "qobuz",
             externalId = "3",
             externalIds = mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "4"),
         )
@@ -89,10 +90,10 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         result.id shouldNotBe kitsu.id
         repository.getByExternalIdentity("mal", "1") shouldBe mal
         repository.getByExternalIdentity("kitsu", "2") shouldBe kitsu
-        repository.getByExternalIdentity("anilist", "3")?.id shouldBe result.id
+        repository.getByExternalIdentity("qobuz", "3")?.id shouldBe result.id
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
         repository.getExternalIdentities(result.id).map { it.provider to it.externalId } shouldBe
-            listOf("anilist" to "3")
+            listOf("qobuz" to "3")
     }
 
     @Test
@@ -148,15 +149,15 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
 
     @Test
     fun `concurrent provider claims for the same external work converge atomically`() = runBlocking<Unit> {
-        val anilist = materializer()
+        val qobuz = materializer()
         val kitsu = materializer()
 
         val results = coroutineScope {
             listOf(
                 async {
-                    anilist.fromCatalog(
-                        displayTitle = "Work from AniList",
-                        provider = "anilist",
+                    qobuz.fromCatalog(
+                        displayTitle = "Work from Qobuz",
+                        provider = "qobuz",
                         externalId = "3",
                         externalIds = mapOf("mal" to "1"),
                     )
@@ -175,10 +176,10 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         results.map { it.id }.distinct().size shouldBe 1
         val canonicalId = results.first().id
         repository.getByExternalIdentity("mal", "1")?.id shouldBe canonicalId
-        repository.getByExternalIdentity("anilist", "3")?.id shouldBe canonicalId
+        repository.getByExternalIdentity("qobuz", "3")?.id shouldBe canonicalId
         repository.getByExternalIdentity("kitsu", "2")?.id shouldBe canonicalId
         repository.getExternalIdentities(canonicalId).map { it.provider to it.externalId }.toSet() shouldBe
-            setOf("mal" to "1", "anilist" to "3", "kitsu" to "2")
+            setOf("mal" to "1", "qobuz" to "3", "kitsu" to "2")
     }
 
     @Test
@@ -196,7 +197,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         runCatching {
             materializer.fromCatalog(
                 displayTitle = "Synthetic work",
-                provider = "anilist",
+                provider = "qobuz",
                 externalId = "3",
                 externalIds = linkedMapOf("mal" to "1", "bangumi" to "4"),
             )
@@ -204,7 +205,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         insertions shouldBe 2
 
         repository.getAllAsFlow().first().none { it.displayTitle == "Synthetic work" } shouldBe true
-        repository.getByExternalIdentity("anilist", "3") shouldBe null
+        repository.getByExternalIdentity("qobuz", "3") shouldBe null
         repository.getByExternalIdentity("mal", "1") shouldBe null
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
     }
@@ -212,24 +213,47 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
     @Test
     fun `two native works cannot claim the same persisted foreign id`() = runBlocking<Unit> {
         val first = materializer().fromCatalog(
-            displayTitle = "First AniList work",
-            provider = "anilist",
+            displayTitle = "First Qobuz work",
+            provider = "qobuz",
             externalId = "1",
             externalIds = mapOf("mal" to "5"),
         )
         val second = materializer().fromCatalog(
-            displayTitle = "Second AniList work",
-            provider = "anilist",
+            displayTitle = "Second Qobuz work",
+            provider = "qobuz",
             externalId = "2",
             externalIds = mapOf("mal" to "5"),
         )
 
         (first.id == second.id) shouldBe false
         repository.getByExternalIdentity("mal", "5") shouldBe first
-        repository.getByExternalIdentity("anilist", "1") shouldBe first
-        repository.getByExternalIdentity("anilist", "2") shouldBe second
+        repository.getByExternalIdentity("qobuz", "1") shouldBe first
+        repository.getByExternalIdentity("qobuz", "2") shouldBe second
         repository.getExternalIdentities(second.id).map { it.provider to it.externalId } shouldBe
-            listOf("anilist" to "2")
+            listOf("qobuz" to "2")
+    }
+
+    @Test
+    fun displayTitleUpdateIsCompareAndSetAndPreservesCanonicalIdentity() = runBlocking<Unit> {
+        val title = seed("title", "Legacy title", "mal", "1")
+
+        repository.updateDisplayTitleIfUnchanged(
+            canonicalTitleId = title.id,
+            expectedDisplayTitle = "Legacy title",
+            newDisplayTitle = "Independent title",
+            updatedAt = 200L,
+        ) shouldBe true
+        repository.getById(title.id)?.displayTitle shouldBe "Independent title"
+        repository.getById(title.id)?.updatedAt shouldBe 200L
+
+        repository.updateDisplayTitleIfUnchanged(
+            canonicalTitleId = title.id,
+            expectedDisplayTitle = "Legacy title",
+            newDisplayTitle = "Stale title",
+            updatedAt = 300L,
+        ) shouldBe false
+        repository.getById(title.id)?.displayTitle shouldBe "Independent title"
+        repository.getByExternalIdentity("mal", "1")?.id shouldBe title.id
     }
 
     private suspend fun seed(

@@ -10,6 +10,8 @@ on:
       - 'data/src/test/java/tachiyomi/data/tsuzuki/collections/**'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/integration/**'
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_metadata_snapshot.sq'
+      - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_titles.sq'
+      - 'data/src/test/java/tachiyomi/data/tsuzuki/integration/CanonicalTitleRepositoryIdentitySafetyTest.kt'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/TitleNameObservationRepositoryImpl.kt'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/TitleFormatObservationRepositoryImpl.kt'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/artwork/**'
@@ -18,10 +20,9 @@ on:
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_title_format_observations.sq'
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_reported_chapter_counts.sq'
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_title_artwork_observations.sq'
-      - 'data/src/test/java/tachiyomi/data/tsuzuki/integration/AniListRetentionRepositoryBoundaryTest.kt'
+      - 'data/src/test/java/tachiyomi/data/tsuzuki/integration/CatalogRetentionRepositoryBoundaryTest.kt'
       - 'data/src/test/java/tachiyomi/data/tsuzuki/integration/**'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/CanonicalTitleRepositoryImpl.kt'
-      - 'data/src/test/java/tachiyomi/data/tsuzuki/CanonicalTitleRepositoryIdentitySafetyTest.kt'
       - 'app/src/test/**'
       - 'app/src/main/**'
 permissions:
@@ -49,19 +50,19 @@ jobs:
           ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --tests '*ResolveCanonicalMetadataCachingTest' --tests '*CatalogCacheTest' --tests '*AddCatalogItemToLibraryTest' --tests '*ResolveIndependentCatalogItemForPersistenceTest' --stacktrace
       - name: AniList provider, transport, projection and registry contracts
         run: |
-          ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest' --tests '*PersistentCatalogCacheStoreRetentionTest' --tests '*CanonicalMetadataSnapshotRepositoryImplTest' --tests '*AniListRetentionRepositoryBoundaryTest' --stacktrace
+          ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest' --tests '*PersistentCatalogCacheStoreRetentionTest' --tests '*CanonicalMetadataSnapshotRepositoryImplTest' --tests '*CatalogRetentionRepositoryBoundaryTest' --tests '*CanonicalTitleRepositoryIdentitySafetyTest' --stacktrace
           ./gradlew :app:testDebugUnitTest --tests '*CatalogPageCacheJsonCodecTest' --tests '*DefaultIntegrationRegistryTest' --tests '*CatalogScreenModelTest' --stacktrace
       - name: Print AniList test failure details
         if: failure()
         run: |
-          find data/build/test-results/testDebugUnitTest -type f \( -name '*Anilist*xml' -o -name '*PersistentCatalogCacheStoreRetentionTest.xml' -o -name '*CanonicalMetadataSnapshotRepositoryImplTest.xml' -o -name '*AniListRetentionRepositoryBoundaryTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
+          find data/build/test-results/testDebugUnitTest -type f \( -name '*Anilist*xml' -o -name '*PersistentCatalogCacheStoreRetentionTest.xml' -o -name '*CanonicalMetadataSnapshotRepositoryImplTest.xml' -o -name '*CatalogRetentionRepositoryBoundaryTest.xml' -o -name '*CanonicalTitleRepositoryIdentitySafetyTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
           find app/build/test-results/testDebugUnitTest -type f \( -name '*DefaultIntegrationRegistryTest.xml' -o -name '*CatalogScreenModelTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
           find domain/build/test-results/testDebugUnitTest -type f \( -name '*CatalogModelTest.xml' -o -name '*CatalogIdentityConflictTest.xml' -o -name '*MaterializeCanonicalTitleTest.xml' -o -name '*MaterializeCanonicalTitleFromCatalogTest.xml' -o -name '*ResolveCanonicalMetadataCachingTest.xml' -o -name '*CatalogCacheTest.xml' -o -name '*AddCatalogItemToLibraryTest.xml' -o -name '*ResolveIndependentCatalogItemForPersistenceTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
       - name: Verify tests were actually discovered
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          required = {'domain': ['CatalogModelTest','CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest','ResolveCanonicalMetadataCachingTest','CatalogCacheTest','AddCatalogItemToLibraryTest','ResolveIndependentCatalogItemForPersistenceTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest','PersistentCatalogCacheStoreRetentionTest','CanonicalMetadataSnapshotRepositoryImplTest','AniListRetentionRepositoryBoundaryTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest','CatalogScreenModelTest']}
+          required = {'domain': ['CatalogModelTest','CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest','ResolveCanonicalMetadataCachingTest','CatalogCacheTest','AddCatalogItemToLibraryTest','ResolveIndependentCatalogItemForPersistenceTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest','PersistentCatalogCacheStoreRetentionTest','CanonicalMetadataSnapshotRepositoryImplTest','CatalogRetentionRepositoryBoundaryTest','CanonicalTitleRepositoryIdentitySafetyTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest','CatalogScreenModelTest']}
           for module, names in required.items():
               reports = list(pathlib.Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               for name in names:

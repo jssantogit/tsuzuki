@@ -28,48 +28,73 @@ class MaterializeCanonicalTitle internal constructor(
         provider: String,
         externalId: String,
         externalIds: Map<String, String> = emptyMap(),
-    ): CanonicalTitle = repository.resolveCatalogIdentityAtomically {
+    ): CanonicalTitle {
         require(provider.isNotBlank() && externalId.isNotBlank())
-        val primary = repository.getByExternalIdentity(provider, externalId)
-        val claims = externalIds.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() }
-        val proposed = claims + (provider to externalId)
-        val owners = proposed.mapNotNull { (key, value) ->
-            if (key == provider) primary else repository.getByExternalIdentity(key, value)
-        }.distinctBy(CanonicalTitle::id)
+        require(!provider.equals("anilist", ignoreCase = true)) {
+            "AniList-native identities cannot be persisted"
+        }
+        return repository.resolveCatalogIdentityAtomically {
+            val primary = repository.getByExternalIdentity(provider, externalId)
+            val claims = externalIds.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() }
+            val proposed = claims + (provider to externalId)
+            val owners = proposed.mapNotNull { (key, value) ->
+                if (key == provider) primary else repository.getByExternalIdentity(key, value)
+            }.distinctBy(CanonicalTitle::id)
 
-        val target = owners.singleOrNull()
-        val conflicting = (claims[provider] != null && claims[provider] != externalId) ||
-            owners.size > 1 || (target != null && !compatibleWithStoredIdentities(target, proposed))
-        if (conflicting) {
-            // Keep the native identity; never propagate ambiguous claims into storage.
-            return@resolveCatalogIdentityAtomically primary ?: createPrimary(displayTitle, provider, externalId)
-        }
+            val target = owners.singleOrNull()
+            val conflicting = (claims[provider] != null && claims[provider] != externalId) ||
+                owners.size > 1 || (target != null && !compatibleWithStoredIdentities(target, proposed))
+            if (conflicting) {
+                // Keep the native identity; never propagate ambiguous claims into storage.
+                return@resolveCatalogIdentityAtomically primary ?: createPrimary(displayTitle, provider, externalId)
+            }
 
-        val resolved = target ?: createPrimary(displayTitle, provider, externalId)
-        if (claims.isEmpty()) return@resolveCatalogIdentityAtomically resolved
-        // Recheck after creation in case an atomic get-or-create returned a pre-existing title.
-        if (!compatibleWithStoredIdentities(resolved, proposed)) {
-            return@resolveCatalogIdentityAtomically primary ?: createPrimary(displayTitle, provider, externalId)
-        }
-        for ((key, value) in proposed) {
-            val owner = repository.getByExternalIdentity(key, value)
-            if (owner != null && owner.id != resolved.id) {
-                // The production transaction rolls back any changes on an ownership race.
-                error("Catalog identity ownership changed during reconciliation")
+            val resolved = target ?: createPrimary(displayTitle, provider, externalId)
+            if (claims.isEmpty()) return@resolveCatalogIdentityAtomically resolved
+            // Recheck after creation in case an atomic get-or-create returned a pre-existing title.
+            if (!compatibleWithStoredIdentities(resolved, proposed)) {
+                return@resolveCatalogIdentityAtomically primary ?: createPrimary(displayTitle, provider, externalId)
             }
-            if (owner == null) {
-                repository.addExternalIdentity(
-                    ExternalIdentity(
-                        canonicalTitleId = resolved.id,
-                        provider = key,
-                        externalId = value,
-                        verified = true,
-                        createdAt = clock(),
-                    ),
-                )
+            for ((key, value) in proposed) {
+                val owner = repository.getByExternalIdentity(key, value)
+                if (owner != null && owner.id != resolved.id) {
+                    // The production transaction rolls back any changes on an ownership race.
+                    error("Catalog identity ownership changed during reconciliation")
+                }
+                if (owner == null) {
+                    repository.addExternalIdentity(
+                        ExternalIdentity(
+                            canonicalTitleId = resolved.id,
+                            provider = key,
+                            externalId = value,
+                            verified = true,
+                            createdAt = clock(),
+                        ),
+                    )
+                }
             }
+            resolved
         }
-        resolved
+    }
+
+    suspend fun updateDisplayTitleIfUnchanged(
+        title: CanonicalTitle,
+        displayTitle: String,
+    ): CanonicalTitle {
+        val normalized = displayTitle.trim()
+        if (normalized.isEmpty() || normalized == title.displayTitle) return title
+        val updatedAt = clock()
+        val updated = repository.updateDisplayTitleIfUnchanged(
+            canonicalTitleId = title.id,
+            expectedDisplayTitle = title.displayTitle,
+            newDisplayTitle = normalized,
+            updatedAt = updatedAt,
+        )
+        return if (updated) {
+            title.copy(displayTitle = normalized, updatedAt = updatedAt)
+        } else {
+            repository.getById(title.id) ?: title
+        }
     }
 
     private suspend fun compatibleWithStoredIdentities(

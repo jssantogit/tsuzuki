@@ -36,6 +36,13 @@ interface CanonicalTitleRepository {
         }
     }
 
+    suspend fun updateDisplayTitleIfUnchanged(
+        canonicalTitleId: String,
+        expectedDisplayTitle: String,
+        newDisplayTitle: String,
+        updatedAt: Long,
+    ): Boolean = false
+
     suspend fun addExternalIdentity(identity: ExternalIdentity)
 
     /**

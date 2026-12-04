@@ -150,6 +150,23 @@ class CanonicalTitleRepositoryImpl(
         )
     }
 
+    override suspend fun updateDisplayTitleIfUnchanged(
+        canonicalTitleId: String,
+        expectedDisplayTitle: String,
+        newDisplayTitle: String,
+        updatedAt: Long,
+    ): Boolean = database.transactionWithResult {
+        val current = getById(canonicalTitleId) ?: return@transactionWithResult false
+        if (current.displayTitle != expectedDisplayTitle) return@transactionWithResult false
+        database.tsuzuki_titlesQueries.updateTsuzukiTitleDisplayTitleIfUnchanged(
+            canonicalTitleId = canonicalTitleId,
+            expectedDisplayTitle = expectedDisplayTitle,
+            newDisplayTitle = newDisplayTitle,
+            updatedAt = updatedAt,
+        )
+        true
+    }
+
     override suspend fun addExternalIdentity(identity: ExternalIdentity) {
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
             canonicalTitleId = identity.canonicalTitleId,

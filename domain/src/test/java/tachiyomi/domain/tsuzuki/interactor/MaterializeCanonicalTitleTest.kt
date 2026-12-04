@@ -120,6 +120,24 @@ class MaterializeCanonicalTitleTest {
     }
 
     @Test
+    fun aniListNativeIdentityIsRejectedBeforeAnyCanonicalWrite() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val interactor = MaterializeCanonicalTitle(repository)
+
+        val failure = runCatching {
+            interactor.fromCatalog(
+                displayTitle = "AniList title",
+                provider = "AniList",
+                externalId = "3",
+            )
+        }.exceptionOrNull()
+
+        (failure is IllegalArgumentException) shouldBe true
+        repository.titles shouldBe emptyMap()
+        repository.identities shouldBe emptyList()
+    }
+
+    @Test
     fun `conflicting persisted owners never receive a third crosswalk`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         var counter = 0
@@ -128,13 +146,13 @@ class MaterializeCanonicalTitleTest {
         val second = interactor.fromCatalog("Second", "kitsu", "2")
         val result = interactor.fromCatalog(
             "Third",
-            "anilist",
+            "qobuz",
             "3",
             mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "4"),
         )
         repository.getByExternalIdentity("mal", "1") shouldBe first
         repository.getByExternalIdentity("kitsu", "2") shouldBe second
-        repository.getByExternalIdentity("anilist", "3") shouldBe result
+        repository.getByExternalIdentity("qobuz", "3") shouldBe result
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
         repository.titles.size shouldBe 3
     }

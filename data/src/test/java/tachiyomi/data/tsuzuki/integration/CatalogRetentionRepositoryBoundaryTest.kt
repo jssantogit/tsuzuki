@@ -30,7 +30,7 @@ import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.model.TitleNameObservation
 import java.nio.file.Files
 
-class AniListRetentionRepositoryBoundaryTest {
+class CatalogRetentionRepositoryBoundaryTest {
 
     private lateinit var driver: SqlDriver
     private lateinit var database: Database
@@ -42,7 +42,7 @@ class AniListRetentionRepositoryBoundaryTest {
         originalNativeLibraryPath = System.getProperty("org.sqlite.lib.path")
         nativeLibraryDirectory = Files.createTempDirectory("tsuzuki-anilist-retention")
         val nativeLibrary = nativeLibraryDirectory!!.resolve("libsqlitejdbc.so")
-        AniListRetentionRepositoryBoundaryTest::class.java
+        CatalogRetentionRepositoryBoundaryTest::class.java
             .getResourceAsStream("/org/sqlite/native/Linux/" + nativeLibraryArchitecture() + "/libsqlitejdbc.so")!!
             .use { input -> Files.copy(input, nativeLibrary) }
         nativeLibrary.toFile().setExecutable(true)
