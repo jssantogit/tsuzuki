@@ -84,6 +84,7 @@ internal fun CollectionEditorScreen(
     var displayMode by rememberSaveable(collection?.id) {
         mutableStateOf(collection?.displayMode ?: CollectionDisplayMode.ROWS)
     }
+    var showAllTab by rememberSaveable(collection?.id) { mutableStateOf(collection?.showAllTab ?: true) }
     var title by remember(collection?.id) { mutableStateOf(collection?.title.orEmpty()) }
     var draftFolders by remember(collection?.id) { mutableStateOf(emptyList<DraftFolderEntry>()) }
     var folderEditor by remember(collection?.id) { mutableStateOf<CollectionFolderEditorRoute?>(null) }
@@ -237,13 +238,14 @@ internal fun CollectionEditorScreen(
         onFooterClick = {
             if (persistentMode) {
                 if (title.trim() != collection.title || collection.coverAssetId != null ||
-                    displayMode != collection.displayMode
+                    displayMode != collection.displayMode || showAllTab != collection.showAllTab
                 ) {
                     onAction(
                         CollectionsAction.RenameCollection(
                             collection = collection,
                             title = title.trim(),
                             displayMode = displayMode,
+                            showAllTab = showAllTab,
                         ),
                     )
                 }
@@ -253,6 +255,7 @@ internal fun CollectionEditorScreen(
                         title = title.trim(),
                         folders = draftFolders.map(DraftFolderEntry::draft),
                         displayMode = displayMode,
+                        showAllTab = showAllTab,
                     ),
                 )
             }
@@ -288,6 +291,13 @@ internal fun CollectionEditorScreen(
                             displayMode = if (checked) CollectionDisplayMode.TABS else CollectionDisplayMode.ROWS
                         },
                     )
+                    if (displayMode == CollectionDisplayMode.TABS) {
+                        CollectionSettingSwitchPill(
+                            startLabel = stringResource(MR.strings.tsuzuki_collection_show_all_tab),
+                            checked = showAllTab,
+                            onCheckedChange = { showAllTab = it },
+                        )
+                    }
                 }
             }
 

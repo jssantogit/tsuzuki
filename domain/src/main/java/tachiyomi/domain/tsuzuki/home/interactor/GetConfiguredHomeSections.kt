@@ -107,6 +107,7 @@ class GetConfiguredHomeSections(
                 lists = lists.sortedWith(compareBy({ it.sortOrder }, { it.id })),
                 displayMode = collection.displayMode,
                 coverAssetId = folder.coverAssetId,
+                showAllTab = collection.showAllTab,
             )
         }
     }

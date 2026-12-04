@@ -38,4 +38,5 @@
     <string name="tsuzuki_collections_admin_hide_list_message">This list will be hidden on this device.</string>
     <string name="tsuzuki_collection_home_pin">Pin to Home</string>
     <string name="tsuzuki_collection_home_unpin">Unpin from Home</string>
+    <string name="tsuzuki_collection_show_all_tab">Show All tab</string>
 </resources>

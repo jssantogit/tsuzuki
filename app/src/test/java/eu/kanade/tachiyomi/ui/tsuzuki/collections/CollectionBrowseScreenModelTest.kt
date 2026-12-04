@@ -302,7 +302,10 @@ class CollectionBrowseScreenModelTest {
 
     @Test
     fun `rows mode leaves list execution to visible previews and direct list remains available`() = runTest(dispatcher) {
-        val (model, executor) = folderModel(listOf(list("first", true, 0)), CollectionDisplayMode.ROWS)
+        val (model, executor) = folderModel(
+            listOf(list("first", true, 0)),
+            CollectionDisplayMode.ROWS,
+        )
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
         val ready = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
@@ -313,6 +316,50 @@ class CollectionBrowseScreenModelTest {
         advanceUntilIdle()
         model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>().selectedListId shouldBe "first"
         coVerify(exactly = 1) { executor.execute(any()) }
+    }
+
+    @Test
+    fun `all tab interleaves sources with separate cursors and no title-only deduplication`() = runTest(dispatcher) {
+        val first = list("first", true, 0)
+        val second = list("second", true, 1)
+        val (model, executor) = folderModel(listOf(first, second))
+        val cursor = ResidualPageCursor(rawOffset = 20)
+        coEvery { executor.execute(any()) } coAnswers {
+            val request = firstArg<ExecuteCollectionListRequest>()
+            when (request.listId) {
+                "first" -> if (request.cursor == cursor) {
+                    ExecuteCollectionListResult.Page(first, LogicalCatalogPage(listOf(item("three")), null))
+                } else {
+                    ExecuteCollectionListResult.Page(first, LogicalCatalogPage(listOf(item("one")), cursor))
+                }
+                else -> ExecuteCollectionListResult.Page(second, LogicalCatalogPage(listOf(item("two")), null))
+            }
+        }
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        model.selectAll()
+        advanceUntilIdle()
+        val firstPage = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+        firstPage.selectedAll shouldBe true
+        firstPage.content.shouldBeInstanceOf<FolderCatalogContent.Content>().items.map(CatalogItem::providerId) shouldBe
+            listOf("one", "two")
+        model.loadMore()
+        advanceUntilIdle()
+        val lastPage = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        lastPage.items.map(CatalogItem::providerId) shouldBe listOf("one", "two", "three")
+        lastPage.hasMore shouldBe false
+        coVerify(exactly = 1) { executor.execute(match { it.listId == "second" }) }
+        coVerify(exactly = 1) { executor.execute(match { it.listId == "first" && it.cursor == cursor }) }
+    }
+
+    @Test
+    fun `aggregate merges verified crosswalks and keeps unrelated same titles`() {
+        val one = item("one").copy(externalIds = mapOf("mal" to "42"))
+        val matched = item("42").copy(provider = "mal")
+        val unrelated = item("43").copy(provider = "mal")
+        val merged = mergeFolderCatalogPages(listOf(listOf(one), listOf(matched, unrelated)))
+        merged.map { it.provider to it.providerId } shouldBe listOf("kitsu" to "one", "mal" to "43")
     }
 
     @Test
@@ -408,10 +455,14 @@ class CollectionBrowseScreenModelTest {
         val first = list("first", true, 0)
         val second = list("second", true, 1).copy(folderId = "folder-2")
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-1", "First", emptyList(), listOf(first), CollectionDisplayMode.TABS),
+            HomeFolderBrowse(
+                "collection-1", "folder-1", "First", emptyList(), listOf(first), CollectionDisplayMode.TABS,
+            ),
         )
         every { interactor.subscribeFolder("collection-1", "folder-2") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-2", "Second", emptyList(), listOf(second), CollectionDisplayMode.TABS),
+            HomeFolderBrowse(
+                "collection-1", "folder-2", "Second", emptyList(), listOf(second), CollectionDisplayMode.TABS,
+            ),
         )
         val executor = mockk<ExecuteCollectionList>()
         val cancelled = CompletableDeferred<Unit>()

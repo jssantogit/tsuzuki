@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.collections.execution.CollectionCacheMode
 import tachiyomi.domain.tsuzuki.collections.execution.CollectionExecutionCachePolicy
 import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionList
@@ -115,6 +116,7 @@ sealed interface FolderCatalogContent {
         val isLoadingMore: Boolean = false,
         val pageLoadFailed: Boolean = false,
         val autoLoadAllowed: Boolean = true,
+        val hasMore: Boolean = nextCursor != null,
     ) : FolderCatalogContent
 
     data class Error(
@@ -131,10 +133,13 @@ sealed interface FolderCatalogScreenState {
         val selectedListId: String?,
         val content: FolderCatalogContent,
         val preferredListId: String? = null,
+        val selectedAll: Boolean = false,
     ) : FolderCatalogScreenState {
         val showListSelector: Boolean
             get() = preferredListId == null && folder.displayMode == CollectionDisplayMode.TABS &&
                 folder.lists.count { it.enabled && it.deletedAt == null } > 1
+        val showAllTab: Boolean
+            get() = showListSelector && folder.showAllTab
     }
 
     data object Missing : FolderCatalogScreenState
@@ -150,6 +155,22 @@ sealed interface FolderCatalogEvent {
     data class OpenCanonicalTitle(
         val canonicalTitleId: String,
     ) : FolderCatalogEvent
+}
+
+private data class FolderAggregatePage(
+    val items: List<CatalogItem> = emptyList(),
+    val nextCursor: ResidualPageCursor? = ResidualPageCursor(),
+    val failed: Boolean = false,
+)
+
+/** Interleave independent source order; collapse only the domain's verified identities. */
+internal fun mergeFolderCatalogPages(pages: List<List<CatalogItem>>): List<CatalogItem> {
+    val interleaved = buildList {
+        for (index in 0 until (pages.maxOfOrNull { it.size } ?: 0)) {
+            pages.forEach { page -> page.getOrNull(index)?.let { add(it) } }
+        }
+    }
+    return mergeCatalogItemsByVerifiedIdentity(interleaved)
 }
 
 private data class FolderBrowseRequest(
@@ -184,6 +205,9 @@ class FolderCatalogScreenModel(
 
     private val request = MutableStateFlow<FolderBrowseRequest?>(null)
     private val selectedListId = MutableStateFlow<String?>(null)
+    private val selectedAll = MutableStateFlow(false)
+    private var aggregateDefinitions = emptyList<CollectionList>()
+    private var aggregatePages = emptyMap<String, FolderAggregatePage>()
     private val content = MutableStateFlow<FolderCatalogContent>(FolderCatalogContent.Idle)
     private val eventChannel = Channel<FolderCatalogEvent>(Channel.BUFFERED)
     private var listJob: Job? = null
@@ -227,7 +251,8 @@ class FolderCatalogScreenModel(
         projection,
         selectedListId,
         content,
-    ) { projection, selectedListId, content ->
+        selectedAll,
+    ) { projection, selectedListId, content, selectedAll ->
         when (projection) {
             FolderBrowseProjection.Loading -> FolderCatalogScreenState.Loading
             FolderBrowseProjection.Missing -> FolderCatalogScreenState.Missing
@@ -237,6 +262,7 @@ class FolderCatalogScreenModel(
                 selectedListId = selectedListId,
                 content = content,
                 preferredListId = projection.preferredListId,
+                selectedAll = selectedAll,
             )
         }
     }.stateIn(
@@ -250,6 +276,7 @@ class FolderCatalogScreenModel(
             projection.collectLatest { projection ->
                 if (projection !is FolderBrowseProjection.Ready) {
                     listJob?.cancel()
+                    clearAggregate()
                     selectedListId.value = null
                     content.value = FolderCatalogContent.Idle
                     return@collectLatest
@@ -257,6 +284,7 @@ class FolderCatalogScreenModel(
 
                 if (projection.preferredListId == null && projection.folder.displayMode == CollectionDisplayMode.ROWS) {
                     listJob?.cancel()
+                    clearAggregate()
                     selectedListId.value = null
                     content.value = FolderCatalogContent.Idle
                     return@collectLatest
@@ -265,6 +293,16 @@ class FolderCatalogScreenModel(
                 val enabledLists = projection.folder.lists
                     .filter { it.enabled && it.deletedAt == null }
                     .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+                if (selectedAll.value) {
+                    if (projection.preferredListId == null && projection.folder.showAllTab && enabledLists.size > 1) {
+                        if (aggregateDefinitions != enabledLists) {
+                            listJob?.cancel()
+                            loadAll(enabledLists)
+                        }
+                        return@collectLatest
+                    }
+                    clearAggregate()
+                }
                 val current = selectedListId.value
                 val target = if (projection.preferredListId != null) {
                     enabledLists.firstOrNull { it.id == projection.preferredListId }?.id
@@ -275,6 +313,7 @@ class FolderCatalogScreenModel(
 
                 if (target == null) {
                     listJob?.cancel()
+                    clearAggregate()
                     selectedListId.value = null
                     content.value = FolderCatalogContent.Idle
                 } else if (target != current || content.value is FolderCatalogContent.Idle) {
@@ -326,6 +365,7 @@ class FolderCatalogScreenModel(
         val next = FolderBrowseRequest(collectionId, folderId, preferredListId)
         if (request.value != next) {
             listJob?.cancel()
+            clearAggregate()
             selectedListId.value = null
             content.value = FolderCatalogContent.Idle
             request.value = next
@@ -339,6 +379,7 @@ class FolderCatalogScreenModel(
         if (folder.lists.none { it.id == listId && it.enabled && it.deletedAt == null }) return
         if (selectedListId.value == listId && content.value !is FolderCatalogContent.Error) return
 
+        clearAggregate()
         selectedListId.value = listId
         loadList(
             listId = listId,
@@ -347,9 +388,13 @@ class FolderCatalogScreenModel(
     }
 
     fun loadMore() {
-        val listId = selectedListId.value ?: return
         val current = content.value as? FolderCatalogContent.Content ?: return
-        if (current.nextCursor == null || current.isLoadingMore || current.pageLoadFailed || listJob?.isActive == true) return
+        if (!current.hasMore || current.isLoadingMore || current.pageLoadFailed || listJob?.isActive == true) return
+        if (selectedAll.value) {
+            loadAll(aggregateDefinitions, append = true)
+            return
+        }
+        val listId = selectedListId.value ?: return
         loadList(
             listId = listId,
             append = true,
@@ -357,13 +402,107 @@ class FolderCatalogScreenModel(
     }
 
     fun retry() {
-        val listId = selectedListId.value ?: return
         if (listJob?.isActive == true) return
+        if (selectedAll.value) {
+            loadAll(aggregateDefinitions, retryFailed = true)
+            return
+        }
+        val listId = selectedListId.value ?: return
         val current = content.value as? FolderCatalogContent.Content
         loadList(
             listId = listId,
             append = current?.pageLoadFailed == true && current.nextCursor != null,
         )
+    }
+
+    fun selectAll() {
+        if (request.value?.preferredListId != null || selectedAll.value) return
+        val folder = (projection.value as? FolderBrowseProjection.Ready)?.folder ?: return
+        if (folder.displayMode != CollectionDisplayMode.TABS || !folder.showAllTab) return
+        val lists = folder.lists.filter { it.enabled && it.deletedAt == null }
+            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+        if (lists.size < 2) return
+        listJob?.cancel()
+        selectedListId.value = null
+        selectedAll.value = true
+        loadAll(lists)
+    }
+
+    private fun clearAggregate() {
+        selectedAll.value = false
+        aggregateDefinitions = emptyList()
+        aggregatePages = emptyMap()
+    }
+
+    private fun loadAll(
+        lists: List<CollectionList>,
+        append: Boolean = false,
+        retryFailed: Boolean = false,
+    ) {
+        if (!selectedAll.value || lists.size < 2) return
+        val executingRequest = request.value
+        val existing = content.value as? FolderCatalogContent.Content
+        if (!append && !retryFailed) {
+            aggregateDefinitions = lists
+            aggregatePages = lists.associate { it.id to FolderAggregatePage() }
+        }
+        val pages = aggregatePages.toMutableMap()
+        val targets = lists.filter { list ->
+            val page = pages[list.id] ?: return@filter false
+            page.nextCursor != null && if (retryFailed) page.failed else !page.failed
+        }
+        if (targets.isEmpty()) return
+        content.value = if (append || retryFailed) {
+            existing?.copy(isLoadingMore = true, pageLoadFailed = false) ?: FolderCatalogContent.Loading
+        } else {
+            FolderCatalogContent.Loading
+        }
+        val job = viewModelScope.launch {
+            for (list in targets) {
+                val before = requireNotNull(pages[list.id])
+                val cursor = requireNotNull(before.nextCursor)
+                val result = try {
+                    executeCollectionList.execute(
+                        ExecuteCollectionListRequest(
+                            listId = list.id,
+                            pageSize = CATALOG_PAGE_SIZE,
+                            cursor = cursor,
+                            cachePolicy = CollectionExecutionCachePolicy(mode = CollectionCacheMode.CACHE_FIRST),
+                            priority = QuerySchedulePriority.VISIBLE,
+                        ),
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                if (request.value != executingRequest || !selectedAll.value || aggregateDefinitions != lists) return@launch
+                pages[list.id] = if (result is ExecuteCollectionListResult.Page && result.list == list &&
+                    result.page.nextCursor != cursor
+                ) {
+                    FolderAggregatePage(
+                        items = before.items + result.page.items,
+                        nextCursor = result.page.nextCursor,
+                    )
+                } else {
+                    before.copy(failed = true)
+                }
+            }
+            if (request.value != executingRequest || !selectedAll.value || aggregateDefinitions != lists) return@launch
+            aggregatePages = pages.toMap()
+            val items = mergeFolderCatalogPages(lists.map { pages[it.id]?.items.orEmpty() })
+            content.value = FolderCatalogContent.Content(
+                items = items,
+                nextCursor = null,
+                hasMore = pages.values.any { it.nextCursor != null },
+                pageLoadFailed = pages.values.any { it.failed },
+                autoLoadAllowed = !append || items.size > existing?.items.orEmpty().size,
+            )
+        }
+        listJob = job
+        job.invokeOnCompletion {
+            if (listJob === job) listJob = null
+        }
     }
 
     fun saveCatalogItem(item: CatalogItem): Job = viewModelScope.launch {

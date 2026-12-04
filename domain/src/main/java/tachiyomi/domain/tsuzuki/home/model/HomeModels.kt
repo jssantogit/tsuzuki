@@ -45,6 +45,7 @@ data class HomeFolderBrowse(
     val lists: List<CollectionList>,
     val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
     val coverAssetId: String? = null,
+    val showAllTab: Boolean = true,
 )
 
 sealed interface HomeSection {

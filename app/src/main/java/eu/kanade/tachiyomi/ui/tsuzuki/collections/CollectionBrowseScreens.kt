@@ -154,6 +154,7 @@ private fun FolderBrowseContent(
         onOpenList = { listId -> navigator.push(DirectListScreen(collectionId, folderId, listId)) },
         onCreateFolder = onCreateFolder,
         onEditFolder = onEditFolder,
+        onSelectAll = screenModel::selectAll,
     )
 
     ObserveFolderCatalogEvents(screenModel)

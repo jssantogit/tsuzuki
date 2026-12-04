@@ -297,6 +297,7 @@ fun FolderCatalogScreen(
     onOpenList: ((String) -> Unit)? = null,
     onCreateFolder: (() -> Unit)? = null,
     onEditFolder: (() -> Unit)? = null,
+    onSelectAll: (() -> Unit)? = null,
 ) {
     val ready = state as? FolderCatalogScreenState.Ready
     val requestedList = preferredListId ?: ready?.preferredListId
@@ -378,24 +379,27 @@ fun FolderCatalogScreen(
                             onSaveCatalogItem = onSaveCatalogItem,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    } else FolderCatalogReady(
-                        state,
-                        query,
-                        showSearch,
-                        filters,
-                        { query = it },
-                        {
-                            query = ""
-                            filters = CatalogViewFilters()
-                        },
-                        onChildFolder,
-                        onSelectList,
-                        onCatalogItem,
-                        onLoadMore,
-                        onRetry,
-                        Modifier.fillMaxSize(),
-                        onSaveCatalogItem,
-                    )
+                    } else {
+                        FolderCatalogReady(
+                            state,
+                            query,
+                            showSearch,
+                            filters,
+                            { query = it },
+                            {
+                                query = ""
+                                filters = CatalogViewFilters()
+                            },
+                            onChildFolder,
+                            onSelectList,
+                            onCatalogItem,
+                            onLoadMore,
+                            onRetry,
+                            Modifier.fillMaxSize(),
+                            onSaveCatalogItem,
+                            onSelectAll,
+                        )
+                    }
                 }
             }
         }
@@ -420,6 +424,7 @@ private fun FolderCatalogReady(
     onRetry: () -> Unit,
     modifier: Modifier,
     onSaveCatalogItem: ((CatalogItem) -> Unit)?,
+    onSelectAll: (() -> Unit)?,
 ) {
     val colors = defaultSkinColors()
     val direct = state.preferredListId != null
@@ -428,10 +433,12 @@ private fun FolderCatalogReady(
     val gridState = rememberLazyGridState()
     val page = state.content as? FolderCatalogContent.Content
     val visibleItems = page?.items.orEmpty().filter { filters.matches(it, query) }
-    LaunchedEffect(state.folder.folderId, state.selectedListId, page, filters, query) {
-        if (page?.nextCursor == null || page.isLoadingMore || page.pageLoadFailed ||
+    LaunchedEffect(state.folder.folderId, state.selectedListId, state.selectedAll, page, filters, query) {
+        if (page == null || !page.hasMore || page.isLoadingMore || page.pageLoadFailed ||
             !page.autoLoadAllowed || visibleItems.isEmpty() || filters.active || query.isNotBlank()
-        ) return@LaunchedEffect
+        ) {
+            return@LaunchedEffect
+        }
         snapshotFlow {
             val layout = gridState.layoutInfo
             val last = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -477,31 +484,41 @@ private fun FolderCatalogReady(
                 item(key = "list_selector", span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_browse_lists))
-                        val selectedIndex = enabledLists.indexOfFirst { it.id == state.selectedListId }
-                        if (enabledLists.size in 2..3 && enabledLists.all { it.title.length <= 16 }) {
+                        val allLabel = stringResource(MR.strings.all)
+                        val tabs = buildList<Pair<String?, String>> {
+                            if (state.showAllTab && onSelectAll != null) add(null to allLabel)
+                            enabledLists.forEach { add(it.id to it.title) }
+                        }
+                        val selectedIndex = tabs.indexOfFirst { (id, _) ->
+                            if (id == null) state.selectedAll else !state.selectedAll && id == state.selectedListId
+                        }
+                        val selectTab: (String?) -> Unit = { id ->
+                            if (id == null) onSelectAll?.invoke() else onSelectList(id)
+                        }
+                        if (tabs.size in 2..3 && tabs.all { it.second.length <= 16 }) {
                             DefaultSkinPanelTabs(
-                                labels = enabledLists.map { it.title },
+                                labels = tabs.map { it.second },
                                 selectedIndex = selectedIndex,
-                                onSelect = { index -> onSelectList(enabledLists[index].id) },
+                                onSelect = { index -> selectTab(tabs[index].first) },
                             )
                         } else {
                             LazyRow(
                                 modifier = Modifier.selectableGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(enabledLists, key = { it.id }) { list ->
-                                    val selected = state.selectedListId == list.id
+                                items(tabs, key = { (id, _) -> id?.let { "list:$it" } ?: "all" }) { (id, title) ->
+                                    val selected = if (id == null) state.selectedAll else !state.selectedAll && id == state.selectedListId
                                     Box(
                                         modifier = Modifier.widthIn(max = 240.dp)
                                             .heightIn(min = 48.dp)
                                             .clip(DefaultSkinShape.Pill)
                                             .background(if (selected) colors.surfaceMuted else Color.Transparent)
-                                            .selectable(selected, role = Role.Tab, onClick = { onSelectList(list.id) })
+                                            .selectable(selected, role = Role.Tab, onClick = { selectTab(id) })
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = list.title,
+                                            text = title,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = if (selected) colors.foreground else colors.secondary,
                                             maxLines = 2,
@@ -551,7 +568,7 @@ private fun FolderCatalogReady(
                             ) {
                                 Text(
                                     stringResource(
-                                        if (filtered && content.nextCursor != null) {
+                                        if (filtered && content.hasMore) {
                                             MR.strings.tsuzuki_browse_filtered_page_empty
                                         } else if (filtered) {
                                             MR.strings.tsuzuki_browse_filtered_empty
@@ -580,7 +597,7 @@ private fun FolderCatalogReady(
                             )
                         }
                     }
-                    if (content.nextCursor != null) {
+                    if (content.hasMore || content.pageLoadFailed || content.isLoadingMore) {
                         item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 when {
