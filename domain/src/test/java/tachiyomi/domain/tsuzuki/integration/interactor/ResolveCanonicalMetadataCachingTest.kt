@@ -243,7 +243,7 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     @Test
-    fun `ephemeral metadata is displayed without snapshot or count persistence`() = runTest {
+    fun `AniList metadata persists with source attribution and reported chapter count`() = runTest {
         val provider = CountingMetadataProvider(providerId = "anilist")
         val counts = FakeReportedChapterCountRepository()
         val snapshots = FakeSnapshotRepository()
@@ -257,34 +257,38 @@ class ResolveCanonicalMetadataCachingTest {
 
         resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow().title?.value shouldBe "Live"
         provider.calls shouldBe 1
-        snapshots.get(TITLE_ID) shouldBe null
-        counts.values shouldBe emptyList()
+        snapshots.get(TITLE_ID)?.metadata?.title shouldBe
+            ProvenancedMetadata("Live", IntegrationId("anilist"), "k1")
+        snapshots.get(TITLE_ID)?.metadata?.editorialChapterCount?.value shouldBe 42
+        counts.values.single().provider shouldBe "anilist"
+        counts.values.single().chapterCount shouldBe 42
     }
 
     @Test
-    fun `matching fingerprint cannot expose a legacy AniList snapshot`() = runTest {
+    fun `matching fingerprint exposes a persisted AniList snapshot with provenance`() = runTest {
         val provider = CountingMetadataProvider()
+        val metadata = ResolvedMetadata(
+            title = ProvenancedMetadata("Legacy", IntegrationId("anilist"), "2", "AniList"),
+        )
         val snapshots = FakeSnapshotRepository(
             CanonicalMetadataSnapshot(
                 canonicalTitleId = TITLE_ID,
                 configurationFingerprint = "cfg",
-                metadata = ResolvedMetadata(title = ProvenancedMetadata("Legacy", IntegrationId("anilist"))),
+                metadata = metadata,
                 refreshedAt = 1_000L,
             ),
         )
         val resolver = resolver(provider, snapshots, clock = { 1_500L }, scope = backgroundScope)
 
-        resolver.cached(TITLE_ID) shouldBe null
-        resolver.cached(listOf(TITLE_ID)) shouldBe emptyMap()
+        resolver.cached(TITLE_ID) shouldBe metadata
+        resolver.cached(listOf(TITLE_ID)) shouldBe mapOf(TITLE_ID to metadata)
         val observed = mutableListOf<Map<String, ResolvedMetadata>>()
         backgroundScope.launch { resolver.observeCached(listOf(TITLE_ID)).collect { observed += it } }
         runCurrent()
-        observed.last() shouldBe emptyMap()
-        resolver.execute(TITLE_ID).getOrThrow().title?.value shouldBe "Live"
-        provider.calls shouldBe 1
-        snapshots.get(TITLE_ID)?.metadata?.title?.providerId shouldBe IntegrationId("kitsu")
-        runCurrent()
-        observed.last().getValue(TITLE_ID).title?.providerId shouldBe IntegrationId("kitsu")
+        observed.last() shouldBe mapOf(TITLE_ID to metadata)
+        resolver.execute(TITLE_ID).getOrThrow() shouldBe metadata
+        provider.calls shouldBe 0
+        snapshots.get(TITLE_ID)?.metadata?.title?.providerId shouldBe IntegrationId("anilist")
     }
 
     private fun resolver(
