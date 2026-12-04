@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -150,7 +151,8 @@ object DefaultSkinSpacing {
 }
 
 object DefaultSkinShape {
-    val Card = RoundedCornerShape(18.dp)
+    val Card: Shape
+        @Composable get() = MaterialTheme.shapes.medium
     val Control = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(999.dp)
     val Action = Pill

@@ -41,6 +41,10 @@ class UiPreferences(
 
     val collectionPosterWidth: Preference<Int> = preferenceStore.getInt("tsuzuki_collection_poster_width", 126)
 
+    val customCatalogTitles: Preference<Boolean> = preferenceStore.getBoolean("tsuzuki_custom_catalog_titles", true)
+
+    val cardCornerRadius: Preference<Int> = preferenceStore.getInt("tsuzuki_card_corner_radius", 18)
+
     companion object {
         fun dateFormat(format: String): DateTimeFormatter = when (format) {
             "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)

@@ -106,6 +106,17 @@ class DefaultSkinPreferenceControlsContractTest {
     }
 
     @Test
+    fun `catalog appearance keeps custom titles beside global card radius`() {
+        val appearance = readSource("screen/SettingsAppearanceScreen.kt")
+
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_catalog)"
+        appearance shouldContain "preference = uiPreferences.customCatalogTitles"
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_custom_titles)"
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_card_radius)"
+        appearance shouldContain "uiPreferences.cardCornerRadius.set(it)"
+    }
+
+    @Test
     fun `single and multi selection use one scrollable Default Skin sheet family`() {
         val single = readSource("widget/ListPreferenceWidget.kt")
         val multi = readSource("widget/MultiSelectListPreferenceWidget.kt")

@@ -39,6 +39,7 @@ object SettingsAppearanceScreen : SearchableSettings {
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
             getDisplayGroup(uiPreferences = uiPreferences),
+            getCatalogGroup(uiPreferences = uiPreferences),
         )
     }
 
@@ -147,6 +148,33 @@ object SettingsAppearanceScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.imagesInDescription,
                     title = stringResource(MR.strings.pref_display_images_description),
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getCatalogGroup(
+        uiPreferences: UiPreferences,
+    ): Preference.PreferenceGroup {
+        val cardCornerRadius by uiPreferences.cardCornerRadius.collectAsState()
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.tsuzuki_appearance_catalog),
+            preferenceItems = listOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.customCatalogTitles,
+                    title = stringResource(MR.strings.tsuzuki_appearance_custom_titles),
+                    subtitle = stringResource(MR.strings.tsuzuki_appearance_custom_titles_summary),
+                    testTag = "appearance_custom_titles",
+                ),
+                Preference.PreferenceItem.SliderPreference(
+                    value = cardCornerRadius,
+                    title = stringResource(MR.strings.tsuzuki_appearance_card_radius),
+                    subtitle = stringResource(MR.strings.tsuzuki_appearance_card_radius_summary),
+                    valueString = stringResource(MR.strings.tsuzuki_appearance_card_radius_value, cardCornerRadius),
+                    valueRange = 8..28 step 2,
+                    steps = 9,
+                    onValueChanged = { uiPreferences.cardCornerRadius.set(it) },
                 ),
             ),
         )

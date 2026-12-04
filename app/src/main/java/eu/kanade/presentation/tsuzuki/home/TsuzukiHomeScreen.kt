@@ -367,7 +367,13 @@ private fun HomeHero(
 @Composable
 private fun HomeHeroTitle(item: CatalogItem) {
     val colors = defaultSkinColors()
-    val logo = remember(item) { resolveHeroTitleLogo(item) }
+    val context = LocalContext.current
+    val customTitlesEnabled by remember(context) {
+        context.appGraph.uiPreferences.customCatalogTitles
+    }.collectAsState()
+    val logo = remember(item, customTitlesEnabled) {
+        if (customTitlesEnabled) resolveHeroTitleLogo(item) else null
+    }
     var loaded by remember(logo) { mutableStateOf(false) }
     Box(
         modifier = Modifier.fillMaxWidth(),

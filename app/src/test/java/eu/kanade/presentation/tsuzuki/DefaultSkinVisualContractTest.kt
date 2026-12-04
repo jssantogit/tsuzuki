@@ -1199,9 +1199,27 @@ class DefaultSkinVisualContractTest {
         browse shouldContain "MR.strings.tsuzuki_browse_filtered_empty"
         browse shouldContain "onClick = onClearView"
         browse shouldContain "filters = CatalogViewFilters()"
-        browse shouldContain "if (content.nextCursor != null)"
+        browse shouldContain "content.hasMore || content.pageLoadFailed || content.isLoadingMore"
         browse shouldContain "onClick = onLoadMore"
         browse shouldContain "content.items.filter { filters.matches(it, query) }"
+    }
+
+    @Test
+    fun `appearance catalog exposes custom titles and a global card radius`() {
+        val appearance = readSettingsSource("SettingsAppearanceScreen.kt")
+        val theme = readSource("theme/TachiyomiTheme.kt")
+        val primitives = readSource("tsuzuki/components/DefaultSkinPrimitives.kt")
+        val home = readSource("tsuzuki/home/TsuzukiHomeScreen.kt")
+
+        appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
+        appearance shouldContain "uiPreferences.customCatalogTitles"
+        appearance shouldContain "Preference.PreferenceItem.SliderPreference("
+        appearance shouldContain "valueRange = 8..28 step 2"
+        theme shouldContain "cardCornerRadius = cardCornerRadius"
+        theme shouldContain "shapes = shapes"
+        theme shouldContain "baseShapes.copy(medium = RoundedCornerShape(cardCornerRadius.dp))"
+        primitives shouldContain "@Composable get() = MaterialTheme.shapes.medium"
+        home shouldContain "if (customTitlesEnabled) resolveHeroTitleLogo(item) else null"
     }
 
     @Test
@@ -1367,13 +1385,15 @@ class DefaultSkinVisualContractTest {
         directory shouldContain "HorizontalDivider("
         directory shouldContain "key(folder.folderId)"
         browse shouldContain "if (!direct && state.folder.childFolders.isNotEmpty())"
-        browse shouldContain "enabledLists.size in 2..3"
+        browse shouldContain "tabs.size in 2..3"
         browse shouldContain "DefaultSkinPanelTabs("
-        browse shouldContain "onSelectList(enabledLists[index].id)"
-        browse shouldContain "items(enabledLists, key = { it.id })"
-        browse shouldContain "onSelectList(list.id)"
+        browse shouldContain "if (state.showAllTab && onSelectAll != null) add(null to allLabel)"
+        browse shouldContain "enabledLists.forEach { add(it.id to it.title) }"
+        browse shouldContain "selectTab(tabs[index].first)"
+        browse shouldContain "items(tabs, key = { (id, _) -> id?.let { \"list:$it\" } ?: \"all\" })"
+        browse shouldContain "onSelectList(id)"
         browse shouldContain "GridCells.Fixed(defaultSkinWorkGridColumnCount(maxWidth))"
-        browse shouldContain "if (content.nextCursor != null)"
+        browse shouldContain "content.hasMore || content.pageLoadFailed || content.isLoadingMore"
     }
 
     @Test

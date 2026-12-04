@@ -61,4 +61,10 @@
     <string name="tsuzuki_logs_clear_confirm_message">This removes Tsuzuki diagnostics and the last saved crash. The system logcat is not cleared.</string>
     <string name="tsuzuki_action_clear">Clear</string>
     <string name="tsuzuki_logs_share_privacy">The shared file may contain device and app diagnostic data. Review the destination before sending it.</string>
+    <string name="tsuzuki_appearance_catalog">Catalog</string>
+    <string name="tsuzuki_appearance_custom_titles">Custom titles</string>
+    <string name="tsuzuki_appearance_custom_titles_summary">Show original work logos when identity and usage rights can be verified.</string>
+    <string name="tsuzuki_appearance_card_radius">Card corner radius</string>
+    <string name="tsuzuki_appearance_card_radius_summary">Applies to all cards in the app. Controls, fields and sheets keep their own shape.</string>
+    <string name="tsuzuki_appearance_card_radius_value">%1$d dp</string>
 </resources>
