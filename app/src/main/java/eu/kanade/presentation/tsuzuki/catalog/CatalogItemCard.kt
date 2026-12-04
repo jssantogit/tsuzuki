@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.integration.IntegrationAttribution
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.tachiyomi.R
@@ -67,6 +68,10 @@ fun CatalogItemCard(
                     .weight(1f)
                     .padding(start = 12.dp),
             ) {
+                IntegrationAttribution(
+                    providerId = item.provider,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
                 Text(
                     text = item.preferredDisplayTitle(),
                     style = MaterialTheme.typography.titleMedium,
@@ -121,6 +126,11 @@ fun CatalogCompactCard(
             disableImageCache = !item.allowsPersistentCatalogContent(),
             contentDescription = item.preferredDisplayTitle(),
             modifier = Modifier.fillMaxWidth(),
+        )
+        IntegrationAttribution(
+            providerId = item.provider,
+            size = 12.dp,
+            modifier = Modifier.padding(top = 4.dp),
         )
         Text(
             text = item.preferredDisplayTitle(),
