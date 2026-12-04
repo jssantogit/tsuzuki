@@ -492,7 +492,6 @@ class ResolveCanonicalMetadata private constructor(
         val updatedAt = clock()
 
         candidates.forEach { candidate ->
-            if (candidate.providerId.value.equals("anilist", ignoreCase = true)) return@forEach
             if (
                 !registry.isGlobalCapabilityActive(
                     candidate.providerId,
