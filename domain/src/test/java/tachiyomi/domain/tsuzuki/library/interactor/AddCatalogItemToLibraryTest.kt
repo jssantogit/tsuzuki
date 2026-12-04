@@ -7,9 +7,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
+import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveIndependentCatalogItemForPersistence
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.library.model.CanonicalLibraryItem
+import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
+import tachiyomi.domain.tsuzuki.integration.MetadataProvider
+import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import tachiyomi.domain.tsuzuki.integration.TrackingProvider
+import tachiyomi.domain.tsuzuki.integration.UserListProvider
+import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalLibraryEntry
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
@@ -204,6 +216,54 @@ class AddCatalogItemToLibraryTest {
         titles.titles.size shouldBe 0
         titles.identities shouldBe emptyList()
         library.entries.size shouldBe 0
+    }
+
+    @Test
+    fun \`AniList preview is added only after independent MAL details are fetched and materialized\`() = runTest {
+        val titleRepository = FakeCanonicalTitleRepository()
+        val libraryRepository = FakeCanonicalLibraryRepository()
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId("mal")
+            var requestedId: String? = null
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                requestedId = externalId
+                return Result.success(CatalogItem("mal", externalId, "MAL verified title"))
+            }
+        }
+        val registry = object : IntegrationRegistry {
+            override fun searchProviders(): List<SearchProvider> = emptyList()
+            override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+            override fun metadataProviders(): List<MetadataProvider> = listOf(provider)
+            override fun metadataProviders(capability: IntegrationCapability): List<MetadataProvider> =
+                if (capability == IntegrationCapability.METADATA_BASIC) listOf(provider) else emptyList()
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = emptyList()
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+            override fun userListProviders(): List<UserListProvider> = emptyList()
+        }
+        val resolver = ResolveIndependentCatalogItemForPersistence(registry)
+        val interactor = AddCatalogItemToLibrary(
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(titleRepository, { "canonical-independent" }, { 900L }),
+            ),
+            canonicalLibraryRepository = libraryRepository,
+            clock = { 1000L },
+            resolveIndependentCatalogItemForPersistence = resolver,
+        )
+        val source = CatalogItem(
+            provider = "anilist",
+            providerId = "3",
+            title = "AniList-owned title",
+            externalIds = mapOf("mal" to "123"),
+            identityEvidence = listOf(CatalogIdentityEvidence("anilist", "3", "mal", "123")),
+        )
+
+        val result = interactor.execute(source)
+
+        provider.requestedId shouldBe "123"
+        result.title.displayTitle shouldBe "MAL verified title"
+        titleRepository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "123")
+        libraryRepository.get("canonical-independent") shouldBe result.entry
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
