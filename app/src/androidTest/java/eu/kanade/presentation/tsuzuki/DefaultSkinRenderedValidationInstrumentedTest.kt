@@ -1967,10 +1967,17 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertRectContains(viewportBounds, section.layoutBounds)
         assertRectContains(section.layoutBounds, preview.layoutBounds)
         assertRectContains(viewportBounds, preview.layoutBounds)
-        assertTrue("Radius preview must have visible measured bounds", preview.bounds.width > 0f && preview.bounds.height > 0f)
+        assertTrue(
+            "Radius preview must have visible measured bounds",
+            preview.bounds.width > 0f && preview.bounds.height > 0f,
+        )
         assertEquals("All radius preset labels must remain readable", radii.map { "$it dp" }, labels)
         assertEquals("Exactly one radius preset must be selected", 1, options.count { it.selected == true })
-        assertEquals("The default selected preset must be 12 dp", "12 dp", labels[options.indexOfFirst { it.selected == true }])
+        assertEquals(
+            "The default selected preset must be 12 dp",
+            "12 dp",
+            labels[options.indexOfFirst { it.selected == true }],
+        )
 
         options.forEachIndexed { index, option ->
             assertEquals("Preset ${radii[index]} dp must be a button", Role.Button, option.role)
