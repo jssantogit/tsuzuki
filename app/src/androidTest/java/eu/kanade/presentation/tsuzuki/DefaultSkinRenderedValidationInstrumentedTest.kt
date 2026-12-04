@@ -12,11 +12,14 @@ import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ViewRootForTest
@@ -566,6 +570,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         )
         val themeModeTitle = activity.stringResource(MR.strings.tsuzuki_theme_mode_title)
         val radiusLabel = activity.stringResource(MR.strings.tsuzuki_appearance_card_radius)
+        val appearanceMeasurements = mutableListOf<String>()
         try {
             preferences.workCardCornerRadius.set(12)
             preferences.themeDarkAmoled.set(true)
@@ -617,6 +622,18 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     amoled.toggleableState,
                 )
                 assertEquals("AMOLED is disabled only for Light mode", mode != ThemeMode.LIGHT, amoled.enabled)
+
+                val modeName = mode.name.lowercase()
+                captureRenderedState(
+                    activity = activity,
+                    destination = File(artifactDirectory, "appearance-mode-$modeName.png"),
+                    expectedTheme = "light",
+                    fixtureId = "theme-mode-$modeName",
+                    expectedSceneId = "appearance-theme-mode-$modeName",
+                    targetTag = "appearance_theme_mode",
+                    identityTags = listOf("appearance_theme_mode"),
+                    requiredSemanticText = modeLabels.getValue(mode),
+                )
 
                 val nextMode = ThemeMode.entries[(index + 1) % ThemeMode.entries.size]
                 val nextOption = modeOptions.single {
@@ -762,13 +779,110 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     ),
                     requiredSemanticText = radiusLabel,
                 )
+                val (viewportBounds, density) = appearanceViewport(activity)
+                appearanceMeasurements += workCardRadiusMeasurementRows(
+                    theme = if (dark) "dark" else "light",
+                    nodes = catalogNodes,
+                    viewportBounds = viewportBounds,
+                    density = density,
+                )
             }
+            writeMeasurements(
+                "appearance-measurements.csv",
+                listOf(appearanceMeasurementHeader()) + appearanceMeasurements,
+            )
         } finally {
             instrumentation.runOnMainSync {
                 preferences.themeMode.set(previousThemeMode)
                 preferences.themeDarkAmoled.set(previousAmoled)
                 preferences.workCardCornerRadius.set(previousRadius)
             }
+        }
+    }
+
+    @Test
+    fun appearanceRadiusPresetsRemainAccessibleOnNarrowViewport() = withHost { activity ->
+        val preferences = activity.appGraph.uiPreferences
+        val previousRadius = preferences.workCardCornerRadius.get()
+        val radiusLabel = activity.stringResource(MR.strings.tsuzuki_appearance_card_radius)
+        try {
+            preferences.workCardCornerRadius.set(12)
+            instrumentation.runOnMainSync {
+                activity.setValidationContent(sceneId = "appearance-catalog-narrow") {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(
+                            Modifier
+                                .width(320.dp)
+                                .fillMaxHeight()
+                                .testTag("appearance_narrow_viewport"),
+                        ) {
+                            Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
+                                SettingsAppearanceScreen.Content()
+                            }
+                        }
+                    }
+                }
+            }
+            val initialNodes = awaitSemantics(activity) { nodes ->
+                nodes.any { it.tag == "appearance_narrow_viewport" } &&
+                    nodes.any { it.tag == "appearance_theme_mode" }
+            }
+            val narrowViewport = initialNodes.singleNode("appearance_narrow_viewport")
+            val (fullViewport, density) = appearanceViewport(activity)
+            assertTrue(
+                "Narrow test host must be 320 dp wide",
+                kotlin.math.abs(narrowViewport.layoutBounds.width / density - 320f) < 1f,
+            )
+            val location = screenLocation(activity)
+            val centerX = location[0] + narrowViewport.layoutBounds.center.x.toInt()
+            UiDevice.getInstance(instrumentation).swipe(
+                centerX,
+                location[1] + (activity.composeView.height * 0.90f).toInt(),
+                centerX,
+                location[1] + (activity.composeView.height * 0.10f).toInt(),
+                16,
+            )
+            val catalogNodes = awaitSemantics(activity) { nodes ->
+                nodes.any { it.tag == "appearance_narrow_viewport" } &&
+                    nodes.any { it.tag == "appearance_work_card_radius" } &&
+                    nodes.any { it.tag == "appearance_work_card_radius_preview" } &&
+                    nodes.any { radiusLabel in it.text } &&
+                    listOf(0, 4, 8, 12, 16).all { radius ->
+                        nodes.any { it.tag == "appearance_work_card_radius_$radius" }
+                    }
+            }
+            val measuredViewport = catalogNodes.singleNode("appearance_narrow_viewport").layoutBounds
+            val measurements = workCardRadiusMeasurementRows(
+                theme = "narrow",
+                nodes = catalogNodes,
+                viewportBounds = measuredViewport,
+                density = density,
+            )
+            captureRenderedState(
+                activity = activity,
+                destination = File(artifactDirectory(), "appearance-catalog-narrow.png"),
+                expectedTheme = "light",
+                fixtureId = "appearance-catalog-narrow",
+                expectedSceneId = "appearance-catalog-narrow",
+                targetTag = "appearance_work_card_radius",
+                identityTags = listOf(
+                    "appearance_narrow_viewport",
+                    "appearance_work_card_radius",
+                    "appearance_work_card_radius_preview",
+                    "appearance_work_card_radius_0",
+                    "appearance_work_card_radius_4",
+                    "appearance_work_card_radius_8",
+                    "appearance_work_card_radius_12",
+                    "appearance_work_card_radius_16",
+                ),
+                requiredSemanticText = radiusLabel,
+            )
+            writeMeasurements(
+                "appearance-narrow-measurements.csv",
+                listOf(appearanceMeasurementHeader()) + measurements,
+            )
+        } finally {
+            preferences.workCardCornerRadius.set(previousRadius)
         }
     }
 
@@ -1804,6 +1918,105 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val output = File(artifactDirectory(), name)
         output.writeText(lines.joinToString("\n", postfix = "\n"))
         assertTrue("Expected measured evidence in $name", output.length() > 0L)
+    }
+
+    private fun appearanceViewport(activity: DefaultSkinValidationActivity): Pair<Rect, Float> {
+        var viewport = Rect(0f, 0f, 0f, 0f)
+        var density = 1f
+        instrumentation.runOnMainSync {
+            viewport = Rect(
+                0f,
+                0f,
+                activity.composeView.width.toFloat(),
+                activity.composeView.height.toFloat(),
+            )
+            density = activity.resources.displayMetrics.density
+        }
+        return viewport to density
+    }
+
+    private fun appearanceMeasurementHeader(): String = listOf(
+        "theme",
+        "component",
+        "tag",
+        "role",
+        "selected",
+        "click",
+        "accessible-name",
+        "visible-bounds",
+        "layout-bounds",
+        "section-bounds",
+        "viewport-bounds",
+        "density",
+        "viewport-clipped",
+    ).joinToString(",")
+
+    private fun workCardRadiusMeasurementRows(
+        theme: String,
+        nodes: List<NodeSnapshot>,
+        viewportBounds: Rect,
+        density: Float,
+    ): List<String> {
+        val section = nodes.singleNode("appearance_work_card_radius")
+        val preview = nodes.singleNode("appearance_work_card_radius_preview")
+        val radii = listOf(0, 4, 8, 12, 16)
+        val options = radii.map { nodes.singleNode("appearance_work_card_radius_$it") }
+        val labels = options.map { nodes.textWithin(it).joinToString(" ") }
+
+        assertTrue("Display density must be positive", density > 0f)
+        assertRectContains(viewportBounds, section.layoutBounds)
+        assertRectContains(section.layoutBounds, preview.layoutBounds)
+        assertRectContains(viewportBounds, preview.layoutBounds)
+        assertTrue("Radius preview must have visible measured bounds", preview.bounds.width > 0f && preview.bounds.height > 0f)
+        assertEquals("All radius preset labels must remain readable", radii.map { "$it dp" }, labels)
+        assertEquals("Exactly one radius preset must be selected", 1, options.count { it.selected == true })
+        assertEquals("The default selected preset must be 12 dp", "12 dp", labels[options.indexOfFirst { it.selected == true }])
+
+        options.forEachIndexed { index, option ->
+            assertEquals("Preset ${radii[index]} dp must be a button", Role.Button, option.role)
+            assertTrue("Preset ${radii[index]} dp must be clickable", option.hasClickAction)
+            assertTrue(
+                "Preset ${radii[index]} dp must retain a 48 dp touch target",
+                option.layoutBounds.height / density >= 47.5f,
+            )
+            assertRectContains(section.layoutBounds, option.layoutBounds)
+            assertRectContains(viewportBounds, option.layoutBounds)
+            assertRectContains(option.bounds, option.layoutBounds)
+        }
+        options.zipWithNext().forEach { (previous, next) ->
+            assertTrue(
+                "Radius pills must not overlap horizontally",
+                next.layoutBounds.left >= previous.layoutBounds.right - 1.1f,
+            )
+            assertTrue(
+                "Radius pills must remain on one row",
+                kotlin.math.abs(next.layoutBounds.top - previous.layoutBounds.top) <= 1.1f,
+            )
+        }
+
+        val components = listOf("preview" to preview) + radii.mapIndexed { index, radius ->
+            "preset:$radius" to options[index]
+        }
+        return components.map { (component, node) ->
+            val clipped = !rectContains(viewportBounds, node.layoutBounds) ||
+                !rectContains(node.bounds, node.layoutBounds)
+            assertTrue("Appearance radius component $component must not be clipped", !clipped)
+            listOf(
+                theme,
+                component,
+                node.tag,
+                node.role?.toString().orEmpty(),
+                node.selected?.toString().orEmpty(),
+                node.hasClickAction.toString(),
+                nodes.textWithin(node).joinToString(" "),
+                node.bounds.toCsv(),
+                node.layoutBounds.toCsv(),
+                section.layoutBounds.toCsv(),
+                viewportBounds.toCsv(),
+                "%.3f".format(java.util.Locale.ROOT, density),
+                clipped.toString(),
+            ).joinToString(",")
+        }
     }
 
     private fun createFixture(directory: File, fixture: ArtworkFixture, markerBands: Boolean = false): File {
