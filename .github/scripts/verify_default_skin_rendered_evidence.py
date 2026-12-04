@@ -22,6 +22,7 @@ REQUIRED_TESTS = {
     "settingsRootRendersSixGroupedSurfacesWithCompactRowsAndSectionRhythm",
     "defaultSkinCanvasAndGroupSurfaceRenderSemanticLightAndDarkRoles",
     "appearanceExposesThemeModeAndGlobalCatalogControls",
+    "appearanceRadiusPresetsRemainAccessibleOnNarrowViewport",
     "integrationRootIsNavigationOnlyWhileDetailOwnsTheEnablementSwitch",
     "canonicalDetailsHeroUsesSharedBoundsAndFlowsLongTitle",
 }
@@ -30,8 +31,9 @@ REQUIRED_PNGS = {
     *(f"details-{name}.png" for name in ("short-dark", "long-light", "very-long-title", "missing-artwork", "failed-artwork")),
     "settings-light.png",
     "settings-dark.png",
-    "appearance-light.png",
-    "appearance-dark.png",
+    "appearance-catalog-light.png",
+    "appearance-catalog-dark.png",
+    "appearance-catalog-narrow.png",
     *(f"appearance-mode-{mode}.png" for mode in ("system", "light", "dark")),
     "integrations-root.png",
     "integrations-mal-configured.png",
@@ -55,24 +57,30 @@ REQUIRED_CAPTURE_STATES = {
     },
     "settings-light.png": ("settings-root", "light", "settings_surface_account", "settings-root-light"),
     "settings-dark.png": ("settings-root", "dark", "settings_surface_account", "settings-root-dark"),
-    "appearance-light.png": (
-        "appearance-theme-previews",
+    "appearance-catalog-light.png": (
+        "appearance-catalog",
         "light",
-        "appearance_theme_preview_*",
-        "appearance-theme-previews-light",
+        "appearance_work_card_radius",
+        "appearance-catalog-light",
     ),
-    "appearance-dark.png": (
-        "appearance-theme-previews",
+    "appearance-catalog-dark.png": (
+        "appearance-catalog",
         "dark",
-        "appearance_theme_preview_*",
-        "appearance-theme-previews-dark",
+        "appearance_work_card_radius",
+        "appearance-catalog-dark",
+    ),
+    "appearance-catalog-narrow.png": (
+        "appearance-catalog-narrow",
+        "light",
+        "appearance_work_card_radius",
+        "appearance-catalog-narrow",
     ),
     **{
         f"appearance-mode-{mode}.png": (
             f"theme-mode-{mode}",
             "light",
             "appearance_theme_mode",
-            f"appearance-mode-{mode}",
+            f"appearance-theme-mode-{mode}",
         )
         for mode in ("system", "light", "dark")
     },
@@ -102,6 +110,7 @@ REQUIRED_CSVS = {
     "details-measurements.csv",
     "settings-measurements.csv",
     "appearance-measurements.csv",
+    "appearance-narrow-measurements.csv",
     "integrations-measurements.csv",
     "palette-measurements.csv",
 }
@@ -289,14 +298,6 @@ def verify(junit_dir: Path, render_dir: Path) -> dict[str, int]:
             raise EvidenceError(f"PNG hash does not match its state metadata for {name}")
         png_hashes[name] = digest
         _verify_required_probe(name, capture.get("pixelProbes", {}))
-        if name in {"appearance-light.png", "appearance-dark.png"}:
-            if (
-                capture.get("targetRole") != "RadioButton"
-                or capture.get("targetSelected") is not True
-                or capture.get("targetHasClickAction") is not True
-                or not any(str(value).strip() for value in capture.get("targetContentDescription", []))
-            ):
-                raise EvidenceError(f"Selected Appearance preview lost its radio/select/name semantics in {name}")
     if len(run_ids) != 1:
         raise EvidenceError(f"Capture sidecars contain mixed or stale run identities: {sorted(run_ids)}")
     if len(set(png_hashes.values())) != len(png_hashes):
@@ -305,7 +306,14 @@ def verify(junit_dir: Path, render_dir: Path) -> dict[str, int]:
     missing_csvs = sorted(name for name in REQUIRED_CSVS if not _has_measured_rows(render_dir / name))
     if missing_csvs:
         raise EvidenceError(f"Missing measured layout evidence: {missing_csvs}")
-    _verify_tealturquoise_preview(render_dir / "appearance-measurements.csv")
+    _verify_work_card_radius_measurements(
+        render_dir / "appearance-measurements.csv",
+        {"light", "dark"},
+    )
+    _verify_work_card_radius_measurements(
+        render_dir / "appearance-narrow-measurements.csv",
+        {"narrow"},
+    )
 
     return {
         "junit_files": len(junit_files),
@@ -490,30 +498,115 @@ def _has_measured_rows(path: Path) -> bool:
     return len(rows) >= 2 and bool(rows[0]) and all(any(cell.strip() for cell in row) for row in rows[1:])
 
 
-def _verify_tealturquoise_preview(path: Path) -> None:
+def _parse_bounds(value: str, label: str) -> tuple[float, float, float, float]:
+    try:
+        bounds = tuple(float(part) for part in value.split(";"))
+    except (TypeError, ValueError) as exc:
+        raise EvidenceError(f"Invalid {label} bounds in Appearance radius measurements") from exc
+    if len(bounds) != 4 or not all(math.isfinite(part) for part in bounds):
+        raise EvidenceError(f"Malformed {label} bounds in Appearance radius measurements")
+    left, top, right, bottom = bounds
+    if right <= left or bottom <= top:
+        raise EvidenceError(f"Empty {label} bounds in Appearance radius measurements")
+    return left, top, right, bottom
+
+
+def _contains(outer: tuple[float, float, float, float], inner: tuple[float, float, float, float]) -> bool:
+    tolerance = 1.1
+    return (
+        outer[0] <= inner[0] + tolerance
+        and outer[1] <= inner[1] + tolerance
+        and outer[2] + tolerance >= inner[2]
+        and outer[3] + tolerance >= inner[3]
+    )
+
+
+def _verify_work_card_radius_measurements(path: Path, expected_themes: set[str]) -> None:
     try:
         with path.open(newline="", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
     except (OSError, UnicodeError, csv.Error) as exc:
-        raise EvidenceError(f"Could not read Appearance preview semantics: {exc}") from exc
-    target = next(
-        (row for row in rows if row.get("preview") == "appearance_theme_preview_tealturquoise"),
-        None,
-    )
-    if target is None:
-        raise EvidenceError("Executed Appearance evidence lacks the exact Teal Turquoise preview semantics row")
-    if (
-        target.get("role") != "RadioButton"
-        or target.get("selected") not in {"true", "false"}
-        or target.get("click") != "true"
-        or not (target.get("accessible-name") or "").strip()
-        or not (target.get("visible-bounds") or "").strip()
-        or not (target.get("unclipped-bounds") or "").strip()
-        or target.get("viewport-clipped") not in {"true", "false"}
-    ):
+        raise EvidenceError(f"Could not read work-card radius measurements: {exc}") from exc
+
+    expected_components = {"preview", *(f"preset:{radius}" for radius in (0, 4, 8, 12, 16))}
+    actual_themes = {row.get("theme", "") for row in rows}
+    if actual_themes != expected_themes:
         raise EvidenceError(
-            "Teal Turquoise preview semantics or visible/unclipped bounds evidence were not preserved",
+            f"Appearance radius measurements cover {sorted(actual_themes)}, expected {sorted(expected_themes)}",
         )
+
+    expected_tags = {
+        "preview": "appearance_work_card_radius_preview",
+        **{f"preset:{radius}": f"appearance_work_card_radius_{radius}" for radius in (0, 4, 8, 12, 16)},
+    }
+    for theme in sorted(expected_themes):
+        theme_rows = [row for row in rows if row.get("theme") == theme]
+        by_component = {row.get("component", ""): row for row in theme_rows}
+        if set(by_component) != expected_components or len(theme_rows) != len(expected_components):
+            raise EvidenceError(f"Appearance radius evidence for {theme} does not contain exactly the preview and five presets")
+
+        section_bounds: tuple[float, float, float, float] | None = None
+        viewport_bounds: tuple[float, float, float, float] | None = None
+        density: float | None = None
+        preset_positions: list[tuple[int, tuple[float, float, float, float]]] = []
+        selected_presets: list[int] = []
+
+        for component in sorted(expected_components):
+            row = by_component[component]
+            if row.get("tag") != expected_tags[component]:
+                raise EvidenceError(f"Unexpected semantic tag for {theme}/{component}")
+            visible = _parse_bounds(row.get("visible-bounds", ""), f"{theme}/{component} visible")
+            layout = _parse_bounds(row.get("layout-bounds", ""), f"{theme}/{component} layout")
+            section = _parse_bounds(row.get("section-bounds", ""), f"{theme}/{component} section")
+            viewport = _parse_bounds(row.get("viewport-bounds", ""), f"{theme}/{component} viewport")
+            try:
+                row_density = float(row.get("density", ""))
+            except (TypeError, ValueError) as exc:
+                raise EvidenceError(f"Missing display density for {theme}/{component}") from exc
+            if not math.isfinite(row_density) or row_density <= 0:
+                raise EvidenceError(f"Invalid display density for {theme}/{component}")
+            if section_bounds is None:
+                section_bounds = section
+                viewport_bounds = viewport
+                density = row_density
+            elif section != section_bounds or viewport != viewport_bounds or abs(row_density - density) > 0.001:
+                raise EvidenceError(f"Appearance radius rows mix layout roots or densities for {theme}")
+            if not _contains(section, layout):
+                raise EvidenceError(f"{theme}/{component} escaped the measured radius section")
+            if not _contains(viewport, layout):
+                raise EvidenceError(f"{theme}/{component} is outside its viewport")
+            if not _contains(visible, layout):
+                raise EvidenceError(f"{theme}/{component} is clipped in the rendered viewport")
+            if row.get("viewport-clipped") != "false":
+                raise EvidenceError(f"{theme}/{component} reports viewport clipping")
+
+            if component == "preview":
+                if row.get("role") or row.get("selected") or row.get("click") != "false":
+                    raise EvidenceError("The work-card shape preview must remain a passive, non-interactive surface")
+                continue
+
+            radius = int(component.split(":", 1)[1])
+            expected_selected = radius == 12
+            if row.get("role") != "Button" or row.get("click") != "true":
+                raise EvidenceError(f"{theme}/{component} is not an accessible clickable button")
+            if row.get("accessible-name") != f"{radius} dp":
+                raise EvidenceError(f"{theme}/{component} has an unexpected or truncated accessible label")
+            if row.get("selected") != str(expected_selected).lower():
+                raise EvidenceError(f"{theme}/{component} has incorrect selected-state semantics")
+            if layout[3] - layout[1] < 47.5 * row_density:
+                raise EvidenceError(f"{theme}/{component} touch target is smaller than 48 dp")
+            preset_positions.append((radius, layout))
+            if expected_selected:
+                selected_presets.append(radius)
+
+        if selected_presets != [12]:
+            raise EvidenceError(f"Appearance radius default is not uniquely selected at 12 dp in {theme}")
+        preset_positions.sort(key=lambda item: item[0])
+        for (left_radius, left), (right_radius, right) in zip(preset_positions, preset_positions[1:]):
+            if abs(left[1] - right[1]) > 1.1 or right[0] < left[2] - 1.1:
+                raise EvidenceError(
+                    f"Appearance radius presets overlap or wrap unexpectedly in {theme}: {left_radius}/{right_radius}",
+                )
 
 
 def main() -> int:
