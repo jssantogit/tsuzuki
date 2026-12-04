@@ -544,7 +544,6 @@ class ResolveCanonicalMetadata private constructor(
         val repository = reportedChapterCountRepository ?: return
         val updatedAt = clock()
         candidates.forEach { candidate ->
-            if (candidate.providerId.value.equals("anilist", ignoreCase = true)) return@forEach
             if (
                 !registry.isGlobalCapabilityActive(
                     candidate.providerId,
@@ -578,7 +577,6 @@ class ResolveCanonicalMetadata private constructor(
         val repository = titleArtworkRepository
         val now = Clock.System.now().toEpochMilliseconds()
         candidates.forEach { candidate ->
-            if (candidate.providerId.value.equals("anilist", ignoreCase = true)) return@forEach
             if (
                 !registry.isGlobalCapabilityActive(
                     candidate.providerId,
