@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.Authenticator
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -131,5 +132,10 @@ internal fun OkHttpClient.forAniListPublicApi(): OkHttpClient =
     newBuilder()
         .cookieJar(CookieJar.NO_COOKIES)
         .cache(null)
+        .retryOnConnectionFailure(false)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .authenticator(Authenticator.NONE)
+        .proxyAuthenticator(Authenticator.NONE)
         .apply { interceptors().removeAll { it is CloudflareInterceptor } }
         .build()
