@@ -255,8 +255,9 @@ data class ProviderWorkSourceAssessment(
     val sourceChapterPageAttested: Boolean = false,
 ) {
     /**
-     * A first page with source IDs and numerically valid chapter labels permits
-     * *provisional, per-HID* observation only. No editorial equivalence is asserted.
+     * A first page with valid source chapter IDs permits *provisional, per-HID*
+     * observation, including entries whose source does not provide a number. Such
+     * rows remain unnumbered evidence and never create canonical chapters by themselves.
      */
     val canCollectProvisionalChapters: Boolean
         get() = workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&
