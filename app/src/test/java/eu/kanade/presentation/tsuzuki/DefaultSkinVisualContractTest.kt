@@ -1238,7 +1238,8 @@ class DefaultSkinVisualContractTest {
         primitives shouldContain "val WorkCard: Shape"
         primitives shouldContain "@Composable get() = LocalWorkCardShape.current"
         val genericCard = sourceBlockStartingAt(primitives, "fun DefaultSkinCard(")
-        genericCard shouldContain "shape: Shape = DefaultSkinShape.Card"
+        primitives shouldContain "shape: Shape = DefaultSkinShape.Card"
+        genericCard shouldContain "shape = shape"
         surfaces shouldContain "shape: Shape = DefaultSkinShape.Card"
         surfaces shouldNotContain "DefaultSkinShape.WorkCard"
         searchRow shouldContain "shape = DefaultSkinShape.WorkCard"
