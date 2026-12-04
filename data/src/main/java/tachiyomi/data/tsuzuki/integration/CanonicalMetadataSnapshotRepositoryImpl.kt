@@ -99,7 +99,9 @@ class CanonicalMetadataSnapshotRepositoryImpl(
 
     override suspend fun upsertIfNewer(snapshot: CanonicalMetadataSnapshot): CanonicalMetadataSnapshot =
         database.transactionWithResult {
-            require(snapshot.metadata.allowsPersistentSnapshot()) { "Snapshot contains non-retainable provider metadata" }
+            require(snapshot.metadata.allowsPersistentSnapshot()) {
+                "Snapshot contains non-retainable provider metadata"
+            }
             val existing = get(snapshot.canonicalTitleId)
             if (existing != null && existing.refreshedAt > snapshot.refreshedAt) {
                 return@transactionWithResult existing
