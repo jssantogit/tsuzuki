@@ -413,6 +413,111 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
+    fun `discover hidden verified peer rating updates the visible representative before shelf completes`() = runTest(dispatcher) {
+        val ratingRelease = CompletableDeferred<Unit>()
+        val neighborRelease = CompletableDeferred<Unit>()
+        val original = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "101"),
+        )
+        val peer = CatalogItem(
+            provider = "bangumi",
+            providerId = "fixture-b",
+            title = "Fixture",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Fixture Author"),
+            startDate = "2001-04-03",
+            externalIds = mapOf("kitsu" to "fixture-k", "shikimori" to "303"),
+        )
+        val neighbor = CatalogItem(
+            provider = "bangumi",
+            providerId = "fixture-neighbor",
+            title = "Different work",
+            externalIds = mapOf("shikimori" to "304"),
+        )
+        val kitsu = object : DiscoveryProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(listOf(original), hasNextPage = false))
+            override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+            override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+        }
+        val bangumi = object : DiscoveryProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+            override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(listOf(peer, neighbor), hasNextPage = false))
+            override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), hasNextPage = false))
+        }
+        val peerRatings = object : RatingsProvider {
+            override val integrationId = IntegrationId("shikimori")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> {
+                when (externalId) {
+                    "303" -> ratingRelease.await()
+                    "304" -> neighborRelease.await()
+                    else -> error("Unexpected fixture identity")
+                }
+                return Result.success(listOf(ExternalRating("shikimori", "Shikimori", 8.0, 10.0)))
+            }
+        }
+        val registry = object : IntegrationRegistry {
+            override fun searchProviders(): List<SearchProvider> = emptyList()
+            override fun discoveryProviders(): List<DiscoveryProvider> = listOf(kitsu, bangumi)
+            override fun metadataProviders(): List<MetadataProvider> = emptyList()
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = listOf(peerRatings)
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            registry = registry,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
+        )
+
+        fun visibleWork(): CatalogItem = model.state.value.shouldBeInstanceOf<SearchState.Discover>()
+            .blocks.flatMap(DiscoverBlock::items).single { it.providerId == "fixture-k" }
+
+        try {
+            dispatcher.scheduler.runCurrent()
+            visibleWork().externalIds["bangumi"] shouldBe "fixture-b"
+            visibleWork().authors shouldBe peer.authors
+
+            ratingRelease.complete(Unit)
+            dispatcher.scheduler.advanceTimeBy(200)
+            dispatcher.scheduler.runCurrent()
+
+            // The hidden peer is not a visible card, and its shelf cannot complete yet.
+            visibleWork().scores.single().provider shouldBe "shikimori"
+            visibleWork().scores.single().value shouldBe 8.0
+            visibleWork().externalIds["bangumi"] shouldBe "fixture-b"
+            visibleWork().authors shouldBe peer.authors
+            visibleWork().startDate shouldBe peer.startDate
+            model.state.value.shouldBeInstanceOf<SearchState.Discover>()
+                .blocks.flatMap(DiscoverBlock::items).map { it.providerId } shouldBe
+                listOf("fixture-k", "fixture-neighbor")
+        } finally {
+            ratingRelease.complete(Unit)
+            neighborRelease.complete(Unit)
+            advanceUntilIdle()
+        }
+        visibleWork().externalIds["bangumi"] shouldBe "fixture-b"
+        visibleWork().authors shouldBe peer.authors
+    }
+
+    @Test
     fun `search publishes fast provider results before slow provider completes`() = runTest(dispatcher) {
         val slowRelease = CompletableDeferred<Unit>()
         val registry = object : IntegrationRegistry {
