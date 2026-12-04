@@ -2396,19 +2396,19 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             var dismissedPixelLauncherAnr = false
             try {
                 awaitSourceSwitchFixtureValue("MainActivity to own the foreground window") {
-                var focused = false
-                instrumentation.runOnMainSync { focused = main.window.decorView.hasWindowFocus() }
-                if (!focused && !dismissedPixelLauncherAnr &&
-                    device.hasObject(By.text("Pixel Launcher isn't responding"))
-                ) {
-                    val closeLauncher = requireNotNull(device.findObject(By.text("Close app"))) {
-                        "Pixel Launcher ANR has no visible Close app action"
+                    var focused = false
+                    instrumentation.runOnMainSync { focused = main.window.decorView.hasWindowFocus() }
+                    if (!focused && !dismissedPixelLauncherAnr &&
+                        device.hasObject(By.text("Pixel Launcher isn't responding"))
+                    ) {
+                        val closeLauncher = requireNotNull(device.findObject(By.text("Close app"))) {
+                            "Pixel Launcher ANR has no visible Close app action"
+                        }
+                        closeLauncher.click()
+                        dismissedPixelLauncherAnr = true
                     }
-                    closeLauncher.click()
-                    dismissedPixelLauncherAnr = true
+                    focused.takeIf { it }
                 }
-                focused.takeIf { it }
-            }
             } catch (error: AssertionError) {
                 onMainFocusFailure()
                 throw error
