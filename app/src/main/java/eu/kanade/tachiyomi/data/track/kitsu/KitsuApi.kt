@@ -41,21 +41,24 @@ import kotlin.time.Instant
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 /**
- * Keep GraphQL's single-dollar variable markers literal. This is deliberately a
- * multi-dollar Kotlin template: the request variables are supplied separately.
+ * Build the public-credit query with a literal server-side ID variable.
+ * Construct the variable marker as a character so Kotlin never interpolates it.
  */
-internal fun kitsuPublicCreatorCreditsQuery(): String = $"""""
-    |query Credits($id: ID!) {
-      |findMangaById(id: $id) {
-        |id
-        |subtype
-        |staff(first: 32) {
-          |nodes { role person { name } }
-          |pageInfo { hasNextPage }
-        |}
-      |}
-    |}
-""".trimMargin()
+internal fun kitsuPublicCreatorCreditsQuery(): String {
+    val idVariable = 36.toChar().toString() + "id"
+    return listOf(
+        "query Credits(" + idVariable + ": ID!) {",
+        "  findMangaById(id: " + idVariable + ") {",
+        "    id",
+        "    subtype",
+        "    staff(first: 32) {",
+        "      nodes { role person { name } }",
+        "      pageInfo { hasNextPage }",
+        "    }",
+        "  }",
+        "}",
+    ).joinToString("\n")
+}
 
 internal enum class KitsuPublicCreatorFailureKind {
     ACCESS_STOP,

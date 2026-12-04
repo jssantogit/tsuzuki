@@ -301,9 +301,11 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
-    fun `kitsu public creator GraphQL query preserves server variable syntax`() {
+    fun \`kitsu public creator GraphQL query preserves server variable syntax\`() {
         val query = kitsuPublicCreatorCreditsQuery()
-        val variable = '
+        val idVariable = 36.toChar().toString() + "id"
+        query.contains("query Credits(" + idVariable + ": ID!)") shouldBe true
+        query.contains("findMangaById(id: " + idVariable + ")") shouldBe true
         query.contains("query Credits(1762: ID!)") shouldBe false
         query.contains("findMangaById(id: 1762)") shouldBe false
     }
