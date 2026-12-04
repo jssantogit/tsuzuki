@@ -105,7 +105,11 @@ fun CatalogItemDetailSheet(
 
                     item.safeScore()?.let { score ->
                         Text(
-                            text = "Score: ${ratingScaleLabel(score.provider, score.value, score.maxValue)} (${integrationDisplayName(score.provider)})",
+                            text = "Score: ${ratingScaleLabel(
+                                score.provider,
+                                score.value,
+                                score.maxValue,
+                            )} (${integrationDisplayName(score.provider)})",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
