@@ -697,7 +697,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val catalogNodes = awaitSemantics(activity) { snapshot ->
                     snapshot.any { it.tag == "appearance_catalog_landscape_mode" } &&
                         snapshot.any { it.tag == "appearance_work_card_radius" } &&
-                        snapshot.any { radiusLabel in it.text }
+                        snapshot.any { it.tag == "appearance_work_card_radius_preview" } &&
+                        snapshot.any { radiusLabel in it.text } &&
+                        listOf(0, 4, 8, 12, 16).all { radius ->
+                            snapshot.any { it.tag == "appearance_work_card_radius_$radius" }
+                        }
                 }
                 val radiusNode = catalogNodes.singleNode("appearance_work_card_radius")
                 val radiusPreview = catalogNodes.singleNode("appearance_work_card_radius_preview")
