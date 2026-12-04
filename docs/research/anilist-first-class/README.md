@@ -51,6 +51,8 @@ Catalog cache schema v6 persists provider-published external-ID claims with sour
 
 The AniList adapter uses the real Host `SearchProvider`, `DiscoveryProvider`, `MetadataProvider`, `RatingsProvider` and `RelatedWorksProvider` contracts. It is registered with per-capability settings and attribution but remains blocked by `PERMISSION_REQUIRED`. It intentionally does not implement `TrackingProvider` or `UserListProvider`; the runtime registry also rejects stale tracking/list opt-ins for undeclared capabilities. Search pages use a compact field selection; full descriptions, banners and staff credits are fetched on the details path. Details, ratings, related works and recommendations verify the returned parent ID, manga type and explicit `isAdult: false`. Unknown adult status fails closed at page admission and projection; rating scores must be within 0–100. Related works and recommendations are separate read-only queries and only manga works are returned to MangaALL.
 
+- The catalog UI visibly attributes the source on cards and details, preserves each provider's native rating scale, and displays synopsis, safe genres/tags, authors, artists, chapter count and volume count. Non-retainable AniList artwork disables Coil memory, disk and network caching. The detail GraphQL selection explicitly requests `isAdult` because the client validates the returned field rather than trusting the filter argument alone.
+
 The projection maps `NOVEL` separately, classifies `MANHWA` from native `MANGA` format plus Korean origin and `MANHUA` from native `MANGA` format plus Chinese origin; missing/unsupported formats remain unknown. It preserves the AniList-to-MAL mapping with explicit provenance and quarantines duplicate or conflicting claims.
 
 ## Validation state
