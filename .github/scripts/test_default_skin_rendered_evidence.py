@@ -47,11 +47,12 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
             }
             probes = {}
             if name == "search-wide.png":
-                pixel_values[(0, 0)] = (246, 49, 166, 255)
-                pixel_values[(1, 0)] = (25, 221, 242, 255)
+                # Center-crop must discard the colored side bands at both sampled edges.
+                pixel_values[(0, 0)] = (246, 207, 218, 255)
+                pixel_values[(1, 0)] = (246, 207, 218, 255)
                 probes = {
-                    "foreground-left-marker": {"x": 0, "y": 0, "color": "fff631a6"},
-                    "foreground-right-marker": {"x": 1, "y": 0, "color": "ff19ddf2"},
+                    "foreground-left-marker": {"x": 0, "y": 0, "color": "fff6cfda"},
+                    "foreground-right-marker": {"x": 1, "y": 0, "color": "fff6cfda"},
                 }
             elif name == "palette-light.png":
                 pixel_values[(0, 0)] = (247, 247, 248, 255)
@@ -154,6 +155,16 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
 
         self.assertEqual(len(REQUIRED_TESTS), result["tests"])
         self.assertEqual(len(REQUIRED_PNGS), result["pngs"])
+
+    def test_search_wide_probes_reject_discarded_side_marker_colors(self) -> None:
+        self.write_evidence()
+        path = self.renders / "search-wide.json"
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata["pixelProbes"]["foreground-left-marker"]["color"] = "fff631a6"
+        path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        with self.assertRaises(EvidenceError):
+            verify(self.junit, self.renders)
 
     def test_radius_measurements_reject_a_truncated_narrow_preset_label(self) -> None:
         self.write_evidence()
