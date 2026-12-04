@@ -1,6 +1,10 @@
 package tachiyomi.data.tsuzuki.anilist.client
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -134,6 +138,32 @@ class AnilistHttpClientTest {
         } finally {
             server.close()
         }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `waiting request rechecks a newly extended server deadline`() = runTest {
+        val gate = AnilistRequestGate { testScheduler.currentTime }
+        gate.acquire()
+        var acquiredAt: Long? = null
+        val waiting = launch {
+            gate.acquire()
+            acquiredAt = testScheduler.currentTime
+        }
+        runCurrent()
+        advanceTimeBy(1_000)
+        gate.blockForRateLimit(retryAfterSeconds = 7, resetAtEpochSeconds = null)
+
+        advanceTimeBy(1_100)
+        runCurrent()
+        acquiredAt shouldBe null
+        advanceTimeBy(5_899)
+        runCurrent()
+        acquiredAt shouldBe null
+        advanceTimeBy(1)
+        runCurrent()
+        waiting.join()
+        acquiredAt shouldBe 8_000L
     }
 
     @Test
