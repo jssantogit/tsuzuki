@@ -31,6 +31,7 @@ import java.nio.file.Files
 class CanonicalTitleRepositoryIdentitySafetyTest {
 
     private lateinit var driver: SqlDriver
+    private lateinit var database: Database
     private lateinit var repository: CanonicalTitleRepositoryImpl
     private var originalNativeLibraryPath: String? = null
     private var nativeLibraryDirectory: java.nio.file.Path? = null
@@ -49,7 +50,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         driver.execute(null, "PRAGMA foreign_keys = ON", 0).await()
         Database.Schema.create(driver).await()
-        val database = Database(
+        database = Database(
             driver = driver,
             historyAdapter = History.Adapter(last_readAdapter = DateColumnAdapter),
             mangasAdapter = Mangas.Adapter(
