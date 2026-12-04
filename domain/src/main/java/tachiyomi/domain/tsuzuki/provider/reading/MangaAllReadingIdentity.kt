@@ -34,10 +34,12 @@ internal class MangaAllSourceIdentityPolicy(contracts: List<MangaAllSourceIdenti
         return source.takeIf { it in byId && localId.isNotBlank() }
     }
 
+    fun supportsSourceLanguage(source: String, language: String?): Boolean =
+        language?.lowercase() in byId[source]?.languages.orEmpty()
+
     fun supportsRequestedLanguage(ref: ProviderBindingRef): Boolean {
         val source = sourceId(ref) ?: return false
-        val language = ref.facetId?.lowercase() ?: return false
-        return language in byId.getValue(source).languages
+        return supportsSourceLanguage(source, ref.facetId)
     }
 
     fun accepts(
@@ -72,7 +74,7 @@ object MangaAllReadingIdentity {
     private val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     private val policy = MangaAllSourceIdentityPolicy(
         listOf(
-            MangaAllSourceIdentityContract("mangadex", setOf("en", "pt-br"), true, uuid, uuid),
+            MangaAllSourceIdentityContract("mangadex", setOf("en", "pt-br", "pt", "es"), true, uuid, uuid),
             MangaAllSourceIdentityContract(
                 "mangadot",
                 setOf("en", "pt-br"),
@@ -84,6 +86,10 @@ object MangaAllReadingIdentity {
     )
 
     fun sourceId(ref: ProviderBindingRef): String? = policy.sourceId(ref)
+
+    /** Adapter capability only; the active signed package and registered facet still govern use. */
+    fun supportsSourceLanguage(source: String, language: String?): Boolean =
+        policy.supportsSourceLanguage(source, language)
 
     fun supportsRequestedLanguage(ref: ProviderBindingRef): Boolean = policy.supportsRequestedLanguage(ref)
 
