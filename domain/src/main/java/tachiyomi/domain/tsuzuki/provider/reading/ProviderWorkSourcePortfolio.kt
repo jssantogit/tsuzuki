@@ -17,13 +17,11 @@ import java.text.Normalizer
 object ProviderWorkSourcePortfolio {
 
     /**
-     * Only the actual signed MangaFire implementation, standalone or embedded
-     * inside MangaAll, currently supplies detail/coverage evidence strong enough
-     * for the established provisional work-source portfolio.
-     *
-     * MangaDex/MangaDot still contribute lookup/chapter evidence, but their
-     * similarly named records must not borrow MangaFire's author authority.
-     * MangaFire's standalone facet stays English in this version.
+     * Candidates enter only with source-scoped detail, creator and bounded
+     * coverage evidence. Standalone MangaFire remains English. MangaAll's
+     * embedded MangaDex lane may enter provisionally when its exact HID, verified
+     * authors and requested facet are corroborated; it never inherits MangaFire
+     * authority, and it does not prove edition equivalence.
      */
     fun trustedCandidates(
         providerId: ProviderId,
