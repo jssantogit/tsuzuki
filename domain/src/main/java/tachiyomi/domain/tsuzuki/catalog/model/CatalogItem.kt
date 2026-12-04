@@ -245,19 +245,11 @@ fun deduplicateCatalogItemsAcrossSections(
     }
     val corroboratedItems = collapseCorroboratedSearchDuplicates(evidenceRows)
     val retainedSourceIds = corroboratedItems.map { it.provider to it.providerId }.toSet()
-    val eligibleSections = safeSections.map { section ->
-        section.filter { (it.provider to it.providerId) in retainedSourceIds }
-    }
-    val eligibleItems = eligibleSections.flatten()
-    if (eligibleItems.isEmpty()) return eligibleSections
-
-    // Exact provider-published IDs also deduplicate sparse rows that lack enough metadata
-    // for heuristic corroboration. The merge routine fails closed on contradictory mappings.
-    val merged = if (eligibleItems.size == allItems.size) {
-        initialMerged
-    } else {
-        mergeCatalogItemsByVerifiedIdentity(eligibleItems)
-    }
+    // Suppression selects visible groups, not the evidence that belongs to them.
+    // A hidden row with an exact published crosswalk must still contribute to its verified group.
+    // An unrelated corroborated row must never contribute IDs or scores to that group.
+    val merged = initialMerged
+    val eligibleItems = safeSections.flatten()
     val groupByIdentity = buildMap<Pair<String, String>, Int> {
         merged.forEachIndexed { groupId, item ->
             item.identityKeys().forEach { key -> put(key, groupId) }
@@ -287,15 +279,16 @@ fun deduplicateCatalogItemsAcrossSections(
             }
         }
 
+    val retainedGroupIds = retainedSourceIds.mapNotNull(groupBySourceId::get).toSet()
     val seenGroups = mutableSetOf<Int>()
-    return eligibleSections.map { section ->
+    return safeSections.map { section ->
         section.mapNotNull { item ->
             val sourceId = item.provider to item.providerId
             if (sourceId.first.isBlank() || sourceId.second.isBlank()) {
                 return@mapNotNull item
             }
             val groupId = groupBySourceId[sourceId] ?: return@mapNotNull item
-            if (seenGroups.add(groupId)) {
+            if (groupId in retainedGroupIds && seenGroups.add(groupId)) {
                 // Exact verified groups retain their combined rating evidence on the first card.
                 merged.getOrNull(groupId) ?: item
             } else {

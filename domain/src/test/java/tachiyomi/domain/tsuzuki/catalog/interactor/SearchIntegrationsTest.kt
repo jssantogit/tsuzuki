@@ -1146,6 +1146,43 @@ class SearchIntegrationsTest {
         }
     }
 
+    @Test
+    fun `projected rating refresh recomputes aggregate without changing card identity or order`() {
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            externalIds = mapOf("bangumi" to "fixture-b"),
+            scores = listOf(CatalogScore("kitsu", 80.0, 100.0), CatalogScore("bangumi", 6.0, 10.0)),
+        )
+        val peer = CatalogItem("bangumi", "fixture-b", "Different edition")
+        val providers = listOf(FakeRatingsProvider("kitsu", emptyMap()), FakeRatingsProvider("bangumi", emptyMap()))
+        val search = SearchIntegrations(registry(ratingProviders = providers))
+        val result = search.refreshProjectedRatings(listOf(item, peer))
+        result.map { it.provider to it.providerId } shouldBe listOf("kitsu" to "fixture-k", "bangumi" to "fixture-b")
+        result.first().externalIds shouldBe item.externalIds
+        result.first().tsuzukiRating?.sourceCount shouldBe 2
+        result.first().tsuzukiRating?.value shouldBe 7.0
+        result.last().tsuzukiRating shouldBe null
+
+        val disabled = SearchIntegrations(registry(ratingProviders = providers, tsuzukiRatingsEnabled = false))
+        val disabledItem = disabled.refreshProjectedRatings(listOf(result.first())).single()
+        disabledItem.tsuzukiRating shouldBe null
+        disabledItem.scores.size shouldBe 2
+
+        val revoked = SearchIntegrations(registry(ratingProviders = providers.take(1)))
+        val revokedItem = revoked.refreshProjectedRatings(listOf(result.first())).single()
+        revokedItem.tsuzukiRating shouldBe null
+        revokedItem.scores.map(CatalogScore::provider) shouldBe listOf("kitsu")
+
+        val quarantined = search.refreshProjectedRatings(
+            listOf(result.first().copy(hasIdentityConflict = true)),
+        ).single()
+        quarantined.tsuzukiRating shouldBe null
+        quarantined.scores.map(CatalogScore::provider) shouldBe listOf("kitsu")
+        quarantined.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+    }
+
     private fun page(vararg items: CatalogItem) = CatalogPage(
         items = items.toList(),
         hasNextPage = false,

@@ -55,10 +55,18 @@ class SearchIntegrations(
         consolidateEnrichedResults(enrichRatings(executeBaseNative(query)))
 
     /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
-    fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> {
+    fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> =
+        refreshProjectedRatings(mergeCatalogItemsByVerifiedIdentity(items))
+
+    /**
+     * Refresh rating provenance after a projection has already decided which cards to display.
+     * Do not merge again: Discover may intentionally separate conflicting editions.
+     */
+    fun refreshProjectedRatings(items: List<CatalogItem>): List<CatalogItem> {
         val activeProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
-        return mergeCatalogItemsByVerifiedIdentity(items).map { item ->
-            item.withRatingScores(item.activeScores(activeProviderIds))
+        return items.map { item ->
+            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
     }
 
