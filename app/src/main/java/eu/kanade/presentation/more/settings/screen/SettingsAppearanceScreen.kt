@@ -182,7 +182,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                         workCardCornerRadius,
                     ),
                     valueRange = 0..16 step 4,
-                    steps = 9,
+                    steps = 3,
                     onValueChanged = { uiPreferences.workCardCornerRadius.set(it) },
                 ),
             ),
