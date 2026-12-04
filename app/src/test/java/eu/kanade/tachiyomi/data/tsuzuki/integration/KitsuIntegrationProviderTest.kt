@@ -11,7 +11,6 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
 import eu.kanade.tachiyomi.data.track.kitsu.decodeKitsuPublicCreatorCredits
-import eu.kanade.tachiyomi.data.track.kitsu.kitsuPublicCreatorCreditsQuery
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPoster
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPosters
@@ -19,6 +18,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaff
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffData
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaTitles
+import eu.kanade.tachiyomi.data.track.kitsu.kitsuPublicCreatorCreditsQuery
 import eu.kanade.tachiyomi.data.track.kitsu.requireCreditsOrThrow
 import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.shouldBe
