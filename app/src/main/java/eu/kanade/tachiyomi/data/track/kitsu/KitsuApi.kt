@@ -44,7 +44,7 @@ import tachiyomi.domain.track.model.Track as DomainTrack
  * Keep GraphQL's single-dollar variable markers literal. This is deliberately a
  * multi-dollar Kotlin template: the request variables are supplied separately.
  */
-internal fun kitsuPublicCreatorCreditsQuery(): String = $"""
+internal fun kitsuPublicCreatorCreditsQuery(): String = $"""""
     |query Credits($id: ID!) {
       |findMangaById(id: $id) {
         |id
