@@ -200,7 +200,7 @@ class AddCatalogItemToLibraryTest {
     }
 
     @Test
-    fun `ephemeral catalog preview cannot create a durable library membership`() = runTest {
+    fun `AniList catalog identity still requires independent reading source mapping`() = runTest {
         val titles = FakeCanonicalTitleRepository()
         val library = FakeCanonicalLibraryRepository()
         val interactor = AddCatalogItemToLibrary(
