@@ -193,20 +193,32 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
     fun mangaAllPublishedCode10LiveReaderDisplaysCdnPixels() =
         runMangaAllPublishedLiveReader(code9 = false, code10 = true)
 
+    /** Log Horizon EN C1: unique chapter-number/volume selection and live Reader pixels. */
+    @Test(timeout = 300_000L)
+    fun mangaAllPublishedCode10LogHorizonEnglishChapterOneDisplaysCdnPixels() =
+        runMangaAllPublishedLiveReader(code9 = false, code10 = true)
+
     private fun runMangaAllPublishedLiveReader(code9: Boolean, code10: Boolean = false) {
         require(!code9 || !code10) { "At most one signed MangaAll generation" }
         requireOptIn()
         val args = InstrumentationRegistry.getArguments()
         assertEquals("true", args.getString("mangaAllLiveReaderOptIn"))
-        val target = MangaAllLiveReaderTarget(
-            workId = requireNotNull(args.getString("providerWorkId")),
-            chapterId = requireNotNull(args.getString("providerChapterId")),
-            language = requireNotNull(args.getString("facetLanguage")),
-        )
         val observedChapterNumber = requireNotNull(args.getString("providerChapterNumber"))
             .toIntOrNull()?.takeIf { it in 1..9999 }
             ?: error("Expected bounded signed-source chapter number")
-        withFixture(liveChapterNumber = observedChapterNumber) { fixture ->
+        val observedChapterVolume = args.getString("providerChapterVolume")
+            ?.toIntOrNull()?.takeIf { it in 1..9999 }
+        val target = MangaAllLiveReaderTarget(
+            workId = requireNotNull(args.getString("providerWorkId")),
+            chapterId = args.getString("providerChapterId")?.takeIf { it.isNotBlank() },
+            language = requireNotNull(args.getString("facetLanguage")),
+            chapterNumber = observedChapterNumber,
+            volume = observedChapterVolume,
+        )
+        withFixture(
+            liveChapterNumber = observedChapterNumber,
+            liveChapterVolume = observedChapterVolume,
+        ) { fixture ->
             fixture.launchReader()
             val reader = awaitActivity(ReaderActivity::class.java)
             awaitReaderPages(reader, fixture.sourceA.name, expectedCount = 10)
@@ -1311,9 +1323,10 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
     private fun withFixture(
         sourceBBehavior: FixtureBehavior = FixtureBehavior(pageCount = 10),
         liveChapterNumber: Int = 1,
+        liveChapterVolume: Int? = null,
         block: (SourceSwitchFixture) -> Unit,
     ) {
-        val fixture = SourceSwitchFixture.create(sourceBBehavior, liveChapterNumber)
+        val fixture = SourceSwitchFixture.create(sourceBBehavior, liveChapterNumber, liveChapterVolume)
         try {
             block(fixture)
         } finally {
@@ -3140,8 +3153,10 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             fun create(
                 sourceBBehavior: FixtureBehavior = FixtureBehavior(pageCount = 10),
                 liveChapterNumber: Int = 1,
+                liveChapterVolume: Int? = null,
             ): SourceSwitchFixture {
                 require(liveChapterNumber in 1..9999)
+                require(liveChapterVolume == null || liveChapterVolume in 1..9999)
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
                 val context = instrumentation.targetContext
                 assertEquals(
@@ -3276,6 +3291,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                         id = "$titleId-chapter-$liveChapterNumber",
                         canonicalTitleId = titleId,
                         displayNumber = liveChapterNumber.toString(),
+                        volume = liveChapterVolume,
                         type = CanonicalChapterType.REGULAR,
                         baseNumber = liveChapterNumber,
                         confidence = 1.0,
