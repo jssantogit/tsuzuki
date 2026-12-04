@@ -106,14 +106,14 @@ run_live_case() {
   # Android status envelope. Parse that envelope; the inner record is not stdout.
   # Raw instrumentation can contain upstream/CDN URLs and is never persisted.
   {
-    grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_READER_STAGE\\|stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)' "$raw" \
+    grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_READER_STAGE[|]stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)' "$raw" \
       | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
-    grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_PAGE_GATE\\|outcome=(PASS|INCONCLUSIVE)\\|[^[:space:]]{1,450}' "$raw" \
+    grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_PAGE_GATE[|]outcome=(PASS|INCONCLUSIVE)[|][^[:space:]]{1,450}' "$raw" \
       | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
     grep -oE 'INSTRUMENTATION_STATUS: (class|test|numtests|current)=[A-Za-z0-9_.$#]+' "$raw" | sort -u || true
     grep -oE 'INSTRUMENTATION_STATUS_CODE: -?[0-9]+' "$raw" | sort -u || true
     grep -oE 'INSTRUMENTATION_CODE: -?[0-9]+' "$raw" | sort -u || true
-    grep -oE 'OK \\([0-9]+ tests?\\)|FAILURES!!!|INSTRUMENTATION_FAILED' "$raw" | sort -u || true
+    grep -oE 'OK [(][0-9]+ tests?[)]|FAILURES!!!|INSTRUMENTATION_FAILED' "$raw" | sort -u || true
     awk '
       /INSTRUMENTATION_STATUS: stack=/ {
         exception = $0
@@ -123,7 +123,7 @@ run_live_case() {
         in_stack = 1
         next
       }
-      in_stack && /^[[:space:]]+at [A-Za-z0-9_.$<>]+\\([^()[:space:]]+:[0-9]+\\)$/ {
+      in_stack && /^[[:space:]]+at [A-Za-z0-9_.$<>]+[(][^()[:space:]]+:[0-9]+[)]$/ {
         frame = $0
         sub(/^[[:space:]]+at /, "", frame)
         print "MANGAALL_TEST_FRAME|" frame
