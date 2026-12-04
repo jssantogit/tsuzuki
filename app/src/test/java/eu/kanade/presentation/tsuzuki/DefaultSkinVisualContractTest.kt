@@ -1218,6 +1218,10 @@ class DefaultSkinVisualContractTest {
         val surfaces = readSource("components/DefaultSkinSurfaces.kt")
         val search = readSource("search/TsuzukiSearchScreen.kt")
         val searchRow = sourceBlockStartingAt(search, "private fun SearchResultRow(")
+        val searchArtwork = sourceBlockStartingAt(search, "internal fun SearchCompactArtwork(")
+        val collections = readSource("collections/CollectionBrowseScreens.kt")
+        val library = readSource("library/CanonicalLibraryScreen.kt")
+        val collectionArtwork = readSource("collections/CollectionArtworkEditor.kt")
         val continueReading = readSource("components/DefaultSkinContinueReadingCard.kt")
         val catalog = readSource("catalog/CatalogItemCard.kt")
         val cover = readSource("components/TsuzukiDefaultSkinCover.kt")
@@ -1226,8 +1230,10 @@ class DefaultSkinVisualContractTest {
         appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
         appearance shouldContain "uiPreferences.customCatalogTitles"
         appearance shouldContain "uiPreferences.workCardCornerRadius"
-        appearance shouldContain "Preference.PreferenceItem.SliderPreference("
-        appearance shouldContain "valueRange = 0..16 step 4"
+        appearance shouldContain "Preference.PreferenceItem.CustomPreference("
+        appearance shouldContain "workCardRadiusPresets = listOf(0, 4, 8, 12, 16)"
+        appearance shouldContain "DefaultSkinChoiceChip("
+        appearance shouldNotContain "Preference.PreferenceItem.SliderPreference("
         appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
         appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
         theme shouldContain "workCardCornerRadius = workCardCornerRadius"
@@ -1235,6 +1241,7 @@ class DefaultSkinVisualContractTest {
         theme shouldContain "LocalWorkCardShape provides RoundedCornerShape(workCardCornerRadius.dp)"
         theme shouldNotContain "MaterialTheme.shapes"
         primitives shouldContain "val Card: Shape = RoundedCornerShape(18.dp)"
+        primitives shouldContain "val Control = RoundedCornerShape(14.dp)"
         primitives shouldContain "val WorkCard: Shape"
         primitives shouldContain "@Composable get() = LocalWorkCardShape.current"
         val genericCard = sourceBlockStartingAt(primitives, "fun DefaultSkinCard(")
@@ -1243,6 +1250,11 @@ class DefaultSkinVisualContractTest {
         surfaces shouldContain "shape: Shape = DefaultSkinShape.Card"
         surfaces shouldNotContain "DefaultSkinShape.WorkCard"
         searchRow shouldContain "shape = DefaultSkinShape.WorkCard"
+        searchArtwork shouldContain "TsuzukiDefaultSkinCover("
+        collections shouldContain "TsuzukiDefaultSkinCover("
+        library shouldContain "TsuzukiDefaultSkinCover("
+        collectionArtwork shouldContain "shape = DefaultSkinShape.Card"
+        home shouldContain ".clip(DefaultSkinShape.Card)"
         continueReading shouldContain "shape = DefaultSkinShape.WorkCard"
         catalog shouldContain "shape = DefaultSkinShape.WorkCard"
         cover shouldContain "shape = DefaultSkinShape.WorkCard"
