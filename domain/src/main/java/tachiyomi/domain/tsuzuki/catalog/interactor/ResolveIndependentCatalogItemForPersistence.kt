@@ -27,7 +27,9 @@ class ResolveIndependentCatalogItemForPersistence(
         registry.awaitReady()
         val candidates = candidateIdentities(item)
         if (candidates.isEmpty()) {
-            throw IllegalStateException("No independently published provider identity is available for this catalog item")
+            throw IllegalStateException(
+                "No independently published provider identity is available for this catalog item",
+            )
         }
 
         val providers = registry.metadataProviders(IntegrationCapability.METADATA_BASIC)
