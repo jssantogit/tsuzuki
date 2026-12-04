@@ -199,7 +199,9 @@ class CatalogCacheTest {
             native.copy(provider = "anilist"),
             native.copy(titles = mapOf("source:anilist" to "Foreign title")),
             native.copy(titleEvidence = listOf(CatalogTitleEvidence("anilist", "2", "primary", "Foreign title"))),
-            native.copy(metadataEvidence = listOf(CatalogMetadataEvidence("anilist", "2", CatalogItemFormat.MANGA, "JP"))),
+            native.copy(
+                metadataEvidence = listOf(CatalogMetadataEvidence("anilist", "2", CatalogItemFormat.MANGA, "JP")),
+            ),
             native.copy(tagEvidence = listOf(CatalogTagEvidence("anilist", "2", "3", "Foreign tag", 80))),
             native.copy(identityEvidence = listOf(CatalogIdentityEvidence("anilist", "2", "fake", "1"))),
             native.copy(score = CatalogScore("anilist", 70.0)),

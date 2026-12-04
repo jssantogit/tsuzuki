@@ -242,6 +242,45 @@ class ResolveCanonicalMetadataCachingTest {
         snapshots.batchReadCount shouldBe 0
     }
 
+    @Test
+    fun `ephemeral metadata is displayed without snapshot or count persistence`() = runTest {
+        val provider = CountingMetadataProvider(providerId = "anilist")
+        val counts = FakeReportedChapterCountRepository()
+        val snapshots = FakeSnapshotRepository()
+        val resolver = resolver(
+            provider = provider,
+            snapshots = snapshots,
+            counts = counts,
+            clock = { 20_000L },
+            scope = backgroundScope,
+        )
+
+        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow().title?.value shouldBe "Live"
+        provider.calls shouldBe 1
+        snapshots.get(TITLE_ID) shouldBe null
+        counts.values shouldBe emptyList()
+    }
+
+    @Test
+    fun `matching fingerprint cannot expose a legacy AniList snapshot`() = runTest {
+        val provider = CountingMetadataProvider()
+        val snapshots = FakeSnapshotRepository(
+            CanonicalMetadataSnapshot(
+                canonicalTitleId = TITLE_ID,
+                configurationFingerprint = "cfg",
+                metadata = ResolvedMetadata(title = ProvenancedMetadata("Legacy", IntegrationId("anilist"))),
+                refreshedAt = 1_000L,
+            ),
+        )
+        val resolver = resolver(provider, snapshots, clock = { 1_500L }, scope = backgroundScope)
+
+        resolver.cached(TITLE_ID) shouldBe null
+        resolver.cached(listOf(TITLE_ID)) shouldBe emptyMap()
+        resolver.execute(TITLE_ID).getOrThrow().title?.value shouldBe "Live"
+        provider.calls shouldBe 1
+        snapshots.get(TITLE_ID)?.metadata?.title?.providerId shouldBe IntegrationId("kitsu")
+    }
+
     private fun resolver(
         provider: CountingMetadataProvider,
         snapshots: FakeSnapshotRepository,
@@ -258,7 +297,7 @@ class ResolveCanonicalMetadataCachingTest {
             maxEntries = 32,
         ),
     ) = ResolveCanonicalMetadata(
-        canonicalTitleRepository = FakeCanonicalTitleRepository(),
+        canonicalTitleRepository = FakeCanonicalTitleRepository(provider.integrationId.value),
         registry = registry,
         titleArtworkRepository = mockk(relaxed = true),
         diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
@@ -272,8 +311,9 @@ class ResolveCanonicalMetadataCachingTest {
 
     private class CountingMetadataProvider(
         private val gate: CompletableDeferred<Unit>? = null,
+        providerId: String = "kitsu",
     ) : MetadataProvider {
-        override val integrationId = IntegrationId("kitsu")
+        override val integrationId = IntegrationId(providerId)
         var calls = 0
 
         override suspend fun getDetails(externalId: String): Result<CatalogItem> {
@@ -281,7 +321,7 @@ class ResolveCanonicalMetadataCachingTest {
             gate?.await()
             return Result.success(
                 CatalogItem(
-                    provider = "kitsu",
+                    provider = integrationId.value,
                     providerId = externalId,
                     title = "Live",
                     chapterCount = 42,
@@ -390,14 +430,14 @@ class ResolveCanonicalMetadataCachingTest {
         }
     }
 
-    private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
+    private class FakeCanonicalTitleRepository(private val providerId: String) : CanonicalTitleRepository {
         override suspend fun getById(id: String): CanonicalTitle? = null
         override fun getByIdAsFlow(id: String): Flow<CanonicalTitle?> = emptyFlow()
         override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? = null
         override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> = listOf(
             ExternalIdentity(
                 canonicalTitleId = canonicalTitleId,
-                provider = "kitsu",
+                provider = providerId,
                 externalId = "k1",
                 verified = true,
                 createdAt = 1L,

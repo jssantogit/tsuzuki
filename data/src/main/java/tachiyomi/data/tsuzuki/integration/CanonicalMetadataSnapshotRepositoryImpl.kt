@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
+import tachiyomi.domain.tsuzuki.integration.model.allowsPersistentSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
 
@@ -41,7 +42,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 configurationFingerprint = row.configurationFingerprint,
                 metadata = CanonicalMetadataSnapshotJsonCodec.decode(row.payloadJson),
                 refreshedAt = row.refreshedAt,
-            )
+            ).takeIf { it.metadata.allowsPersistentSnapshot() }
         } catch (_: Exception) {
             invalidateTitle(canonicalTitleId)
             null
@@ -59,7 +60,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 .awaitAsList()
             rows.forEach { row ->
                 val snapshot = try {
-                    row.toSnapshot()
+                    row.toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
                 } catch (_: Exception) {
                     null
                 }
@@ -98,6 +99,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
 
     override suspend fun upsertIfNewer(snapshot: CanonicalMetadataSnapshot): CanonicalMetadataSnapshot =
         database.transactionWithResult {
+            require(snapshot.metadata.allowsPersistentSnapshot()) { "Snapshot contains non-retainable provider metadata" }
             val existing = get(snapshot.canonicalTitleId)
             if (existing != null && existing.refreshedAt > snapshot.refreshedAt) {
                 return@transactionWithResult existing
