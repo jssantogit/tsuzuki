@@ -332,7 +332,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
-    fun legacyAniListOnlyCanonicalNameIsReplacedByIndependentProviderTitle() = runTest {
+    fun legacyAniListObservationIsPreservedWhileIndependentDisplayTitleWins() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val existing = CanonicalTitle(
             id = "legacy-title",
@@ -357,7 +357,8 @@ class MaterializeCanonicalTitleFromCatalogTest {
 
         result.displayTitle shouldBe "MAL title"
         repository.titles.getValue(existing.id).displayTitle shouldBe "MAL title"
-        names.values.none { it.provider.equals("anilist", ignoreCase = true) } shouldBe true
+        names.values.any { it.provider.equals("anilist", ignoreCase = true) && it.value == "AniList title" } shouldBe true
+        names.values.any { it.provider == "mal" && it.value == "MAL title" } shouldBe true
     }
 
     @Test
@@ -456,12 +457,8 @@ class MaterializeCanonicalTitleFromCatalogTest {
     private class FakeTitleNameObservationRepository : TitleNameObservationRepository {
         val values = mutableListOf<TitleNameObservation>()
 
-        override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> {
-            values.removeAll {
-                it.canonicalTitleId == canonicalTitleId && it.provider.equals("anilist", ignoreCase = true)
-            }
-            return values.filter { it.canonicalTitleId == canonicalTitleId }
-        }
+        override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+            values.filter { it.canonicalTitleId == canonicalTitleId }
 
         override suspend fun upsert(observation: TitleNameObservation) {
             values.removeAll {
