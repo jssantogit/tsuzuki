@@ -432,7 +432,12 @@ class KitsuIntegrationProviderTest {
             ),
             pageInfo = KitsuPublicStaffPageInfo(false),
         )
-        val verified = KitsuPublicMangaCredits("42", "MANGA", staff)
+        val verified = KitsuPublicMangaCredits(
+            "42",
+            "MANGA",
+            staff,
+            KitsuPublicMangaTitles("Work"),
+        )
         suspend fun detailWith(credits: KitsuPublicMangaCredits?, failure: Exception? = null): CatalogItem {
             val provider = KitsuIntegrationProvider.forTest(
                 delegate = KitsuCatalogProvider(
@@ -471,6 +476,12 @@ class KitsuIntegrationProviderTest {
         wrongFormat.artists shouldBe emptyList()
         wrongFormat.publishedCreditRecord shouldBe null
         wrongFormat.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
+        val wrongTitle = detailWith(verified.copy(titles = KitsuPublicMangaTitles("Different Work")))
+        wrongTitle.authors shouldBe emptyList()
+        wrongTitle.publishedCreditRecord shouldBe null
+        wrongTitle.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
+        val missingTitle = detailWith(verified.copy(titles = null))
+        missingTitle.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val partial = detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
         partial.authors shouldBe emptyList()
         partial.publishedCreditRecord shouldBe null

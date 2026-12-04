@@ -115,7 +115,9 @@ class KitsuIntegrationProvider private constructor(
         } ?: return@captureResult item.copy(
             publishedCreditStatus = CatalogPublishedCreditStatus.UNAVAILABLE,
         )
-        if (credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
+        if (credits.id != externalId ||
+            credits.titles?.preferred?.trim()?.equals(item.title.trim(), ignoreCase = true) != true ||
+            credits.subtype.toCatalogFormat() != item.format ||
             item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
             credits.staff.nodes.size > 32
         ) {
