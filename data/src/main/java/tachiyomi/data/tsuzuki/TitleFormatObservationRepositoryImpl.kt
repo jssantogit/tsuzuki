@@ -21,8 +21,6 @@ class TitleFormatObservationRepositoryImpl(
 ) : TitleFormatObservationRepository {
 
     override fun observeAll(): Flow<List<TitleFormatObservation>> = flow {
-        database.tsuzuki_title_format_observationsQueries
-            .deleteAniListTsuzukiTitleFormatObservations()
         emitAll(
             database.tsuzuki_title_format_observationsQueries
                 .getAllTsuzukiTitleFormatObservations(::mapObservation)
@@ -31,9 +29,6 @@ class TitleFormatObservationRepositoryImpl(
     }
 
     override suspend fun upsert(observation: TitleFormatObservation) {
-        require(!observation.provider.equals("anilist", ignoreCase = true)) {
-            "AniList title formats cannot be retained"
-        }
         database.tsuzuki_title_format_observationsQueries
             .upsertTsuzukiTitleFormatObservation(
                 canonicalTitleId = observation.canonicalTitleId,
