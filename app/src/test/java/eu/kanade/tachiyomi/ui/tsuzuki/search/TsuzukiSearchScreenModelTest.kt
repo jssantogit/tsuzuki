@@ -35,6 +35,7 @@ import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
+import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
@@ -307,6 +308,83 @@ class TsuzukiSearchScreenModelTest {
         trending.scores.map(CatalogScore::provider) shouldBe listOf("mal", "kitsu")
         trending.scores.map(CatalogScore::value) shouldBe listOf(9.21, 85.08)
     }
+
+    @Test
+    fun `discover calculates aggregate from both verified shelves instead of stale representative score`() =
+        runTest(dispatcher) {
+            val first = CatalogItem(
+                provider = "kitsu",
+                providerId = "fixture-k",
+                title = "Fixture",
+                format = CatalogItemFormat.MANGA,
+                startDate = "2001-04-03",
+                authors = listOf("Fixture Author"),
+                score = CatalogScore("kitsu", 80.0, 100.0),
+            )
+            val peer = CatalogItem(
+                provider = "bangumi",
+                providerId = "fixture-b",
+                title = "Fixture",
+                format = CatalogItemFormat.MANGA,
+                startDate = first.startDate,
+                authors = first.authors,
+                externalIds = mapOf("kitsu" to "fixture-k"),
+                score = CatalogScore("bangumi", 6.0, 10.0),
+            )
+            fun discovery(id: String, trending: List<CatalogItem>, popular: List<CatalogItem>) =
+                object : DiscoveryProvider {
+                    override val integrationId = IntegrationId(id)
+                    override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> =
+                        Result.success(CatalogPage(trending, hasNextPage = false))
+                    override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> =
+                        Result.success(CatalogPage(popular, hasNextPage = false))
+                    override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
+                        Result.success(CatalogPage(emptyList(), hasNextPage = false))
+                }
+            fun ratingProvider(id: String) = object : RatingsProvider {
+                override val integrationId = IntegrationId(id)
+                override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                    Result.success(emptyList())
+            }
+            val registry = object : IntegrationRegistry {
+                override fun searchProviders(): List<SearchProvider> = emptyList()
+                override fun discoveryProviders(): List<DiscoveryProvider> = listOf(
+                    discovery("kitsu", listOf(first), emptyList()),
+                    discovery("bangumi", emptyList(), listOf(peer)),
+                )
+                override fun metadataProviders(): List<MetadataProvider> = emptyList()
+                override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+                override fun ratingsProviders(): List<RatingsProvider> =
+                    listOf(ratingProvider("kitsu"), ratingProvider("bangumi"))
+                override fun trackingProviders(): List<TrackingProvider> = emptyList()
+                override fun isGlobalCapabilityActive(
+                    integrationId: IntegrationId,
+                    capability: IntegrationCapability,
+                ): Boolean = integrationId.value == "tsuzuki" && capability == IntegrationCapability.RATINGS
+            }
+            val model = TsuzukiSearchScreenModel(
+                searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+                registry = registry,
+                searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+                materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                    MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                    mockk(relaxed = true),
+                ),
+                addCatalogItemToLibrary = mockk(relaxed = true),
+                computationDispatcher = dispatcher,
+            )
+
+            advanceUntilIdle()
+
+            val discover = model.state.value.shouldBeInstanceOf<SearchState.Discover>()
+            discover.blocks.map(DiscoverBlock::kind) shouldBe listOf(DiscoverKind.TRENDING)
+            val card = discover.blocks.single().items.single()
+            card.providerId shouldBe "fixture-k"
+            card.externalIds["bangumi"] shouldBe "fixture-b"
+            card.scores.map(CatalogScore::provider).toSet() shouldBe setOf("kitsu", "bangumi")
+            card.tsuzukiRating?.value shouldBe 7.0
+            card.tsuzukiRating?.sourceCount shouldBe 2
+        }
 
     @Test
     fun `search publishes fast provider results before slow provider completes`() = runTest(dispatcher) {
