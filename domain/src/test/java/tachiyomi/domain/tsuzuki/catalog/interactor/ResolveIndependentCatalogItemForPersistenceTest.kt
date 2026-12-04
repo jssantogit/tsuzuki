@@ -75,9 +75,9 @@ class ResolveIndependentCatalogItemForPersistenceTest {
     }
 
     @Test
-    fun `contaminated independent row is refreshed by its own native provider identity`() = runTest {
+    fun `mixed catalog metadata remains persistable with its source provenance`() = runTest {
         val provider = FakeMetadataProvider("mal") { id ->
-            CatalogItem(provider = "mal", providerId = id, title = "Clean MAL detail")
+            CatalogItem(provider = "mal", providerId = id, title = "Unexpected refetch")
         }
         val resolver = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(provider)))
         val mixed = CatalogItem(
@@ -95,11 +95,9 @@ class ResolveIndependentCatalogItemForPersistenceTest {
             ),
         )
 
-        val result = resolver.execute(mixed)
-
-        result.title shouldBe "Clean MAL detail"
-        provider.requestedIds shouldBe listOf("123")
-        result.allowsPersistentCatalogContent() shouldBe true
+        resolver.execute(mixed) shouldBe mixed
+        provider.requestedIds shouldBe emptyList()
+        mixed.allowsPersistentCatalogContent() shouldBe true
     }
 
     @Test
