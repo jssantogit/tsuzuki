@@ -11,10 +11,12 @@ import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 
 /**
- * Replaces non-retainable catalog projections with metadata fetched from an independent provider.
+ * Resolves an AniList catalog identity through an exact independent provider before library
+ * materialization, because AniList is bibliographic metadata rather than a Reader source.
  *
- * Only exact provider-published IDs are used. This interactor never searches by title and never
- * copies AniList titles, tags, ratings, artwork or editorial fields into the returned item.
+ * Only exact provider-published IDs are used. This interactor never searches by title. Private
+ * catalog caches may retain AniList metadata with provenance; canonical reading authority remains
+ * independently verified by the MangaALL reading contract.
  */
 @Inject
 class ResolveIndependentCatalogItemForPersistence(
@@ -22,7 +24,12 @@ class ResolveIndependentCatalogItemForPersistence(
 ) {
 
     suspend fun execute(item: CatalogItem): CatalogItem {
-        if (item.allowsPersistentCatalogContent()) return item
+        if (
+            !item.provider.equals(ANILIST_PROVIDER_ID, ignoreCase = true) &&
+            item.allowsPersistentCatalogContent()
+        ) {
+            return item
+        }
 
         registry.awaitReady()
         val candidates = candidateIdentities(item)
