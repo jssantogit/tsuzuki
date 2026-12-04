@@ -1,4 +1,4 @@
-package tachiyomi.data.tsuzuki
+package tachiyomi.data.tsuzuki.integration
 
 import app.cash.sqldelight.async.coroutines.await
 import app.cash.sqldelight.async.coroutines.awaitAsList
@@ -19,6 +19,8 @@ import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.data.tsuzuki.TitleFormatObservationRepositoryImpl
+import tachiyomi.data.tsuzuki.TitleNameObservationRepositoryImpl
 import tachiyomi.data.tsuzuki.artwork.TitleArtworkRepositoryImpl
 import tachiyomi.data.tsuzuki.metadata.ReportedChapterCountRepositoryImpl
 import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
@@ -174,24 +176,24 @@ class AniListRetentionRepositoryBoundaryTest {
             runCatching {
                 names.upsert(TitleNameObservation("title", "AnIList", "en", "Legacy title", 100L))
             }.exceptionOrNull() is IllegalArgumentException
-        ) shouldBe true
+            ) shouldBe true
         (
             runCatching {
                 formats.upsert(TitleFormatObservation("title", "AnIList", CatalogItemFormat.MANGA, 100L))
             }.exceptionOrNull() is IllegalArgumentException
-        ) shouldBe true
+            ) shouldBe true
         (
             runCatching {
                 counts.upsert(ReportedChapterCount("title", "AnIList", 42, 100L))
             }.exceptionOrNull() is IllegalArgumentException
-        ) shouldBe true
+            ) shouldBe true
         (
             runCatching {
                 artwork.upsert(
                     TitleArtworkObservation("title", "AnIList", "https://example.invalid/cover.jpg", updatedAt = 100L),
                 )
             }.exceptionOrNull() is IllegalArgumentException
-        ) shouldBe true
+            ) shouldBe true
 
         database.tsuzuki_title_name_observationsQueries
             .getTsuzukiTitleNameObservationsByTitle("title") { _, _, _, _, _ -> Unit }
