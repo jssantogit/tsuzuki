@@ -1231,6 +1231,7 @@ class DefaultSkinVisualContractTest {
         appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
         appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
         theme shouldContain "workCardCornerRadius = workCardCornerRadius"
+        theme shouldContain "workCardCornerRadius: Int = 12"
         theme shouldContain "LocalWorkCardShape provides RoundedCornerShape(workCardCornerRadius.dp)"
         theme shouldNotContain "MaterialTheme.shapes"
         primitives shouldContain "val Card: Shape = RoundedCornerShape(18.dp)"

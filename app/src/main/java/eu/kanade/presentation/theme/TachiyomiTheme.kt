@@ -65,7 +65,7 @@ fun TachiyomiPreviewTheme(
 private fun BaseTachiyomiTheme(
     appTheme: AppTheme,
     isAmoled: Boolean,
-    workCardCornerRadius: Int = 18,
+    workCardCornerRadius: Int = 12,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
