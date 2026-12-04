@@ -97,6 +97,7 @@ internal class MangaAllReaderJourneyFixture(
     private val originalCode10Package: Boolean = false,
     private val liveTarget: MangaAllLiveReaderTarget? = null,
     private val syntheticMangaDot: Boolean = false,
+    private val syntheticMangaDex: Boolean = false,
 ) : AutoCloseable {
     init {
         val originalPackageFlags = listOf(
@@ -111,20 +112,25 @@ internal class MangaAllReaderJourneyFixture(
         require(!syntheticMangaDot || (liveTarget == null && originalPackageFlags.none { it })) {
             "Synthetic MangaDot must not alter an original Provider package"
         }
+        require(!syntheticMangaDex || (liveTarget == null && originalPackageFlags.none { it } && !syntheticMangaDot)) {
+            "Synthetic MangaDex must not alter an original Provider package or synthetic source"
+        }
         require(liveTarget == null || originalCode8Package || originalCode9Package || originalCode10Package) {
             "Live Reader requires an original published package"
         }
     }
     private val providerId = ProviderId("app.tsuzuki.mangaall")
-    private val workId = liveTarget?.workId ?: if (syntheticMangaDot) "mangadot:131" else "mangafire:zk12"
-    private val sourceChapterId = liveTarget?.chapterId ?: if (
-        originalCode7Package || originalCode8Package || originalCode9Package || originalCode10Package
-    ) {
-        "mangafire:punpun-fixture-ch1"
-    } else if (syntheticMangaDot) {
-        "mangadot:chapters:13101"
-    } else {
-        "mangafire:chapter-one"
+    private val workId = liveTarget?.workId ?: when {
+        syntheticMangaDex -> "mangadex:11111111-2222-4333-8444-555555555555"
+        syntheticMangaDot -> "mangadot:131"
+        else -> "mangafire:zk12"
+    }
+    private val sourceChapterId = liveTarget?.chapterId ?: when {
+        originalCode7Package || originalCode8Package || originalCode9Package || originalCode10Package ->
+            "mangafire:punpun-fixture-ch1"
+        syntheticMangaDex -> "mangadex:aaaa1111-2222-4333-8444-555555555555"
+        syntheticMangaDot -> "mangadot:chapters:13101"
+        else -> "mangafire:chapter-one"
     }
     private val server = MockWebServer()
     private val failPageDelivery = AtomicBoolean(true)
