@@ -82,14 +82,7 @@ class CatalogRetentionRepositoryBoundaryTest {
     }
 
     @Test
-    fun legacyAniListObservationsArePhysicallyPurgedBeforeRepositoryReadsReturn() = runBlocking<Unit> {
-        database.tsuzuki_titlesQueries.insertTsuzukiTitle(
-            id = "other",
-            displayTitle = "Other",
-            identityState = "SOURCE_ONLY",
-            createdAt = 1L,
-            updatedAt = 1L,
-        )
+    fun legacyAniListObservationsRemainReadableThroughAllRepositoryBoundaries() = runBlocking<Unit> {
         database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
             canonicalTitleId = "title",
             provider = "AniList",
@@ -117,100 +110,57 @@ class CatalogRetentionRepositoryBoundaryTest {
             updatedAt = 100L,
         )
 
-        database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
-            canonicalTitleId = "other",
-            provider = "AniList",
-            sourceKey = "en",
-            value = "Other legacy",
-            updatedAt = 100L,
-        )
-        database.tsuzuki_title_format_observationsQueries.upsertTsuzukiTitleFormatObservation(
-            canonicalTitleId = "other",
-            provider = "AniList",
-            format = CatalogItemFormat.MANGA.name,
-            updatedAt = 100L,
-        )
-        database.tsuzuki_reported_chapter_countsQueries.upsertTsuzukiReportedChapterCount(
-            canonicalTitleId = "other",
-            provider = "AniList",
-            chapterCount = 12L,
-            updatedAt = 100L,
-        )
-        database.tsuzuki_title_artwork_observationsQueries.upsertTsuzukiTitleArtworkObservation(
-            canonicalTitleId = "other",
-            provider = "AniList",
-            coverUrl = "https://example.invalid/other.jpg",
-            bannerUrl = null,
-            updatedAt = 100L,
-        )
-
-        TitleNameObservationRepositoryImpl(database).getByTitle("title") shouldBe emptyList()
-        TitleFormatObservationRepositoryImpl(database).observeAll().first() shouldBe emptyList()
-        ReportedChapterCountRepositoryImpl(database).getByTitle("title") shouldBe emptyList()
+        TitleNameObservationRepositoryImpl(database).getByTitle("title") shouldBe
+            listOf(TitleNameObservation("title", "AniList", "en", "Legacy title", 100L))
+        TitleFormatObservationRepositoryImpl(database).observeAll().first() shouldBe
+            listOf(TitleFormatObservation("title", "AniList", CatalogItemFormat.MANGA, 100L))
+        ReportedChapterCountRepositoryImpl(database).getByTitle("title") shouldBe
+            listOf(ReportedChapterCount("title", "AniList", 42, 100L))
         val artwork = TitleArtworkRepositoryImpl(database)
-        artwork.getByTitle("title") shouldBe emptyList()
-        artwork.observeAll().first() shouldBe emptyList()
+        artwork.getByTitle("title") shouldBe
+            listOf(TitleArtworkObservation("title", "AniList", "https://example.invalid/cover.jpg", updatedAt = 100L))
+        artwork.observeAll().first() shouldBe
+            listOf(TitleArtworkObservation("title", "AniList", "https://example.invalid/cover.jpg", updatedAt = 100L))
 
         database.tsuzuki_title_name_observationsQueries
             .getAllTsuzukiTitleNameObservations { _, _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
+            .awaitAsList().size shouldBe 1
         database.tsuzuki_title_format_observationsQueries
             .getAllTsuzukiTitleFormatObservations { _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
+            .awaitAsList().size shouldBe 1
         database.tsuzuki_reported_chapter_countsQueries
             .getAllTsuzukiReportedChapterCounts { _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
+            .awaitAsList().size shouldBe 1
         database.tsuzuki_title_artwork_observationsQueries
             .getAllTsuzukiTitleArtworkObservations { _, _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
+            .awaitAsList().size shouldBe 1
     }
 
     @Test
-    fun aniListObservationsCannotBeReinsertedThroughRepositoryBoundaries() = runBlocking<Unit> {
+    fun aniListObservationsCanBeInsertedThroughRepositoryBoundaries() = runBlocking<Unit> {
         val names = TitleNameObservationRepositoryImpl(database)
         val formats = TitleFormatObservationRepositoryImpl(database)
         val counts = ReportedChapterCountRepositoryImpl(database)
         val artwork = TitleArtworkRepositoryImpl(database)
+        val name = TitleNameObservation("title", "AnIList", "en", "AniList title", 100L)
+        val format = TitleFormatObservation("title", "AnIList", CatalogItemFormat.MANGA, 100L)
+        val count = ReportedChapterCount("title", "AnIList", 42, 100L)
+        val cover = TitleArtworkObservation("title", "AnIList", "https://example.invalid/cover.jpg", updatedAt = 100L)
 
-        (
-            runCatching {
-                names.upsert(TitleNameObservation("title", "AnIList", "en", "Legacy title", 100L))
-            }.exceptionOrNull() is IllegalArgumentException
-            ) shouldBe true
-        (
-            runCatching {
-                formats.upsert(TitleFormatObservation("title", "AnIList", CatalogItemFormat.MANGA, 100L))
-            }.exceptionOrNull() is IllegalArgumentException
-            ) shouldBe true
-        (
-            runCatching {
-                counts.upsert(ReportedChapterCount("title", "AnIList", 42, 100L))
-            }.exceptionOrNull() is IllegalArgumentException
-            ) shouldBe true
-        (
-            runCatching {
-                artwork.upsert(
-                    TitleArtworkObservation("title", "AnIList", "https://example.invalid/cover.jpg", updatedAt = 100L),
-                )
-            }.exceptionOrNull() is IllegalArgumentException
-            ) shouldBe true
+        names.upsert(name)
+        formats.upsert(format)
+        counts.upsert(count)
+        artwork.upsert(cover)
 
-        database.tsuzuki_title_name_observationsQueries
-            .getTsuzukiTitleNameObservationsByTitle("title") { _, _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
-        database.tsuzuki_title_format_observationsQueries
-            .getAllTsuzukiTitleFormatObservations { _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
-        database.tsuzuki_reported_chapter_countsQueries
-            .getTsuzukiReportedChapterCountsByTitle("title") { _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
-        database.tsuzuki_title_artwork_observationsQueries
-            .getTsuzukiTitleArtworkObservationsByTitle("title") { _, _, _, _, _ -> Unit }
-            .awaitAsList() shouldBe emptyList()
+        names.getByTitle("title") shouldBe listOf(name)
+        formats.observeAll().first() shouldBe listOf(format)
+        counts.getByTitle("title") shouldBe listOf(count)
+        artwork.getByTitle("title") shouldBe listOf(cover)
+        artwork.observeAll().first() shouldBe listOf(cover)
     }
 
     @Test
-    fun independentObservationsSurviveGlobalRetentionCleanup() = runBlocking<Unit> {
+    fun independentAndAniListObservationsCoexistWithSourceProvenance() = runBlocking<Unit> {
         val names = TitleNameObservationRepositoryImpl(database)
         val formats = TitleFormatObservationRepositoryImpl(database)
         val counts = ReportedChapterCountRepositoryImpl(database)
