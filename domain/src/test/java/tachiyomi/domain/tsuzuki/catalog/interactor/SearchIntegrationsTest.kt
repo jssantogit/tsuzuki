@@ -990,7 +990,9 @@ class SearchIntegrationsTest {
         revokedItem.tsuzukiRating shouldBe null
         revokedItem.scores.map(CatalogScore::provider) shouldBe listOf("kitsu")
 
-        val quarantined = search.refreshProjectedRatings(listOf(result.first().copy(hasIdentityConflict = true))).single()
+        val quarantined = search.refreshProjectedRatings(
+            listOf(result.first().copy(hasIdentityConflict = true)),
+        ).single()
         quarantined.tsuzukiRating shouldBe null
         quarantined.scores.map(CatalogScore::provider) shouldBe listOf("kitsu")
         quarantined.externalIds shouldBe mapOf("kitsu" to "fixture-k")
