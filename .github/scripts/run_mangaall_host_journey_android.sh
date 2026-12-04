@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Isolated code7 .tsz SCRIPT package and synthetic Host-to-Reader acceptance.
-# Not an official signed install, production network or complete code7 Reader E2E.
+# Isolated offline Host-to-Reader acceptance plus an explicitly scoped live Log Horizon Reader gate.
+# The live mode uses the signed code10 package and runs only when its dedicated CI flag is set.
 set -euo pipefail
 umask 077
 readonly app='app.tsuzuki.dev'
@@ -15,6 +15,7 @@ readonly signed_upgrade_case='eu.kanade.tachiyomi.provider.repository.MangaAllSi
 readonly ui_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#sourceAtoBLoadsPagesAndPreservesCanonicalChapterAndObservedPosition'
 readonly continuous_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllScriptSourceTapFailureAndRetryPublishesDecodedReaderPixels'
 readonly synthetic_mangadex_reader_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllSyntheticMangaDexSourceTapFailureAndRetryPublishesDecodedReaderPixels'
+readonly log_horizon_live_reader_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllPublishedCode10LogHorizonEnglishChapterOneDisplaysCdnPixels'
 readonly real_code7_reader_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllOriginalCode7TszSourceTap503RetryRendersCdnPixels'
 readonly real_code8_reader_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllPublishedCode8TszSourceTap503RetryRendersCdnPixels'
 readonly verdict_probe_case='eu.kanade.tachiyomi.provider.reading.ScriptProviderReadingGatewayIsolationTest#mangaAllLiveVerdictProtocol_emitsAndroidStatusStream'
@@ -49,10 +50,22 @@ adb install -r "$target_apk" >/dev/null
 adb install -r "$test_apk" >/dev/null
 adb shell pm list packages "$app" | tr -d '\r' | grep -Fxq "package:$app"
 adb shell pm list instrumentation | tr -d '\r' | grep -Fq "instrumentation:$runner (target=$app)"
-adb shell cmd connectivity airplane-mode enable >/dev/null
-if [ "$(adb shell settings get global airplane_mode_on | tr -d '\r')" != '1' ]; then
-  echo 'ERROR: Offline emulator was not established' >&2
-  exit 4
+if [[ "${MANGAALL_LOG_HORIZON_LIVE_READER_ONLY:-0}" == "1" ]]; then
+  adb shell cmd connectivity airplane-mode disable >/dev/null
+  for attempt in {1..10}; do
+    [[ "$(adb shell settings get global airplane_mode_on | tr -d '\r')" == "0" ]] && break
+    sleep 1
+  done
+  if [[ "$(adb shell settings get global airplane_mode_on | tr -d '\r')" != "0" ]]; then
+    echo 'MANGAALL_LIVE_READER|outcome=FAIL|reason=airplane_mode_not_disabled' >&2
+    exit 4
+  fi
+else
+  adb shell cmd connectivity airplane-mode enable >/dev/null
+  if [ "$(adb shell settings get global airplane_mode_on | tr -d '\r')" != '1' ]; then
+    echo 'ERROR: Offline emulator was not established' >&2
+    exit 4
+  fi
 fi
 run_case() {
   local label="$1" test_method="$2" opt_in="$3" raw="$output/$1.txt" exit_code=0
@@ -77,6 +90,46 @@ run_case() {
   fi
   printf 'MANGAALL_JOURNEY|phase=%s|outcome=PASS\n' "$label"
 }
+
+run_live_case() {
+  local label="$1" test_method="$2" raw="$output/$1.txt" exit_code=0
+  shift 2
+  adb shell pm clear "$app" | tr -d '\r' | grep -Fq 'Success'
+  timeout --foreground 360s adb shell am instrument -w -r \
+    -e class "$test_method" \
+    -e androidSourceSwitchOptIn true \
+    -e mangaAllLiveReaderOptIn true \
+    "$@" \
+    "$runner" > "$raw" 2>&1 || exit_code=$?
+  cat "$raw"
+  if [ "$exit_code" != 0 ] ||
+     ! grep -Fq 'INSTRUMENTATION_CODE: -1' "$raw" ||
+     ! grep -Fq 'OK (1 test)' "$raw"; then
+    printf 'MANGAALL_JOURNEY|phase=%s|outcome=FAIL|runnerExit=%s\n' "$label" "$exit_code" >&2
+    timeout 12 adb exec-out screencap -p > "$output/$label.failure.png" 2>/dev/null || true
+    timeout 20 adb shell uiautomator dump /sdcard/mangaall-window.xml >/dev/null 2>&1 || true
+    timeout 12 adb exec-out cat /sdcard/mangaall-window.xml > "$output/$label.failure.xml" 2>/dev/null || true
+    timeout 10 adb logcat -d -s AndroidRuntime:E ActivityTaskManager:W '*:S' > "$output/$label.failure-logcat.txt" 2>/dev/null || true
+    grep -E 'INSTRUMENTATION_FAILED|INSTRUMENTATION_CODE|FAILURES!!!|Tests run:' "$raw" || true
+    return 1
+  fi
+  printf 'MANGAALL_JOURNEY|phase=%s|outcome=PASS\n' "$label"
+}
+
+if [[ "${MANGAALL_LOG_HORIZON_LIVE_READER_ONLY:-0}" == "1" ]]; then
+  run_live_case 'LOG_HORIZON_LIVE_MANGADEX_READER' "$log_horizon_live_reader_case" \
+    -e providerWorkId 'mangadex:fead53e5-f3b5-4793-b19f-b483208ad04e' \
+    -e facetLanguage 'en' \
+    -e providerChapterNumber '1' \
+    -e providerChapterVolume '1'
+  if ! grep -Fq 'MANGAALL_LIVE_PAGE_GATE|outcome=PASS|provenance=DIRECT_LIVE_ANDROID|pagesDecoded=1|readerActivityPixels=REAL_CDN_VISIBLE' "$output/LOG_HORIZON_LIVE_MANGADEX_READER.txt"; then
+    echo 'MANGAALL_LIVE_READER|outcome=FAIL|reason=live_page_gate_not_pass' >&2
+    exit 1
+  fi
+  echo 'MANGAALL_LIVE_READER|work=Log_Horizon|source=MangaDex|facet=en|chapter=1|volume=1|association=AUTHOR_CORROBORATED|edition=UNRESOLVED|outcome=PASS'
+  exit 0
+fi
+
 # Focused offline selector/Reader regression: no downloaded Provider packages,
 # no source/CDN traffic, no frozen cohort. Each test starts with clean app data.
 if [ "${MANGAALL_SELECTOR_OFFLINE_ONLY:-0}" = "1" ]; then
