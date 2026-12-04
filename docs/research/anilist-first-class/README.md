@@ -21,7 +21,7 @@ Official references:
 
 Public bibliographic GraphQL queries use POST to `https://graphql.anilist.co`; they do not require OAuth. The Page query supports up to 50 items per page and a maximum traversal depth of 5000 entries. `PageInfo.total` and `lastPage` are not reliable; pagination uses only `hasNextPage`. GraphQL errors must be checked even when HTTP returns 200. The provider never calls user-list, tracking, mutation, chapter-source or Reader endpoints.
 
-The provider implementation supports user-initiated search, trending/popular/recent/top-rated/favorites discovery, work details, titles, descriptions, cover/banner art, staff credits, genres, weighted tags, native average score, related works and recommendations when authorized. Pagination validates `currentPage`, uses overflow-safe offsets and stops at the last full page within the 5,000-entry traversal bound, including page sizes that do not divide 5,000. AniList `MediaTag.rank` is the relevance score out of 100 for that specific work, not popularity and not a value to average across providers. Spoiler and adult-only tags are excluded from display while their source evidence remains available for safe filtering. `idMal` is a provider-published work-level crosswalk, not proof of edition equivalence; conflicts and disconnected provenance fail closed.
+The provider implementation supports user-initiated search, trending/popular/recent/top-rated/favorites discovery, work details, titles, descriptions, cover/banner art, staff credits, genres, weighted tags, native average score, related works and recommendations when the user enables the provider. Pagination validates `currentPage`, uses overflow-safe offsets and stops at the last full page within the 5,000-entry traversal bound, including page sizes that do not divide 5,000. AniList `MediaTag.rank` is the relevance score out of 100 for that specific work, not popularity and not a value to average across providers. Spoiler and adult-only tags are excluded from display while their source evidence remains available for safe filtering. `idMal` is a provider-published work-level crosswalk, not proof of edition equivalence; conflicts and disconnected provenance fail closed.
 
 ## Read-only integration boundary
 
@@ -35,7 +35,7 @@ The implementation is deliberately complementary to the manga-reading workflow a
 - The configuration fingerprint includes manifest policies and attribution, so metadata snapshots and search-cache entries are invalidated when provider policy or attribution changes. This is ordinary cache consistency, not a permission hold.
 - AniList catalog pages, metadata snapshots, artwork, title/format observations and reported chapter counts use normal local persistence with provider provenance and existing TTL/cache controls. Reported counts remain metadata only, never chapter inventory or Reader proof. No bulk export, backup or offline mirror is added.
 - The transport implementation has a 2.1-second minimum interval, observes `X-RateLimit-Remaining` and `X-RateLimit-Reset`, honors `Retry-After`, does not auto-retry and fails closed on HTTP 403/access denial. No proxy rotation, evasion or rate-limit bypass.
-- The API terms' prohibition on competing non-complementary anime/manga list or tracker services remains a boundary: do not add list/tracker functionality or present Tsuzuki as an AniList replacement.
+- Product scope remains complementary and bibliographic: do not add tracking, user-list or tracker-replacement functionality.
 
 ## Private-project operational decision (2026-12-04)
 
