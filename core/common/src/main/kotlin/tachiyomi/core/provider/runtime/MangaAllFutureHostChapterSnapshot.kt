@@ -290,7 +290,10 @@ internal class MangaAllFutureHostChapterSnapshot(
                 continue
             }
             val id = row["id"].sourceId() ?: continue
-            val number = row["chapter_number"].sourceNumber() ?: continue
+            // A valid source ID is evidence even when the provider has no
+            // parseable chapter number. Preserve that row with JsonNull below;
+            // never synthesize a numeric chapter from its title or position.
+            val number = row["chapter_number"].sourceNumber()
             val kind = if (row["source"] == null || row["source"] == JsonNull ||
                 row["source"]?.primitiveText() == "user"
             ) {
@@ -314,7 +317,7 @@ internal class MangaAllFutureHostChapterSnapshot(
             result += JsonArray(
                 listOf(
                     JsonPrimitive(id),
-                    JsonPrimitive(number),
+                    number?.let(::JsonPrimitive) ?: JsonNull,
                     JsonPrimitive(kind),
                     title?.let(::JsonPrimitive) ?: JsonNull,
                     lang?.let(::JsonPrimitive) ?: JsonNull,
@@ -332,7 +335,9 @@ internal class MangaAllFutureHostChapterSnapshot(
     private fun expand(tuple: JsonArray, language: String): JsonObject {
         if (tuple.size != 7) fail("CORRUPT_SNAPSHOT_TUPLE")
         val id = tuple[0].primitiveText() ?: fail("CORRUPT_SNAPSHOT_TUPLE")
-        val number = tuple[1].primitiveLongOrDouble() ?: fail("CORRUPT_SNAPSHOT_TUPLE")
+        val number = if (tuple[1] == JsonNull) null else {
+            tuple[1].primitiveLongOrDouble() ?: fail("CORRUPT_SNAPSHOT_TUPLE")
+        }
         val source = tuple[2].primitiveLong() ?: fail("CORRUPT_SNAPSHOT_TUPLE")
         val title = tuple[3].nullableString(3900)
         val lang = tuple[4].nullableString(16)
@@ -343,22 +348,24 @@ internal class MangaAllFutureHostChapterSnapshot(
             tuple[6].primitiveLong()
                 ?: fail("CORRUPT_SNAPSHOT_TUPLE")
         }
-        if (!ID.matches(id) || source !in 0L..1L || number < 0.0 ||
-            !number.isFinite() || (lang != null && lang != language)
+        if (!ID.matches(id) || source !in 0L..1L ||
+            (number != null && (number < 0.0 || !number.isFinite())) ||
+            (lang != null && lang != language)
         ) {
             fail("CORRUPT_SNAPSHOT_TUPLE")
         }
-        val numberText = if (number == number.toLong().toDouble()) {
-            number.toLong().toString()
-        } else {
-            number.toString()
+        val numberText = number?.let {
+            if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString()
         }
         val chapterId = "mangadot:" + (if (source == 0L) "uploads:" else "chapters:") + id
         return JsonObject(
             mapOf(
                 "providerChapterId" to JsonPrimitive(chapterId),
-                "rawLabel" to JsonPrimitive("Ch. " + numberText + (title?.let { " " + it } ?: "")),
-                "rawNumber" to JsonPrimitive(number),
+                "rawLabel" to JsonPrimitive(
+                    numberText?.let { "Ch. " + it + (title?.let { value -> " " + value } ?: "") }
+                        ?: "Unnumbered source entry",
+                ),
+                "rawNumber" to (number?.let(::JsonPrimitive) ?: JsonNull),
                 "title" to (title?.let(::JsonPrimitive) ?: JsonNull),
                 "language" to (lang?.let(::JsonPrimitive) ?: JsonNull),
                 "scanlationGroup" to (group?.let(::JsonPrimitive) ?: JsonNull),
