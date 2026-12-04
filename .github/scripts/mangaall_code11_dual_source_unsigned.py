@@ -34,7 +34,8 @@ def change_one(blob: bytes, old: bytes, new: bytes, label: str) -> bytes:
 def candidate_bytes(source_root: Path, manhwa_only: bool = False,
                     mangadot_creators: bool = False,
                     original_language: str | None = None,
-                    mangadex_internal_reading: bool = False) -> bytes:
+                    mangadex_internal_reading: bool = False,
+                    mangadex_extra_languages: bool = False) -> bytes:
     if original_language not in (None, "ko", "ja", "zh"):
         raise ValueError("INVALID_RESEARCH_ORIGINAL_LANGUAGE")
     if manhwa_only and original_language not in (None, "ko"):
@@ -108,6 +109,22 @@ def candidate_bytes(source_root: Path, manhwa_only: bool = False,
         b"const CHAPTER_PAGE_SIZE = 50;",
         "MANGADEX_CHAPTERS",
     )
+    if mangadex_extra_languages:
+        # Opt-in research only: extend the exact MangaDex source, not the
+        # other adapters or the signed package. Keep the default ZIP identical.
+        files["modules/router.js"] = change_one(
+            files["modules/router.js"],
+            b'mangadex: new Set(["en", "pt-br"]),',
+            b'mangadex: new Set(["en", "pt-br", "pt", "es"]),',
+            "MANGADEX_ROUTER_LANGUAGES",
+        )
+        dex_name = "modules/sources/mangadex/modules/mangadex.js"
+        files[dex_name] = change_one(
+            files[dex_name],
+            b'const LANGUAGES = new Set(["en", "pt-br"]);',
+            b'const LANGUAGES = new Set(["en", "pt-br", "pt", "es"]);',
+            "MANGADEX_ADAPTER_LANGUAGES",
+        )
     if language is not None:
         # Only explicit research cohorts filter original language.
         lang = language.encode("ascii")
@@ -192,6 +209,10 @@ def candidate_bytes(source_root: Path, manhwa_only: bool = False,
         or "publication" in manifest
     ):
         raise ValueError("CODE11_UNSIGNED_MANIFEST_INVALID")
+    if mangadex_extra_languages:
+        if manifest.get("contentLanguages") != ["en", "pt-br"]:
+            raise ValueError("MANGADEX_MANIFEST_LANGUAGE_PIN_DRIFT")
+        manifest["contentLanguages"] = ["en", "pt-br", "pt", "es"]
     perms = manifest["permissions"]
     if not isinstance(perms.get("network", {}).get("origins"), list):
         raise ValueError("NETWORK_GRANTS_MISSING")
@@ -239,12 +260,15 @@ def main():
                         help="Research-only exact MangaDot JSON-LD creator evidence")
     parser.add_argument("--mangadex-internal-reading", action="store_true",
                         help="Research-only staff expansion and internally deliverable chapters")
+    parser.add_argument("--mangadex-extra-languages", action="store_true",
+                        help="Research-only MangaDex Portuguese and Spanish facets")
     args = parser.parse_args()
     source = args.source.resolve()
     raw = candidate_bytes(source, manhwa_only=args.manhwa_only,
                           mangadot_creators=args.mangadot_creators,
                           original_language=args.original_language,
-                          mangadex_internal_reading=args.mangadex_internal_reading)
+                          mangadex_internal_reading=args.mangadex_internal_reading,
+                          mangadex_extra_languages=args.mangadex_extra_languages)
     if args.output is not None:
         destination = args.output.resolve()
         if "androidTest/assets" not in str(destination):
