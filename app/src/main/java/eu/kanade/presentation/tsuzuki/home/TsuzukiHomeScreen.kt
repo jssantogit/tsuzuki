@@ -485,6 +485,7 @@ private fun CollectionHomeSection(
     val colors = defaultSkinColors()
     val context = LocalContext.current
     val posterWidth by context.appGraph.uiPreferences.collectionPosterWidth.collectAsState()
+    val landscapeMode by context.appGraph.uiPreferences.catalogLandscapeMode.collectAsState()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -509,6 +510,7 @@ private fun CollectionHomeSection(
                 items = section.folders,
                 key = { folder -> folder.folderId },
             ) { folder ->
+                val displayFormat = effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)
                 val coverFile = rememberCollectionArtworkFile(folder.coverAssetId)
                 var coverLoaded by remember(coverFile) { mutableStateOf(false) }
                 val showTitle = !folder.hideTitle || !coverLoaded
@@ -523,7 +525,7 @@ private fun CollectionHomeSection(
                 }
                 Column(
                     modifier = Modifier
-                        .width(homeFolderTileWidth(folder.tileFormat, posterWidth))
+                        .width(homeFolderTileWidth(displayFormat, posterWidth))
                         .clip(DefaultSkinShape.Card)
                         .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })
                         .semantics { if (!showTitle) contentDescription = folder.title },
@@ -532,7 +534,7 @@ private fun CollectionHomeSection(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(homeFolderTileAspectRatio(folder.tileFormat))
+                            .aspectRatio(homeFolderTileAspectRatio(displayFormat))
                             .clip(DefaultSkinShape.Card)
                             .background(
                                 Brush.linearGradient(
@@ -566,6 +568,11 @@ private fun CollectionHomeSection(
         }
     }
 }
+
+internal fun effectiveHomeFolderTileFormat(
+    folderFormat: CollectionTileFormat,
+    landscapeModeEnabled: Boolean,
+): CollectionTileFormat = if (landscapeModeEnabled) CollectionTileFormat.WIDE else folderFormat
 
 internal fun homeFolderTileWidth(format: CollectionTileFormat, posterWidth: Int): Dp {
     val width = posterWidth.coerceIn(126, 168)

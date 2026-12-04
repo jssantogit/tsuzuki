@@ -114,6 +114,8 @@ class DefaultSkinPreferenceControlsContractTest {
         appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_custom_titles)"
         appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_card_radius)"
         appearance shouldContain "uiPreferences.cardCornerRadius.set(it)"
+        appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
+        appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
     }
 
     @Test

@@ -45,6 +45,8 @@ class UiPreferences(
 
     val cardCornerRadius: Preference<Int> = preferenceStore.getInt("tsuzuki_card_corner_radius", 18)
 
+    val catalogLandscapeMode: Preference<Boolean> = preferenceStore.getBoolean("tsuzuki_catalog_landscape_mode", false)
+
     companion object {
         fun dateFormat(format: String): DateTimeFormatter = when (format) {
             "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)

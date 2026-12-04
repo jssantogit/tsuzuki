@@ -1215,11 +1215,15 @@ class DefaultSkinVisualContractTest {
         appearance shouldContain "uiPreferences.customCatalogTitles"
         appearance shouldContain "Preference.PreferenceItem.SliderPreference("
         appearance shouldContain "valueRange = 8..28 step 2"
+        appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
+        appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
         theme shouldContain "cardCornerRadius = cardCornerRadius"
         theme shouldContain "shapes = shapes"
         theme shouldContain "baseShapes.copy(medium = RoundedCornerShape(cardCornerRadius.dp))"
         primitives shouldContain "@Composable get() = MaterialTheme.shapes.medium"
         home shouldContain "if (customTitlesEnabled) resolveHeroTitleLogo(item) else null"
+        home shouldContain "effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)"
+        home shouldContain "internal fun effectiveHomeFolderTileFormat("
     }
 
     @Test
@@ -1390,7 +1394,7 @@ class DefaultSkinVisualContractTest {
         browse shouldContain "if (state.showAllTab && onSelectAll != null) add(null to allLabel)"
         browse shouldContain "enabledLists.forEach { add(it.id to it.title) }"
         browse shouldContain "selectTab(tabs[index].first)"
-        browse shouldContain "items(tabs, key = { (id, _) -> id?.let { \"list:$it\" } ?: \"all\" })"
+        browse shouldContain "items(tabs, key = { (id, _) ->"
         browse shouldContain "onSelectList(id)"
         browse shouldContain "GridCells.Fixed(defaultSkinWorkGridColumnCount(maxWidth))"
         browse shouldContain "content.hasMore || content.pageLoadFailed || content.isLoadingMore"

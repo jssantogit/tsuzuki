@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -44,6 +46,8 @@ import eu.kanade.presentation.more.settings.screen.IntegrationSettingRow
 import eu.kanade.presentation.more.settings.screen.IntegrationToggleRow
 import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
+import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsHero
 import eu.kanade.presentation.tsuzuki.search.SearchCompactCard
@@ -96,6 +100,42 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
             File(requireNotNull(targetContext.getExternalFilesDir(null)), "default-skin-rendered")
                 .deleteRecursively()
+        }
+    }
+
+    @Test
+    fun globalCardRadiusPreferenceUpdatesMaterialAndDefaultSkinShapes() = withHost { activity ->
+        val preference = activity.appGraph.uiPreferences.cardCornerRadius
+        val previous = preference.get()
+        try {
+            for (radius in listOf(8, 28)) {
+                instrumentation.runOnMainSync {
+                    preference.set(radius)
+                    activity.setValidationContent(sceneId = "global-card-radius-$radius") {
+                        TachiyomiTheme {
+                            val expectedShape = RoundedCornerShape(radius.dp)
+                            Column {
+                                Text(
+                                    (CardDefaults.shape == expectedShape).toString(),
+                                    Modifier.testTag("material-card-radius"),
+                                )
+                                Text(
+                                    (DefaultSkinShape.Card == expectedShape).toString(),
+                                    Modifier.testTag("default-skin-card-radius"),
+                                )
+                            }
+                        }
+                    }
+                }
+                val nodes = awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == "material-card-radius" && it.text == listOf("true") } &&
+                        snapshot.any { it.tag == "default-skin-card-radius" && it.text == listOf("true") }
+                }
+                assertEquals(listOf("true"), nodes.singleNode("material-card-radius").text)
+                assertEquals(listOf("true"), nodes.singleNode("default-skin-card-radius").text)
+            }
+        } finally {
+            instrumentation.runOnMainSync { preference.set(previous) }
         }
     }
 

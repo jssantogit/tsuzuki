@@ -136,15 +136,6 @@ object SettingsAppearanceScreen : SearchableSettings {
                         formattedNow,
                     ),
                 ),
-                Preference.PreferenceItem.ListPreference(
-                    preference = uiPreferences.collectionPosterWidth,
-                    entries = linkedMapOf(
-                        126 to stringResource(MR.strings.tsuzuki_home_folder_card_compact),
-                        144 to stringResource(MR.strings.tsuzuki_home_folder_card_medium),
-                        168 to stringResource(MR.strings.tsuzuki_home_folder_card_large),
-                    ),
-                    title = stringResource(MR.strings.tsuzuki_home_folder_card_size),
-                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.imagesInDescription,
                     title = stringResource(MR.strings.pref_display_images_description),
@@ -166,6 +157,21 @@ object SettingsAppearanceScreen : SearchableSettings {
                     title = stringResource(MR.strings.tsuzuki_appearance_custom_titles),
                     subtitle = stringResource(MR.strings.tsuzuki_appearance_custom_titles_summary),
                     testTag = "appearance_custom_titles",
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.collectionPosterWidth,
+                    entries = linkedMapOf(
+                        126 to stringResource(MR.strings.tsuzuki_home_folder_card_compact),
+                        144 to stringResource(MR.strings.tsuzuki_home_folder_card_medium),
+                        168 to stringResource(MR.strings.tsuzuki_home_folder_card_large),
+                    ),
+                    title = stringResource(MR.strings.tsuzuki_home_folder_card_size),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.catalogLandscapeMode,
+                    title = stringResource(MR.strings.tsuzuki_appearance_catalog_landscape_mode),
+                    subtitle = stringResource(MR.strings.tsuzuki_appearance_catalog_landscape_mode_summary),
+                    testTag = "appearance_catalog_landscape_mode",
                 ),
                 Preference.PreferenceItem.SliderPreference(
                     value = cardCornerRadius,
