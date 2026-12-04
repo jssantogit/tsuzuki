@@ -238,8 +238,9 @@ class DefaultSkinCollectionsAdminContractTest {
         val home = readAppSource("home/TsuzukiHomeScreen.kt")
 
         home shouldContain "Modifier.widthIn(max = 208.dp)"
-        home shouldContain "homeFolderTileWidth(folder.tileFormat, posterWidth)"
-        home shouldContain "homeFolderTileAspectRatio(folder.tileFormat)"
+        home shouldContain "homeFolderTileWidth(displayFormat, posterWidth)"
+        home shouldContain "homeFolderTileAspectRatio(displayFormat)"
+        home shouldContain "effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)"
         home shouldContain "CollectionTileFormat.WIDE -> 1.77f"
         home shouldContain "CollectionTileFormat.SQUARE -> 1f"
         home shouldContain "CollectionTileFormat.POSTER -> 0.675f"

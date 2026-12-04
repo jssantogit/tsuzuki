@@ -95,7 +95,7 @@ internal fun CollectionArtworkImage(
         data = file,
         contentDescription = null,
         modifier = modifier,
-        shape = DefaultSkinShape.Control,
+        shape = DefaultSkinShape.Card,
         contentScale = ContentScale.Crop,
         onLoadEvent = onLoadEvent,
     )

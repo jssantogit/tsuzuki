@@ -1201,14 +1201,17 @@ class DefaultSkinVisualContractTest {
         browse shouldContain "filters = CatalogViewFilters()"
         browse shouldContain "content.hasMore || content.pageLoadFailed || content.isLoadingMore"
         browse shouldContain "onClick = onLoadMore"
-        browse shouldContain "content.items.filter { filters.matches(it, query) }"
+        browse shouldContain "page?.items.orEmpty().filter { filters.matches(it, query) }"
     }
 
     @Test
     fun `appearance catalog exposes custom titles and a global card radius`() {
         val appearance = readSettingsSource("SettingsAppearanceScreen.kt")
-        val theme = readSource("theme/TachiyomiTheme.kt")
-        val primitives = readSource("tsuzuki/components/DefaultSkinPrimitives.kt")
+        val theme = readFirst(
+            Path.of("src/main/java/eu/kanade/presentation/theme/TachiyomiTheme.kt"),
+            Path.of("app/src/main/java/eu/kanade/presentation/theme/TachiyomiTheme.kt"),
+        )
+        val primitives = readSource("components/DefaultSkinPrimitives.kt")
         val home = readSource("tsuzuki/home/TsuzukiHomeScreen.kt")
 
         appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
