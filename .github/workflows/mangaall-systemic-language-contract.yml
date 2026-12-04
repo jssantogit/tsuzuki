@@ -1,0 +1,96 @@
+name: MangaALL — four language contracts (OFFLINE)
+on:
+  push:
+    branches:
+      - 'research/mangaall-systemic-recovery-20261204'
+    paths:
+      - '.github/workflows/mangaall-systemic-language-contract.yml'
+      - '.github/scripts/mangaall_code11_dual_source_unsigned.py'
+      - '.github/scripts/mangaall_mangadex_reading_contract.py'
+      - '.github/scripts/verify_mangaall_mangadex_languages.py'
+      - '.github/scripts/test_mangaall_mangadex_languages.mjs'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentity.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolio.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidence.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentityTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolioTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceTest.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mangaall-systemic-language-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unsigned-adapter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: 89b5979fff297c2a099359258c9f9249e0089db4
+          path: future-code11-source
+          persist-credentials: false
+      - name: Pinned package and four exact language facets
+        run: |
+          set -euo pipefail
+          test "$(git -C future-code11-source rev-parse HEAD)" = '89b5979fff297c2a099359258c9f9249e0089db4'
+          python3 .github/scripts/verify_mangaall_mangadex_languages.py --source future-code11-source
+          python3 .github/scripts/verify_mangaall_mangadex_reading_contract.py --source future-code11-source
+          test -z "$(git -C future-code11-source status --porcelain --untracked-files=no)"
+  host-domain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+      - name: Host source identity and routing regressions
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
+            --tests '*MangaAllReadingIdentityTest' \
+            --tests '*ProviderWorkSourcePortfolioTest' \
+            --tests '*CollectProviderReadingEvidenceTest' \
+            --tests '*CollectProviderReadingEvidenceEligibilityTest' \
+            --tests '*SelectMangaAllSourceTest' \
+            --tests '*ResolveProviderChapterReadingTest' \
+            --tests '*ResolveMangaAllSelectedReadingOptionTest' --stacktrace
+      - name: Verify exact new tests and no skipped substitution
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path('domain/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          assert reports, 'No domain JUnit reports'
+          names = set()
+          for path in reports:
+              root = ET.parse(path).getroot()
+              assert int(root.get('failures', '0')) == 0 and int(root.get('errors', '0')) == 0
+              names.update(case.get('name', '') for case in root.findall('testcase') if case.find('skipped') is None)
+          for name in (
+              'MangaDex supports four distinct language facets without relabelling releases',
+              'new MangaDex facets never schedule unsupported MangaDot research',
+              'MangaDex enters provisional portfolio only with exact author and facet-bound chapter evidence',
+              'cached missing credits recover through the normal metadata resolver',
+          ):
+              assert any(name in observed for observed in names), 'Missing executed regression: ' + name
+          print('MANGAALL_SYSTEMIC_LANGUAGES|host=PASS|live=NOT_STARTED|promotion=false')
+          PY
