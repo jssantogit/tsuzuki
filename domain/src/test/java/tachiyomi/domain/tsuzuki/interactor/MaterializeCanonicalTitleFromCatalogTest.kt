@@ -319,7 +319,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
         )
         val title = MaterializeCanonicalTitleFromCatalog(materializer).execute(
             CatalogItem(
-                provider = "anilist",
+                provider = "bangumi",
                 providerId = "3",
                 title = "Ambiguous work",
                 externalIds = mapOf("mal" to "1", "kitsu" to "2"),
@@ -328,7 +328,38 @@ class MaterializeCanonicalTitleFromCatalogTest {
         )
 
         title.id shouldBe "quarantined-native"
-        repository.identities.map { it.provider to it.externalId } shouldBe listOf("anilist" to "3")
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("bangumi" to "3")
+    }
+
+    @Test
+    fun `native and mixed ephemeral catalog items fail before any canonical writes`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val names = FakeTitleNameObservationRepository()
+        val formats = FakeTitleFormatObservationRepository()
+        val counts = FakeReportedChapterCountRepository()
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(repository),
+            reportedChapterCountRepository = counts,
+            clock = { 6000L },
+            titleFormatObservationRepository = formats,
+            titleNameObservationRepository = names,
+        )
+        val item = CatalogItem("anilist", "3", "Synthetic title", chapterCount = 42)
+        val mixed = CatalogItem(
+            provider = "mal",
+            providerId = "1",
+            title = "Independent title",
+            identityEvidence = listOf(CatalogIdentityEvidence("anilist", "3", "mal", "1")),
+        )
+
+        listOf(item, mixed).forEach { affected ->
+            (runCatching { interactor.execute(affected) }.exceptionOrNull() is IllegalArgumentException) shouldBe true
+        }
+        repository.titles.size shouldBe 0
+        repository.identities shouldBe emptyList()
+        names.values shouldBe emptyList()
+        formats.values shouldBe emptyList()
+        counts.values shouldBe emptyList()
     }
 
     private class FakeTitleNameObservationRepository : TitleNameObservationRepository {

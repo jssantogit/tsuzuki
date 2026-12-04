@@ -1,6 +1,8 @@
 package tachiyomi.domain.tsuzuki.collections.cache
 
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
 
@@ -70,19 +72,7 @@ fun safeCacheDeadline(
     return if (Long.MAX_VALUE - base < duration) Long.MAX_VALUE else base + duration
 }
 
-// Retention is separate from permission to fetch or display public metadata.
-// A foreign target ID alone is not evidence that its target provider supplied the data.
+// The key itself can identify a non-retainable source even when its result is empty.
 fun CatalogCacheKey.allowsPersistentPage(page: CatalogPage? = null): Boolean =
-    !providerId.isAniListSource() && page?.items.orEmpty().none { item ->
-        item.provider.isAniListSource() ||
-            item.titleEvidence.any { it.provider.isAniListSource() } ||
-            item.metadataEvidence.any { it.provider.isAniListSource() } ||
-            item.tagEvidence.any { it.provider.isAniListSource() } ||
-            item.identityEvidence.any { it.sourceProvider.isAniListSource() } ||
-            item.score?.provider?.isAniListSource() == true ||
-            item.scores.any { it.provider.isAniListSource() } ||
-            item.tsuzukiRating?.sources.orEmpty().any { it.providerId.isAniListSource() } ||
-            item.titles.keys.any { it.equals("source:anilist", ignoreCase = true) }
-    }
-
-private fun String.isAniListSource(): Boolean = equals("anilist", ignoreCase = true)
+    !providerId.equals("anilist", ignoreCase = true) &&
+        page?.items.orEmpty().all(CatalogItem::allowsPersistentCatalogContent)

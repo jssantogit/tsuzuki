@@ -5,6 +5,7 @@ import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
@@ -63,6 +64,9 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     )
 
     suspend fun execute(catalogItem: CatalogItem): CanonicalTitle {
+        require(catalogItem.allowsPersistentCatalogContent()) {
+            "Catalog item requires independently sourced metadata before persistent materialization"
+        }
         val title = materializeCanonicalTitle.fromCatalog(
             displayTitle = catalogItem.preferredDisplayTitle(),
             provider = catalogItem.provider,

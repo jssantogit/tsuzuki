@@ -187,6 +187,25 @@ class AddCatalogItemToLibraryTest {
         libraryRepository.get("canonical-sourceless") shouldBe result.entry
     }
 
+    @Test
+    fun `ephemeral catalog preview cannot create a durable library membership`() = runTest {
+        val titles = FakeCanonicalTitleRepository()
+        val library = FakeCanonicalLibraryRepository()
+        val interactor = AddCatalogItemToLibrary(
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(titles),
+            ),
+            canonicalLibraryRepository = library,
+            clock = { 1000L },
+        )
+
+        val item = CatalogItem("anilist", "3", "Synthetic preview")
+        (runCatching { interactor.execute(item) }.exceptionOrNull() is IllegalArgumentException) shouldBe true
+        titles.titles.size shouldBe 0
+        titles.identities shouldBe emptyList()
+        library.entries.size shouldBe 0
+    }
+
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
         val titles = mutableMapOf<String, CanonicalTitle>()
         val identities = mutableListOf<ExternalIdentity>()

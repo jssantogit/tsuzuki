@@ -461,3 +461,18 @@ private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
         add(evidence.provider to evidence.providerWorkId)
     }
 }
+
+// Retention is separate from permission to fetch or display public metadata.
+// A foreign target ID alone is not evidence that its target provider supplied the data.
+fun CatalogItem.allowsPersistentCatalogContent(): Boolean =
+    !provider.isAniListSource() &&
+        titleEvidence.none { it.provider.isAniListSource() } &&
+        metadataEvidence.none { it.provider.isAniListSource() } &&
+        tagEvidence.none { it.provider.isAniListSource() } &&
+        identityEvidence.none { it.sourceProvider.isAniListSource() } &&
+        score?.provider?.isAniListSource() != true &&
+        scores.none { it.provider.isAniListSource() } &&
+        tsuzukiRating?.sources.orEmpty().none { it.providerId.isAniListSource() } &&
+        titles.keys.none { it.equals("source:anilist", ignoreCase = true) }
+
+private fun String.isAniListSource(): Boolean = equals("anilist", ignoreCase = true)
