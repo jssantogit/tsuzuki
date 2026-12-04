@@ -108,6 +108,8 @@ run_live_case() {
   {
     grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_READER_STAGE[|]stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)' "$raw" \
       | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
+    grep -oE 'INSTRUMENTATION_STATUS: stream=READER_FOREGROUND_DIAGNOSTIC[|]scenario=[A-Z0-9_]{1,64}[|]currentFocus=[A-Z_]+[|]focusedApp=[A-Z_]+[|]topResumed=[A-Z_]+[|]rootType=[A-Z_]+[|]rootPackage=[A-Z_]+[|]keyguard=(true|false)' "$raw" \
+      | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
     grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_PAGE_GATE[|]outcome=(PASS|INCONCLUSIVE)[|][^[:space:]]{1,450}' "$raw" \
       | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
     grep -oE 'INSTRUMENTATION_STATUS: (class|test|numtests|current)=[A-Za-z0-9_.$#]+' "$raw" | sort -u || true
