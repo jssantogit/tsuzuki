@@ -45,4 +45,11 @@ data class ResolvedMetadata(
 )
 
 // Private metadata snapshots may retain provider-attributed fields from enabled catalog sources.
-fun ResolvedMetadata.allowsPersistentSnapshot(): Boolean = true
+fun ResolvedMetadata.allowsPersistentSnapshot(): Boolean =
+    listOfNotNull(
+        title, synopsis, artworkUrl, status, format, editorialChapterCount, rating,
+        ratingDetails, authors, artists, genres, tags, startDate, endDate, editorialVolumeCount,
+    ).all { it.providerId.value.isNotBlank() } &&
+        ratings.all { it.providerId.value.isNotBlank() } &&
+        tsuzukiRating?.sources.orEmpty().all { it.providerId.isNotBlank() } &&
+        externalIds.all { (provider, externalId) -> provider.value.isNotBlank() && externalId.isNotBlank() }
