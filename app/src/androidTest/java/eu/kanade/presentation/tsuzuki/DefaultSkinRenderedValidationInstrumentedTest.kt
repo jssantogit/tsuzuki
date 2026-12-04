@@ -704,11 +704,26 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val radiusOptions = listOf(0, 4, 8, 12, 16).map { radius ->
                     catalogNodes.singleNode("appearance_work_card_radius_$radius")
                 }
-                assertTrue("Global work-card radius control must have measured bounds", radiusNode.layoutBounds.height > 0f)
+                assertTrue(
+                    "Global work-card radius control must have measured bounds",
+                    radiusNode.layoutBounds.height > 0f,
+                )
                 assertTrue("Live preview must be measured", radiusPreview.layoutBounds.height > 0f)
                 assertEquals("All five Nuvio radius presets must be exposed", 5, radiusOptions.size)
-                assertTrue("Every radius preset must be selectable", radiusOptions.all { it.role == Role.Button && it.hasClickAction })
-                assertEquals("Exactly one radius preset must be selected", 1, radiusOptions.count { it.selected == true })
+                assertTrue(
+                    "Every radius preset must be selectable",
+                    radiusOptions.all {
+                        it.role == Role.Button &&
+                            it.hasClickAction
+                    },
+                )
+                assertEquals(
+                    "Exactly one radius preset must be selected",
+                    1,
+                    radiusOptions.count {
+                        it.selected == true
+                    },
+                )
                 assertTrue(
                     "Default radius must match Nuvio's 12 dp preset",
                     catalogNodes.textWithin(radiusOptions.single { it.selected == true }).contains("12 dp"),
