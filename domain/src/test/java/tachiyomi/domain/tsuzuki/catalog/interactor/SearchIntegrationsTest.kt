@@ -1044,6 +1044,51 @@ class SearchIntegrationsTest {
         result.externalIds shouldBe mapOf("mal" to "101", "bangumi" to "fixture-b")
     }
 
+    @Test
+    fun `late rating conflict retains native rows previously merged by a verified crosswalk`() = runTest {
+        val first = CatalogItem(
+            "kitsu",
+            "fixture-k",
+            "Fixture",
+            externalIds = mapOf("mal" to "101"),
+            score = CatalogScore("kitsu", 80.0, 100.0),
+        )
+        val peer = CatalogItem(
+            "mal",
+            "101",
+            "Fixture",
+            score = CatalogScore("mal", 8.0, 10.0),
+        )
+        val kitsu = FakeSearchProvider("kitsu", Result.success(page(first)))
+        val mal = FakeSearchProvider("mal", Result.success(page(peer)))
+        val contradictory = object : RatingsProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to "202", "bangumi" to "fixture-b"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Contradictory identity must not reach ratings lookup")
+        }
+        val ratingProviders = listOf(
+            FakeRatingsProvider("kitsu", emptyMap()),
+            FakeRatingsProvider("mal", emptyMap()),
+            contradictory,
+        )
+        listOf(listOf(kitsu, mal), listOf(mal, kitsu)).forEach { order ->
+            val search = SearchIntegrations(registry(*order.toTypedArray(), ratingProviders = ratingProviders))
+            val query = CatalogQuery(query = "Fixture")
+            val base = search.executeBase(query)
+            base.size shouldBe 1
+            base.single().externalIds shouldBe mapOf("kitsu" to "fixture-k", "mal" to "101")
+
+            val final = search.execute(query)
+            final.map { it.provider to it.providerId }.toSet() shouldBe
+                setOf("kitsu" to "fixture-k", "mal" to "101")
+            final.all { it.hasIdentityConflict } shouldBe true
+            final.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+            final.all { item -> item.scores.map(CatalogScore::provider) == listOf(item.provider) } shouldBe true
+        }
+    }
+
     private fun page(vararg items: CatalogItem) = CatalogPage(
         items = items.toList(),
         hasNextPage = false,
