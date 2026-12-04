@@ -318,6 +318,81 @@ class CollectionsScreenModelTest {
     }
 
     @Test
+    fun `home pin action updates placement and clears legacy collection artwork`() = runTest(dispatcher) {
+        val original = collection(id = "pinned", sortOrder = 0).copy(coverAssetId = "a".repeat(64))
+        val store = mockk<CollectionStore>()
+        every { store.observeCollections() } returns flowOf(listOf(original))
+        every { store.observeFolders(any()) } returns flowOf(emptyList())
+        coEvery { store.getCollection(original.id) } returns original
+
+        val manager = mockk<ManageCollectionDefinitions>()
+        coEvery { manager.updateUserCollection(any()) } returns Unit
+
+        val model = CollectionsScreenModel(
+            store = store,
+            manager = manager,
+            exportCollections = mockk(),
+            importCollections = mockk(),
+            executeCollectionList = mockk(),
+            executeCollectionDraft = mockk(),
+            providerRegistry = mockRegistry(),
+        )
+        advanceUntilIdle()
+
+        model.dispatch(CollectionsAction.SetCollectionPinnedOnHome(original.id, true))
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            manager.updateUserCollection(
+                original.copy(
+                    coverAssetId = null,
+                    pinnedOnHome = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `renaming a collection clears its legacy individual artwork`() = runTest(dispatcher) {
+        val original = collection(id = "legacy", sortOrder = 0).copy(coverAssetId = "b".repeat(64))
+        val store = mockk<CollectionStore>()
+        every { store.observeCollections() } returns flowOf(listOf(original))
+        every { store.observeFolders(any()) } returns flowOf(emptyList())
+        coEvery { store.getCollection(original.id) } returns original
+
+        val manager = mockk<ManageCollectionDefinitions>()
+        coEvery { manager.updateUserCollection(any()) } returns Unit
+
+        val model = CollectionsScreenModel(
+            store = store,
+            manager = manager,
+            exportCollections = mockk(),
+            importCollections = mockk(),
+            executeCollectionList = mockk(),
+            executeCollectionDraft = mockk(),
+            providerRegistry = mockRegistry(),
+        )
+        advanceUntilIdle()
+
+        model.dispatch(
+            CollectionsAction.RenameCollection(
+                collection = original,
+                title = "Renamed",
+            ),
+        )
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            manager.updateUserCollection(
+                original.copy(
+                    title = "Renamed",
+                    coverAssetId = null,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `draft preview debounces edits and cancels stale draft before execution`() = runTest(dispatcher) {
         val store = mockk<CollectionStore>()
         every { store.observeCollections() } returns flowOf(emptyList())

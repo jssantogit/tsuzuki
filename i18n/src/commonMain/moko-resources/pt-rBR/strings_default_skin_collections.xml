@@ -36,4 +36,6 @@
     <string name="tsuzuki_collections_admin_delete_list_message">Esta lista será excluída.</string>
     <string name="tsuzuki_collections_admin_hide_list_title">Ocultar lista integrada?</string>
     <string name="tsuzuki_collections_admin_hide_list_message">Esta lista ficará oculta neste dispositivo.</string>
+    <string name="tsuzuki_collection_home_pin">Fixar na Home</string>
+    <string name="tsuzuki_collection_home_unpin">Desafixar da Home</string>
 </resources>

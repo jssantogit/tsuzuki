@@ -160,6 +160,22 @@ class DefaultSkinCollectionsAdminContractTest {
     fun `editors use the Collections family and preserve persisted and staged action owners`() {
         val source = readAppSource("collections/CollectionEditorScreens.kt")
 
+        val collectionEditor = source.substringAfter("internal fun CollectionEditorScreen(")
+            .substringBefore("@Composable\ninternal fun FolderEditorScreen(")
+        val folderEditor = source.substringAfter("internal fun FolderEditorScreen(")
+            .substringBefore("@Composable\nprivate fun EditorFolderCard")
+        val formatOptions = folderEditor.substringAfter(
+            "EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_format))",
+        ).substringBefore("item(key = \"lists_header\")")
+
+        collectionEditor shouldNotContain "CollectionArtworkEditor(artwork)"
+        collectionEditor shouldNotContain "pinnedOnHome"
+        collectionEditor shouldNotContain "tsuzuki_collection_home_position"
+        collectionEditor shouldContain "CollectionSettingSwitchPill("
+        folderEditor shouldContain "CollectionArtworkEditor(artwork)"
+        folderEditor shouldContain "CollectionSettingSwitchPill("
+        formatOptions shouldNotContain "Modifier.weight(1f)"
+
         source shouldContain "CollectionsAdminEditorPage("
         source shouldContain "CollectionsAdminNameField("
         source shouldContain "MaterialTheme.typography.titleMedium"
@@ -214,6 +230,30 @@ class DefaultSkinCollectionsAdminContractTest {
         source shouldNotContain "AppBar("
         source shouldNotContain "OutlinedTextField("
         source shouldNotContain "Define the folder identity and add catalog Lists to organize what it contains."
+    }
+
+    @Test
+    fun `home collection tiles use larger editorial geometry and a content sized hero action`() {
+        val home = readAppSource("home/TsuzukiHomeScreen.kt")
+
+        home shouldContain "Modifier.widthIn(max = 208.dp)"
+        home shouldContain "homeFolderTileWidth(folder.tileFormat)"
+        home shouldContain "HOME_FOLDER_TILE_HEIGHT = 152.dp"
+        home shouldContain "CollectionTileFormat.WIDE -> 256.dp"
+        home shouldContain "CollectionTileFormat.SQUARE -> 152.dp"
+        home shouldContain "CollectionTileFormat.POSTER -> 102.dp"
+        home shouldNotContain "collectionCover"
+    }
+
+    @Test
+    fun `collection home placement is managed outside the collection editor`() {
+        val root = readAppSource("collections/CollectionsScreen.kt")
+        val editor = readAppSource("collections/CollectionEditorScreens.kt")
+
+        root shouldContain "CollectionsAction.SetCollectionPinnedOnHome("
+        root shouldContain "MR.strings.tsuzuki_collection_home_pin"
+        root shouldContain "MR.strings.tsuzuki_collection_home_unpin"
+        editor shouldNotContain "tsuzuki_collection_home_position"
     }
 
     @Test
@@ -362,6 +402,8 @@ class DefaultSkinCollectionsAdminContractTest {
             "tsuzuki_collections_admin_new_subfolder",
             "tsuzuki_collections_admin_add_list",
             "tsuzuki_collections_admin_import_success_message",
+            "tsuzuki_collection_home_pin",
+            "tsuzuki_collection_home_unpin",
         ).forEach { key ->
             base shouldContain "name=\"$key\""
             ptBr shouldContain "name=\"$key\""
@@ -377,6 +419,8 @@ class DefaultSkinCollectionsAdminContractTest {
         ptBr shouldContain ">Nova subpasta</string>"
         ptBr shouldContain ">LISTAS</string>"
         ptBr shouldContain ">Adicionar lista</string>"
+        ptBr shouldContain ">Fixar na Home</string>"
+        ptBr shouldContain ">Desafixar da Home</string>"
         listOf(basePlurals, ptBrPlurals).forEach { plurals ->
             plurals shouldContain "<plurals name=\"tsuzuki_collections_admin_folder_count\">"
             plurals shouldContain "<plurals name=\"tsuzuki_collections_admin_list_count\">"

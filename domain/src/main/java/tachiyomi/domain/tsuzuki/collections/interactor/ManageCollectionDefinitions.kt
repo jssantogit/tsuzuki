@@ -434,6 +434,7 @@ class ManageCollectionDefinitions internal constructor(
             createdAt = now,
             updatedAt = now,
             deletedAt = null,
+            coverAssetId = null,
         )
 
         store.upsertCollection(newCollection)
