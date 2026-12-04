@@ -162,6 +162,7 @@ class KitsuIntegrationProvider private constructor(
         return delegate.search(
             CatalogQuery(
                 query = item.title,
+                sort = CatalogSort.RELEVANCE,
                 limit = RATING_IDENTITY_SEARCH_LIMIT,
             ),
         ).map { page ->
@@ -221,6 +222,7 @@ class KitsuIntegrationProvider private constructor(
         return delegate.search(
             CatalogQuery(
                 query = item.title,
+                sort = CatalogSort.RELEVANCE,
                 limit = RATING_IDENTITY_SEARCH_LIMIT,
             ),
         ).map { page ->
