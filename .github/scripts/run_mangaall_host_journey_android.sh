@@ -14,6 +14,7 @@ readonly signed_code6_case='eu.kanade.tachiyomi.provider.repository.MangaAllSign
 readonly signed_upgrade_case='eu.kanade.tachiyomi.provider.repository.MangaAllSignedUpgradeIsolationTest#disposableSameRootCode6ToCode7UpdateRejectsTamperingAndRollsBackAtomically'
 readonly ui_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#sourceAtoBLoadsPagesAndPreservesCanonicalChapterAndObservedPosition'
 readonly continuous_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllScriptSourceTapFailureAndRetryPublishesDecodedReaderPixels'
+readonly synthetic_mangadex_reader_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllSyntheticMangaDexSourceTapFailureAndRetryPublishesDecodedReaderPixels'
 readonly real_code7_reader_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllOriginalCode7TszSourceTap503RetryRendersCdnPixels'
 readonly real_code8_reader_case='eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllPublishedCode8TszSourceTap503RetryRendersCdnPixels'
 readonly verdict_probe_case='eu.kanade.tachiyomi.provider.reading.ScriptProviderReadingGatewayIsolationTest#mangaAllLiveVerdictProtocol_emitsAndroidStatusStream'
@@ -81,10 +82,11 @@ run_case() {
 if [ "${MANGAALL_SELECTOR_OFFLINE_ONLY:-0}" = "1" ]; then
   run_case 'MANGAALL_DUAL_SOURCE_ROW_TAP' 'eu.kanade.presentation.reader.MangaAllReaderSourceCardInstrumentedTest#tappingMangaDotKeepsExactChapterAndFacetInsteadOfMangaDex' 'mangaAllSourceRowOptIn'
   run_case 'MANGADOT_CONTINUOUS_READER_TAP_RETRY_PIXELS' 'eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#mangaAllSyntheticMangaDotSourceTapFailureAndRetryPublishesDecodedReaderPixels' 'androidSourceSwitchOptIn'
+  run_case 'MANGADEX_CONTINUOUS_READER_TAP_RETRY_PIXELS' "$synthetic_mangadex_reader_case" 'androidSourceSwitchOptIn'
   run_case 'READER_UI_SOURCE_SWITCH_PIXELS' "$ui_case" 'androidSourceSwitchOptIn'
   run_case 'READER_ACTIVITY_RECREATION' 'eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#activityRecreationRestoresObservedCanonicalPosition' 'androidSourceSwitchOptIn'
   run_case 'READER_HISTORY_IDEMPOTENCE' 'eu.kanade.tachiyomi.data.tsuzuki.instrumentation.CanonicalReaderSourceSwitchInstrumentedTest#repeatedSourceSwitchKeepsPreferenceAndSingleHistoryEntry' 'androidSourceSwitchOptIn'
-  echo 'MANGAALL_SELECTOR_OFFLINE|sourceRow=DEX_DOT|syntheticReader=PASS|activityRecreation=PASS|history=PASS|processRestart=NOT_TESTED|code11=NOT_TESTED|live=NONE'
+  echo 'MANGAALL_SELECTOR_OFFLINE|sourceRow=DEX_DOT|syntheticReader=MANGADEX_MANGADOT_PASS|activityRecreation=PASS|history=PASS|processRestart=NOT_TESTED|code11=NOT_TESTED|live=NONE'
   exit 0
 fi
 # Dedicated feature-branch gate avoids rerunning the historic 10-phase suite
