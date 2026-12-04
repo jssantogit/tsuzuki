@@ -481,6 +481,9 @@ class KitsuIntegrationProviderTest {
         wrongTitle.publishedCreditRecord shouldBe null
         wrongTitle.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val missingTitle = detailWith(verified.copy(titles = null))
+        missingTitle.authors shouldBe emptyList()
+        missingTitle.artists shouldBe emptyList()
+        missingTitle.publishedCreditRecord shouldBe null
         missingTitle.publishedCreditStatus shouldBe CatalogPublishedCreditStatus.INCOMPLETE
         val partial = detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
         partial.authors shouldBe emptyList()
