@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -209,7 +207,6 @@ object SettingsAppearanceScreen : SearchableSettings {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WorkCardRadiusPreference(
     value: Int,
@@ -260,16 +257,17 @@ private fun WorkCardRadiusPreference(
             color = colors.secondary,
             style = MaterialTheme.typography.bodySmall,
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             workCardRadiusPresets.forEach { radius ->
                 DefaultSkinChoiceChip(
                     text = stringResource(MR.strings.tsuzuki_appearance_card_radius_value, radius),
                     selected = value == radius,
                     onClick = { onValueChange(radius) },
-                    modifier = Modifier.testTag("appearance_work_card_radius_$radius"),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("appearance_work_card_radius_$radius"),
                 )
             }
         }
