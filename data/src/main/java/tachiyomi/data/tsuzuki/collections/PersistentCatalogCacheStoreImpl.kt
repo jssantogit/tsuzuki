@@ -138,14 +138,13 @@ class PersistentCatalogCacheStoreImpl(
                 }
                 .awaitAsList()
             rows.forEach { row ->
-                val retainable = !row.providerId.equals("anilist", ignoreCase = true) &&
-                    try {
-                        CatalogPageCacheJsonCodec.decode(row.payloadJson).items.all {
-                            it.allowsPersistentCatalogContent()
-                        }
-                    } catch (_: Exception) {
-                        false
+                val retainable = try {
+                    CatalogPageCacheJsonCodec.decode(row.payloadJson).items.all {
+                        it.allowsPersistentCatalogContent()
                     }
+                } catch (_: Exception) {
+                    false
+                }
                 if (!retainable) {
                     database.tsuzuki_catalog_cacheQueries.deleteTsuzukiCatalogCacheRow(
                         providerId = row.providerId,
