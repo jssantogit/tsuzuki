@@ -363,7 +363,8 @@ class KitsuIntegrationProviderTest {
                 }
             """.trimIndent(),
         ).jsonObject
-        Json { ignoreUnknownKeys = true }.decodeKitsuPublicCreatorCredits(response)?.titles?.preferred shouldBe "Log Horizon"
+        Json { ignoreUnknownKeys = true }.decodeKitsuPublicCreatorCredits(response)?.titles?.preferred shouldBe
+            "Log Horizon"
     }
 
     @Test
