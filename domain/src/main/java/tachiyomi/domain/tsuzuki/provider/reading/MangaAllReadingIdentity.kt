@@ -1,5 +1,8 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+/** Explicit MangaDex facets; MangaDot and MangaFire retain their narrower contracts. */
+internal val MANGAALL_MANGADEX_LANGUAGES = setOf("en", "pt-br", "pt", "es")
+
 /**
  * Closed provenance gate for Reader evidence inside the one MangaAll Provider.
  *
@@ -13,7 +16,7 @@ package tachiyomi.domain.tsuzuki.provider.reading
 object MangaAllReadingIdentity {
     private const val PROVIDER_ID = "app.tsuzuki.mangaall"
     private val supportedLanguages = mapOf(
-        "mangadex" to setOf("en", "pt-br"),
+        "mangadex" to MANGAALL_MANGADEX_LANGUAGES,
         "mangadot" to setOf("en", "pt-br"),
         "mangafire" to setOf("en"),
     )
