@@ -1,8 +1,6 @@
 package tachiyomi.domain.tsuzuki.catalog.interactor
 
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
@@ -10,10 +8,6 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
-import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
-import tachiyomi.domain.tsuzuki.chapter.inventory.IndependentInventoryProducer
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -24,17 +18,13 @@ import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
-import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
-import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
-import tachiyomi.domain.tsuzuki.integration.model.TrackingUpdate
-import tachiyomi.domain.tsuzuki.integration.model.UserLibrarySnapshot
 import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 
 class ResolveIndependentCatalogItemForPersistenceTest {
 
     @Test
-    fun \`AniList idMal claim resolves only the exact independent MAL detail\`() = runTest {
+    fun `AniList idMal claim resolves only the exact independent MAL detail`() = runTest {
         val provider = FakeMetadataProvider("mal") { id ->
             CatalogItem(provider = "mal", providerId = id, title = "MAL-owned title")
         }
@@ -51,7 +41,7 @@ class ResolveIndependentCatalogItemForPersistenceTest {
     }
 
     @Test
-    fun \`AniList item without a published crosswalk never falls back to title search\`() = runTest {
+    fun `AniList item without a published crosswalk never falls back to title search`() = runTest {
         val provider = FakeMetadataProvider("mal") { id ->
             CatalogItem(provider = "mal", providerId = id, title = "Could be a title match")
         }
@@ -66,7 +56,7 @@ class ResolveIndependentCatalogItemForPersistenceTest {
     }
 
     @Test
-    fun \`independent detail with conflicting AniList crosswalk is rejected\`() = runTest {
+    fun `independent detail with conflicting AniList crosswalk is rejected`() = runTest {
         val provider = FakeMetadataProvider("mal") { id ->
             CatalogItem(
                 provider = "mal",
@@ -85,7 +75,7 @@ class ResolveIndependentCatalogItemForPersistenceTest {
     }
 
     @Test
-    fun \`contaminated independent row is refreshed by its own native provider identity\`() = runTest {
+    fun `contaminated independent row is refreshed by its own native provider identity`() = runTest {
         val provider = FakeMetadataProvider("mal") { id ->
             CatalogItem(provider = "mal", providerId = id, title = "Clean MAL detail")
         }
@@ -113,7 +103,7 @@ class ResolveIndependentCatalogItemForPersistenceTest {
     }
 
     @Test
-    fun \`native persistent catalog item bypasses all independent resolution\`() = runTest {
+    fun `native persistent catalog item bypasses all independent resolution`() = runTest {
         val provider = FakeMetadataProvider("mal") { id ->
             CatalogItem(provider = "mal", providerId = id, title = "Unexpected")
         }
@@ -162,6 +152,5 @@ class ResolveIndependentCatalogItemForPersistenceTest {
         override fun ratingsProviders(): List<RatingsProvider> = emptyList()
         override fun trackingProviders(): List<TrackingProvider> = emptyList()
         override fun userListProviders(): List<UserListProvider> = emptyList()
-        override fun inventoryProducers(): List<IndependentInventoryProducer> = emptyList()
     }
 }

@@ -219,7 +219,7 @@ class AddCatalogItemToLibraryTest {
     }
 
     @Test
-    fun \`AniList preview is added only after independent MAL details are fetched and materialized\`() = runTest {
+    fun `AniList preview is added only after independent MAL details are fetched and materialized`() = runTest {
         val titleRepository = FakeCanonicalTitleRepository()
         val libraryRepository = FakeCanonicalLibraryRepository()
         val provider = object : MetadataProvider {

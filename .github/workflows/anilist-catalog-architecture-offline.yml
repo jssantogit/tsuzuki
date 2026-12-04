@@ -35,7 +35,7 @@ jobs:
           cache-read-only: true
       - name: Catalog models and canonical materialization regressions
         run: |
-          ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --tests '*ResolveCanonicalMetadataCachingTest' --tests '*CatalogCacheTest' --tests '*AddCatalogItemToLibraryTest' --stacktrace
+          ./gradlew :domain:testDebugUnitTest --tests '*CatalogModelTest' --tests '*CatalogIdentityConflictTest' --tests '*MaterializeCanonicalTitleTest' --tests '*MaterializeCanonicalTitleFromCatalogTest' --tests '*ResolveCanonicalMetadataCachingTest' --tests '*CatalogCacheTest' --tests '*AddCatalogItemToLibraryTest' --tests '*ResolveIndependentCatalogItemForPersistenceTest' --stacktrace
       - name: AniList provider, transport, projection and registry contracts
         run: |
           ./gradlew :data:testDebugUnitTest --tests '*AnilistCatalogProjectorTest' --tests '*AnilistCatalogProviderTest' --tests '*AnilistHttpClientTest' --tests '*PersistentCatalogCacheStoreRetentionTest' --tests '*CanonicalMetadataSnapshotRepositoryImplTest' --stacktrace
@@ -50,7 +50,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          required = {'domain': ['CatalogModelTest','CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest','ResolveCanonicalMetadataCachingTest','CatalogCacheTest','AddCatalogItemToLibraryTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest','PersistentCatalogCacheStoreRetentionTest','CanonicalMetadataSnapshotRepositoryImplTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest']}
+          required = {'domain': ['CatalogModelTest','CatalogIdentityConflictTest','MaterializeCanonicalTitleTest','MaterializeCanonicalTitleFromCatalogTest','ResolveCanonicalMetadataCachingTest','CatalogCacheTest','AddCatalogItemToLibraryTest','ResolveIndependentCatalogItemForPersistenceTest'], 'data':['AnilistCatalogProjectorTest','AnilistCatalogProviderTest','AnilistHttpClientTest','PersistentCatalogCacheStoreRetentionTest','CanonicalMetadataSnapshotRepositoryImplTest'], 'app':['CatalogPageCacheJsonCodecTest','DefaultIntegrationRegistryTest']}
           for module, names in required.items():
               reports = list(pathlib.Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               for name in names:
