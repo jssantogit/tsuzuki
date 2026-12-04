@@ -26,14 +26,14 @@ internal object DefaultIntegrationManifests {
                 IntegrationCapability.RATINGS,
             ),
         ),
-        // Public API use and local cache retention remain permission-gated; keep every live
-        // capability unavailable until both are explicitly clarified.
+        // Private, user-opt-in, read-only bibliographic integration. Attribution is retained;
+        // tracking, user lists and chapter inventory are intentionally not declared.
         IntegrationManifest(
             integrationId = IntegrationId("anilist"),
             displayName = "AniList",
             category = IntegrationCategory.METADATA_SERVICE,
             capabilities = policies(
-                IntegrationPolicy.PERMISSION_REQUIRED,
+                IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION,
                 IntegrationCapability.SEARCH,
                 IntegrationCapability.DISCOVERY,
                 IntegrationCapability.METADATA_BASIC,
@@ -44,7 +44,7 @@ internal object DefaultIntegrationManifests {
                 IntegrationCapability.RELATIONS,
                 IntegrationCapability.CROSSWALK,
                 attribution = "AniList",
-                notes = "Pending clarification of permitted API use and local cache retention.",
+                notes = "Private read-only bibliographic catalog; source attribution required.",
             ),
         ),
         IntegrationManifest(
