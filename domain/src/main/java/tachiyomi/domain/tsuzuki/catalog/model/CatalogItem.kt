@@ -464,4 +464,5 @@ private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
 
 // Private catalog metadata may be persisted with its provider provenance intact.
 // Identity, edition and Reader authority are validated by their own independent contracts.
-fun CatalogItem.allowsPersistentCatalogContent(): Boolean = true
+fun CatalogItem.allowsPersistentCatalogContent(): Boolean =
+    provider.isNotBlank() && providerId.isNotBlank() && title.isNotBlank()
