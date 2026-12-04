@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -37,6 +38,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +70,7 @@ import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
+import kotlinx.coroutines.flow.first
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.BookmarkAdd
@@ -422,8 +425,23 @@ private fun FolderCatalogReady(
     val direct = state.preferredListId != null
     val enabledLists = state.folder.lists.filter { it.enabled && it.deletedAt == null }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    val gridState = rememberLazyGridState()
+    val page = state.content as? FolderCatalogContent.Content
+    val visibleItems = page?.items.orEmpty().filter { filters.matches(it, query) }
+    LaunchedEffect(state.folder.folderId, state.selectedListId, page, filters, query) {
+        if (page?.nextCursor == null || page.isLoadingMore || page.pageLoadFailed ||
+            !page.autoLoadAllowed || visibleItems.isEmpty() || filters.active || query.isNotBlank()
+        ) return@LaunchedEffect
+        snapshotFlow {
+            val layout = gridState.layoutInfo
+            val last = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+            layout.totalItemsCount > 0 && last >= (layout.totalItemsCount - 6).coerceAtLeast(0)
+        }.first { it }
+        onLoadMore()
+    }
     BoxWithConstraints(modifier) {
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(defaultSkinWorkGridColumnCount(maxWidth)),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -523,7 +541,6 @@ private fun FolderCatalogReady(
                     }
                 }
                 is FolderCatalogContent.Content -> {
-                    val visibleItems = content.items.filter { filters.matches(it, query) }
                     if (visibleItems.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             val filtered = filters.active || query.isNotBlank()
@@ -566,10 +583,17 @@ private fun FolderCatalogReady(
                     if (content.nextCursor != null) {
                         item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                DefaultSkinSecondaryButton(
-                                    text = stringResource(MR.strings.tsuzuki_catalog_load_more),
-                                    onClick = onLoadMore,
-                                )
+                                when {
+                                    content.isLoadingMore -> CircularProgressIndicator(Modifier.size(28.dp))
+                                    content.pageLoadFailed -> DefaultSkinSecondaryButton(
+                                        text = stringResource(MR.strings.action_retry),
+                                        onClick = onRetry,
+                                    )
+                                    else -> DefaultSkinSecondaryButton(
+                                        text = stringResource(MR.strings.tsuzuki_catalog_load_more),
+                                        onClick = onLoadMore,
+                                    )
+                                }
                             }
                         }
                     }

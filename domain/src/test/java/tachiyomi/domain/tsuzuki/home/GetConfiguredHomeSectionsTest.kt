@@ -115,6 +115,7 @@ class GetConfiguredHomeSectionsTest {
         interactor.execute().filterIsInstance<HomeSection.CollectionSection>()
             .single().displayMode shouldBe CollectionDisplayMode.TABS
         interactor.subscribeCollection(original.id).first()?.displayMode shouldBe CollectionDisplayMode.TABS
+        interactor.subscribeFolder(original.id, "folder-1").first()?.displayMode shouldBe CollectionDisplayMode.TABS
         store.getListsCalls shouldBe 0
     }
 

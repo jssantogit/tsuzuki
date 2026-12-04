@@ -336,6 +336,50 @@ class CollectionBrowseScreenModelTest {
     }
 
     @Test
+    fun `pagination ignores concurrent triggers and keeps loaded items when append fails`() = runTest(dispatcher) {
+        val only = list("only", true, 0)
+        val (model, executor) = folderModel(listOf(only))
+        val cursor = ResidualPageCursor(rawOffset = 20)
+        val release = CompletableDeferred<Unit>()
+        var appendAttempts = 0
+        coEvery { executor.execute(any()) } coAnswers {
+            val request = firstArg<ExecuteCollectionListRequest>()
+            if (request.cursor == cursor) {
+                appendAttempts++
+                if (appendAttempts == 1) {
+                    release.await()
+                    ExecuteCollectionListResult.ProviderFailure(IllegalStateException("temporary"))
+                } else {
+                    ExecuteCollectionListResult.Page(only, LogicalCatalogPage(listOf(item("two")), null))
+                }
+            } else {
+                ExecuteCollectionListResult.Page(only, LogicalCatalogPage(listOf(item("one")), cursor))
+            }
+        }
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        model.loadMore()
+        runCurrent()
+        model.loadMore()
+        appendAttempts shouldBe 1
+        release.complete(Unit)
+        advanceUntilIdle()
+        val failed = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        failed.items.map(CatalogItem::providerId) shouldBe listOf("one")
+        failed.nextCursor shouldBe cursor
+        failed.pageLoadFailed shouldBe true
+        model.loadMore()
+        appendAttempts shouldBe 1
+        model.retry()
+        advanceUntilIdle()
+        model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+            .items.map(CatalogItem::providerId) shouldBe listOf("one", "two")
+        appendAttempts shouldBe 2
+    }
+
+    @Test
     fun `switch cancels in flight execution and keeps replacement page`() = runTest(dispatcher) {
         val first = list("first", true, 0)
         val second = list("second", true, 1)

@@ -112,6 +112,9 @@ sealed interface FolderCatalogContent {
     data class Content(
         val items: List<CatalogItem>,
         val nextCursor: ResidualPageCursor?,
+        val isLoadingMore: Boolean = false,
+        val pageLoadFailed: Boolean = false,
+        val autoLoadAllowed: Boolean = true,
     ) : FolderCatalogContent
 
     data class Error(
@@ -346,7 +349,7 @@ class FolderCatalogScreenModel(
     fun loadMore() {
         val listId = selectedListId.value ?: return
         val current = content.value as? FolderCatalogContent.Content ?: return
-        if (current.nextCursor == null) return
+        if (current.nextCursor == null || current.isLoadingMore || current.pageLoadFailed || listJob?.isActive == true) return
         loadList(
             listId = listId,
             append = true,
@@ -355,9 +358,11 @@ class FolderCatalogScreenModel(
 
     fun retry() {
         val listId = selectedListId.value ?: return
+        if (listJob?.isActive == true) return
+        val current = content.value as? FolderCatalogContent.Content
         loadList(
             listId = listId,
-            append = false,
+            append = current?.pageLoadFailed == true && current.nextCursor != null,
         )
     }
 
@@ -401,8 +406,16 @@ class FolderCatalogScreenModel(
             ResidualPageCursor()
         }
 
-        if (!append) {
-            content.value = FolderCatalogContent.Loading
+        content.value = if (append) {
+            requireNotNull(existing).copy(isLoadingMore = true, pageLoadFailed = false)
+        } else {
+            FolderCatalogContent.Loading
+        }
+
+        fun failure(message: String): FolderCatalogContent = if (append && existing != null) {
+            existing.copy(isLoadingMore = false, pageLoadFailed = true)
+        } else {
+            FolderCatalogContent.Error(message)
         }
 
         val executingRequest = request.value
@@ -430,39 +443,43 @@ class FolderCatalogScreenModel(
                         } else {
                             result.page.items
                         }
-                        FolderCatalogContent.Content(
-                            items = items,
-                            nextCursor = result.page.nextCursor,
-                        )
+                        val nextCursor = result.page.nextCursor
+                        if (nextCursor != null && nextCursor == cursor) {
+                            failure("Collection pagination cursor did not advance")
+                        } else {
+                            FolderCatalogContent.Content(
+                                items = items,
+                                nextCursor = nextCursor,
+                                autoLoadAllowed = !append || items.size > existing?.items.orEmpty().size,
+                            )
+                        }
                     }
                     is ExecuteCollectionListResult.DefinitionUnavailable ->
-                        FolderCatalogContent.Error(result.reason)
+                        failure(result.reason)
                     is ExecuteCollectionListResult.ProviderUnavailable ->
-                        FolderCatalogContent.Error(
+                        failure(
                             "Provider '${result.providerId}' is unavailable",
                         )
                     is ExecuteCollectionListResult.UnsupportedGlobalSort ->
-                        FolderCatalogContent.Error(
+                        failure(
                             "This List sort is unavailable for the provider",
                         )
                     is ExecuteCollectionListResult.UnsupportedResidual ->
-                        FolderCatalogContent.Error(result.reasons.joinToString(separator = "; "))
+                        failure(result.reasons.joinToString(separator = "; "))
                     ExecuteCollectionListResult.CacheMiss ->
-                        FolderCatalogContent.Error("No cached data is available")
+                        failure("No cached data is available")
                     is ExecuteCollectionListResult.ProviderFailure ->
-                        FolderCatalogContent.Error(
+                        failure(
                             result.cause.message ?: "Provider request failed",
                         )
                     is ExecuteCollectionListResult.PaginationInvariantFailure ->
-                        FolderCatalogContent.Error(result.reason)
+                        failure(result.reason)
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
                 if (request.value == executingRequest && selectedListId.value == listId) {
-                    content.value = FolderCatalogContent.Error(
-                        error.message ?: "Collection List execution failed",
-                    )
+                    content.value = failure(error.message ?: "Collection List execution failed")
                 }
             }
         }
