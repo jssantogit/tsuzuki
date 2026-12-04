@@ -1,3 +1,5 @@
+package eu.kanade.presentation.more.settings.screen
+
 import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
