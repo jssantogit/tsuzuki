@@ -2277,10 +2277,10 @@ class CollectProviderReadingEvidence private constructor(
             facets.asSequence().flatMap { facetId ->
                 if (nativeMangaDotPortfolioResearch &&
                     registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-                    registration.descriptor.version.code == 11L &&
-                    facetId in setOf("en", "pt-br")
+                    registration.descriptor.version.code == 11L
                 ) {
                     PORTFOLIO_RESEARCH_SOURCES.asSequence()
+                        .filter { MangaAllReadingIdentity.supportsSourceLanguage(it, facetId) }
                         .filter { researchSourceIds == null || it in researchSourceIds }
                         .map { ReadingTarget(registration, facetId, it) }
                 } else if (researchSourceIds == null) {
