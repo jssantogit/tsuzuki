@@ -30,6 +30,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
 ) : CanonicalMetadataSnapshotRepository {
 
     private val retentionSweepMutex = Mutex()
+
     @Volatile
     private var retentionSweepComplete = false
 
