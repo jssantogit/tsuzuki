@@ -873,6 +873,7 @@ class DefaultSkinVisualContractTest {
         val compactCard = search.substringAfter("internal fun SearchCompactCard(").substringBefore("\n@OptIn")
         val artwork = sourceBlockStartingAt(search, "internal fun SearchCompactArtwork(")
         val cover = readSource("components/TsuzukiDefaultSkinCover.kt")
+        val searchRow = sourceBlockStartingAt(search, "private fun SearchResultRow(")
 
         compactCard shouldContain ".width(TsuzukiDefaultSkinCoverSize.Standard.width)"
         compactCard shouldContain "SearchCompactArtwork("
@@ -883,7 +884,9 @@ class DefaultSkinVisualContractTest {
         artwork shouldNotContain "onAtmosphereLoadEvent ="
         cover shouldContain "MangaCoverFrame("
         cover shouldContain "ContentScale.Crop"
-        cover shouldContain "DefaultSkinShape.Control"
+        cover shouldContain "DefaultSkinShape.WorkCard"
+        cover shouldNotContain "DefaultSkinShape.Control"
+        searchRow shouldContain "shape = DefaultSkinShape.WorkCard"
         cover shouldContain "TSUZUKI_DEFAULT_SKIN_COVER_ASPECT_RATIO"
         artwork shouldNotContain "onClick ="
         artwork shouldNotContain ".clickable("
@@ -1205,25 +1208,43 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
-    fun `appearance catalog exposes custom titles and a global card radius`() {
+    fun `appearance catalog exposes a work-card radius without changing generic surfaces`() {
         val appearance = readSettingsSource("SettingsAppearanceScreen.kt")
         val theme = readFirst(
             Path.of("src/main/java/eu/kanade/presentation/theme/TachiyomiTheme.kt"),
             Path.of("app/src/main/java/eu/kanade/presentation/theme/TachiyomiTheme.kt"),
         )
         val primitives = readSource("components/DefaultSkinPrimitives.kt")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val searchRow = sourceBlockStartingAt(search, "private fun SearchResultRow(")
+        val continueReading = readSource("components/DefaultSkinContinueReadingCard.kt")
+        val catalog = readSource("catalog/CatalogItemCard.kt")
+        val cover = readSource("components/TsuzukiDefaultSkinCover.kt")
         val home = readSource("home/TsuzukiHomeScreen.kt")
 
         appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
         appearance shouldContain "uiPreferences.customCatalogTitles"
+        appearance shouldContain "uiPreferences.workCardCornerRadius"
         appearance shouldContain "Preference.PreferenceItem.SliderPreference("
         appearance shouldContain "valueRange = 8..28 step 2"
         appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
         appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
-        theme shouldContain "cardCornerRadius = cardCornerRadius"
-        theme shouldContain "shapes = shapes"
-        theme shouldContain "baseShapes.copy(medium = RoundedCornerShape(cardCornerRadius.dp))"
-        primitives shouldContain "@Composable get() = MaterialTheme.shapes.medium"
+        theme shouldContain "workCardCornerRadius = workCardCornerRadius"
+        theme shouldContain "LocalWorkCardShape provides RoundedCornerShape(workCardCornerRadius.dp)"
+        theme shouldNotContain "MaterialTheme.shapes"
+        primitives shouldContain "val Card: Shape = RoundedCornerShape(18.dp)"
+        primitives shouldContain "val WorkCard: Shape"
+        primitives shouldContain "@Composable get() = LocalWorkCardShape.current"
+        val genericCard = sourceBlockStartingAt(primitives, "fun DefaultSkinCard(")
+        genericCard shouldContain "shape: Shape = DefaultSkinShape.Card"
+        surfaces shouldContain "shape: Shape = DefaultSkinShape.Card"
+        surfaces shouldNotContain "DefaultSkinShape.WorkCard"
+        searchRow shouldContain "shape = DefaultSkinShape.WorkCard"
+        continueReading shouldContain "shape = DefaultSkinShape.WorkCard"
+        catalog shouldContain "shape = DefaultSkinShape.WorkCard"
+        cover shouldContain "shape = DefaultSkinShape.WorkCard"
+        cover shouldNotContain "DefaultSkinShape.Control"
         home shouldContain "if (customTitlesEnabled) resolveHeroTitleLogo(item) else null"
         home shouldContain "effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)"
         home shouldContain "internal fun effectiveHomeFolderTileFormat("

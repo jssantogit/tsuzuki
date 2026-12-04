@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.tachiyomi.R
@@ -45,7 +46,7 @@ fun CatalogItemCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         ),
-        shape = MaterialTheme.shapes.small,
+        shape = DefaultSkinShape.WorkCard,
     ) {
         Row(
             modifier = Modifier
@@ -57,6 +58,7 @@ fun CatalogItemCard(
                 data = item.coverUrl,
                 contentDescription = item.preferredDisplayTitle(),
                 modifier = Modifier.width(64.dp),
+                shape = DefaultSkinShape.WorkCard,
             )
 
             Column(
@@ -117,6 +119,7 @@ fun CatalogCompactCard(
             data = item.coverUrl,
             contentDescription = item.preferredDisplayTitle(),
             modifier = Modifier.fillMaxWidth(),
+            shape = DefaultSkinShape.WorkCard,
         )
         Text(
             text = item.preferredDisplayTitle(),

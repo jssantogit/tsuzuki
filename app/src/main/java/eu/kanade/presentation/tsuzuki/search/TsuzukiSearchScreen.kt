@@ -787,6 +787,7 @@ private fun SearchResultRow(
     DefaultSkinCard(
         modifier = modifier.fillMaxWidth().testTag("search_result_row")
             .searchWorkActions(onClick, onSave),
+        shape = DefaultSkinShape.WorkCard,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),

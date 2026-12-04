@@ -64,8 +64,8 @@
     <string name="tsuzuki_appearance_catalog">Catálogo</string>
     <string name="tsuzuki_appearance_custom_titles">Títulos personalizados</string>
     <string name="tsuzuki_appearance_custom_titles_summary">Exibir logotipos originais quando a identidade da obra e os direitos de uso puderem ser verificados.</string>
-    <string name="tsuzuki_appearance_card_radius">Arredondamento dos cards</string>
-    <string name="tsuzuki_appearance_card_radius_summary">Aplica-se a todos os cards do app. Controles, campos e painéis mantêm seu próprio formato.</string>
+    <string name="tsuzuki_appearance_card_radius">Arredondamento dos cards de obras</string>
+    <string name="tsuzuki_appearance_card_radius_summary">Aplica-se somente aos cards que representam obras em coleções, biblioteca, busca e catálogos. Menus, cards expansíveis, diálogos e controles mantêm seus próprios formatos.</string>
     <string name="tsuzuki_appearance_card_radius_value">%1$d dp</string>
     <string name="tsuzuki_appearance_catalog_landscape_mode">Modo paisagem do catálogo</string>
     <string name="tsuzuki_appearance_catalog_landscape_mode_summary">Usar cards horizontais de pastas nas seções de catálogo da Home.</string>

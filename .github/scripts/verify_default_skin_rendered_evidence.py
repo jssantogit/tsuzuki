@@ -17,10 +17,11 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 REQUIRED_TEST_CLASS = "eu.kanade.presentation.tsuzuki.DefaultSkinRenderedValidationInstrumentedTest"
 REQUIRED_TESTS = {
     "searchArtworkFixturesKeepTheForegroundInsideOneStableMeasuredFrame",
+    "globalWorkCardRadiusPreferenceUpdatesOnlyWorkCardShape",
     "measuredLayerAssertionRejectsAnIntentionallyMisalignedFixture",
     "settingsRootRendersSixGroupedSurfacesWithCompactRowsAndSectionRhythm",
     "defaultSkinCanvasAndGroupSurfaceRenderSemanticLightAndDarkRoles",
-    "appearanceUsesCompactAccessibleThemeSamplesAndKeepsThemeModeSeparate",
+    "appearanceExposesThemeModeAndGlobalCatalogControls",
     "integrationRootIsNavigationOnlyWhileDetailOwnsTheEnablementSwitch",
     "canonicalDetailsHeroUsesSharedBoundsAndFlowsLongTitle",
 }

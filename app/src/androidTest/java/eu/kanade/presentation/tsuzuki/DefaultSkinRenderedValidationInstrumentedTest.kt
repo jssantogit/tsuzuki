@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -101,35 +102,41 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     }
 
     @Test
-    fun globalCardRadiusPreferenceUpdatesMaterialAndDefaultSkinShapes() = withHost { activity ->
-        val preference = activity.appGraph.uiPreferences.cardCornerRadius
+    fun globalWorkCardRadiusPreferenceUpdatesOnlyWorkCardShape() = withHost { activity ->
+        val preference = activity.appGraph.uiPreferences.workCardCornerRadius
         val previous = preference.get()
         try {
             for (radius in listOf(8, 28)) {
                 instrumentation.runOnMainSync {
                     preference.set(radius)
-                    activity.setValidationContent(sceneId = "global-card-radius-$radius") {
+                    activity.setValidationContent(sceneId = "global-work-card-radius-$radius") {
                         TachiyomiTheme {
                             val expectedShape = RoundedCornerShape(radius.dp)
                             Column {
                                 Text(
-                                    (CardDefaults.shape == expectedShape).toString(),
-                                    Modifier.testTag("material-card-radius"),
+                                    (DefaultSkinShape.WorkCard == expectedShape).toString(),
+                                    Modifier.testTag("work-card-radius"),
                                 )
                                 Text(
-                                    (DefaultSkinShape.Card == expectedShape).toString(),
+                                    (DefaultSkinShape.Card == RoundedCornerShape(18.dp)).toString(),
                                     Modifier.testTag("default-skin-card-radius"),
+                                )
+                                Text(
+                                    (CardDefaults.shape == MaterialTheme.shapes.medium).toString(),
+                                    Modifier.testTag("material-card-radius"),
                                 )
                             }
                         }
                     }
                 }
                 val nodes = awaitSemantics(activity) { snapshot ->
-                    snapshot.any { it.tag == "material-card-radius" && it.text == listOf("true") } &&
-                        snapshot.any { it.tag == "default-skin-card-radius" && it.text == listOf("true") }
+                    snapshot.any { it.tag == "work-card-radius" && it.text == listOf("true") } &&
+                        snapshot.any { it.tag == "default-skin-card-radius" && it.text == listOf("true") } &&
+                        snapshot.any { it.tag == "material-card-radius" && it.text == listOf("true") }
                 }
-                assertEquals(listOf("true"), nodes.singleNode("material-card-radius").text)
+                assertEquals(listOf("true"), nodes.singleNode("work-card-radius").text)
                 assertEquals(listOf("true"), nodes.singleNode("default-skin-card-radius").text)
+                assertEquals(listOf("true"), nodes.singleNode("material-card-radius").text)
             }
         } finally {
             instrumentation.runOnMainSync { preference.set(previous) }
