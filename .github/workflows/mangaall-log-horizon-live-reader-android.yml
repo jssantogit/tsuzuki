@@ -44,7 +44,7 @@ jobs:
           ./gradlew --no-daemon :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       - name: Run bounded live Log Horizon Reader gate
-        uses: ReactiveCircus/android-emulator-runner@a4215f6d4d4a9f3fcb4a4a8d4f7b8d9f6b1c8f72
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
           target: google_apis
