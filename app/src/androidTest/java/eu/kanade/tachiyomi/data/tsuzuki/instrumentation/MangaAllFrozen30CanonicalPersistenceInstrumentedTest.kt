@@ -21,7 +21,6 @@ import eu.kanade.tachiyomi.provider.runtime.ProviderRuntimeClient
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.loader.ProviderHttpPageLoader
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,7 +49,6 @@ import tachiyomi.data.tsuzuki.provider.ProviderProvisionalCursorRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderReadingBindingRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderWorkSourceAssociationRepositoryImpl
 import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllCatalogIdentityStatus
-import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllCatalogSearchFailure
 import tachiyomi.domain.tsuzuki.catalog.interactor.MangaAllEditionExtent
 import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentity
 import tachiyomi.domain.tsuzuki.catalog.interactor.mangaAllCatalogCreatorGroups
@@ -923,31 +921,9 @@ class MangaAllFrozen30CanonicalPersistenceInstrumentedTest {
                     )
                 }
             }
+            // This exact-edition diagnostic is one-shot. Retrying the resolver would
+            // repeat every enabled provider search, including Kitsu for this HID.
             reportCatalogSearchFailures(1)
-            // Retry only transient failures. Explicit HTTP refusals, rate limits,
-            // malformed responses and incomplete pagination are terminal for this run.
-            for (attempt in 1..2) {
-                val retryableSearch = identity.searchFailures.isNotEmpty() &&
-                    identity.searchFailures.keys.all {
-                        it == MangaAllCatalogSearchFailure.REQUEST_FAILED ||
-                            it == MangaAllCatalogSearchFailure.TIMEOUT
-                    }
-                if (identity.status != MangaAllCatalogIdentityStatus.CATALOG_UNAVAILABLE ||
-                    !retryableSearch
-                ) {
-                    break
-                }
-                delay(attempt * 2_000L)
-                identity = bootstrap.execute(
-                    editionTitle,
-                    expectedFormat,
-                    searchTitle = nativeTitle(index),
-                    requiredCreatorNames = required,
-                    requiredCreatorAliases = creatorAliases,
-                    editionExtent = extent,
-                )
-                reportCatalogSearchFailures(attempt + 1)
-            }
             if (historical) {
                 val reasons = (
                     identity.detailRejections.mapKeys { it.key.name } +
