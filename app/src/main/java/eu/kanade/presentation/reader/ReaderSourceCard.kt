@@ -13,13 +13,16 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +30,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.reader.ReaderRecovery
+import eu.kanade.tachiyomi.ui.reader.readerLanguageLabel
 import eu.kanade.tachiyomi.ui.reader.shouldOfferReaderEditionPicker
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentBindingLinkState
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentOptionPresentation
@@ -36,6 +40,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.source.model.ScoredSourceCandidate
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.util.Locale
 
 /**
  * An available chapter-scoped source makes the editorial-confirmation hint
@@ -73,12 +78,35 @@ fun ColumnScope.ReaderSourceCard(
             LoadingState()
             return@Column
         }
-        activeContentLabel?.takeIf(String::isNotBlank)?.let { label ->
+        val colors = defaultSkinColors()
+        val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+        val activeProvider = providerOptions.firstOrNull { it.readerSourceKey == activeProviderSourceKey }
+        val verifiedSourceLabel = activeProvider?.let { option ->
+            readerProviderSourceName(option.contentSourceId)?.let { name ->
+                listOfNotNull(
+                    name,
+                    readerLanguageLabel(option.facetId, displayLocale),
+                    option.scanlationGroup?.trim()?.takeIf(String::isNotBlank),
+                ).joinToString(" · ")
+            }
+        } ?: state.let { current ->
+            (current as? ContentSelectorScreenState.Ready)?.options
+                ?.firstOrNull { it.option.key == activeOptionKey }
+                ?.let { option ->
+                    listOfNotNull(
+                        option.addonDisplayName,
+                        readerLanguageLabel(option.language, displayLocale),
+                        option.scanlationGroup?.trim()?.takeIf(String::isNotBlank),
+                    )
+                        .joinToString(" · ")
+                }
+        } ?: activeContentLabel
+        verifiedSourceLabel?.takeIf(String::isNotBlank)?.let { label ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(MR.strings.tsuzuki_reader_current_source),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.secondary,
                 )
                 Text(text = label, style = MaterialTheme.typography.bodyLarge)
             }
@@ -96,7 +124,7 @@ fun ColumnScope.ReaderSourceCard(
                     },
                 ),
                 color = if (shouldOfferReaderEditionPicker(it)) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    colors.secondary
                 } else {
                     MaterialTheme.colorScheme.error
                 },
@@ -108,21 +136,21 @@ fun ColumnScope.ReaderSourceCard(
             Text(
                 text = "MangaAll",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.secondary,
             )
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                 items(
                     providerOptions,
                     key = { it.readerSourceKey },
                 ) { option ->
-                    val sourceName = when (option.contentSourceId) {
-                        "mangadex" -> "MangaDex"
-                        "mangadot" -> "MangaDot"
-                        "mangafire" -> "MangaFire"
-                        else -> return@items
-                    }
+                    val sourceName = readerProviderSourceName(option.contentSourceId) ?: return@items
                     val active = activeProviderSourceKey == option.readerSourceKey
                     ListItem(
+                        colors = ListItemDefaults.colors(
+                            containerColor = colors.surface,
+                            headlineColor = colors.foreground,
+                            supportingColor = colors.secondary,
+                        ),
                         modifier = Modifier.selectable(
                             selected = active,
                             enabled = !selectionInProgress,
@@ -132,7 +160,7 @@ fun ColumnScope.ReaderSourceCard(
                         headlineContent = { Text(sourceName) },
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                option.facetId?.takeIf(String::isNotBlank)?.let { Text(it) }
+                                readerLanguageLabel(option.facetId, displayLocale)?.let { Text(it) }
                                 option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)?.let { group ->
                                     Text(
                                         text = stringResource(
@@ -140,7 +168,7 @@ fun ColumnScope.ReaderSourceCard(
                                             group,
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = colors.secondary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -149,6 +177,10 @@ fun ColumnScope.ReaderSourceCard(
                         },
                         trailingContent = {
                             RadioButton(
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = colors.accent,
+                                    unselectedColor = colors.secondary,
+                                ),
                                 selected = active,
                                 enabled = !selectionInProgress,
                                 onClick = null,
@@ -193,6 +225,11 @@ fun ColumnScope.ReaderSourceCard(
                             items(state.options, key = { it.option.key }) { option ->
                                 val active = activeOptionKey == option.option.key
                                 ListItem(
+                                    colors = ListItemDefaults.colors(
+                                        containerColor = colors.surface,
+                                        headlineColor = colors.foreground,
+                                        supportingColor = colors.secondary,
+                                    ),
                                     modifier = Modifier.selectable(
                                         selected = active,
                                         enabled = !selectionInProgress,
@@ -203,7 +240,7 @@ fun ColumnScope.ReaderSourceCard(
                                     supportingContent = {
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             option.language?.takeIf(String::isNotBlank)?.let { language ->
-                                                Text(language)
+                                                Text(readerLanguageLabel(language, displayLocale).orEmpty())
                                             }
                                             option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)?.let { group ->
                                                 Text(
@@ -212,7 +249,7 @@ fun ColumnScope.ReaderSourceCard(
                                                         group,
                                                     ),
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = colors.secondary,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -221,6 +258,10 @@ fun ColumnScope.ReaderSourceCard(
                                     },
                                     trailingContent = {
                                         RadioButton(
+                                            colors = RadioButtonDefaults.colors(
+                                                selectedColor = colors.accent,
+                                                unselectedColor = colors.secondary,
+                                            ),
                                             selected = active,
                                             enabled = !selectionInProgress,
                                             onClick = null,
@@ -286,6 +327,8 @@ fun ColumnScope.ReaderBindingCard(
     onSearchMore: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val colors = defaultSkinColors()
+    val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     Column(
         modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -299,7 +342,7 @@ fun ColumnScope.ReaderBindingCard(
                 if (state.enabled.isEmpty()) {
                     Text(
                         text = stringResource(MR.strings.tsuzuki_reader_source_unavailable),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.secondary,
                     )
                     OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
@@ -316,6 +359,11 @@ fun ColumnScope.ReaderBindingCard(
                     ) {
                         items(state.enabled, key = { it.id.value }) { addon ->
                             ListItem(
+                                colors = ListItemDefaults.colors(
+                                    containerColor = colors.surface,
+                                    headlineColor = colors.foreground,
+                                    supportingColor = colors.secondary,
+                                ),
                                 headlineContent = { Text(addon.displayName) },
                                 modifier = Modifier.selectable(
                                     selected = false,
@@ -343,6 +391,11 @@ fun ColumnScope.ReaderBindingCard(
                         ) { scored ->
                             val candidate = scored.candidate
                             ListItem(
+                                colors = ListItemDefaults.colors(
+                                    containerColor = colors.surface,
+                                    headlineColor = colors.foreground,
+                                    supportingColor = colors.secondary,
+                                ),
                                 modifier = Modifier.selectable(
                                     selected = false,
                                     enabled = !state.isConfirming,
@@ -352,7 +405,7 @@ fun ColumnScope.ReaderBindingCard(
                                 headlineContent = { Text(candidate.title) },
                                 supportingContent = {
                                     candidate.language.takeIf(String::isNotBlank)?.let { language ->
-                                        Text(language)
+                                        Text(readerLanguageLabel(language, displayLocale).orEmpty())
                                     }
                                 },
                             )
@@ -367,7 +420,7 @@ fun ColumnScope.ReaderBindingCard(
                                 MR.strings.tsuzuki_reader_source_unavailable
                             },
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.secondary,
                     )
                 }
                 if (!state.isSearching && !state.isConfirming && state.remainingSourceCount > 0) {
@@ -389,7 +442,7 @@ fun ColumnScope.ReaderBindingCard(
             is ContentBindingLinkState.Error -> {
                 Text(
                     text = stringResource(MR.strings.tsuzuki_reader_source_unavailable),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.secondary,
                 )
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -402,6 +455,13 @@ fun ColumnScope.ReaderBindingCard(
     }
 }
 
+private fun readerProviderSourceName(id: String?): String? = when (id) {
+    "mangadex" -> "MangaDex"
+    "mangadot" -> "MangaDot"
+    "mangafire" -> "MangaFire"
+    else -> null
+}
+
 @Composable
 private fun LoadingState() {
     Row(
@@ -411,7 +471,7 @@ private fun LoadingState() {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(color = defaultSkinColors().accent)
         Text(
             text = stringResource(MR.strings.tsuzuki_reader_loading),
             modifier = Modifier.padding(start = 12.dp),

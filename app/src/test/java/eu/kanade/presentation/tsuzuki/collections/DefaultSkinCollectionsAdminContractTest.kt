@@ -43,7 +43,24 @@ class DefaultSkinCollectionsAdminContractTest {
         builder shouldContain "if (providerId.isNotBlank())"
         builder shouldContain ".verticalScroll(rememberScrollState())"
         builder shouldContain "previewState.items.take(PREVIEW_TITLE_LIMIT)"
-        builder shouldContain "MangaCover.Book("
+        builder shouldContain "TsuzukiDefaultSkinCover("
+        builder shouldContain "DefaultSkinSortDirectionAction("
+        builder shouldContain "private fun BuilderSelectorField("
+        builder shouldContain "DefaultSkinSelectorChevron()"
+        builder.substringAfter("private fun NumericFilterControl(")
+            .substringBefore("if (expanded)") shouldContain "BuilderSelectorField("
+        lookupControl shouldContain "BuilderSelectorField("
+        builder shouldContain "ascending = option.direction == CollectionSortDirection.ASC"
+        val sort = builder.substringAfter("item(key = \"sort\")")
+            .substringBefore("if (quickFilters.isNotEmpty()")
+        sort shouldContain "if (directions.size > 1)"
+        sort shouldContain ".clip(DefaultSkinShape.Pill)"
+        sort shouldContain ".background(defaultSkinColors().surfaceMuted)"
+        sort shouldContain ".selectableGroup()"
+        sort shouldContain "selected = option == selectedSort"
+        sort shouldContain "onClick = { onEditorChange(editor.copy(sort = option)) }"
+        builder shouldContain "if (directions.size > 1)"
+        builder shouldNotContain "MaterialSymbols.AutoMirroredRounded.ArrowRight"
         builder shouldContain "data = item.coverUrl"
         builder shouldNotContain "mockup"
         builder shouldNotContain "DropdownMenu("
@@ -58,12 +75,12 @@ class DefaultSkinCollectionsAdminContractTest {
     }
 
     @Test
-    fun `display and remote tri-state selectors use a control segment while real chips remain`() {
+    fun `display cards and remote polarity controls preserve selection semantics`() {
         val builder = readAppSource("collections/ListBuilderScreen.kt")
         val basic = builder.substringAfter("item(key = \"basic\") {")
             .substringBefore("item(key = \"source\")")
-        val segment = builder.substringAfter("private fun ListBuilderSegmentControl(")
-            .substringBefore("@Composable\nprivate fun BuilderGroup(")
+        val segment = builder.substringAfter("private fun ListBuilderDisplayCards(")
+            .substringBefore("internal data class RemoteLookupSelection(")
         val lookupSheet = builder.substringAfter("private fun RemoteLookupFilterSheet(")
             .substringBefore("private fun <T> BuilderDropdown(")
         val selectionTransition = builder.substringAfter("fun selectValue(")
@@ -71,20 +88,25 @@ class DefaultSkinCollectionsAdminContractTest {
         val booleanFacet = builder.substringAfter("FilterValueSource.BooleanToggle ->")
             .substringBefore("is FilterValueSource.RemoteLookup ->")
 
-        basic shouldContain "ListBuilderSegmentControl("
+        basic shouldContain "ListBuilderDisplayCards("
         basic shouldNotContain "DefaultSkinChoiceChip("
         segment shouldContain "selectable("
         segment shouldContain "Role.RadioButton"
+        segment shouldContain "DefaultSkinShape.Pill"
         segment shouldContain "heightIn(min = 48.dp)"
-        segment shouldContain "DefaultSkinShape.Control"
+        segment shouldContain ".selectableGroup()"
         segment shouldContain "if (!isSelected) onSelected(value)"
-        lookupSheet shouldContain "ListBuilderSegmentControl("
-        lookupSheet shouldNotContain "DefaultSkinChoiceChip("
+        lookupSheet shouldContain "FilterPolarityButton("
+        lookupSheet shouldContain "DefaultSkinChoiceChip("
+        lookupSheet shouldContain "state.neutral(value)"
+        lookupSheet shouldContain "state.clearDraft()"
+        lookupSheet shouldContain "DefaultSkinToolbarAction(onClick = onApply)"
+        lookupSheet shouldContain "DefaultSkinSheetHeader(title)"
         lookupSheet shouldContain "val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE"
         lookupSheet shouldContain "if (canExclude)"
-        lookupSheet shouldContain "included -> \"include\""
-        lookupSheet shouldContain "excluded -> \"exclude\""
-        lookupSheet shouldContain "else -> \"neutral\""
+        lookupSheet shouldContain "active = included"
+        lookupSheet shouldContain "active = excluded"
+        lookupSheet shouldContain "RemoteLookupValueSelection.NEUTRAL"
         lookupSheet shouldContain "state.selectValue(option.value, selection, capability)"
         lookupSheet shouldNotContain "state.include(option.value, capability)"
         lookupSheet shouldNotContain "state.exclude(option.value, capability)"
@@ -116,11 +138,15 @@ class DefaultSkinCollectionsAdminContractTest {
         source shouldContain "tsuzuki_collections_admin_title"
         source shouldNotContain
             "DefaultSkinSectionLabel(text = stringResource(MR.strings.tsuzuki_collections_overview))"
-        source shouldContain "DefaultSkinPrimaryButton("
+        source shouldContain "onCreate = if (state is CollectionsScreenState.Ready)"
+        source shouldNotContain "CollectionsOverview("
         source shouldContain "CollectionsAdminSurface("
         source shouldContain "CollectionCardAction.OPEN"
         source shouldContain "CollectionCardAction.EDIT"
         source shouldContain "CollectionsAction.ReorderCollections(displayedOrder)"
+        source shouldContain "rememberReorderableLazyGridState(gridState)"
+        source shouldContain "rememberReorderableLazyListState(lazyListState)"
+        source shouldContain "GridCells.Adaptive(minSize = 148.dp)"
         source shouldContain "CollectionsAction.DuplicateCollection(graph.collection.id)"
         source shouldContain "onImportRequest"
         source shouldContain "onExportRequest"
@@ -136,8 +162,8 @@ class DefaultSkinCollectionsAdminContractTest {
 
         source shouldContain "CollectionsAdminEditorPage("
         source shouldContain "CollectionsAdminNameField("
-        source shouldContain "MaterialTheme.typography.titleLarge"
-        source shouldContain "tsuzuki_collections_admin_basic"
+        source shouldContain "MaterialTheme.typography.titleMedium"
+        source shouldNotContain "tsuzuki_collections_admin_basic"
         source shouldContain "tsuzuki_collections_admin_folders"
         source shouldContain "tsuzuki_collections_admin_lists"
         source shouldContain "CollectionsAction.CreateCollection("
@@ -155,17 +181,26 @@ class DefaultSkinCollectionsAdminContractTest {
         source shouldContain ".weight(1f)"
         val folderCard = source.substringAfter("private fun EditorFolderCard")
             .substringBefore("@Composable\nprivate fun EditorListCard")
-        folderCard shouldContain "MaterialTheme.typography.titleLarge"
+        folderCard shouldContain "EditorCompactCard("
         folderCard shouldContain "pluralStringResource("
-        folderCard shouldContain "EditorDragHandle("
-        folderCard shouldContain "IconButton(onClick = onEdit)"
-        folderCard shouldContain "CollectionsAdminOverflowMenu("
+        folderCard shouldContain "tsuzuki_collections_admin_edit_folder"
+        folderCard shouldContain "onClick = onDelete"
         val listCard = source.substringAfter("private fun EditorListCard")
-            .substringBefore("@Composable\nprivate fun EditorDragHandle")
-        listCard shouldContain "MaterialTheme.typography.titleLarge"
-        listCard shouldContain "EditorDragHandle("
-        listCard shouldContain "IconButton(onClick = onEdit)"
-        listCard shouldContain "CollectionsAdminOverflowMenu("
+            .substringBefore("@Composable\nprivate fun EditorCompactCard")
+        listCard shouldContain "EditorCompactCard("
+        listCard shouldContain "tsuzuki_collections_admin_edit_list"
+        listCard shouldContain "onClick = onDuplicate"
+        listCard shouldContain "onClick = onDelete"
+        val compact = source.substringAfter("private fun EditorCompactCard")
+            .substringBefore("@Composable\nprivate fun EditorSectionHeader")
+        compact shouldContain "MaterialTheme.typography.titleMedium"
+        compact shouldContain "modifier = reorderHandleModifier"
+        compact shouldContain "onClick = onEdit"
+        compact shouldContain "DefaultSkinToolbarAction("
+        compact shouldContain "CollectionsAdminOverflowMenu("
+        compact shouldContain "action.onClick()"
+        source.countOccurrences("Modifier.longPressDraggableHandle(") shouldBe 4
+        source shouldNotContain "EditorDragHandle("
         source shouldNotContain "Scaffold("
         source shouldNotContain "AppBar("
         source shouldNotContain "OutlinedTextField("
@@ -255,23 +290,31 @@ class DefaultSkinCollectionsAdminContractTest {
         val ptBrPlurals = readResource("pt-rBR/plurals.xml")
 
         presentation shouldContain "defaultSkinColors()"
-        presentation shouldContain "DefaultSkinPageTitle("
+        presentation shouldContain "DefaultSkinSecondaryHeader("
         presentation shouldContain "DefaultSkinSectionLabel("
         presentation shouldContain "DefaultSkinTextField("
-        presentation shouldContain "ModalBottomSheet("
+        presentation shouldContain "DefaultSkinSheet("
         presentation shouldContain ".background(colors.canvas)"
-        presentation shouldContain "containerColor = colors.surface"
-        presentation shouldContain "scrimColor = colors.foreground.copy"
+        readAppSource("components/DefaultSkinSurfaces.kt") shouldContain "containerColor = colors.surface"
+        readAppSource("components/DefaultSkinSheet.kt") shouldContain "scrimColor = Color.Black.copy"
         presentation shouldNotContain "AlertDialog("
         presentation shouldNotContain "MaterialTheme.colorScheme"
-        presentation shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowBack"
+        val navigation = readAppSource("components/DefaultSkinNavigationHeader.kt")
+        navigation shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowBack"
         presentation.substringAfter("internal fun CollectionsAdminSectionHeader")
             .substringBefore("internal fun CollectionsAdminSurface") shouldContain "heightIn(min = 48.dp)"
-        presentation shouldContain "widthIn(min = 176.dp, max = 280.dp)"
+        val sharedSurfaces = readAppSource("components/DefaultSkinSurfaces.kt")
+        sharedSurfaces shouldContain "widthIn(min = 176.dp, max = 280.dp)"
+        sharedSurfaces shouldContain "offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp)"
+        sharedSurfaces shouldContain "shape = DefaultSkinShape.Card"
+        sharedSurfaces shouldContain "DropdownMenu("
+        presentation shouldContain "DefaultSkinContextMenu("
+        presentation shouldContain "DefaultSkinContextMenuItem("
+        presentation shouldNotContain "Popup("
         val sheet = presentation.substringAfter("internal fun CollectionsAdminSheet")
         val dismissableActions = sheet.substringAfter("if (dismissLabel != null) {")
             .substringBefore("} else {")
-        dismissableActions shouldContain "DefaultSkinTextAction("
+        dismissableActions shouldContain "DefaultSkinSecondaryButton("
         dismissableActions shouldContain "onClick = onDismiss"
         dismissableActions shouldContain "heightIn(min = 48.dp)"
         dismissableActions shouldContain "DefaultSkinPrimaryButton("
@@ -286,8 +329,10 @@ class DefaultSkinCollectionsAdminContractTest {
         footer shouldContain "DefaultSkinPrimaryButton("
         val surface = presentation.substringAfter("internal fun CollectionsAdminSurface")
             .substringBefore("internal fun CollectionsAdminOverflowMenu")
-        surface shouldContain "color = colors.surface"
-        surface shouldContain "contentColor = colors.foreground"
+        surface shouldContain "DefaultSkinCardSurface("
+        surface shouldContain "outlineAlpha = if (isDragging) 1f else null"
+        surface shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
+        sharedSurfaces shouldContain "contentColor = colors.foreground"
 
         listOf(
             "tsuzuki_collections_admin_title",

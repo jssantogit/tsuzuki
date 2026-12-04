@@ -1,0 +1,27 @@
+<resources>
+    <string name="tsuzuki_adoption_skin_select">Select edition chapters</string>
+    <string name="tsuzuki_adoption_skin_edition">Edition: %1$s · Language: %2$s</string>
+    <string name="tsuzuki_adoption_skin_candidate_notice">These are candidate chapters, not official chapters verified by a publisher.</string>
+    <string name="tsuzuki_adoption_skin_candidate_error">Could not load local candidates for this edition.</string>
+    <string name="tsuzuki_adoption_skin_empty">No candidates on this page.</string>
+    <string name="tsuzuki_adoption_skin_previous">Previous</string>
+    <string name="tsuzuki_adoption_skin_next">Next</string>
+    <string name="tsuzuki_adoption_skin_page">Page %1$d</string>
+    <string name="tsuzuki_adoption_skin_count">%1$d of %2$d selected</string>
+    <string name="tsuzuki_adoption_skin_preview">Review selection</string>
+    <string name="tsuzuki_adoption_skin_cancel">Cancel</string>
+    <string name="tsuzuki_adoption_skin_confirm">Confirm chapter adoption</string>
+    <string name="tsuzuki_adoption_skin_work">Work: %1$s</string>
+    <string name="tsuzuki_adoption_skin_origin">Source: %1$s</string>
+    <string name="tsuzuki_adoption_skin_revision">%1$s · %2$s · revision %3$s</string>
+    <string name="tsuzuki_adoption_skin_notice">These chapters will be marked as adopted by you, not official. This does not make reading pages available.</string>
+    <string name="tsuzuki_adoption_skin_ack">I reviewed the edition and selected chapters.</string>
+    <string name="tsuzuki_adoption_skin_registering">Saving…</string>
+    <string name="tsuzuki_adoption_skin_adopt">Adopt chapters</string>
+    <string name="tsuzuki_adoption_skin_success">Adoption saved</string>
+    <string name="tsuzuki_adoption_skin_failure">Adoption not completed</string>
+    <string name="tsuzuki_adoption_skin_success_body">Chapters were added with source and revision receipts. Reading content depends on an available source.</string>
+    <string name="tsuzuki_adoption_skin_failure_body">The selection failed validation, may conflict with existing chapters, or the source may have changed since preview. No chapters were saved.</string>
+    <string name="tsuzuki_adoption_skin_understood">Got it</string>
+    <string name="tsuzuki_adoption_skin_unspecified">Not specified</string>
+</resources>

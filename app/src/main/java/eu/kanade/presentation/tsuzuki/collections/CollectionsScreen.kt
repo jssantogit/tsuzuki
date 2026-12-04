@@ -4,35 +4,42 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionCardAction
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
-import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFolderUiModel
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionUiModel
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsAction
@@ -41,10 +48,13 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsTransferState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.handleCollectionCardAction
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Add
-import mihon.icons.materialsymbols.rounded.DragHandle
+import mihon.icons.materialsymbols.rounded.ContentCopy
+import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.VisibilityOff
 import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
@@ -59,6 +69,17 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
+sealed interface CollectionBrowseEditorTarget {
+    val collectionId: String
+
+    data class EditCollection(override val collectionId: String) : CollectionBrowseEditorTarget
+    data class CreateFolder(override val collectionId: String) : CollectionBrowseEditorTarget
+    data class EditFolder(
+        override val collectionId: String,
+        val folderId: String,
+    ) : CollectionBrowseEditorTarget
+}
+
 @Composable
 fun CollectionsScreen(
     state: CollectionsScreenState,
@@ -69,12 +90,70 @@ fun CollectionsScreen(
     onDismissTransferState: () -> Unit,
     onOpenCollection: (String) -> Unit,
     modifier: Modifier = Modifier,
+    initialCreateCollection: Boolean = false,
+    showGrid: Boolean = true,
+    onLayoutChange: (Boolean) -> Unit = {},
+    directEditor: CollectionBrowseEditorTarget? = null,
+    onCloseDirectEditor: () -> Unit = navigateUp,
 ) {
     var editor by remember { mutableStateOf<EditorDialog?>(null) }
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
     val readyState = state as? CollectionsScreenState.Ready
+    var initialCreatePending by rememberSaveable { mutableStateOf(initialCreateCollection) }
+    LaunchedEffect(readyState != null, initialCreatePending) {
+        if (readyState != null && initialCreatePending) {
+            editor = EditorDialog.CreateCollection
+            initialCreatePending = false
+        }
+    }
 
-    val currentEditor = editor
+    val directGraph = directEditor?.let { target ->
+        readyState?.collections?.firstOrNull {
+            it.collection.id == target.collectionId && it.collection.origin == CollectionOrigin.USER
+        }
+    }
+    val currentEditor = if (directEditor == null) {
+        editor
+    } else {
+        directGraph?.let { graph ->
+            when (directEditor) {
+                is CollectionBrowseEditorTarget.EditCollection -> EditorDialog.RenameCollection(graph.collection)
+                is CollectionBrowseEditorTarget.CreateFolder -> EditorDialog.CreateFolder(graph.collection.id, null)
+                is CollectionBrowseEditorTarget.EditFolder ->
+                    graph.folders
+                        .firstOrNull { it.folder.id == directEditor.folderId }
+                        ?.let { EditorDialog.RenameFolder(it.folder) }
+            }
+        }
+    }
+    val closeEditor: () -> Unit = {
+        if (directEditor == null) editor = null else onCloseDirectEditor()
+    }
+    if (directEditor != null && currentEditor == null) {
+        val colors = defaultSkinColors()
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            DefaultSkinSecondaryHeader(
+                title = stringResource(MR.strings.tsuzuki_collections_edit),
+                onBack = onCloseDirectEditor,
+                modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+            )
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                if (state is CollectionsScreenState.Loading) {
+                    CircularProgressIndicator(color = colors.accent)
+                } else {
+                    Text(
+                        text = if (state is CollectionsScreenState.Error) {
+                            state.message
+                        } else {
+                            stringResource(MR.strings.tsuzuki_collection_unavailable)
+                        },
+                        color = colors.secondary,
+                    )
+                }
+            }
+        }
+        return
+    }
     val editedCollectionGraph = (currentEditor as? EditorDialog.RenameCollection)
         ?.let { target ->
             readyState?.collections?.firstOrNull { it.collection.id == target.collection.id }
@@ -106,7 +185,7 @@ fun CollectionsScreen(
                 },
                 onAction = onAction,
                 onDelete = { deleteTarget = it },
-                onClose = { editor = null },
+                onClose = closeEditor,
             )
             true
         }
@@ -130,7 +209,7 @@ fun CollectionsScreen(
                     },
                     onAction = onAction,
                     onDelete = { deleteTarget = it },
-                    onClose = { editor = null },
+                    onClose = closeEditor,
                 )
             } != null
         }
@@ -157,7 +236,7 @@ fun CollectionsScreen(
                 },
                 onAction = onAction,
                 onDelete = { deleteTarget = it },
-                onClose = { editor = null },
+                onClose = closeEditor,
             )
             true
         }
@@ -185,7 +264,7 @@ fun CollectionsScreen(
                     },
                     onAction = onAction,
                     onDelete = { deleteTarget = it },
-                    onClose = { editor = null },
+                    onClose = closeEditor,
                 )
             } != null
         }
@@ -262,14 +341,27 @@ fun CollectionsScreen(
             title = stringResource(MR.strings.tsuzuki_collections_admin_title),
             onBack = navigateUp,
             modifier = modifier,
+            onCreate = if (state is CollectionsScreenState.Ready) {
+                { editor = EditorDialog.CreateCollection }
+            } else {
+                null
+            },
+            showGrid = showGrid,
+            onLayoutChange = if (state is CollectionsScreenState.Ready) {
+                { onLayoutChange(!showGrid) }
+            } else {
+                null
+            },
             actions = listOf(
                 CollectionsAdminMenuAction(
                     title = stringResource(MR.strings.tsuzuki_collections_import),
                     onClick = onImportRequest,
+                    icon = CollectionImportIcon,
                 ),
                 CollectionsAdminMenuAction(
                     title = stringResource(MR.strings.export),
                     onClick = onExportRequest,
+                    icon = CollectionExportIcon,
                 ),
             ),
         ) {
@@ -297,6 +389,7 @@ fun CollectionsScreen(
                 is CollectionsScreenState.Ready -> {
                     CollectionsReadyContent(
                         collections = state.collections,
+                        showGrid = showGrid,
                         onAction = onAction,
                         onEdit = { editor = it },
                         onDelete = { deleteTarget = it },
@@ -389,6 +482,7 @@ fun CollectionsScreen(
 @Composable
 private fun CollectionsReadyContent(
     collections: List<CollectionUiModel>,
+    showGrid: Boolean,
     onAction: (CollectionsAction) -> Unit,
     onEdit: (EditorDialog) -> Unit,
     onDelete: (DeleteTarget) -> Unit,
@@ -396,103 +490,135 @@ private fun CollectionsReadyContent(
     modifier: Modifier = Modifier,
 ) {
     var displayedCollections by remember(collections) { mutableStateOf(collections) }
-    val lazyListState = rememberLazyListState()
-    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        val fromIndex = from.index - COLLECTION_LIST_HEADER_COUNT
-        val toIndex = to.index - COLLECTION_LIST_HEADER_COUNT
+    val moveCollection: (Int, Int) -> Unit = { fromIndex, toIndex ->
         if (fromIndex in displayedCollections.indices && toIndex in displayedCollections.indices) {
             displayedCollections = displayedCollections.toMutableList().apply {
                 add(toIndex, removeAt(fromIndex))
             }
         }
     }
-    LazyColumn(
-        modifier = modifier,
-        state = lazyListState,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "collections_overview") {
-            CollectionsOverview(collections = collections, onCreate = { onEdit(EditorDialog.CreateCollection) })
-        }
-        if (collections.isEmpty()) {
-            item(key = "empty") {
-                val colors = defaultSkinColors()
-                Text(
-                    stringResource(MR.strings.tsuzuki_collections_empty),
-                    color = colors.secondary,
-                )
-            }
-        }
-        items(items = displayedCollections, key = { "collection:${it.collection.id}" }) { graph ->
-            val itemKey = "collection:${graph.collection.id}"
-            val reorderEnabled = displayedCollections.size > 1
-            ReorderableItem(state = reorderableState, key = itemKey, enabled = reorderEnabled) { isDragging ->
-                CollectionCard(
-                    graph = graph,
-                    isDragging = isDragging,
-                    reorderEnabled = reorderEnabled,
-                    reorderHandleModifier = if (reorderEnabled) {
-                        Modifier.draggableHandle(onDragStopped = {
-                            val persistedOrder = collections.map { it.collection.id }
-                            val displayedOrder = displayedCollections.map { it.collection.id }
-                            if (displayedOrder != persistedOrder) {
-                                onAction(CollectionsAction.ReorderCollections(displayedOrder))
-                            }
-                        })
-                    } else {
-                        Modifier
-                    },
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    onDuplicate = { onAction(CollectionsAction.DuplicateCollection(graph.collection.id)) },
-                    onOpen = {
-                        handleCollectionCardAction(
-                            collection = graph.collection,
-                            action = CollectionCardAction.OPEN,
-                            onOpen = onOpenCollection,
-                            onEdit = { onEdit(EditorDialog.RenameCollection(it)) },
-                        )
-                    },
-                )
-            }
+    val persistOrder = {
+        val persistedOrder = collections.map { it.collection.id }
+        val displayedOrder = displayedCollections.map { it.collection.id }
+        if (displayedOrder != persistedOrder) {
+            onAction(CollectionsAction.ReorderCollections(displayedOrder))
         }
     }
-}
-
-@Composable
-private fun CollectionsOverview(
-    collections: List<CollectionUiModel>,
-    onCreate: () -> Unit,
-) {
-    val folderCount = collections.sumOf { it.folders.size }
-
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    val openCollection: (CollectionUiModel) -> Unit = { graph ->
+        handleCollectionCardAction(
+            collection = graph.collection,
+            action = CollectionCardAction.OPEN,
+            onOpen = onOpenCollection,
+            onEdit = { onEdit(EditorDialog.RenameCollection(it)) },
+        )
+    }
+    val padding = androidx.compose.foundation.layout.PaddingValues(
+        horizontal = DefaultSkinSpacing.PageHorizontal,
+        vertical = 12.dp,
+    )
+    if (collections.isEmpty()) {
         val colors = defaultSkinColors()
-        Text(
-            stringResource(MR.strings.tsuzuki_collections_totals, collections.size, folderCount),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.secondary,
-        )
-        DefaultSkinPrimaryButton(
-            text = stringResource(MR.strings.tsuzuki_collections_new),
-            onClick = onCreate,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp),
-            leadingContent = {
-                Icon(imageVector = MaterialSymbols.Rounded.Add, contentDescription = null)
-            },
-        )
+        Column(
+            modifier = modifier.padding(padding).padding(vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = CollectionStackIcon,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+                tint = colors.secondary,
+            )
+            Text(
+                text = stringResource(MR.strings.tsuzuki_collections_empty),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.foreground,
+                textAlign = TextAlign.Center,
+            )
+            DefaultSkinPrimaryButton(
+                text = stringResource(MR.strings.tsuzuki_collections_new),
+                onClick = { onEdit(EditorDialog.CreateCollection) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else if (showGrid) {
+        val gridState = rememberLazyGridState()
+        val reorderableState = rememberReorderableLazyGridState(gridState) { from, to ->
+            moveCollection(from.index, to.index)
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 148.dp),
+            modifier = modifier,
+            state = gridState,
+            contentPadding = padding,
+            horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
+        ) {
+            items(displayedCollections, key = { "collection:${it.collection.id}" }) { graph ->
+                ReorderableItem(
+                    state = reorderableState,
+                    key = "collection:${graph.collection.id}",
+                    enabled = displayedCollections.size > 1,
+                ) { isDragging ->
+                    CollectionCard(
+                        graph = graph,
+                        grid = true,
+                        isDragging = isDragging,
+                        reorderHandleModifier = if (displayedCollections.size > 1) {
+                            Modifier.longPressDraggableHandle(onDragStopped = { persistOrder() })
+                        } else {
+                            Modifier
+                        },
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        onDuplicate = { onAction(CollectionsAction.DuplicateCollection(graph.collection.id)) },
+                        onOpen = { openCollection(graph) },
+                    )
+                }
+            }
+        }
+    } else {
+        val lazyListState = rememberLazyListState()
+        val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
+            moveCollection(from.index, to.index)
+        }
+        LazyColumn(
+            modifier = modifier,
+            state = lazyListState,
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
+        ) {
+            items(displayedCollections, key = { "collection:${it.collection.id}" }) { graph ->
+                ReorderableItem(
+                    state = reorderableState,
+                    key = "collection:${graph.collection.id}",
+                    enabled = displayedCollections.size > 1,
+                ) { isDragging ->
+                    CollectionCard(
+                        graph = graph,
+                        grid = false,
+                        isDragging = isDragging,
+                        reorderHandleModifier = if (displayedCollections.size > 1) {
+                            Modifier.longPressDraggableHandle(onDragStopped = { persistOrder() })
+                        } else {
+                            Modifier
+                        },
+                        onEdit = onEdit,
+                        onDelete = onDelete,
+                        onDuplicate = { onAction(CollectionsAction.DuplicateCollection(graph.collection.id)) },
+                        onOpen = { openCollection(graph) },
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun CollectionCard(
     graph: CollectionUiModel,
+    grid: Boolean,
     isDragging: Boolean,
-    reorderEnabled: Boolean,
     reorderHandleModifier: Modifier,
     onEdit: (EditorDialog) -> Unit,
     onDelete: (DeleteTarget) -> Unit,
@@ -500,14 +626,13 @@ private fun CollectionCard(
     onOpen: () -> Unit,
 ) {
     val collection = graph.collection
-    val previewFolders = graph.folders.take(COLLECTION_PREVIEW_FOLDER_COUNT)
-    val hiddenFolderCount = graph.folders.size - previewFolders.size
     var menuExpanded by remember(collection.id) { mutableStateOf(false) }
     val colors = defaultSkinColors()
     val newFolderAction = if (collection.origin == CollectionOrigin.USER) {
         listOf(
             CollectionsAdminMenuAction(
                 title = stringResource(MR.strings.tsuzuki_collections_new_folder),
+                icon = MaterialSymbols.Rounded.Add,
                 onClick = {
                     onEdit(
                         EditorDialog.CreateFolder(
@@ -521,9 +646,28 @@ private fun CollectionCard(
     } else {
         emptyList()
     }
-    val menuActions = newFolderAction + listOf(
+    val editAction = if (collection.origin == CollectionOrigin.USER) {
+        listOf(
+            CollectionsAdminMenuAction(
+                title = stringResource(MR.strings.tsuzuki_collections_edit),
+                icon = MaterialSymbols.Rounded.Edit,
+                onClick = {
+                    handleCollectionCardAction(
+                        collection,
+                        CollectionCardAction.EDIT,
+                        onOpen = {},
+                        onEdit = { onEdit(EditorDialog.RenameCollection(it)) },
+                    )
+                },
+            ),
+        )
+    } else {
+        emptyList()
+    }
+    val commonActions = listOf(
         CollectionsAdminMenuAction(
             title = stringResource(MR.strings.tsuzuki_collections_duplicate),
+            icon = MaterialSymbols.Rounded.ContentCopy,
             onClick = onDuplicate,
         ),
         CollectionsAdminMenuAction(
@@ -534,6 +678,11 @@ private fun CollectionCard(
                     MR.strings.action_delete
                 },
             ),
+            icon = if (collection.origin == CollectionOrigin.SYSTEM) {
+                MaterialSymbols.Rounded.VisibilityOff
+            } else {
+                MaterialSymbols.Rounded.Delete
+            },
             onClick = {
                 onDelete(
                     DeleteTarget(
@@ -543,7 +692,8 @@ private fun CollectionCard(
                 )
             },
         ),
-    ).map { action ->
+    )
+    val menuActions = (newFolderAction + editAction + commonActions).map { action ->
         action.copy(
             onClick = {
                 menuExpanded = false
@@ -552,129 +702,86 @@ private fun CollectionCard(
         )
     }
 
+    val menu: @Composable () -> Unit = {
+        Box {
+            DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.MoreVert,
+                    contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
+                    tint = colors.foreground,
+                )
+            }
+            CollectionsAdminOverflowMenu(
+                expanded = menuExpanded,
+                onDismiss = { menuExpanded = false },
+                actions = menuActions,
+            )
+        }
+    }
+    val identity: @Composable () -> Unit = {
+        Text(
+            text = collection.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.foreground,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        Text(
+            text = pluralStringResource(
+                MR.plurals.tsuzuki_collections_admin_folder_count,
+                if (graph.folders.isEmpty()) 2 else graph.folders.size,
+                graph.folders.size,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.secondary,
+        )
+    }
     CollectionsAdminSurface(
+        modifier = reorderHandleModifier,
         isDragging = isDragging,
         onClick = onOpen,
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+        if (grid) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                Box(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = collection.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.foreground,
+                    Icon(
+                        imageVector = CollectionStackIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = colors.secondary,
                     )
-                    Text(
-                        text = pluralStringResource(
-                            MR.plurals.tsuzuki_collections_admin_folder_count,
-                            graph.folders.size,
-                            graph.folders.size,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondary,
-                    )
+                    Box(Modifier.align(Alignment.TopEnd)) { menu() }
                 }
-
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.MoreVert,
-                            contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
-                            tint = colors.foreground,
-                        )
-                    }
-                    CollectionsAdminOverflowMenu(
-                        expanded = menuExpanded,
-                        onDismiss = { menuExpanded = false },
-                        actions = menuActions,
-                    )
-                }
+                identity()
             }
-
-            if (previewFolders.isEmpty()) {
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_collections_no_folders),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.secondary,
-                )
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = previewFolders.joinToString(separator = " · ") { it.folder.title },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.secondary,
-                    )
-                    if (hiddenFolderCount > 0) {
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_collections_more_folders, hiddenFolderCount),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.secondary,
-                        )
-                    }
-                }
-            }
-
+        } else {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CollectionReorderHandle(
-                    modifier = reorderHandleModifier,
-                    enabled = reorderEnabled,
+                Icon(
+                    imageVector = CollectionStackIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = colors.secondary,
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                if (collection.origin == CollectionOrigin.USER) {
-                    IconButton(
-                        onClick = {
-                            handleCollectionCardAction(collection, CollectionCardAction.EDIT, onOpen = {
-                            }, onEdit = { onEdit(EditorDialog.RenameCollection(it)) })
-                        },
-                    ) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Edit,
-                            contentDescription = stringResource(MR.strings.tsuzuki_collections_edit),
-                            tint = colors.foreground,
-                        )
-                    }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    identity()
                 }
+                menu()
             }
         }
-    }
-}
-
-@Composable
-private fun CollectionReorderHandle(
-    modifier: Modifier,
-    enabled: Boolean,
-) {
-    val colors = defaultSkinColors()
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .then(modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = MaterialSymbols.Rounded.DragHandle,
-            contentDescription = stringResource(MR.strings.tsuzuki_collections_reorder),
-            tint = if (enabled) {
-                colors.secondary
-            } else {
-                colors.secondary.copy(alpha = 0.38f)
-            },
-        )
     }
 }
 
@@ -1023,6 +1130,3 @@ internal data class DeleteTarget(
     val action: CollectionsAction,
     val systemOwned: Boolean,
 )
-
-private const val COLLECTION_LIST_HEADER_COUNT = 1
-private const val COLLECTION_PREVIEW_FOLDER_COUNT = 3

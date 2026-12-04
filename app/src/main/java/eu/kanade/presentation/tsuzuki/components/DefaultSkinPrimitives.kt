@@ -20,14 +20,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -44,11 +50,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.kanade.domain.ui.model.AppTheme
 import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Visibility
+import mihon.icons.materialsymbols.rounded.VisibilityOff
 
 /** Shared visual language for the approved Default Skin. */
 @Immutable
@@ -131,16 +142,26 @@ internal fun defaultSkinPalette(
 
 object DefaultSkinSpacing {
     val PageHorizontal = 20.dp
-    val Section = 28.dp
-    val Group = 14.dp
+    val Section = 24.dp
+    val Group = 12.dp
     val Row = 12.dp
+    val SheetGap = 12.dp
+    val ActionGap = 8.dp
 }
 
 object DefaultSkinShape {
     val Card = RoundedCornerShape(18.dp)
     val Control = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(999.dp)
+    val Action = Pill
+    val Field = RoundedCornerShape(26.dp)
+    val Sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 }
+
+/** Passive value emphasis, not an action or a selection control. */
+internal fun Modifier.defaultSkinValuePill(color: Color): Modifier =
+    background(color, DefaultSkinShape.Pill)
+        .padding(horizontal = 12.dp, vertical = 6.dp)
 
 @Composable
 fun DefaultSkinPageTitle(text: String, modifier: Modifier = Modifier) {
@@ -149,7 +170,7 @@ fun DefaultSkinPageTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         modifier = modifier,
         color = colors.foreground,
-        style = MaterialTheme.typography.displaySmall,
+        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp),
         fontWeight = FontWeight.SemiBold,
     )
 }
@@ -173,7 +194,7 @@ fun DefaultSkinPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
-    minimumHeight: Dp = 52.dp,
+    minimumHeight: Dp = 48.dp,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
 ) {
     val colors = defaultSkinColors()
@@ -182,7 +203,7 @@ fun DefaultSkinPrimaryButton(
         modifier = modifier.heightIn(min = minimumHeight),
         enabled = enabled,
         contentPadding = contentPadding,
-        shape = DefaultSkinShape.Control,
+        shape = DefaultSkinShape.Action,
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.accent,
             contentColor = colors.onAccent,
@@ -211,21 +232,25 @@ fun DefaultSkinSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    compact: Boolean = true,
 ) {
     val colors = defaultSkinColors()
     Surface(
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (compact) 48.dp else 52.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        shape = DefaultSkinShape.Control,
-        color = if (enabled) colors.surface else colors.surfaceMuted,
+        shape = DefaultSkinShape.Action,
+        color = if (compact || !enabled) colors.surfaceMuted else colors.surface,
         contentColor = if (enabled) colors.foreground else colors.secondary,
-        border = BorderStroke(1.dp, colors.outline),
+        border = if (compact) null else BorderStroke(1.dp, colors.outline),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 16.dp else 20.dp,
+                vertical = if (compact) 10.dp else 14.dp,
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -279,20 +304,25 @@ fun DefaultSkinChoiceChip(
         Surface(
             modifier = Modifier.heightIn(min = 32.dp),
             shape = DefaultSkinShape.Pill,
-            color = if (selected) colors.accent else colors.surface,
+            color = if (selected) colors.accent else colors.surfaceMuted,
             contentColor = if (selected) colors.onAccent else colors.foreground,
             border = BorderStroke(1.dp, if (selected) colors.accent else colors.outline),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
-            Text(
-                text = text,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -333,39 +363,80 @@ fun DefaultSkinTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     supportingText: String? = null,
+    showLabel: Boolean = true,
+    placeholder: String? = null,
+    inputModifier: Modifier = Modifier,
+    errorMessage: String? = null,
+    minLines: Int = 1,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
+    val errorColor = MaterialTheme.colorScheme.error
+    var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            color = colors.secondary,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-        )
+        if (showLabel) {
+            Text(
+                text = label,
+                color = if (errorMessage == null) colors.secondary else errorColor,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+            )
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = DefaultSkinShape.Control,
+            shape = DefaultSkinShape.Field,
             color = colors.surfaceMuted,
-            border = BorderStroke(1.dp, colors.outline),
+            border = BorderStroke(
+                if (focused) 2.dp else 1.dp,
+                when {
+                    errorMessage != null -> errorColor
+                    focused -> colors.foreground
+                    else -> colors.outline
+                },
+            ),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier
+                modifier = inputModifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .semantics {
+                        contentDescription = label
+                        errorMessage?.let { error(it) }
+                    },
                 singleLine = singleLine,
+                minLines = if (singleLine) 1 else minLines,
                 keyboardOptions = keyboardOptions,
                 visualTransformation = visualTransformation,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
                 cursorBrush = SolidColor(colors.foreground),
+                decorationBox = { innerTextField ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        leadingContent?.invoke()
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (value.isEmpty() && placeholder != null) {
+                                Text(placeholder, color = colors.secondary, style = MaterialTheme.typography.bodyLarge)
+                            }
+                            innerTextField()
+                        }
+                    }
+                },
             )
         }
-        supportingText?.takeIf(String::isNotBlank)?.let {
-            Text(text = it, color = colors.secondary, style = MaterialTheme.typography.bodySmall)
+        (errorMessage ?: supportingText)?.takeIf(String::isNotBlank)?.let {
+            Text(
+                text = it,
+                color = if (errorMessage == null) colors.secondary else errorColor,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
@@ -386,6 +457,7 @@ fun DefaultSkinFormField(
 ) {
     val colors = defaultSkinColors()
     val errorColor = MaterialTheme.colorScheme.error
+    var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -399,11 +471,18 @@ fun DefaultSkinFormField(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp),
-            shape = DefaultSkinShape.Control,
+                .heightIn(min = 48.dp),
+            shape = DefaultSkinShape.Field,
             color = colors.surface,
             contentColor = colors.foreground,
-            border = BorderStroke(1.dp, if (error == null) colors.outline else errorColor),
+            border = BorderStroke(
+                if (focused || error != null) 2.dp else 1.dp,
+                when {
+                    error != null -> errorColor
+                    focused -> colors.foreground
+                    else -> colors.outline
+                },
+            ),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
@@ -416,6 +495,9 @@ fun DefaultSkinFormField(
                     onValueChange = onValueChange,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 12.dp)
+                        .onFocusChanged { focused = it.isFocused }
                         .semantics {
                             contentDescription = label
                             if (error != null) this.error(error)
@@ -432,12 +514,21 @@ fun DefaultSkinFormField(
                     },
                 )
                 if (isPassword && passwordToggleLabel != null) {
-                    DefaultSkinTextAction(
-                        text = passwordToggleLabel,
+                    IconButton(
                         onClick = onTogglePassword,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.size(48.dp),
                         enabled = enabled,
-                    )
+                    ) {
+                        Icon(
+                            imageVector = if (passwordVisible) {
+                                MaterialSymbols.Rounded.VisibilityOff
+                            } else {
+                                MaterialSymbols.Rounded.Visibility
+                            },
+                            contentDescription = passwordToggleLabel,
+                            tint = if (enabled) colors.foreground else colors.secondary,
+                        )
+                    }
                 }
             }
         }
@@ -461,7 +552,6 @@ fun DefaultSkinCard(
     selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors = defaultSkinColors()
     val clickableModifier = if (onClick == null) {
         Modifier
     } else {
@@ -472,14 +562,10 @@ fun DefaultSkinCard(
             onClick = onClick,
         )
     }
-    Surface(
+    DefaultSkinCardSurface(
         modifier = modifier.then(clickableModifier),
-        shape = DefaultSkinShape.Card,
-        color = if (selected) colors.surfaceMuted else colors.surface,
-        contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = if (selected) 1f else 0.65f)),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+        selected = selected,
+        outlineAlpha = if (selected) 1f else null,
         content = content,
     )
 }

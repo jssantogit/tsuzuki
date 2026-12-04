@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,10 +20,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,16 +35,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
-import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 internal fun SettingsCanvas(
@@ -74,35 +69,27 @@ internal fun SettingsPageHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = defaultSkinColors()
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 8.dp, bottom = DefaultSkinSpacing.Section),
-    ) {
-        CompositionLocalProvider(LocalContentColor provides colors.foreground) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                navigateUp?.let { onBack ->
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                            contentDescription = stringResource(MR.strings.action_bar_up_description),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                actions()
-            }
-        }
-        DefaultSkinPageTitle(
-            text = title,
-            modifier = Modifier.padding(top = 8.dp),
+    if (navigateUp != null) {
+        DefaultSkinSecondaryHeader(
+            title = title,
+            onBack = navigateUp,
+            modifier = modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = DefaultSkinSpacing.Group),
+            actions = actions,
         )
+        return
+    }
+    CompositionLocalProvider(LocalContentColor provides colors.foreground) {
+        Row(
+            modifier = modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = DefaultSkinSpacing.Section)
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DefaultSkinPageTitle(text = title, modifier = Modifier.weight(1f))
+            actions()
+        }
     }
 }
 
@@ -114,7 +101,6 @@ internal fun SettingsGroup(
     headingTestTag: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = defaultSkinColors()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -129,15 +115,11 @@ internal fun SettingsGroup(
                     .then(headingTestTag?.let(Modifier::testTag) ?: Modifier),
             )
         }
-        Surface(
+        DefaultSkinCardSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(surfaceTestTag?.let(Modifier::testTag) ?: Modifier),
-            shape = DefaultSkinShape.Card,
-            color = colors.surface,
-            contentColor = colors.foreground,
-            shadowElevation = 0.dp,
-            tonalElevation = 0.dp,
+            outlineAlpha = null,
         ) {
             Column(content = content)
         }
@@ -159,7 +141,7 @@ internal fun SettingsNavigationRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     selected: Boolean = false,
-    showChevron: Boolean = true,
+    showChevron: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -217,12 +199,7 @@ internal fun SettingsNavigationRow(
         if (trailing != null) {
             trailing(this)
         } else if (showChevron) {
-            Icon(
-                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
-                contentDescription = null,
-                tint = colors.secondary,
-                modifier = Modifier.size(20.dp),
-            )
+            DefaultSkinChevron()
         }
     }
 }

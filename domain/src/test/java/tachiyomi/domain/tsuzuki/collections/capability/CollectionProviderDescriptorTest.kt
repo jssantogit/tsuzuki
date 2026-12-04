@@ -123,6 +123,24 @@ class CollectionProviderDescriptorTest {
         }
     }
 
+    @Test
+    fun `numeric scale is opt in and cannot be attached to a static filter`() {
+        statusFilter.numericScale shouldBe null
+        shouldThrow<IllegalArgumentException> {
+            statusFilter.copy(numericScale = CollectionNumericScale(0, 10))
+        }
+        val rating = statusFilter.copy(
+            field = QueryField.SCORE,
+            valueSource = FilterValueSource.DecimalRange,
+            numericScale = CollectionNumericScale(0, 100),
+        )
+        rating.numericScale?.contains(84.63) shouldBe true
+        rating.numericScale?.contains(101.0) shouldBe false
+        shouldThrow<IllegalArgumentException> {
+            CollectionNumericScale(10, 0)
+        }
+    }
+
     private fun descriptor(
         filters: List<CollectionFilterCapability> = emptyList(),
         sorts: List<CollectionSortCapability> = emptyList(),

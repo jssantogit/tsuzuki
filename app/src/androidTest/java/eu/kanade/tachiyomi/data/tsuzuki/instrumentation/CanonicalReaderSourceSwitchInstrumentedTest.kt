@@ -13,10 +13,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityWindowInfo
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.core.view.children
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
@@ -146,6 +142,12 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
     fun mangaAllScriptSourceTapFailureAndRetryPublishesDecodedReaderPixels() {
         requireOptIn()
         runMangaAllContinuousReaderJourney(originalCode7Package = false)
+    }
+
+    @Test(timeout = 300_000L)
+    fun mangaAllSyntheticMangaDotSourceTapFailureAndRetryPublishesDecodedReaderPixels() {
+        requireOptIn()
+        runMangaAllContinuousReaderJourney(originalCode7Package = false, syntheticMangaDot = true)
     }
 
     /** Original, unmodified code7 .tsz + the same ReaderActivity tap→503→retry→PNG path. */
@@ -283,6 +285,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
     private fun runMangaAllContinuousReaderJourney(
         originalCode7Package: Boolean,
         originalCode8Package: Boolean = false,
+        syntheticMangaDot: Boolean = false,
     ) {
         val expectedMangaAllGreen = Color.rgb(12, 168, 82)
         // Guard the screenshot oracle itself: the first continuous E2E RED
@@ -307,11 +310,18 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             awaitImagePixels(reader, fixture, Color.rgb(220, 40, 40), "MANGAALL_INITIAL_READER")
             val previousSessionChapter = requireNotNull(reader.viewModel.state.value.currentChapter)
 
-            val mangaAll = fixture.mangaAllJourney(reader, originalCode7Package, originalCode8Package)
+            val mangaAll = fixture.mangaAllJourney(
+                reader,
+                originalCode7Package,
+                originalCode8Package,
+                syntheticMangaDot = syntheticMangaDot,
+            )
             try {
                 runBlocking { mangaAll.attach() }
 
-                fun openAndTapMangaFire() {
+                val sourceName = if (syntheticMangaDot) "MangaDot" else "MangaFire"
+
+                fun openAndTapMangaAllSource() {
                     reader.viewModel.openContentSelector()
                     awaitValue("MangaAll chapter-scoped options in ReaderActivity") {
                         reader.viewModel.state.value.providerSourceOptions
@@ -320,13 +330,13 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                     }
                     val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
                     assertTrue(
-                        "The real ReaderActivity must display MangaFire in the source selector",
-                        device.wait(Until.hasObject(By.text("MangaFire")), UI_TIMEOUT_MS),
+                        "The real ReaderActivity must display $sourceName in the source selector",
+                        device.wait(Until.hasObject(By.text(sourceName)), UI_TIMEOUT_MS),
                     )
-                    device.findObject(By.text("MangaFire")).click()
+                    device.findObject(By.text(sourceName)).click()
                 }
 
-                openAndTapMangaFire()
+                openAndTapMangaAllSource()
                 awaitValue("Provider page failure to be recoverable without replacing active Reader") {
                     val state = reader.viewModel.state.value
                     (
@@ -350,7 +360,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                 awaitImagePixels(reader, fixture, Color.rgb(220, 40, 40), "MANGAALL_FAILED_RETAIN_RED")
 
                 mangaAll.allowPages()
-                openAndTapMangaFire()
+                openAndTapMangaAllSource()
                 awaitValue("MangaAll retry to stage a real HTTP page in the same Reader") {
                     val state = reader.viewModel.state.value
                     val page = state.currentChapter?.pages?.singleOrNull()
@@ -2004,41 +2014,24 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                 device.click(device.displayWidth / 2, device.displayHeight / 2)
                 awaitValue("Reader menu to become visible") { reader.viewModel.state.value.menuVisible }
             }
-            // Default Skin's bottom rail is a Compose horizontalScroll.
-            // Physical display-percent swipes can hit the pager underneath it
-            // and silently move the chapter to its final page. Scroll *only*
-            // the production rail's semantics node, then tap the real Source
-            // button through UiAutomator. Never call the ViewModel selector
-            // directly in this acceptance test.
+            // Exercise the real compact toolbar and its anchored overflow menu.
+            // Do not bypass the UI or swipe across the chapter pager.
             val pageBeforeToolbar = readerViewSnapshot(reader).position
-            var sourceTool = device.findObject(By.desc("Source"))
-            if (sourceTool == null) {
-                assertTrue(
-                    "The Reader's visible bottom rail must be composed before navigating to Source",
-                    device.wait(Until.hasObject(By.desc("Chapters")), UI_TIMEOUT_MS),
-                )
-            }
-            for (attempt in 0 until 8) {
-                if (sourceTool != null) break
-                // Compose's accessibility ScrollBy may be absent during the
-                // initial layout. An anchored, physically visible toolbar
-                // control gives a safe gesture fallback on a cold emulator.
-                val viaSemantics = scrollReaderToolbarSemantics(reader, amount = 1_000f)
-                val scrollApplied = viaSemantics || swipeReaderToolbarWithinVisibleControls(device)
-                assertTrue("Reader bottom toolbar was not scrollable or visibly reachable", scrollApplied)
-                SystemClock.sleep(220L)
-                assertEquals(
-                    "Scrolling Reader tools must not navigate the chapter pager",
-                    pageBeforeToolbar,
-                    readerViewSnapshot(reader).position,
-                )
-                sourceTool = device.findObject(By.desc("Source"))
-            }
             assertTrue(
-                "Reader bottom toolbar must expose the Source button",
-                sourceTool != null || device.wait(Until.hasObject(By.desc("Source")), UI_TIMEOUT_MS),
+                "Reader toolbar must expose its More action",
+                device.wait(Until.hasObject(By.desc("More")), UI_TIMEOUT_MS),
             )
-            (sourceTool ?: requireNotNull(device.findObject(By.desc("Source")))).click()
+            device.findObject(By.desc("More")).click()
+            assertTrue(
+                "Reader overflow menu must expose the Source action",
+                device.wait(Until.hasObject(By.text("Source")), UI_TIMEOUT_MS),
+            )
+            assertEquals(
+                "Opening Reader tools must not navigate the chapter pager",
+                pageBeforeToolbar,
+                readerViewSnapshot(reader).position,
+            )
+            device.findObject(By.text("Source")).click()
             assertEquals(
                 "Opening the Source selector must not change the observed chapter page",
                 pageBeforeToolbar,
@@ -2052,54 +2045,6 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
         assertTrue(
             "The new Reader Source card must be visible after the dialog opens",
             device.wait(Until.hasObject(By.text("Source")), UI_TIMEOUT_MS),
-        )
-    }
-
-    /**
-     * Scrolls the ACTUAL reader tool rail via its Compose accessibility
-     * semantics, not an assumed screen coordinate. This mirrors an assistive
-     * technology scroll on the real UI and cannot swipe the page viewer.
-     */
-    private fun scrollReaderToolbarSemantics(reader: ReaderActivity, amount: Float): Boolean {
-        var accepted = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val roots = mutableListOf<ViewRootForTest>()
-            fun collect(view: View) {
-                if (view is ViewRootForTest) roots += view
-                if (view is android.view.ViewGroup) {
-                    for (i in 0 until view.childCount) collect(view.getChildAt(i))
-                }
-            }
-            collect(reader.window.decorView)
-            // Flush the actual Compose layout before querying accessibility
-            // actions; state.menuVisible can become true ahead of composition.
-            roots.forEach { it.measureAndLayoutForTest() }
-            val scrollNode = roots.flatMap { it.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }
-                .filter { node ->
-                    node.config.contains(SemanticsProperties.HorizontalScrollAxisRange) &&
-                        node.config.contains(SemanticsActions.ScrollBy)
-                }
-                .maxByOrNull { it.boundsInRoot.bottom }
-            accepted = scrollNode?.config?.get(SemanticsActions.ScrollBy)?.action?.invoke(amount, 0f) == true
-        }
-        return accepted
-    }
-
-    private fun swipeReaderToolbarWithinVisibleControls(device: UiDevice): Boolean {
-        val anchor = listOf("Chapters", "Previous", "Next", "Brightness", "Fit", "Crop")
-            .firstNotNullOfOrNull { label -> device.findObject(By.desc(label)) }
-            ?: return false
-        val y = anchor.visibleBounds.centerY()
-        // Never use a guessed screen-relative Y. This anchor is a real visible
-        // Reader tool control; its bounds must be in the bottom rail, not in
-        // the chapter's pager or a system overlay.
-        if (y < device.displayHeight * 2 / 3 || y >= device.displayHeight) return false
-        return device.swipe(
-            device.displayWidth * 86 / 100,
-            y,
-            device.displayWidth * 14 / 100,
-            y,
-            26,
         )
     }
 
@@ -2292,6 +2237,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             originalCode9Package: Boolean = false,
             originalCode10Package: Boolean = false,
             liveTarget: MangaAllLiveReaderTarget? = null,
+            syntheticMangaDot: Boolean = false,
         ) = MangaAllReaderJourneyFixture(
             context = InstrumentationRegistry.getInstrumentation().targetContext,
             reader = reader,
@@ -2303,6 +2249,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             originalCode9Package = originalCode9Package,
             originalCode10Package = originalCode10Package,
             liveTarget = liveTarget,
+            syntheticMangaDot = syntheticMangaDot,
         )
 
         fun launchReader(

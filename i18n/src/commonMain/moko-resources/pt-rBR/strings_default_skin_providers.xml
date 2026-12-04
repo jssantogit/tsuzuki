@@ -37,4 +37,9 @@
     <string name="tsuzuki_providers_settings">Configurações declaradas pelo Provider</string>
     <string name="tsuzuki_providers_no_settings">Este Provider não declarou configurações</string>
     <string name="tsuzuki_providers_secret_notice">Configurações secretas nunca são armazenadas no arquivo de configuração simples do Provider.</string>
+    <string name="tsuzuki_provider_capability_p2p">P2P direto</string>
+    <string name="tsuzuki_provider_capability_lookup">Busca de obras</string>
+    <string name="tsuzuki_provider_capability_chapters">Capítulos</string>
+    <string name="tsuzuki_provider_capability_pages">Páginas de leitura</string>
+    <string name="tsuzuki_provider_capability_torrent">Busca de torrents</string>
 </resources>

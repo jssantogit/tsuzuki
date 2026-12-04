@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 FILE = Path(__file__).with_name("mangaall_code9_smoke_comment_dispatch.py")
 sys.path.insert(0, str(FILE.parent))
@@ -39,6 +40,22 @@ def fixture(body=THREE):
 
 
 class CommentBridgeTest(unittest.TestCase):
+    def setUp(self):
+        # Synthetic CLI fixtures must not inherit the runner's real attempt or output.
+        env = patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("GITHUB_OUTPUT", None)
+
+    def test_cli_rejects_rerun_without_materializing_dispatch(self):
+        with tempfile.TemporaryDirectory() as td:
+            event = Path(td) / "event.json"
+            output = Path(td) / "dispatch.json"
+            event.write_text(json.dumps(fixture()))
+            with patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "2"}):
+                self.assertEqual(smoke.main(["script", str(event), str(output)]), 2)
+            self.assertFalse(output.exists())
+
     def test_owner_command_executes_via_existing_manual_workflow(self):
         plan = smoke.parse_comment_event(fixture())
         self.assertEqual(plan["mode"], "smoke")

@@ -131,4 +131,20 @@
         <item quantity="one">%1$d lista</item>
         <item quantity="other">%1$d listas</item>
     </plurals>
+    <plurals name="tsuzuki_collections_admin_collection_count">
+        <item quantity="one">%1$d coleção</item>
+        <item quantity="other">%1$d coleções</item>
+    </plurals>
+    <plurals name="tsuzuki_profile_connected_count">
+        <item quantity="one">%d conectado</item>
+        <item quantity="other">%d conectados</item>
+    </plurals>
+    <plurals name="tsuzuki_profile_registered_count">
+        <item quantity="one">%d cadastrado</item>
+        <item quantity="other">%d cadastrados</item>
+    </plurals>
+    <plurals name="tsuzuki_providers_repository_entry_count">
+        <item quantity="one">%d provedor</item>
+        <item quantity="other">%d provedores</item>
+    </plurals>
 </resources>

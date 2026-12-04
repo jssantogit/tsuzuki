@@ -66,6 +66,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                     ),
                     title = stringResource(MR.strings.tsuzuki_theme_mode_title),
                     testTag = "appearance_theme_mode",
+                    segmented = true,
                     onValueChanged = {
                         setAppCompatDelegateThemeMode(it)
                         true

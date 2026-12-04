@@ -12,6 +12,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingMode
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -93,6 +94,7 @@ object ShikimoriCollectionCapabilities : ProviderQueryCapabilities {
                 execution = setOf(FilterExecutionMode.REMOTE_EXACT),
                 valueSource = FilterValueSource.IntegerRange,
                 multiValueMode = MultiValueMode.SINGLE,
+                numericScale = CollectionNumericScale(0, 10),
             ),
             CollectionFilterCapability(
                 id = "genre",

@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdatesIntegrationApi
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingMode
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -144,6 +145,7 @@ object MangaUpdatesCollectionCapabilities : ProviderQueryCapabilities {
                 execution = setOf(FilterExecutionMode.RESIDUAL_EXACT),
                 valueSource = FilterValueSource.DecimalRange,
                 multiValueMode = MultiValueMode.SINGLE,
+                numericScale = CollectionNumericScale(0, 10, 10),
             ),
             CollectionFilterCapability(
                 id = "start_year",

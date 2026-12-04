@@ -1,0 +1,103 @@
+name: Home Hero regression (offline)
+
+on:
+  push:
+    branches: ['probe/mangaall-dual-source-scale30-*']
+    paths:
+      - '.github/workflows/home-hero-offline.yml'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/components/**'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/components/SettingsPresentation.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/widget/SliderPreferenceWidget.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/widget/ListPreferenceWidget.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/PreferenceItem.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsAppearanceScreen.kt'
+      - 'app/src/test/java/eu/kanade/presentation/more/settings/DefaultSkinPreferenceControlsContractTest.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzuki*Screen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsSecurityScreen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/advanced/ClearDatabaseScreen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/more/settings/screen/debug/**'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/entry/**'
+      - 'app/src/test/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiAccountContractTest.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/search/**'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/collections/**'
+      - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/collections/**'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/collections/**'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_list_builder.xml'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/profile/**'
+      - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/profile/**'
+      - 'app/src/test/java/eu/kanade/presentation/more/settings/screen/DefaultSkinIntegrationProviderSeparationContractTest.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/library/CanonicalLibraryScreen.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/detail/**'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/content/**'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/sync/**'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_sync.xml'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_adoption.xml'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_home_empty.xml'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_collection_browse.xml'
+      - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/detail/CanonicalTitleScreen.kt'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_content_panels.xml'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/home/interactor/GetHomeHero.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/collections/capability/**'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/collections/capability/**'
+      - 'app/src/test/java/eu/kanade/tachiyomi/ui/tsuzuki/collections/**'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/components/**'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/DefaultSkinVisualContractTest.kt'
+      - 'app/src/test/java/eu/kanade/presentation/tsuzuki/ReaderEditionDefaultSkinContractTest.kt'
+      - 'app/src/main/java/eu/kanade/presentation/reader/**'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_search.xml'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_profile.xml'
+      - 'i18n/src/commonMain/moko-resources/**/strings_default_skin_editorial.xml'
+      - 'app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/*CollectionQueryProvider.kt'
+      - 'data/src/main/java/tachiyomi/data/tsuzuki/kitsu/collections/**'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/home/GetHomeHeroTest.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/home/TsuzukiHomeScreenModel.kt'
+      - 'app/src/main/java/eu/kanade/presentation/tsuzuki/home/TsuzukiHomeScreen.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/ui/tsuzuki/home/TsuzukiHomeScreenModelTest.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: home-hero-offline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hero-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile and run Home, Collections and Default Skin regressions
+        shell: bash
+        run: |
+          run_gate() {
+            ./gradlew :domain:spotlessKotlinCheck :app:spotlessKotlinCheck \
+            :domain:testDebugUnitTest --tests '*GetHomeHeroTest' --tests '*BasicHomeTest' --tests '*CollectionProviderDescriptorTest' --tests '*CollectionProviderSwitchPlannerTest' \
+            :app:testDebugUnitTest --tests '*TsuzukiHomeScreenModelTest' --tests '*MangaCoverFallbackTest' --tests '*CatalogViewFiltersTest' --tests '*DefaultSkinVisualContractTest' --tests '*ReaderEditionDefaultSkinContractTest' --tests '*DefaultSkinIntegrationProviderSeparationContractTest' --tests '*DefaultSkinNavigationGeometryTest' --tests '*DefaultSkinCollectionsAdminContractTest' --tests '*RemoteLookupDraftTest' --tests '*CollectionListEditorTest' --tests '*FilterOptionGuidanceTest' --tests '*ListBuilderDescriptorTest' --tests '*CollectionCardNavigationTest' --tests '*CollectionsScreenModelTest' --tests '*SettingsTsuzukiAccountContractTest' --tests '*DefaultSkinPreferenceControlsContractTest' \
+              --stacktrace
+          }
+          # Retry only an explicitly reported transient Maven rate limit, never a test or lint failure.
+          log="$RUNNER_TEMP/home-collections-gradle.log"
+          if run_gate 2>&1 | tee "$log"; then
+            exit 0
+          fi
+          if grep -Eq 'Received status code 429 from server|HTTP 429' "$log" && \
+             grep -q 'repo.maven.apache.org' "$log" && \
+             ! grep -Eq 'The following files had format violations|There were [0-9]+ lint error|tests completed, [1-9][0-9]* failed|^e: ' "$log"; then
+            sleep 30
+            run_gate
+          else
+            exit 1
+          fi
+      - name: Report test scope
+        run: echo 'HOME_HERO_OFFLINE|domain=PASS|app=PASS|physical=NOT_TESTED|mangaall_live=NOT_STARTED'

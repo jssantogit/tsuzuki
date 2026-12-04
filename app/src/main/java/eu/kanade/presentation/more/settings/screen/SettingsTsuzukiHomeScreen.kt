@@ -1,27 +1,36 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.tsuzuki.collections.CollectionsScreen
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsScreenModel
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsTransferState
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 object SettingsTsuzukiHomeScreen : Screen() {
 
@@ -47,33 +56,38 @@ object SettingsTsuzukiHomeScreen : Screen() {
         )
 
         if (importing) {
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { importing = false },
+                title = stringResource(MR.strings.tsuzuki_collections_import_title),
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.tsuzuki_collections_import),
                         enabled = importJson.isNotBlank(),
                         onClick = {
                             screenModel.importJson(importJson)
                             importing = false
                         },
-                    ) {
-                        Text("Import")
-                    }
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { importing = false }) {
-                        Text("Cancel")
-                    }
-                },
-                title = { Text("Import Collections") },
-                text = {
-                    OutlinedTextField(
-                        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-                        value = importJson,
-                        onValueChange = { importJson = it },
-                        label = { Text("Collections JSON") },
-                        minLines = 8,
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.action_cancel),
+                        onClick = { importing = false },
                     )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    ) {
+                        DefaultSkinTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = importJson,
+                            onValueChange = { importJson = it },
+                            label = stringResource(MR.strings.tsuzuki_collections_json),
+                            singleLine = false,
+                            minLines = 8,
+                        )
+                    }
                 },
             )
         }
@@ -81,17 +95,21 @@ object SettingsTsuzukiHomeScreen : Screen() {
         val ready = state as? CollectionsScreenState.Ready
         val export = ready?.transferState as? CollectionsTransferState.ExportReady
         if (export != null) {
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = screenModel::clearTransferState,
                 confirmButton = {
-                    TextButton(onClick = screenModel::clearTransferState) {
-                        Text("Done")
-                    }
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.action_close),
+                        onClick = screenModel::clearTransferState,
+                    )
                 },
-                title = { Text("Export Collections") },
+                title = stringResource(MR.strings.tsuzuki_collections_export_title),
                 text = {
-                    Column {
-                        Text("Copy or save this JSON. It contains Collection definitions only.")
+                    Column(
+                        modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(stringResource(MR.strings.tsuzuki_collections_export_description))
                         SelectionContainer {
                             Text(export.json)
                         }

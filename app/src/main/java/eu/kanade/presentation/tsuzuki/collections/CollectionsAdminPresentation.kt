@@ -1,8 +1,6 @@
 package eu.kanade.presentation.tsuzuki.collections
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,18 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -37,32 +29,149 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+
+internal val CollectionImportIcon = collectionTransferIcon(importing = true)
+internal val CollectionExportIcon = collectionTransferIcon(importing = false)
+
+internal val CollectionStackIcon = ImageVector.Builder(
+    name = "CollectionStack",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(4f, 3f)
+        lineTo(20f, 3f)
+        lineTo(20f, 5f)
+        lineTo(4f, 5f)
+        close()
+        moveTo(3f, 7f)
+        lineTo(21f, 7f)
+        lineTo(21f, 9f)
+        lineTo(3f, 9f)
+        close()
+        moveTo(2f, 11f)
+        lineTo(22f, 11f)
+        lineTo(22f, 21f)
+        lineTo(2f, 21f)
+        close()
+    }
+}.build()
+
+internal val CollectionGridIcon = collectionLayoutIcon(grid = true)
+internal val CollectionListIcon = collectionLayoutIcon(grid = false)
+
+private fun collectionLayoutIcon(grid: Boolean): ImageVector = ImageVector.Builder(
+    name = if (grid) "CollectionGrid" else "CollectionList",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(fill = SolidColor(Color.Black)) {
+        if (grid) {
+            for (x in listOf(3f, 13f)) {
+                for (y in listOf(3f, 13f)) {
+                    moveTo(x, y)
+                    lineTo(x + 8f, y)
+                    lineTo(x + 8f, y + 8f)
+                    lineTo(x, y + 8f)
+                    close()
+                }
+            }
+        } else {
+            for (y in listOf(5f, 11f, 17f)) {
+                moveTo(3f, y)
+                lineTo(5f, y)
+                lineTo(5f, y + 2f)
+                lineTo(3f, y + 2f)
+                close()
+                moveTo(8f, y)
+                lineTo(21f, y)
+                lineTo(21f, y + 2f)
+                lineTo(8f, y + 2f)
+                close()
+            }
+        }
+    }
+}.build()
+
+private fun collectionTransferIcon(importing: Boolean): ImageVector = ImageVector.Builder(
+    name = if (importing) "CollectionImport" else "CollectionExport",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(fill = SolidColor(Color.Black)) {
+        if (importing) {
+            moveTo(11f, 3f)
+            lineTo(13f, 3f)
+            lineTo(13f, 12f)
+            lineTo(16f, 9f)
+            lineTo(17.4f, 10.4f)
+            lineTo(12f, 16f)
+            lineTo(6.6f, 10.4f)
+            lineTo(8f, 9f)
+            lineTo(11f, 12f)
+        } else {
+            moveTo(11f, 16f)
+            lineTo(13f, 16f)
+            lineTo(13f, 7f)
+            lineTo(16f, 10f)
+            lineTo(17.4f, 8.6f)
+            lineTo(12f, 3f)
+            lineTo(6.6f, 8.6f)
+            lineTo(8f, 10f)
+            lineTo(11f, 7f)
+        }
+        close()
+        moveTo(4f, 16f)
+        lineTo(6f, 16f)
+        lineTo(6f, 19f)
+        lineTo(18f, 19f)
+        lineTo(18f, 16f)
+        lineTo(20f, 16f)
+        lineTo(20f, 21f)
+        lineTo(4f, 21f)
+        close()
+    }
+}.build()
 
 internal data class CollectionsAdminMenuAction(
     val title: String,
     val onClick: () -> Unit,
+    val icon: ImageVector? = null,
 )
 
 @Composable
@@ -71,6 +180,9 @@ internal fun CollectionsAdminRootPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: List<CollectionsAdminMenuAction>,
+    onCreate: (() -> Unit)? = null,
+    showGrid: Boolean = true,
+    onLayoutChange: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -85,6 +197,9 @@ internal fun CollectionsAdminRootPage(
             title = title,
             onBack = onBack,
             actions = actions,
+            onCreate = onCreate,
+            showGrid = showGrid,
+            onLayoutChange = onLayoutChange,
         )
         content()
     }
@@ -95,25 +210,38 @@ internal fun CollectionsAdminRootHeader(
     title: String,
     onBack: () -> Unit,
     actions: List<CollectionsAdminMenuAction>,
+    onCreate: (() -> Unit)? = null,
+    showGrid: Boolean = true,
+    onLayoutChange: (() -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    DefaultSkinSecondaryHeader(
+        title = title,
+        onBack = onBack,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(
-                imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                contentDescription = stringResource(MR.strings.tsuzuki_collections_admin_back),
-                tint = colors.foreground,
-            )
+        if (onLayoutChange != null) {
+            DefaultSkinToolbarAction(onClick = onLayoutChange, filled = false) {
+                Icon(
+                    imageVector = if (showGrid) CollectionListIcon else CollectionGridIcon,
+                    contentDescription = stringResource(
+                        if (showGrid) MR.strings.action_display_list else MR.strings.action_display_grid,
+                    ),
+                )
+            }
         }
-        Spacer(modifier = Modifier.weight(1f))
+        if (onCreate != null) {
+            DefaultSkinToolbarAction(onClick = onCreate) {
+                Icon(
+                    MaterialSymbols.Rounded.Add,
+                    stringResource(MR.strings.tsuzuki_collections_new),
+                    tint = colors.foreground,
+                )
+            }
+        }
         var menuExpanded by remember { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
+            DefaultSkinToolbarAction(onClick = { menuExpanded = true }) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.MoreVert,
                     contentDescription = stringResource(MR.strings.tsuzuki_collections_actions),
@@ -134,12 +262,6 @@ internal fun CollectionsAdminRootHeader(
             )
         }
     }
-    DefaultSkinPageTitle(
-        text = title,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-    )
 }
 
 @Composable
@@ -160,26 +282,11 @@ internal fun CollectionsAdminEditorPage(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                    contentDescription = stringResource(MR.strings.tsuzuki_collections_admin_back),
-                    tint = colors.foreground,
-                )
-            }
-            DefaultSkinPageTitle(
-                text = title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-            )
-        }
+        DefaultSkinSecondaryHeader(
+            title = title,
+            onBack = onBack,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         content()
         CollectionsAdminEditorFooter(
             label = footerLabel,
@@ -232,6 +339,8 @@ internal fun CollectionsAdminSectionHeader(
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    addAction: Boolean = false,
+    resetAction: Boolean = false,
 ) {
     val colors = defaultSkinColors()
     Row(
@@ -240,7 +349,15 @@ internal fun CollectionsAdminSectionHeader(
     ) {
         DefaultSkinSectionLabel(text = title)
         Spacer(modifier = Modifier.weight(1f))
-        if (actionLabel != null && onAction != null) {
+        if (actionLabel != null && onAction != null && addAction) {
+            DefaultSkinToolbarAction(onClick = onAction) {
+                Icon(MaterialSymbols.Rounded.Add, contentDescription = actionLabel, tint = colors.foreground)
+            }
+        } else if (actionLabel != null && onAction != null && resetAction) {
+            DefaultSkinToolbarAction(onClick = onAction) {
+                Icon(MaterialSymbols.Rounded.Refresh, contentDescription = actionLabel, tint = colors.foreground)
+            }
+        } else if (actionLabel != null && onAction != null) {
             Row(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -272,20 +389,15 @@ internal fun CollectionsAdminSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = defaultSkinColors()
     val clickableModifier = if (onClick == null) {
         modifier
     } else {
         modifier.clickable(role = Role.Button, onClick = onClick)
     }
-    Surface(
+    DefaultSkinCardSurface(
         modifier = clickableModifier.fillMaxWidth(),
-        shape = DefaultSkinShape.Card,
-        color = colors.surface,
-        contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline),
+        outlineAlpha = if (isDragging) 1f else null,
         shadowElevation = if (isDragging) 5.dp else 0.dp,
-        tonalElevation = 0.dp,
     ) {
         Column(content = content)
     }
@@ -297,33 +409,19 @@ internal fun CollectionsAdminOverflowMenu(
     onDismiss: () -> Unit,
     actions: List<CollectionsAdminMenuAction>,
 ) {
-    if (!expanded) return
-    val colors = defaultSkinColors()
-    val shape = RoundedCornerShape(14.dp)
-    Popup(
-        alignment = Alignment.TopEnd,
+    DefaultSkinContextMenu(
+        expanded = expanded,
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(min = 176.dp, max = 280.dp)
-                .shadow(8.dp, shape)
-                .background(colors.surface, shape)
-                .border(1.dp, colors.outline, shape)
-                .padding(vertical = 4.dp),
-        ) {
-            actions.forEach { action ->
-                Text(
-                    text = action.title,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button, onClick = action.onClick)
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
+        actions.forEach { action ->
+            DefaultSkinContextMenuItem(
+                title = action.title,
+                icon = action.icon,
+                onClick = {
+                    onDismiss()
+                    action.onClick()
+                },
+            )
         }
     }
 }
@@ -347,36 +445,18 @@ internal fun CollectionsAdminSheet(
             allowDismiss || destination != SheetValue.Hidden
         },
     )
-    ModalBottomSheet(
+    DefaultSkinSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        modifier = Modifier,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = colors.surface,
-        contentColor = colors.foreground,
-        scrimColor = colors.foreground.copy(alpha = 0.32f),
-        tonalElevation = 0.dp,
-        dragHandle = null,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = DefaultSkinSpacing.PageHorizontal)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = 34.dp, height = 4.dp)
-                    .background(colors.outline, RoundedCornerShape(2.dp)),
-            )
-            Text(
-                text = title,
-                color = colors.foreground,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
+            DefaultSkinSheetHeader(title)
             if (busy) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -404,7 +484,7 @@ internal fun CollectionsAdminSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        DefaultSkinTextAction(
+                        DefaultSkinSecondaryButton(
                             text = dismissLabel,
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),

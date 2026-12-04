@@ -26,8 +26,29 @@ class DefaultSkinIntegrationProviderSeparationContractTest {
             "src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/profile/TsuzukiProfileTab.kt",
         )
 
-        source shouldContain "navigator.push(SettingsTsuzukiIntegrationsScreen())"
+        source shouldContain "navigator.push(SettingsTsuzukiMonitoringScreen)"
+        val integrations = readSource(
+            "app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+        )
+        integrations shouldContain "object SettingsTsuzukiMonitoringScreen : Screen()"
+        integrations shouldContain "SettingsTsuzukiIntegrationsScreen(trackingOnly = true).Content()"
         source shouldNotContain "SettingsTrackingScreen"
+    }
+
+    @Test
+    fun `profile tracking filters the shared integration destination and preserves connection truth`() {
+        val source = readSource(
+            "app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiIntegrationsScreen.kt",
+        )
+        source shouldContain "private val trackingOnly: Boolean = false"
+        source shouldContain "current.items.filter { it.supportsTracking && it.legacyTrackerId != null }"
+        source shouldContain "showConnection = trackingOnly"
+        source shouldContain "tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)"
+        source shouldContain "integrationRootStatus(item.enabled, hasRequiredConfiguration)"
+        source shouldContain "SettingsTsuzukiIntegrationDetailScreen(item.id.value)"
+        source shouldContain "SettingsTsuzukiTrackingServiceScreen(item.legacyTrackerId)"
     }
 
     @Test
@@ -87,6 +108,24 @@ class DefaultSkinIntegrationProviderSeparationContractTest {
         integrationSource shouldContain "IntegrationCategory.entries"
         providerSource shouldContain "providerRepositoryManager"
         providerSource shouldContain "providerRegistry"
+    }
+
+    @Test
+    fun `installed providers retain direct navigation without redundant chevron`() {
+        val source = readSource(
+            "app/src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiProvidersDefaultSkinScreen.kt",
+            "src/main/java/eu/kanade/presentation/more/settings/screen/SettingsTsuzukiProvidersDefaultSkinScreen.kt",
+        )
+        val installed = source.substringAfter("private fun InstalledProviderRow(")
+            .substringBefore("private fun DiscoverProviderCards(")
+        installed shouldContain ".clickable(role = Role.Button, onClick = onOpen)"
+        installed shouldContain "DefaultSkinToolbarAction(onClick = onUninstall, enabled = uninstallEnabled)"
+        installed shouldNotContain "DefaultSkinChevron()"
+        val repositories = source.substringAfter("private fun DefaultSkinRepositoriesDialog(")
+            .substringBefore("private fun DefaultSkinAddRepositoryDialog(")
+        repositories shouldContain "DefaultSkinToolbarAction(onClick = onAdd)"
+        repositories shouldContain "DefaultSkinToolbarAction(onClick = onDismiss)"
+        repositories shouldContain "confirmButton = {}"
     }
 
     private fun readSource(vararg candidates: String): String {

@@ -1,0 +1,152 @@
+package eu.kanade.presentation.tsuzuki.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
+
+/** Shared presentation shell; callers retain their own transactions, scrolling and sheet state. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DefaultSkinSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = defaultSkinColors()
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        shape = DefaultSkinShape.Sheet,
+        containerColor = colors.surface,
+        contentColor = colors.foreground,
+        scrimColor = Color.Black.copy(alpha = 0.48f),
+        tonalElevation = 0.dp,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 8.dp)
+                    .size(width = 34.dp, height = 4.dp)
+                    .background(colors.secondary.copy(alpha = 0.65f), DefaultSkinShape.Pill),
+            )
+        },
+        content = content,
+    )
+}
+
+@Composable
+internal fun DefaultSkinSheetHeader(
+    title: String,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val colors = defaultSkinColors()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            color = colors.foreground,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
+            fontWeight = FontWeight.SemiBold,
+        )
+        actions()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> DefaultSkinSingleChoiceOptions(
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    leadingContent: (@Composable (T) -> Unit)?,
+    compact: Boolean,
+    onSelect: (T) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    if (compact) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            options.forEach { option ->
+                DefaultSkinChoiceChip(
+                    text = label(option),
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                )
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+            options.forEachIndexed { index, option ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(
+                            selected = option == selected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(option) },
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+                ) {
+                    leadingContent?.invoke(option)
+                    Text(
+                        text = label(option),
+                        modifier = Modifier.weight(1f),
+                        color = colors.foreground,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                        if (option == selected) {
+                            Icon(
+                                MaterialSymbols.Rounded.Check,
+                                contentDescription = null,
+                                tint = colors.foreground,
+                            )
+                        }
+                    }
+                }
+                if (index < options.lastIndex) {
+                    HorizontalDivider(color = colors.outline)
+                }
+            }
+        }
+    }
+}

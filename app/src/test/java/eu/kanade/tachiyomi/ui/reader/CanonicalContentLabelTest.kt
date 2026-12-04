@@ -18,12 +18,14 @@ class CanonicalContentLabelTest {
             releaseDate = null,
             delivery = ContentDelivery.Mihon(sourceId = 1L, mangaId = 2L, chapterId = 3L),
         )
-        canonicalContentLabel("MangaFire", option) shouldBe "MangaFire · en · Group"
+        canonicalContentLabel("MangaFire", option, fallbackLabel = "Source not identified") shouldBe
+            "MangaFire · en · Group"
     }
 
     @Test
     fun `transport without source identity stays source neutral`() {
-        canonicalContentLabel(null, null) shouldBe "Reading source"
+        canonicalContentLabel(null, null, fallbackLabel = "Fonte não identificada") shouldBe "Fonte não identificada"
+        canonicalContentLabel(" ", null, fallbackLabel = "Source not identified") shouldBe "Source not identified"
     }
 
     @Test

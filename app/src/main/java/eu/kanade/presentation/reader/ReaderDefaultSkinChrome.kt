@@ -3,7 +3,6 @@ package eu.kanade.presentation.reader
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,31 +11,33 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -48,11 +49,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.tachiyomi.ui.reader.ReaderSessionTool
-import eu.kanade.tachiyomi.ui.reader.availableReaderTools
 import eu.kanade.tachiyomi.ui.reader.readerPageProgress
+import eu.kanade.tachiyomi.ui.reader.readerToolbarTools
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Newspaper
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.SkipNext
@@ -63,11 +70,12 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderDefaultSkinChrome(
     visible: Boolean,
     workTitle: String?,
-    chapterTitle: String?,
+    chapterLabel: String?,
     currentPage: Int,
     totalPages: Int,
     enabledPrevious: Boolean,
@@ -86,12 +94,13 @@ fun ReaderDefaultSkinChrome(
 ) {
     if (!visible) return
 
-    val surface = MaterialTheme.colorScheme.surface
-    val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val colors = defaultSkinColors()
+    val surface = colors.surface
+    val outline = colors.outline
     val pageProgress = readerPageProgress(currentPage, totalPages)
-    val pillShape = RoundedCornerShape(28.dp)
+    val pillShape = DefaultSkinShape.Pill
     val layoutDirection = LocalLayoutDirection.current
-    val scrollState = rememberScrollState()
+    var moreExpanded by remember { mutableStateOf(false) }
     val workDetailsLabel = stringResource(MR.strings.tsuzuki_reader_work_details)
 
     Box(Modifier.fillMaxSize()) {
@@ -114,38 +123,39 @@ fun ReaderDefaultSkinChrome(
                 onClick = onTitle,
                 shape = pillShape,
                 color = surface,
-                tonalElevation = 4.dp,
-                shadowElevation = 4.dp,
+                contentColor = colors.foreground,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 border = BorderStroke(1.dp, outline),
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                         .semantics {
-                            contentDescription = listOfNotNull(
-                                workDetailsLabel,
-                                workTitle,
-                                chapterTitle,
-                            ).joinToString(", ")
+                            heading()
+                            contentDescription = listOfNotNull(workDetailsLabel, workTitle, chapterLabel)
+                                .joinToString(", ")
                         },
-                    verticalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    workTitle?.takeIf(String::isNotBlank)?.let {
+                    val title = workTitle?.takeIf(String::isNotBlank)
+                    title?.let {
                         Text(
-                            it,
-                            modifier = Modifier.semantics { heading() },
+                            text = it,
+                            modifier = Modifier.weight(1f, fill = false),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleSmall,
                         )
                     }
-                    chapterTitle?.takeIf(String::isNotBlank)?.let {
+                    chapterLabel?.takeIf(String::isNotBlank)?.let {
                         Text(
-                            it,
+                            text = if (title != null) ": $it" else it,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
                 }
@@ -158,112 +168,186 @@ fun ReaderDefaultSkinChrome(
             )
         }
 
-        Column(
+        Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            color = surface,
+            contentColor = colors.foreground,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            if (pageProgress != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = pillShape,
-                    color = surface,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 4.dp,
-                    border = BorderStroke(1.dp, outline),
-                ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                if (pageProgress != null && pageProgress.total > 1) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (pageProgress.total > 1) {
-                            Slider(
-                                modifier = Modifier.weight(1f),
+                        val state = key(pageProgress.total) {
+                            rememberSliderState(
                                 value = pageProgress.current.toFloat(),
-                                onValueChange = { onPageIndexChange(it.roundToInt() - 1) },
-                                onValueChangeFinished = onPageIndexChangeFinished,
-                                valueRange = 1f..pageProgress.total.toFloat(),
+                                steps = pageProgress.total - 2,
+                                trackRange = 1f..pageProgress.total.toFloat(),
                             )
-                            Spacer(Modifier.width(12.dp))
+                        }.also {
+                            it.value = pageProgress.current.toFloat()
                         }
-                        Text(
-                            "${pageProgress.current}/${pageProgress.total}",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                        Slider(
+                            state = state,
+                            modifier = Modifier.weight(1f),
+                            onValueChange = { onPageIndexChange(it.roundToInt() - 1) },
+                            onValueChangeFinished = onPageIndexChangeFinished,
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.accent,
+                                activeTrackColor = colors.accent,
+                                inactiveTrackColor = colors.outline,
+                            ),
+                            thumb = {
+                                Box(
+                                    Modifier
+                                        .size(14.dp)
+                                        .background(colors.accent, CircleShape),
+                                )
+                            },
+                            track = { sliderState ->
+                                Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                                    val fraction = ((sliderState.value - 1f) / (pageProgress.total - 1))
+                                        .coerceIn(0f, 1f)
+                                    val rtl = layoutDirection == LayoutDirection.Rtl
+                                    val left = size.height / 2f
+                                    val right = (size.width - left).coerceAtLeast(left)
+                                    val start = if (rtl) right else left
+                                    val end = if (rtl) left else right
+                                    val y = size.height / 2f
+                                    drawLine(
+                                        colors.outline,
+                                        Offset(left, y),
+                                        Offset(right, y),
+                                        strokeWidth = size.height,
+                                        cap = StrokeCap.Round,
+                                    )
+                                    if (fraction > 0f) {
+                                        drawLine(
+                                            colors.accent,
+                                            Offset(start, y),
+                                            Offset(start + (end - start) * fraction, y),
+                                            strokeWidth = size.height,
+                                            cap = StrokeCap.Round,
+                                        )
+                                    }
+                                }
+                            },
                         )
                     }
                 }
-                Spacer(Modifier.size(16.dp))
-            }
-            val tools = availableReaderTools(canonical = chaptersAvailable, fit = fitAvailable)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = pillShape,
-                color = surface,
-                tonalElevation = 4.dp,
-                shadowElevation = 4.dp,
-                border = BorderStroke(1.dp, outline),
-            ) {
+                val tools = readerToolbarTools(canonical = chaptersAvailable, fit = fitAvailable)
+                val isEnabled: (ReaderSessionTool) -> Boolean = { tool ->
+                    when (tool) {
+                        ReaderSessionTool.CHAPTERS -> chaptersAvailable
+                        ReaderSessionTool.PREVIOUS -> enabledPrevious
+                        ReaderSessionTool.NEXT -> enabledNext
+                        ReaderSessionTool.FIT -> fitAvailable
+                        ReaderSessionTool.SOURCE -> sourceAvailable
+                        else -> true
+                    }
+                }
+                val isSelected: (ReaderSessionTool) -> Boolean = { tool ->
+                    when (tool) {
+                        ReaderSessionTool.CROP -> cropEnabled
+                        ReaderSessionTool.KEEP_SCREEN_ON -> keepScreenOn
+                        ReaderSessionTool.VISUAL_PROTECTION -> protectionActive
+                        else -> false
+                    }
+                }
                 Row(
-                    modifier = Modifier
-                        .drawWithContent {
-                            drawContent()
-                            val fadeWidth = 12.dp.toPx()
-                            val leftCue = if (layoutDirection == LayoutDirection.Ltr) {
-                                scrollState.canScrollBackward
-                            } else {
-                                scrollState.canScrollForward
-                            }
-                            val rightCue = if (layoutDirection == LayoutDirection.Ltr) {
-                                scrollState.canScrollForward
-                            } else {
-                                scrollState.canScrollBackward
-                            }
-                            if (leftCue) {
-                                drawRect(
-                                    Brush.horizontalGradient(listOf(surface, Color.Transparent), 0f, fadeWidth),
-                                    size = Size(fadeWidth, size.height),
-                                )
-                            }
-                            if (rightCue) {
-                                drawRect(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.Transparent, surface),
-                                        size.width - fadeWidth,
-                                        size.width,
-                                    ),
-                                    topLeft = Offset(size.width - fadeWidth, 0f),
-                                    size = Size(fadeWidth, size.height),
-                                )
-                            }
-                        }
-                        .horizontalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    tools.forEach { tool ->
-                        val enabled = when (tool) {
-                            ReaderSessionTool.CHAPTERS -> chaptersAvailable
-                            ReaderSessionTool.PREVIOUS -> enabledPrevious
-                            ReaderSessionTool.NEXT -> enabledNext
-                            ReaderSessionTool.FIT -> fitAvailable
-                            ReaderSessionTool.SOURCE -> sourceAvailable
-                            else -> true
+                    if (ReaderSessionTool.CHAPTERS in tools.primary) {
+                        ReaderToolButton(
+                            tool = ReaderSessionTool.CHAPTERS,
+                            enabled = chaptersAvailable,
+                            selected = false,
+                            onClick = { onTool(ReaderSessionTool.CHAPTERS) },
+                        )
+                    } else {
+                        Spacer(Modifier.size(48.dp))
+                    }
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        val previous = ReaderSessionTool.PREVIOUS
+                        val next = ReaderSessionTool.NEXT
+                        ReaderToolButton(
+                            tool = previous,
+                            enabled = isEnabled(previous),
+                            selected = false,
+                            onClick = { onTool(previous) },
+                        )
+                        pageProgress?.let {
+                            Text(
+                                text = "${it.current}/${it.total}",
+                                modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                                color = colors.foreground,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                         ReaderToolButton(
-                            tool = tool,
-                            enabled = enabled,
-                            selected = when (tool) {
-                                ReaderSessionTool.CROP -> cropEnabled
-                                ReaderSessionTool.KEEP_SCREEN_ON -> keepScreenOn
-                                ReaderSessionTool.VISUAL_PROTECTION -> protectionActive
-                                else -> false
-                            },
-                            onClick = { onTool(tool) },
+                            tool = next,
+                            enabled = isEnabled(next),
+                            selected = false,
+                            onClick = { onTool(next) },
                         )
+                    }
+                    Box {
+                        DefaultSkinToolbarAction(onClick = { moreExpanded = true }, filled = false, compact = false) {
+                            val label = stringResource(MR.strings.label_more)
+                            Canvas(
+                                Modifier.size(20.dp).semantics { contentDescription = label },
+                            ) {
+                                for (fraction in listOf(0.2f, 0.5f, 0.8f)) {
+                                    drawCircle(
+                                        colors.foreground,
+                                        radius = 1.8.dp.toPx(),
+                                        center = Offset(size.width * fraction, size.height / 2),
+                                    )
+                                }
+                            }
+                        }
+                        DefaultSkinContextMenu(
+                            expanded = moreExpanded,
+                            onDismissRequest = { moreExpanded = false },
+                            compact = false,
+                        ) {
+                            tools.secondary.forEach { tool ->
+                                DropdownMenuItem(
+                                    text = { Text(readerToolLabel(tool), color = colors.foreground) },
+                                    leadingIcon = { ReaderToolIcon(tool) },
+                                    trailingIcon = if (isSelected(tool)) {
+                                        { Icon(MaterialSymbols.Rounded.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    enabled = isEnabled(tool),
+                                    modifier = Modifier.semantics { selected = isSelected(tool) },
+                                    onClick = {
+                                        moreExpanded = false
+                                        onTool(tool)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -278,12 +362,14 @@ private fun ChromeIconButton(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = defaultSkinColors()
     Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 4.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = DefaultSkinShape.Action,
+        color = if (selected) colors.accent else colors.surfaceMuted,
+        contentColor = if (selected) colors.onAccent else colors.foreground,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, colors.outline),
     ) {
         IconButton(
             onClick = onClick,
@@ -298,18 +384,20 @@ private fun ChromeIconButton(
 }
 
 @Composable
-private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected: Boolean, onClick: () -> Unit) {
-    val label = when (tool) {
-        ReaderSessionTool.CHAPTERS -> stringResource(MR.strings.tsuzuki_reader_chapters)
-        ReaderSessionTool.PREVIOUS -> stringResource(MR.strings.tsuzuki_reader_previous)
-        ReaderSessionTool.NEXT -> stringResource(MR.strings.tsuzuki_reader_next)
-        ReaderSessionTool.BRIGHTNESS -> stringResource(MR.strings.tsuzuki_reader_brightness)
-        ReaderSessionTool.FIT -> stringResource(MR.strings.tsuzuki_reader_fit)
-        ReaderSessionTool.CROP -> stringResource(MR.strings.tsuzuki_reader_crop)
-        ReaderSessionTool.SOURCE -> stringResource(MR.strings.tsuzuki_reader_source)
-        ReaderSessionTool.KEEP_SCREEN_ON -> stringResource(MR.strings.tsuzuki_reader_keep_screen_on)
-        ReaderSessionTool.VISUAL_PROTECTION -> stringResource(MR.strings.tsuzuki_reader_visual_protection)
-    }
+private fun readerToolLabel(tool: ReaderSessionTool): String = when (tool) {
+    ReaderSessionTool.CHAPTERS -> stringResource(MR.strings.tsuzuki_reader_chapters)
+    ReaderSessionTool.PREVIOUS -> stringResource(MR.strings.tsuzuki_reader_previous)
+    ReaderSessionTool.NEXT -> stringResource(MR.strings.tsuzuki_reader_next)
+    ReaderSessionTool.BRIGHTNESS -> stringResource(MR.strings.tsuzuki_reader_brightness)
+    ReaderSessionTool.FIT -> stringResource(MR.strings.tsuzuki_reader_fit)
+    ReaderSessionTool.CROP -> stringResource(MR.strings.tsuzuki_reader_crop)
+    ReaderSessionTool.SOURCE -> stringResource(MR.strings.tsuzuki_reader_source)
+    ReaderSessionTool.KEEP_SCREEN_ON -> stringResource(MR.strings.tsuzuki_reader_keep_screen_on)
+    ReaderSessionTool.VISUAL_PROTECTION -> stringResource(MR.strings.tsuzuki_reader_visual_protection)
+}
+
+@Composable
+private fun ReaderToolIcon(tool: ReaderSessionTool) {
     val icon = when (tool) {
         ReaderSessionTool.CHAPTERS -> MaterialSymbols.Rounded.Newspaper
         ReaderSessionTool.PREVIOUS -> MaterialSymbols.Rounded.SkipPrevious
@@ -319,40 +407,30 @@ private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected
         ReaderSessionTool.KEEP_SCREEN_ON -> MaterialSymbols.Rounded.StayCurrentPortrait
         ReaderSessionTool.VISUAL_PROTECTION -> MaterialSymbols.Rounded.Visibility
     }
+    if (icon == null) {
+        ReaderToolGlyph(tool)
+    } else {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun ReaderToolButton(tool: ReaderSessionTool, enabled: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val label = readerToolLabel(tool)
+    val colors = defaultSkinColors()
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.heightIn(min = 48.dp).semantics {
+        modifier = Modifier.size(48.dp).semantics {
             contentDescription = label
             this.selected = selected
         },
-        shape = RoundedCornerShape(4.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }.copy(alpha = if (enabled) 1f else 0.38f),
+        shape = DefaultSkinShape.Action,
+        color = if (selected) colors.accent else androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = (if (selected) colors.onAccent else colors.foreground).copy(alpha = if (enabled) 1f else 0.38f),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (icon == null) {
-                ReaderToolGlyph(tool)
-            } else {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            }
-            Text(label, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1)
-            if (selected) {
-                Box(
-                    Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSecondaryContainer),
-                )
-            }
+        Box(contentAlignment = Alignment.Center) {
+            ReaderToolIcon(tool)
         }
     }
 }

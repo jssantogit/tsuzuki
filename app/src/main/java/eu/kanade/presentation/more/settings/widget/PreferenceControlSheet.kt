@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -34,6 +32,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -46,31 +47,20 @@ internal fun PreferenceControlSheet(
     actions: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = defaultSkinColors()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    DefaultSkinSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = colors.surface,
-        contentColor = colors.foreground,
-        tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outline) },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = DefaultSkinSpacing.PageHorizontal)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
         ) {
-            Text(
-                text = title,
-                color = colors.foreground,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
+            DefaultSkinSheetHeader(title)
             content()
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -88,6 +78,7 @@ internal fun PreferenceOptionRow(
     selected: Boolean,
     toggleable: Boolean = false,
     showDivider: Boolean = false,
+    enabled: Boolean = true,
     onSelectionChange: (Boolean) -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -95,12 +86,14 @@ internal fun PreferenceOptionRow(
         val selectionModifier = if (toggleable) {
             Modifier.toggleable(
                 value = selected,
+                enabled = enabled,
                 role = Role.Checkbox,
                 onValueChange = onSelectionChange,
             )
         } else {
             Modifier.selectable(
                 selected = selected,
+                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = { onSelectionChange(!selected) },
             )
@@ -119,33 +112,12 @@ internal fun PreferenceOptionRow(
             Text(
                 text = label,
                 modifier = Modifier.weight(1f),
-                color = colors.foreground,
+                color = if (enabled) colors.foreground else colors.secondary,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             )
             if (toggleable) {
-                val checkboxShape = RoundedCornerShape(5.dp)
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(checkboxShape)
-                        .background(if (selected) colors.accent else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (selected) colors.accent else colors.outline,
-                            shape = checkboxShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.Check,
-                            contentDescription = null,
-                            tint = colors.onAccent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
+                PreferenceCheckboxIndicator(selected = selected, enabled = enabled)
             } else if (selected) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.Check,
@@ -161,6 +133,33 @@ internal fun PreferenceOptionRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 16.dp),
                 color = colors.outline.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PreferenceCheckboxIndicator(selected: Boolean, enabled: Boolean) {
+    val colors = defaultSkinColors()
+    val checkboxShape = RoundedCornerShape(5.dp)
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(checkboxShape)
+            .background(if (selected && enabled) colors.accent else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (selected && enabled) colors.accent else colors.outline,
+                shape = checkboxShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.Check,
+                contentDescription = null,
+                tint = if (enabled) colors.onAccent else colors.secondary,
+                modifier = Modifier.size(16.dp),
             )
         }
     }

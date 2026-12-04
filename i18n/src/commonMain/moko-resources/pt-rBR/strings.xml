@@ -1166,7 +1166,7 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_collections_overview">SUAS COLLECTIONS</string>
     <string name="tsuzuki_collections_totals">%1$d coleções · %2$d pastas</string>
     <string name="tsuzuki_collections_new">Nova coleção</string>
-    <string name="tsuzuki_collections_empty">Nenhuma Collection ainda</string>
+    <string name="tsuzuki_collections_empty">Nenhuma coleção ainda</string>
     <string name="tsuzuki_collections_folder_count">%1$d pastas</string>
     <string name="tsuzuki_collections_no_folders">Nenhuma pasta ainda</string>
     <string name="tsuzuki_collections_more_folders">+%1$d outras</string>
@@ -1376,4 +1376,18 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_providers_repository_resolve">Verificar repositório</string>
     <string name="tsuzuki_providers_repository_resolving">Verificando repositório…</string>
     <string name="tsuzuki_providers_repository_preview">Repositório verificado</string>
+    <string name="tsuzuki_project_source">Código-fonte</string>
+    <string name="tsuzuki_upstream_mihon">Baseado no Mihon</string>
+    <string name="tsuzuki_collections_import_title">Importar coleções</string>
+    <string name="tsuzuki_collections_export_title">Exportar coleções</string>
+    <string name="tsuzuki_collections_json">JSON das coleções</string>
+    <string name="tsuzuki_collections_export_description">Copie ou salve este JSON. Ele contém apenas as definições das coleções.</string>
+    <string name="tsuzuki_home_action_discover">Descobrir obras</string>
+    <string name="tsuzuki_home_action_create_collection">Criar coleção</string>
+    <string name="tsuzuki_catalog_search_genres">Buscar gêneros</string>
+    <string name="tsuzuki_catalog_select_genres">Selecionar gêneros</string>
+    <string name="tsuzuki_catalog_genre_martial_arts">Artes marciais</string>
+    <string name="tsuzuki_catalog_genre_shounen">Shounen</string>
+    <string name="tsuzuki_reader_chapter_number_hint">Número do capítulo</string>
+    <string name="tsuzuki_reader_unidentified_source">Fonte não identificada</string>
 </resources>

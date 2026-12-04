@@ -2,19 +2,15 @@ package eu.kanade.presentation.reader.settings
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.SettingsChipRow
-import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -49,15 +45,15 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
 
     SettingsChipRow(MR.strings.pref_reader_theme) {
         themes.map { (labelRes, value) ->
-            FilterChip(
+            DefaultSkinChoiceChip(
                 selected = readerTheme == value,
                 onClick = { viewModel.preferences.readerTheme.set(value) },
-                label = { Text(stringResource(labelRes)) },
+                text = stringResource(labelRes),
             )
         }
     }
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_show_page_number),
         pref = viewModel.preferences.showPageNumber,
     )
@@ -66,7 +62,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
 
     SettingsChipRow(MR.strings.pref_vertical_navigator) {
         ReadingMode.entries.filter { it != ReadingMode.DEFAULT }.forEach { mode ->
-            FilterChip(
+            DefaultSkinChoiceChip(
                 selected = verticalNavigatorModes.contains(mode),
                 onClick = {
                     val newModes = if (verticalNavigatorModes.contains(mode)) {
@@ -76,7 +72,7 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
                     }
                     viewModel.preferences.verticalNavigator.set(newModes)
                 },
-                label = { Text(stringResource(mode.stringRes)) },
+                text = stringResource(mode.stringRes),
             )
         }
     }
@@ -85,12 +81,12 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         val verticalNavigatorHeightPref = viewModel.preferences.verticalNavigatorHeight
         val verticalNavigatorHeight by verticalNavigatorHeightPref.collectAsState()
 
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_webtoon_vertical_navigator_on_left),
             pref = viewModel.preferences.verticalNavigatorOnLeft,
         )
 
-        SliderItem(
+        ReaderSettingsSlider(
             label = stringResource(MR.strings.pref_vertical_navigator_height),
             value = verticalNavigatorHeight,
             valueRange = 65..100,
@@ -99,53 +95,52 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
         )
     }
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_fullscreen),
         pref = viewModel.preferences.fullscreen,
     )
 
     val isFullscreen by viewModel.preferences.fullscreen.collectAsState()
     if (LocalActivity.current?.hasDisplayCutout() == true && isFullscreen) {
-        CheckboxItem(
+        ReaderSettingsSwitch(
             label = stringResource(MR.strings.pref_cutout_short),
             pref = viewModel.preferences.drawUnderCutout,
         )
     }
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_keep_screen_on),
         pref = viewModel.preferences.keepScreenOn,
     )
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_read_with_long_tap),
         pref = viewModel.preferences.readWithLongTap,
     )
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_always_show_chapter_transition),
         pref = viewModel.preferences.alwaysShowChapterTransition,
     )
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_page_transitions),
         pref = viewModel.preferences.pageTransitions,
     )
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_flash_page),
         pref = viewModel.preferences.flashOnPageChange,
     )
     if (flashPageState) {
-        SliderItem(
+        ReaderSettingsSlider(
             value = flashMillis / ReaderPreferences.MILLI_CONVERSION,
             valueRange = 1..15,
             label = stringResource(MR.strings.pref_flash_duration),
             valueString = stringResource(MR.strings.pref_flash_duration_summary, flashMillis),
             onChange = { flashMillisPref.set(it * ReaderPreferences.MILLI_CONVERSION) },
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        SliderItem(
+        ReaderSettingsSlider(
             value = flashInterval,
             valueRange = 1..10,
             label = stringResource(MR.strings.pref_flash_page_interval),
@@ -153,14 +148,13 @@ internal fun ColumnScope.GeneralPage(viewModel: ReaderSettingsViewModel) {
             onChange = {
                 flashIntervalPref.set(it)
             },
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
         SettingsChipRow(MR.strings.pref_flash_with) {
             flashColors.map { (labelRes, value) ->
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = flashColor == value,
                     onClick = { flashColorPref.set(value) },
-                    label = { Text(stringResource(labelRes)) },
+                    text = stringResource(labelRes),
                 )
             }
         }

@@ -59,6 +59,7 @@ enum class DiagnosticWorkflow {
     READER_SOURCE_SWITCH,
     DOWNLOAD_CHAPTER,
     ARTWORK_RESOLUTION,
+    HOME_HERO_DISCOVERY,
     METADATA_RESOLUTION,
     DIAGNOSTIC_CAPTURE,
     COLLECTION_EXECUTION,
@@ -84,6 +85,9 @@ enum class DiagnosticEventName {
     ARTWORK_CANDIDATES_BUILT,
     ARTWORK_LOAD_ATTEMPT,
     ARTWORK_LOAD_COMPLETED,
+    HOME_HERO_REGISTRY_READY,
+    HOME_HERO_PROVIDER_COUNT,
+    HOME_HERO_PROVIDER_RESULT,
 
     METADATA_RESOLVE_STARTED,
     METADATA_PROVIDER_RESULT,
@@ -509,6 +513,8 @@ enum class DiagnosticProviderDetailOutcome : DiagnosticSafeCode {
 /** Sanitized per-HID work/edition assessment codes, not source-authored text. */
 enum class DiagnosticProviderWorkVerification : DiagnosticSafeCode {
     AUTHOR_CORROBORATED,
+    CATALOG_CORROBORATED,
+    CATALOG_REFERENCE_CONFLICT,
     CANONICAL_METADATA_UNVERIFIED,
     SOURCE_DETAIL_UNVERIFIED,
     MISSING_AUTHOR_EVIDENCE,

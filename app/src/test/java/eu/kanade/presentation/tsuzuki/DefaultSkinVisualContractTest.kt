@@ -10,6 +10,9 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinPalette
 import eu.kanade.presentation.tsuzuki.home.homeHeroHeight
 import eu.kanade.presentation.tsuzuki.home.homeModuleTopSpacing
+import eu.kanade.presentation.tsuzuki.integration.integrationBrandDrawable
+import eu.kanade.presentation.tsuzuki.integration.integrationDisplayName
+import eu.kanade.tachiyomi.R
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -21,6 +24,28 @@ import java.nio.file.Path
 class DefaultSkinVisualContractTest {
 
     @Test
+    fun `MangaDex uses its own brand resource and display name`() {
+        integrationBrandDrawable("mangadex") shouldBe R.drawable.brand_mangadex
+        integrationBrandDrawable("MangaDex") shouldBe R.drawable.brand_mangadex
+        integrationDisplayName("mangadex") shouldBe "MangaDex"
+        integrationBrandDrawable("unknown-provider") shouldBe null
+    }
+
+    @Test
+    fun `integration details retain known branding without duplicating summary logos`() {
+        val source = readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt")
+        val detail = source.substringAfter("class SettingsTsuzukiIntegrationDetailScreen")
+            .substringBefore("@Composable\nprivate fun MalClientIdConfiguration")
+        val summary = sourceBlockStartingAt(source, "private fun ProviderSummary(")
+
+        detail shouldContain "providerDescriptionRes(item.id.value) == null"
+        detail shouldContain "IntegrationBrandIcon(providerId = item.id.value, size = 32.dp)"
+        detail shouldContain "providerId = item.id.value,"
+        summary shouldContain "TrackLogoIcon(tracker)"
+        summary shouldContain "IntegrationBrandIcon(providerId = providerId, size = 32.dp)"
+    }
+
+    @Test
     fun `EPUB import belongs to the work details overflow and not to the inventory panel`() {
         val screen = readSource("detail/CanonicalTitleDetailScreen.kt")
         val inventory = screen.substringAfter("private fun IndependentInventoryInfo(")
@@ -29,7 +54,8 @@ class DefaultSkinVisualContractTest {
             .substringBefore("@Composable\nprivate fun ChapterJumpSheet(")
 
         toolbar shouldContain "onImportEpub: (() -> Unit)? = null"
-        toolbar shouldContain "Text(stringResource(MR.strings.tsuzuki_epub_import_action)"
+        toolbar shouldContain "DefaultSkinContextMenuItem("
+        toolbar shouldContain "title = stringResource(MR.strings.tsuzuki_epub_import_action)"
         toolbar shouldContain "action()"
         inventory shouldNotContain "MR.strings.tsuzuki_epub_import_action"
         inventory shouldNotContain "onImportEpub"
@@ -125,7 +151,19 @@ class DefaultSkinVisualContractTest {
     fun `advanced filters reuse the live provider result preview instead of showing a blind form`() {
         val screen = readSource("collections/ListBuilderScreen.kt")
         screen shouldContain "item(key = \"advanced_live_preview\")"
-        screen shouldContain "ListBuilderPreviewContent(editor, previewState)"
+        screen shouldContain "ListBuilderPreviewContent(previewState)"
+        screen shouldContain "ListBuilderPreviewSection(previewState)"
+        screen shouldContain "item(key = \"preview\")"
+        screen shouldContain "CollectionDraftPreviewState.Loading ->"
+        screen shouldContain "MR.strings.tsuzuki_list_builder_preview_empty"
+        screen shouldContain "is CollectionDraftPreviewState.Error ->"
+        screen shouldNotContain "item(key = \"advanced_preview_error\")"
+        screen shouldNotContain "item(key = \"preview_error\")"
+        screen shouldContain "val quickScroll = key(initial) { rememberLazyListState() }"
+        screen shouldContain "val advancedScroll = key(initial, editor.providerId) { rememberLazyListState() }"
+        screen shouldContain "listState = quickScroll"
+        screen shouldContain "listState = advancedScroll"
+        screen shouldContain "state = listState"
         screen shouldContain "onPreviewDraft(draft)"
     }
 
@@ -185,7 +223,8 @@ class DefaultSkinVisualContractTest {
         homeHero shouldNotContain "item.status"
         home shouldNotContain "onHeroRead"
         home shouldNotContain "DefaultSkinHomeHeroAction"
-        button shouldContain "minimumHeight: Dp = 52.dp"
+        button shouldContain "minimumHeight: Dp = 48.dp"
+        homeHero shouldContain "minimumHeight = 48.dp"
     }
 
     @Test
@@ -223,6 +262,10 @@ class DefaultSkinVisualContractTest {
         (hero.indexOf("if (state.tsuzukiRating") > hero.indexOf("state.title.displayTitle")) shouldBe true
         hero shouldContain "DefaultSkinPrimaryButton("
         hero shouldContain "state.refreshError"
+        hero shouldContain "CompactDetailsRatings(state)"
+        hero shouldContain "val additional = entries.drop(1)"
+        hero shouldContain "expanded = !expanded"
+        hero shouldContain "if (expanded && additional.isNotEmpty())"
         (
             hero.indexOf("editorialStatusLabel(state.editorialStatus)") >
                 hero.indexOf("if (state.tsuzukiRating")
@@ -234,6 +277,8 @@ class DefaultSkinVisualContractTest {
         editorial shouldContain "state.author"
         editorial shouldContain "state.artists"
         editorial shouldContain "state.startDate"
+        editorial shouldContain "localizedPublicationDate(it, locale)"
+        hero shouldContain "integrationDisplayName(provider)"
         editorial shouldContain "state.tags"
         editorial shouldNotContain "stringResource(MR.strings.tsuzuki_details_synopsis)"
         screen shouldContain "val colors = defaultSkinColors()"
@@ -275,8 +320,18 @@ class DefaultSkinVisualContractTest {
         val homeHero = home.substringAfter("private fun HomeHero(")
             .substringBefore("\nprivate fun ContinueReadingSection")
 
-        chapters shouldContain "DefaultSkinTextAction("
+        chapters shouldContain "DefaultSkinSecondaryButton("
+        chapters shouldContain "DefaultSkinToolbarAction("
+        chapters shouldNotContain "DefaultSkinTextAction("
         chapters shouldNotContain "TextButton("
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        details shouldContain "DefaultSkinTextField("
+        details shouldContain "inputModifier = Modifier.focusRequester(focusRequester)"
+        details shouldContain "errorMessage = if (notFound)"
+        details shouldNotContain "OutlinedTextField("
+        val library = readSource("library/CanonicalLibraryScreen.kt")
+        library shouldContain "DefaultSkinSecondaryButton("
+        library shouldNotContain "DefaultSkinTextAction("
         homeHero shouldContain "DefaultSkinPrimaryButton("
         homeHero shouldContain "repeat(itemCount)"
         homeHero shouldNotContain "Modifier.weight(1f)"
@@ -326,7 +381,10 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `settings routes keep approved destinations in their visual macrogroups`() {
         val settings = readSettingsSource("SettingsMainScreen.kt")
-        val groups = settings.substringAfter("private val settingsGroups = listOf(")
+        settings shouldContain "DefaultSkinToolbarAction("
+        settings shouldContain "navigator.navigate(SettingsSearchScreen(), twoPane)"
+        settings shouldNotContain "IconButton("
+        val groups = settings.substringAfter("internal val settingsGroups = listOf(")
         val account = groups.substringAfter("key = \"account\"").substringBefore("key = \"experience\"")
         val experience = groups.substringAfter("key = \"experience\"").substringBefore("key = \"content\"")
         listOf("account", "experience", "content", "data", "system", "about").forEach { key ->
@@ -335,8 +393,9 @@ class DefaultSkinVisualContractTest {
         groups.split("SettingsMacroGroup(").size shouldBe 7
 
         account shouldContain "SettingsTsuzukiAccountScreen"
-        account shouldContain "SettingsTrackingScreen"
-        (account.indexOf("SettingsTsuzukiAccountScreen") < account.indexOf("SettingsTrackingScreen")) shouldBe true
+        account shouldContain "SettingsTsuzukiMonitoringScreen"
+        (account.indexOf("SettingsTsuzukiAccountScreen") < account.indexOf("SettingsTsuzukiMonitoringScreen")) shouldBe
+            true
 
         experience shouldContain "SettingsTsuzukiPersonalizationsScreen"
         experience shouldContain "SettingsTsuzukiReadingHubScreen"
@@ -423,13 +482,13 @@ class DefaultSkinVisualContractTest {
     @Test
     fun `settings search uses promoted grouped controls and preserves search behavior`() {
         val search = readSettingsSource("SettingsSearchScreen.kt")
-        val searchField = sourceBlockStartingAt(search, "Surface(")
+        val searchField = search.substringAfter("Surface(").substringBefore("SearchResult(")
         val searchableResults = sourceBlockStartingAt(search, "private fun SearchResult(")
 
         search shouldContain "SettingsCanvas {"
         search shouldContain "SettingsPageHeader("
         search shouldContain "BasicTextField("
-        search shouldContain "DefaultSkinShape.Control"
+        search shouldContain "DefaultSkinShape.Field"
         search shouldContain "rememberTextFieldState()"
         search shouldContain "focusRequester.requestFocus()"
         search shouldContain "runOnEnterKeyPressed(action = focusManager::clearFocus)"
@@ -446,6 +505,11 @@ class DefaultSkinVisualContractTest {
         search shouldNotContain "EmptyScreen("
         searchField shouldContain "BasicTextField("
         searchField shouldContain "textFieldState.text.isEmpty()"
+        searchField shouldContain ".heightIn(min = 48.dp)"
+        searchField shouldContain "Modifier.size(20.dp)"
+        searchField shouldContain "padding(horizontal = DefaultSkinSpacing.PageHorizontal)"
+        searchField shouldContain "DefaultSkinToolbarAction(onClick = { textFieldState.clearText() }, filled = false)"
+        searchField shouldNotContain "IconButton("
         searchableResults shouldContain "filterNot { it.second is Preference.PreferenceItem.InfoPreference }"
         searchableResults shouldContain ".take(10)"
         searchableResults shouldContain "item(key = \"settings_search_results\")"
@@ -485,7 +549,7 @@ class DefaultSkinVisualContractTest {
         header shouldContain "cursorBrush = SolidColor(colors.accent)"
         header shouldContain "val searchLabel = stringResource(MR.strings.tsuzuki_library_search)"
         header shouldContain "contentDescription = searchLabel"
-        header shouldContain "shape = DefaultSkinShape.Control"
+        header shouldContain "shape = DefaultSkinShape.Field"
         header shouldContain "colors.outline"
         header shouldContain "color = colors.surface"
         header shouldContain "color = colors.foreground"
@@ -495,7 +559,7 @@ class DefaultSkinVisualContractTest {
         header shouldContain "if (query.isNotEmpty())"
         header shouldContain "contentDescription = stringResource(MR.strings.tsuzuki_library_clear_search)"
         header shouldContain "onClick = { onQueryChange(\"\") }"
-        header shouldContain "IconButton(onClick = onShowFilters)"
+        header shouldContain "DefaultSkinToolbarAction(onClick = onShowFilters)"
         header shouldNotContain "KeyboardActions("
         header shouldNotContain "DefaultSkinTextField("
         header shouldNotContain "DefaultSkinTextAction("
@@ -530,7 +594,7 @@ class DefaultSkinVisualContractTest {
         integrations shouldNotContain "DefaultSkinPageTitle("
         providers shouldContain "SettingsPageHeader("
         detail shouldContain "SettingsPageHeader("
-        tracking shouldContain "DefaultSkinPageTitle("
+        tracking shouldContain "SettingsPageHeader("
         integrations shouldNotContain "TopAppBar("
         providers shouldNotContain "TopAppBar("
         detail shouldNotContain "TopAppBar("
@@ -650,8 +714,10 @@ class DefaultSkinVisualContractTest {
 
         auth shouldContain "DefaultSkinSpacing.PageHorizontal"
         auth shouldContain "DefaultSkinFormField("
-        auth shouldContain "Modifier.heightIn(min = 48.dp)"
+        auth shouldContain "Modifier.align(Alignment.End).heightIn(min = 48.dp)"
+        auth shouldContain "DefaultSkinSecondaryButton("
         auth shouldContain "DefaultSkinTextAction("
+        auth shouldContain "DefaultSkinPageTitle(text = stringResource(page.titleResource()))"
         auth shouldContain "onLogin(email, password)"
         auth shouldContain "onRegister(email, password)"
         auth shouldContain "onSendRecovery(email)"
@@ -660,15 +726,18 @@ class DefaultSkinVisualContractTest {
         auth shouldNotContain "OutlinedTextField("
         auth shouldNotContain "padding(horizontal = 24.dp)"
         auth shouldNotContain "padding(start = -"
-        backButton shouldContain "Modifier.size(48.dp).clickable(role = Role.Button, onClick = onClick)"
-        backButton shouldContain "contentAlignment = Alignment.CenterStart"
-        supportingFooter shouldContain "modifier = Modifier.alignByBaseline()"
-        supportingFooter shouldContain "Modifier.heightIn(min = 48.dp).alignByBaseline()"
+        backButton shouldContain "DefaultSkinToolbarAction(onClick = onClick, filled = false)"
+        backButton shouldContain "MR.strings.tsuzuki_navigation_back"
+        supportingFooter shouldContain "horizontalAlignment = Alignment.CenterHorizontally"
+        supportingFooter shouldContain "DefaultSkinSecondaryButton("
+        supportingFooter shouldContain "modifier = Modifier.fillMaxWidth()"
         formField shouldContain "BasicTextField("
         formField shouldContain "PasswordVisualTransformation()"
         formField shouldContain "contentDescription = label"
         formField shouldContain "this.error(error)"
-        formField shouldContain "Modifier.heightIn(min = 48.dp)"
+        formField shouldContain ".heightIn(min = 48.dp)"
+        formField shouldContain "modifier = Modifier.size(48.dp)"
+        formField shouldContain "onClick = onTogglePassword"
         formField shouldNotContain "OutlinedTextField("
     }
 
@@ -697,17 +766,22 @@ class DefaultSkinVisualContractTest {
         root shouldNotContain "Switch("
         root shouldNotContain "DefaultSkinChoiceChip("
         root shouldNotContain "MR.strings.tsuzuki_navigation_back"
-        tabs shouldContain ".selectableGroup()"
-        tabs shouldContain "selected = selectedTab == index"
-        tabs shouldContain "role = Role.Tab"
-        tabs shouldContain "heightIn(min = 48.dp)"
-        tabs shouldContain "if (selectedTab == index)"
-        tabs shouldContain "HorizontalDivider(color = colors.foreground, thickness = 2.dp)"
+        tabs shouldContain "DefaultSkinPanelTabs("
+        tabs shouldContain "selectedIndex = selectedTab"
+        tabs shouldContain "onSelect = onSelectedTab"
+        tabs shouldNotContain "HorizontalDivider("
+        val panelTabs = readSource("components/DefaultSkinPanelControls.kt")
+        panelTabs shouldContain ".selectableGroup()"
+        panelTabs shouldContain "selectionRole: Role = Role.Tab"
+        panelTabs shouldContain "heightIn(min = 48.dp)"
         tabs shouldNotContain "DefaultSkinChoiceChip("
         installedRow shouldContain ".clickable(role = Role.Button, onClick = onOpen)"
         installedRow shouldContain "role = Role.Switch"
         installedRow shouldContain "contentDescription = descriptor.name"
-        installedRow shouldContain "DefaultSkinTag(text = capability.id)"
+        installedRow shouldContain "descriptor.capabilities.map { providerCapabilityDisplayName(it.id) }"
+        installedRow shouldContain "capabilityLabels.joinToString"
+        installedRow shouldNotContain "DefaultSkinTag("
+        root shouldContain "MR.plurals.tsuzuki_providers_repository_entry_count"
         installedRow shouldNotContain "DefaultSkinChoiceChip("
 
         detail shouldContain "SettingsCanvas {"
@@ -727,6 +801,40 @@ class DefaultSkinVisualContractTest {
         detail shouldNotContain "androidx.compose.material3.Switch"
         detail shouldNotContain "Switch("
         detail shouldNotContain "MR.strings.tsuzuki_navigation_back"
+    }
+
+    @Test
+    fun `secondary dialogs share the canonical surface and explicit actions`() {
+        val dialog = readSource("components/DefaultSkinDialog.kt")
+        dialog shouldContain "shape = DefaultSkinShape.Card"
+        dialog shouldContain "DefaultSkinSheetHeader(title, actions = titleActions)"
+        val transfer = readSettingsSource("SettingsTsuzukiHomeScreen.kt")
+        transfer shouldContain "DefaultSkinDialog("
+        transfer shouldContain "DefaultSkinTextField("
+        transfer shouldContain "singleLine = false"
+        transfer shouldContain "SelectionContainer"
+        transfer shouldNotContain "OutlinedTextField("
+        transfer shouldNotContain "TextButton("
+        trackingService() shouldContain "DefaultSkinDialog("
+        val triState = readSettingsWidgetSource("TriStateListDialog.kt")
+        triState shouldContain "DefaultSkinDialog("
+        triState shouldContain "State.UNCHECKED -> State.CHECKED"
+        triState shouldContain "State.CHECKED -> State.INVERSED"
+        triState shouldContain "State.INVERSED -> State.UNCHECKED"
+        triState shouldContain "onValueChanged(included, excluded)"
+        triState shouldContain "stateDescription = stateLabel"
+    }
+
+    @Test
+    fun `network consent and backup selection retain explicit confirmation`() {
+        val security = readSettingsSource("SettingsSecurityScreen.kt")
+        security shouldContain "DefaultSkinDialog("
+        security shouldContain "tsuzuki_direct_p2p_confirm_message"
+        security shouldContain "scope.launch { directP2pPreference.set(true) }"
+        val options = readSettingsWidgetSource("PreferenceControlSheet.kt")
+        options shouldContain "enabled: Boolean = true"
+        options shouldContain "enabled = enabled"
+        options shouldContain "role = Role.Checkbox"
     }
 
     @Test
@@ -795,16 +903,941 @@ class DefaultSkinVisualContractTest {
         libraryList shouldNotContain "MangaCover.Book("
     }
 
+    @Test
+    fun `root navigation shows icons and transient contextual labels with accessible tabs`() {
+        val navigation = readSource("components/TsuzukiRootNavigation.kt")
+        navigation shouldContain "animateColorAsState("
+        navigation shouldContain ".widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)"
+        navigation shouldContain "ROOT_NAVIGATION_GROUP_WIDTH = 288"
+        navigation shouldContain "horizontalAlignment = Alignment.CenterHorizontally"
+        navigation shouldContain ".size(width = 58.dp, height = 36.dp)"
+        navigation shouldContain ".background(indicatorColor, DefaultSkinShape.Pill)"
+        navigation shouldContain "targetValue = if (selected) colors.surfaceMuted else Color.Transparent"
+        navigation shouldContain ".selectable(selected = selected, role = Role.Tab, onClick = onClick)"
+        navigation shouldContain ".semantics { contentDescription = label }"
+        navigation shouldContain ".selectableGroup()"
+        navigation shouldContain "if (visible)"
+        navigation shouldContain "Popup("
+        navigation shouldContain "shape = DefaultSkinShape.Pill"
+        navigation shouldContain "Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)"
+        navigation shouldContain "awaitEachGesture"
+        navigation shouldContain "preview.active = target"
+        navigation shouldContain "preview.pointer = change.position"
+        navigation shouldContain "preview.pointer = null"
+        navigation shouldContain "preview.indicatorCenterX()"
+        navigation shouldContain "preview?.tooltipOffsetX(key)"
+        navigation shouldContain "if (movingIndicator) Modifier"
+        navigation shouldContain "preview.select(target)"
+        navigation shouldContain "preview.active = null"
+        navigation shouldContain "NavigationRail("
+        navigation shouldContain "NavigationSuiteScaffoldLayout("
+        navigation shouldContain "consumeWindowInsets(consumedInsets)"
+        navigation shouldContain "state.currentValue == NavigationSuiteScaffoldValue.Hidden"
+        navigation shouldNotContain "labelContent()"
+        navigation shouldNotContain "HorizontalDivider("
+    }
+
+    @Test
+    fun `root contextual headers share geometry without owning search state`() {
+        val shared = readSource("components/DefaultSkinNavigationHeader.kt")
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val library = readSource("library/CanonicalLibraryScreen.kt")
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        shared shouldContain "fun DefaultSkinContextHeader("
+        shared shouldContain "Arrangement.spacedBy(DefaultSkinSpacing.ActionGap)"
+        shared shouldContain "heightIn(min = 48.dp)"
+        search shouldContain "DefaultSkinContextHeader("
+        search shouldContain "shape = DefaultSkinShape.Field"
+        library shouldContain "DefaultSkinContextHeader("
+        library shouldContain "shape = DefaultSkinShape.Field"
+        profile shouldContain "DefaultSkinContextHeader("
+        profile shouldContain "DefaultSkinToolbarAction(onClick = onSettings)"
+        search shouldContain "KeyboardActions(onSearch = { onSearch(query) })"
+        library shouldContain "BackHandler(enabled = query != null) { onQueryChange(null) }"
+    }
+
+    @Test
+    fun `content panels use skin actions without changing exact edition selection`() {
+        val selector = readSource("content/ContentOptionSelectorSheet.kt")
+        val binding = readSource("content/ContentBindingLinkSheet.kt")
+        selector shouldContain "DefaultSkinSheetHeader("
+        selector shouldContain "DefaultSkinListSurface"
+        selector shouldContain "DefaultSkinListActionRow(onClick = onClick, showDivider = showDivider)"
+        selector shouldContain "key = { _, item -> item.option.key }"
+        selector shouldContain "onClick = { onSelect(item) }"
+        selector shouldContain "onClick = onCancel"
+        selector shouldContain "additionalSourcesAction(state, onFindOrAddSource)"
+        selector shouldNotContain "OutlinedButton("
+        binding shouldContain "DefaultSkinSheetHeader("
+        binding shouldContain "onClick = onSearchMore"
+        binding shouldContain "enabled = !state.isConfirming"
+        binding shouldContain "onClick = { onConfirmCandidate(item) }"
+        binding shouldContain "state.remainingSourceCount > 0"
+        binding shouldContain "MR.strings.tsuzuki_content_panel_link_confirm"
+        binding shouldNotContain "TextButton("
+        binding shouldNotContain "ListItem("
+        binding shouldContain "DefaultSkinListSurface"
+        binding shouldContain "onClick = { onSelectAddon(addon.id) }"
+        binding shouldContain "item.candidate.sourceId.toString()"
+        binding shouldContain "candidate.sourceUrl"
+        binding shouldContain "candidate.sourceName + \" · \" + candidate.language"
+    }
+
+    @Test
+    fun `catalog genre subpanel preserves independent scroll and immediate facet updates`() {
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val controls = readSource("components/DefaultSkinPanelControls.kt")
+        filters shouldContain "var showGenres by rememberSaveable"
+        filters shouldContain "val rootScroll = rememberScrollState()"
+        filters shouldContain "val genreScroll = rememberScrollState()"
+        filters shouldContain "var genreQuery by rememberSaveable"
+        filters shouldContain "native.contains(term, ignoreCase = true)"
+        filters shouldContain "label.contains(term, ignoreCase = true)"
+        filters shouldContain "DefaultSkinSelectorChevron()"
+        filters shouldContain "filters.genres - genre"
+        filters shouldContain "remember(showGenres) { Animatable(0.8f) }"
+        filters shouldContain "panelReveal.animateTo(1f, animationSpec = tween(durationMillis = 160))"
+        filters shouldContain ".graphicsLayer { alpha = panelReveal.value }"
+        filters shouldNotContain "AnimatedContent("
+        filters shouldContain "verticalScroll(rootScroll)"
+        filters shouldContain "verticalScroll(genreScroll)"
+        filters shouldContain "onClick = { showGenres = true }"
+        filters shouldContain "{ showGenres = false }"
+        filters shouldContain "onChange(filters.copy(genres = filters.genres.toggled(genre)))"
+        filters shouldContain "onChange(CatalogViewFilters())"
+        filters shouldContain "onClick = onDismiss"
+        controls shouldContain "BackHandler(enabled = onBack != null)"
+        controls shouldContain "DefaultSkinSecondaryHeader(title = title, onBack = onBack, actions = actions)"
+    }
+
+    @Test
+    fun `catalog search expands its existing field without duplicating the filter action`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val field = sourceBlockStartingAt(search, "private fun SearchField(")
+        search shouldContain "if (!searchFocused && filtersAvailable)"
+        search shouldContain "onFocusChange = { searchFocused = it }"
+        field shouldContain ".onFocusChanged { onFocusChange(it.isFocused) }"
+        field shouldContain ".animateContentSize()"
+        field shouldContain "if (focused)"
+        field shouldContain "SearchFilterAction(active = filtersActive, onClick = onShowFilters)"
+        field shouldContain "KeyboardActions(onSearch = { onSearch(query) })"
+        field shouldContain "enabled = query.isNotBlank()"
+        field shouldContain "filled = false"
+        field shouldContain "horizontalArrangement = Arrangement.SpaceBetween"
+        val collapsed = sourceBlockStartingAt(field, "if (!focused)")
+        collapsed shouldContain "R.drawable.ic_search_24dp"
+        val expanded = sourceBlockStartingAt(field, "if (focused)")
+        expanded shouldContain "DefaultSkinToolbarAction(onClick = onClear, filled = false)"
+        expanded shouldContain "SearchFilterAction(active = filtersActive, onClick = onShowFilters)"
+        field shouldContain "if (!focused && query.isNotEmpty())"
+        val searchAction = field.indexOf("onClick = { onSearch(query) }")
+        val filterAction = field.indexOf("SearchFilterAction(active = filtersActive")
+        check(searchAction >= 0 && filterAction > searchAction)
+        field shouldContain "onClick = { onSearch(query) }"
+        field shouldContain "onValueChange = onQueryChange"
+        field shouldNotContain "IconButton(onClick = onClear)"
+        val collapsedClear = sourceBlockStartingAt(field, "if (!focused && query.isNotEmpty())")
+        collapsedClear shouldContain "DefaultSkinToolbarAction(onClick = onClear, filled = false)"
+        val expandedClear = sourceBlockStartingAt(expanded, "if (query.isNotEmpty())")
+        expandedClear shouldContain "DefaultSkinToolbarAction(onClick = onClear, filled = false)"
+        val expandedFilters = sourceBlockStartingAt(expanded, "if (filtersAvailable)")
+        expandedFilters shouldContain "SearchFilterAction(active = filtersActive, onClick = onShowFilters)"
+    }
+
+    @Test
+    fun `recent searches share one surface and retain access to every stored query`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val recent = sourceBlockStartingAt(search, "private fun RecentSearches(")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        recent shouldContain "DefaultSkinListSurface("
+        recent shouldContain "DefaultSkinListActionRow("
+        recent shouldContain "if (expanded) searches else searches.take(3)"
+        recent shouldContain "searches.size > 3"
+        recent shouldContain "onClick = { onSearch(search) }"
+        recent shouldContain "onClick = { expanded = !expanded }"
+        recent shouldContain "DefaultSkinToolbarAction(onClick = onClear)"
+        recent shouldNotContain "LazyRow("
+        surfaces shouldContain ".heightIn(min = 48.dp)"
+        surfaces shouldContain ".clickable(enabled = enabled, role = Role.Button, onClick = onClick)"
+    }
+
+    @Test
+    fun `recent search feedback waits for confirmed empty history`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        search shouldContain "snackbarHost = { DefaultSkinFeedbackHost(feedbackHostState) }"
+        search shouldContain "is SearchState.Discover -> state.recentSearches.isEmpty()"
+        search shouldContain "is SearchState.NeedsIntegration -> state.recentSearches.isEmpty()"
+        search shouldContain "if (awaitingRecentClear && recentClearConfirmed)"
+        search shouldContain "feedbackHostState.showSnackbar(recentClearedMessage)"
+        search shouldContain "feedbackHostState.currentSnackbarData?.dismiss()"
+        search shouldContain "cancelRecentClearFeedback()"
+        search shouldContain "awaitingRecentClear = true"
+        search shouldContain "onClearRecent()"
+        surfaces shouldContain "fun DefaultSkinFeedbackHost("
+        surfaces shouldContain "SnackbarHost("
+        surfaces shouldContain "snackbarData = data"
+    }
+
+    @Test
+    fun `canonical chapter adoption keeps explicit consent and skin dialogs`() {
+        val source = readFirst(
+            Path.of("src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/detail/CanonicalTitleScreen.kt"),
+            Path.of("app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/detail/CanonicalTitleScreen.kt"),
+        )
+        source shouldContain "DefaultSkinDialog("
+        source shouldNotContain "AlertDialog("
+        source shouldContain "enabled = !adoptionState.importingEpub"
+        source shouldContain "adoptionModel.preview(scope, selectedCandidates.sorted())"
+        source shouldContain "PreviewUserAdoptedInventory.MAX_SELECTION"
+        source shouldContain "remember(ready.fingerprint)"
+        source shouldContain "enabled = acknowledged && !adoptionState.adopting"
+        source shouldContain "adoptionModel.confirm(canonicalTitleId)"
+        source shouldContain "unit.provenance.exactRevision"
+        source shouldContain "loaded?.title?.displayTitle ?: canonicalTitleId"
+        source shouldContain "MR.strings.tsuzuki_adoption_skin_notice"
+        source shouldContain "Modifier.defaultSkinValuePill(defaultSkinColors().surfaceMuted)"
+        source shouldContain "MR.strings.tsuzuki_adoption_skin_ack"
+        source shouldContain "MR.strings.tsuzuki_adoption_skin_failure_body"
+        source shouldContain "page.nextCursor != null"
+    }
+
+    @Test
+    fun `navigation rows omit decorative arrows while retaining functional controls`() {
+        val settings = readSettingsComponentSource("SettingsPresentation.kt")
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val header = readSource("components/DefaultSkinNavigationHeader.kt")
+        settings shouldContain "showChevron: Boolean = false"
+        settings shouldContain ".clickable(role = Role.Button, onClick = onClick)"
+        builder shouldNotContain "DefaultSkinChevron()"
+        builder shouldContain "DefaultSkinSelectorChevron()"
+        builder shouldContain "onClick = onAdvanced"
+        filters shouldNotContain "DefaultSkinChevron()"
+        filters shouldContain "onClick = { showGenres = true }"
+        trackingService() shouldNotContain "DefaultSkinChevron()"
+        readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt") shouldNotContain
+            "MaterialSymbols.AutoMirroredRounded.ArrowRight"
+        header shouldContain "MaterialSymbols.AutoMirroredRounded.ArrowBack"
+        header shouldContain "fun DefaultSkinSortDirectionAction("
+    }
+
+    @Test
+    fun `sync choices remain explicit and equally weighted in the default skin`() {
+        val sync = readSettingsSource("SettingsTsuzukiSyncScreen.kt")
+        val conflicts = readSource("sync/SyncConflictResolutionScreen.kt")
+        sync shouldContain "SettingsPageHeader("
+        sync shouldContain "DateFormat.getDateTimeInstance().format(Date(it))"
+        sync shouldContain "onClick = screenModel::syncNow"
+        sync shouldContain "onClick = screenModel::refreshDiagnostics"
+        conflicts shouldContain "SyncConflictSide("
+        conflicts shouldContain "onResolve(stored, SyncConflictResolutionChoice.KEEP_LOCAL)"
+        conflicts shouldContain "onResolve(stored, SyncConflictResolutionChoice.KEEP_REMOTE)"
+        conflicts shouldContain "enabled = resolvingConflictKey == null"
+        conflicts shouldContain "is SyncConflictValue.Present -> value.toString()"
+        conflicts shouldNotContain "DefaultSkinPrimaryButton("
+        conflicts shouldNotContain "OutlinedButton("
+    }
+
+    @Test
+    fun `quick collection builder follows identity source sort filters and preview order`() {
+        val source = readSource("collections/ListBuilderScreen.kt")
+            .substringAfter("private fun QuickListBuilder(")
+            .substringBefore("private fun ListBuilderPreviewSection(")
+        val sections = listOf("basic", "source", "sort", "quick_filters", "advanced", "active_filters", "preview")
+            .map { source.indexOf("item(key = \"$it\")") }
+        sections.all { it >= 0 } shouldBe true
+        sections shouldBe sections.sorted()
+        source shouldContain "MR.strings.tsuzuki_list_builder_group_identity"
+        source shouldContain "key(capability.id)"
+        source shouldContain "onSelect = onProviderSelect"
+        source shouldContain "onClick = onAdvanced"
+        source shouldContain "if (!editor.filtersEditable)"
+        source shouldNotContain "DefaultSkinChevron()"
+    }
+
+    @Test
+    fun `Home shows an empty message only after discovery completes and all modules are absent`() {
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        home shouldContain "if (!state.isLoading && heroes.isEmpty() && !previousModuleExists)"
+        home shouldContain "item(key = \"home_empty\")"
+        home shouldContain "MR.strings.tsuzuki_home_empty_title"
+        home shouldContain "MR.strings.tsuzuki_home_empty_description"
+        home shouldContain "MR.strings.tsuzuki_home_action_discover"
+        home shouldContain "MR.strings.tsuzuki_home_action_create_collection"
+        home shouldContain "onClick = discover"
+        home shouldContain "onClick = create"
+        val collections = readSource("collections/CollectionsScreen.kt")
+        collections shouldContain "rememberSaveable { mutableStateOf(initialCreateCollection) }"
+        collections shouldContain "if (readyState != null && initialCreatePending)"
+        collections shouldContain "editor = EditorDialog.CreateCollection"
+        collections shouldContain "initialCreatePending = false"
+    }
+
+    @Test
+    fun `folder filters distinguish loaded page misses and preserve pagination`() {
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        browse shouldContain "val filtered = filters.active || query.isNotBlank()"
+        browse shouldContain "MR.strings.tsuzuki_browse_filtered_page_empty"
+        browse shouldContain "MR.strings.tsuzuki_browse_filtered_empty"
+        browse shouldContain "onClick = onClearView"
+        browse shouldContain "filters = CatalogViewFilters()"
+        browse shouldContain "if (content.nextCursor != null)"
+        browse shouldContain "onClick = onLoadMore"
+        browse shouldContain "content.items.filter { filters.matches(it, query) }"
+    }
+
+    @Test
+    fun `diagnostic and database deletion require explicit canonical confirmation`() {
+        val logs = readSettingsSource("SettingsTsuzukiLogsScreen.kt")
+        val database = readSettingsSource("advanced/ClearDatabaseScreen.kt")
+        logs shouldContain "if (showClearConfirmation)"
+        logs shouldContain "DefaultSkinDialog("
+        logs shouldContain "crashLogUtil.clearLogs()"
+        logs shouldContain "MR.strings.tsuzuki_logs_clear_confirm_message"
+        logs shouldNotContain "AlertDialog("
+        database shouldContain "if (s.showConfirmation)"
+        database shouldContain "DefaultSkinDialog("
+        database shouldContain "SettingsPageHeader("
+        database shouldContain "DefaultSkinToolbarAction(onClick = viewModel::selectAll)"
+        database shouldContain "DefaultSkinToolbarAction(onClick = viewModel::invertSelection)"
+        database shouldContain "enabled = s.selection.isNotEmpty()"
+        database shouldContain "onClick = viewModel::showConfirmation"
+        database shouldContain "SettingsPreferenceSwitchIndicator(checked = keepReadManga, enabled = true)"
+        database shouldContain "PreferenceCheckboxIndicator(selected = isSelected, enabled = true)"
+        database shouldContain "role = Role.Switch"
+        database shouldContain "role = Role.Checkbox"
+        database shouldContain "items(s.items, key = { it.id })"
+        database shouldNotContain "LazyColumnWithAction("
+        database shouldNotContain "AppBar("
+        database shouldContain "mutableStateOf(true)"
+        database shouldContain "MR.strings.clear_database_history_warning"
+        database shouldContain "viewModel.removeMangaBySourceId(keepReadManga)"
+        database shouldContain "onClick = viewModel::hideConfirmation"
+        database shouldNotContain "AlertDialog("
+    }
+
+    @Test
+    fun `diagnostics preserve raw technical output with canonical copy controls`() {
+        val worker = readSettingsSource("debug/WorkerInfoScreen.kt")
+        val schema = readSettingsSource("debug/BackupSchemaScreen.kt")
+        listOf(worker, schema).forEach { source ->
+            source shouldContain "SettingsPageHeader("
+            source shouldContain "DefaultSkinToolbarAction("
+            source shouldContain "MR.strings.action_copy_to_clipboard"
+            source shouldContain "FontFamily.Monospace"
+            source shouldContain "softWrap = false"
+            source shouldNotContain "AppBar("
+        }
+        worker shouldContain "context.copyToClipboard(TITLE, enqueued + finished + running)"
+        worker shouldContain "WorkQuery.fromStates(WorkInfo.State.RUNNING)"
+        schema shouldContain "context.copyToClipboard(TITLE, schema)"
+        schema shouldContain "ProtoBufSchemaGenerator.generateSchemaText(Backup.serializer().descriptor)"
+    }
+
+    @Test
+    fun `filter actions distinguish applied filters without changing their callbacks`() {
+        val toolbar = readSource("components/DefaultSkinNavigationHeader.kt")
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        toolbar shouldContain "emphasized: Boolean = false"
+        toolbar shouldContain "emphasized && enabled -> colors.accent"
+        toolbar shouldContain "!filled -> Color.Transparent"
+        toolbar shouldContain "modifier.size(48.dp)"
+        toolbar shouldContain "semantics { stateDescription = description }"
+        toolbar shouldContain "MR.strings.tsuzuki_filter_state_active"
+        toolbar shouldContain "MR.strings.tsuzuki_filter_state_inactive"
+        val filter = sourceBlockStartingAt(search, "private fun SearchFilterAction(")
+        filter shouldContain "onClick = onClick"
+        filter shouldContain "emphasized = active"
+        filter shouldContain "Modifier.defaultSkinFilterState(active)"
+        filter shouldContain "tint = if (active) colors.onAccent else colors.foreground"
+        browse shouldContain "onClick = { showFilters = true }"
+        browse shouldContain "emphasized = filters.active"
+        browse shouldContain "Modifier.defaultSkinFilterState(filters.active)"
+        browse shouldContain "tint = if (filters.active) colors.onAccent else colors.foreground"
+    }
+
+    @Test
+    fun `profile identity never exposes email and home folders use real available data`() {
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        profile shouldContain "displayName = snapshot?.displayName"
+        profile shouldContain "displayName?.takeIf(String::isNotBlank)"
+        profile shouldContain "MR.strings.tsuzuki_profile_skin_account"
+        profile shouldNotContain "account.account.email"
+        profile shouldNotContain "text = account.email"
+        profile shouldContain "snapshot.reading.currentlyReading"
+        profile shouldContain "snapshot.reading.pagesRead?.let"
+        profile shouldContain "onClick = onAccount"
+        home shouldContain "text = folder.title"
+        home shouldContain "onClick = { onFolder(folder.folderId) }"
+        home shouldContain "MaterialSymbols.Rounded.Folder"
+        home shouldContain "DefaultSkinContinueReadingCard("
+    }
+
+    @Test
+    fun `editorial details group facts and expand tags without discarding them`() {
+        val hero = readSource("detail/CanonicalDetailsHero.kt")
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        val editorial = hero.substringAfter("internal fun DetailsEditorial(")
+        editorial shouldContain "tags.take(EDITORIAL_TAG_PREVIEW_LIMIT)"
+        editorial shouldContain "if (tagsExpanded) tags else"
+        editorial shouldContain "onClick = { tagsExpanded = !tagsExpanded }"
+        editorial shouldContain "state.tags.map(String::trim)"
+        editorial shouldContain "publication.forEachIndexed"
+        editorial shouldContain "DefaultSkinCard"
+        editorial shouldContain "EditorialTags("
+        editorial shouldContain "FlowRow("
+        val modes = details.substringAfter("private fun DetailsModes(").substringBefore("private fun DetailsToolbar(")
+        modes shouldContain "DefaultSkinPanelTabs("
+        modes shouldContain "CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS"
+        modes shouldNotContain "HorizontalDivider("
+    }
+
+    @Test
+    fun `submitted search uses vertical results while discovery retains compact artwork`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val results = search.substringAfter("private fun LazyListScope.catalogItems(")
+            .substringBefore("internal fun SearchCompactCard(")
+        results shouldContain "groups.forEach"
+        results shouldContain "items = groupedItems"
+        results shouldContain "SearchResultRow("
+        results shouldContain "item.preferredDisplayTitle()"
+        results shouldContain "defaultSkinSearchHighlight(title, highlightQuery)"
+        results shouldContain "SearchCompactRatings("
+        results shouldNotContain "LazyRow("
+        search shouldContain "resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }"
+        search shouldContain "onClick = { selectedFormat = null }"
+        search shouldContain "SearchCompactCard(item = item, onClick = { onResultClick(item) })"
+        search shouldContain "filters.matches(it)"
+    }
+
+    @Test
+    fun `collection folders and list tabs preserve hierarchy and real list identity`() {
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        browse shouldContain "onClick = { onFolder(folder.folderId) }"
+        browse shouldContain "onEdit = onEditFolder?.let { edit -> { edit(folder.folderId) } }"
+        browse shouldContain "BrowseFolderDirectory(state.folder.childFolders, onChildFolder)"
+        browse shouldContain "BrowseFolderDirectory(state.collection.folders, onFolder, onEditFolder)"
+        val admin = readSource("collections/CollectionsScreen.kt")
+        admin shouldContain "it.collection.id == target.collectionId && it.collection.origin == CollectionOrigin.USER"
+        admin shouldContain "it.folder.id == directEditor.folderId"
+        admin shouldContain "onClose = closeEditor"
+        browse shouldContain "state.collection.folders.size"
+        val directory = sourceBlockStartingAt(browse, "private fun BrowseFolderDirectory(")
+        directory shouldContain "HorizontalDivider("
+        directory shouldContain "key(folder.folderId)"
+        browse shouldContain "if (!direct && state.folder.childFolders.isNotEmpty())"
+        browse shouldContain "enabledLists.size in 2..3"
+        browse shouldContain "DefaultSkinPanelTabs("
+        browse shouldContain "onSelectList(enabledLists[index].id)"
+        browse shouldContain "items(enabledLists, key = { it.id })"
+        browse shouldContain "onSelectList(list.id)"
+        browse shouldContain "GridCells.Fixed(defaultSkinWorkGridColumnCount(maxWidth))"
+        browse shouldContain "if (content.nextCursor != null)"
+    }
+
+    @Test
+    fun `contextual chapters use compact rows and preserve canonical progress and actions`() {
+        val source = readSource("detail/CanonicalDetailsChapterComponents.kt")
+        val preview = source.substringAfter("internal fun ContextualChapterRail(")
+            .substringBefore("internal fun DetailsChapterRow(")
+        preview shouldContain "contextualChapters(state.chapters, state.activeChapterId)"
+        preview shouldContain "DefaultSkinListSurface("
+        preview shouldContain "onClick = { onOpen(item.chapter.id) }"
+        preview shouldContain "stateDescription = description"
+        preview shouldContain "CanonicalChapterProgressState.READ"
+        preview shouldContain "MR.strings.tsuzuki_details_partial"
+        preview shouldContain "onClick = onAll"
+        preview shouldContain "onClick = onProviders"
+        preview shouldNotContain "LazyRow("
+        val row = sourceBlockStartingAt(source, "internal fun DetailsChapterRow(")
+        row shouldContain "heightIn(min = 56.dp)"
+        row shouldContain "padding(horizontal = 12.dp, vertical = 8.dp)"
+        row shouldContain "CanonicalChapterConfirmation.CONFLICTED"
+        row shouldContain "PartialChapterMarker()"
+        source shouldContain "enabled = !item.downloaded && !downloading"
+        source shouldContain "onClick = { onDownload(item.chapter.id) }"
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        details shouldContain "if (onSources != null || onInventory != null)"
+        details shouldContain "MR.strings.tsuzuki_editorial_skin_advanced"
+        details shouldContain "state.metadataSources.forEachIndexed"
+    }
+
+    @Test
+    fun `inventory groups source evidence without changing provenance or review gating`() {
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        details shouldContain "InventorySourceCard(source, onReviewCandidates)"
+        val card = details.substringAfter("private fun InventorySourceCard(")
+            .substringBefore("@Composable")
+        card shouldContain "DefaultSkinCard("
+        card shouldContain "source.scope.externalWorkId"
+        card shouldContain "source.scope.editionIdentityVerified"
+        card shouldContain "source.latestAttemptOutcomes"
+        card shouldContain "source.numberedReleaseCandidates.forEach"
+        card shouldContain "source.declaredTotals.sorted()"
+        card shouldContain "source.candidateObservations > 0"
+        card shouldContain "!source.scope.editionKey.isNullOrBlank()"
+        card shouldContain "!source.scope.language.isNullOrBlank()"
+        card shouldContain "onClick = { onReviewCandidates(source) }"
+    }
+
+    @Test
+    fun `profile tracking summary uses only observed connected services`() {
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val summary = profile.substringAfter("private fun TrackingSummary(")
+        summary shouldContain "trackers.filter { it.isLoggedIn }"
+        summary shouldContain "connectedTrackers.forEach"
+        summary shouldContain "text = tracker.name"
+        summary shouldContain "connectedTrackers.size"
+        summary shouldContain "trackers.size"
+        summary shouldContain "onClick = onClick"
+        summary shouldNotContain "connectedNames"
+    }
+
+    @Test
+    fun `content grids preserve display identity and do not invent publication years`() {
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        val grid = browse.substringAfter("private fun CatalogGridItem(").substringBefore("private fun BrowseLoading(")
+        grid shouldContain "val title = item.preferredDisplayTitle()"
+        grid shouldContain "contentDescription = title"
+        grid shouldContain "metadataStartYear(item.startDate)?.let"
+        grid shouldNotContain "metadataStartYear(item.startDate).orEmpty()"
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        search shouldContain "resultGroups.isNotEmpty() && selectedFormat != null && effectiveFormat == null"
+        search shouldContain "selectedFormat = null"
+    }
+
+    @Test
+    fun `home and profile share reading checkpoint visuals without losing callbacks`() {
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val card = readSource("components/DefaultSkinContinueReadingCard.kt")
+        home shouldContain "DefaultSkinContinueReadingCard("
+        home shouldContain "onLoadEvent = { trace.recordArtworkLoad(it) }"
+        profile shouldContain "DefaultSkinContinueReadingCard("
+        profile shouldContain "stateDescription = accessibilityPosition"
+        profile shouldContain "onClick = { onContinueReading(item) }"
+        card shouldContain "onClick = onClick"
+        card shouldContain "onLoadEvent = onLoadEvent"
+        card shouldContain "fallbackData = listOf(item.sourceCover, item.sourceCover?.url)"
+        card shouldContain "if (item.lastPageRead > 0)"
+        card shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+    }
+
+    @Test
+    fun `genre presentation shares the existing taxonomy without mutating native facets`() {
+        val labels = readSource("components/DefaultSkinGenreLabels.kt")
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val editorial = readSource("detail/CanonicalDetailsHero.kt")
+        labels shouldContain "genreTaxonomyResources"
+        labels shouldContain "MR.strings.tsuzuki_list_builder_value_action"
+        labels shouldContain "return resource?.let { stringResource(it) } ?: label"
+        builder shouldContain "if (field == QueryField.GENRE) return localizedGenreLabel(label)"
+        builder shouldContain "native to stringResource(resource)"
+        filters shouldContain "text = localizedGenreLabel(genre)"
+        filters shouldContain "selected = genre in filters.genres"
+        filters shouldContain "filters.genres.toggled(genre)"
+        filters shouldContain "item.genres.any { it.trim() in genres }"
+        editorial shouldContain "genres.map { localizedGenreLabel(it) }"
+    }
+
+    @Test
+    fun `search format labels share the filter locale and segmented preferences expose the correct role`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        val controls = readSource("components/DefaultSkinPanelControls.kt")
+        search shouldContain "catalogViewFormatLabel(format)"
+        search shouldContain "catalogViewFormatLabel(item.format)"
+        search shouldNotContain "private fun CatalogItemFormat.displayName()"
+        filters shouldContain "internal fun catalogViewFormatLabel"
+        filters shouldContain "MR.strings.tsuzuki_search_other_formats"
+        controls shouldContain "selectionRole: Role = Role.Tab"
+        controls shouldContain "role = selectionRole"
+    }
+
+    @Test
+    fun `first access density keeps ordinary cards borderless and explicit selections outlined`() {
+        val primitives = readSource("components/DefaultSkinPrimitives.kt")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val title = sourceBlockStartingAt(primitives, "fun DefaultSkinPageTitle(")
+        val card = sourceBlockStartingAt(primitives, "fun DefaultSkinCard(")
+        val surface = surfaces.substringAfter("internal fun DefaultSkinCardSurface(")
+            .substringBefore("internal fun DefaultSkinContextMenu(")
+        DefaultSkinSpacing.Section shouldBe 24.dp
+        DefaultSkinSpacing.Group shouldBe 12.dp
+        title shouldContain "fontSize = 28.sp"
+        title shouldContain "FontWeight.SemiBold"
+        title shouldNotContain "typography.displaySmall"
+        card shouldContain "outlineAlpha = if (selected) 1f else null"
+        surface shouldContain "outlineAlpha: Float? = if (selected) 1f else null"
+        surface shouldContain "color = if (selected) colors.surfaceMuted else colors.surface"
+        surface shouldContain "border = outlineAlpha?.let"
+        val field = sourceBlockStartingAt(primitives, "fun DefaultSkinFormField(")
+        field shouldContain "if (focused || error != null) 2.dp else 1.dp"
+        field shouldContain "error != null -> errorColor"
+    }
+
+    @Test
+    fun `compact buttons and fields retain touch targets focus and explicit hero sizing`() {
+        val primitives = readSource("components/DefaultSkinPrimitives.kt")
+        val primary = sourceBlockStartingAt(primitives, "fun DefaultSkinPrimaryButton(")
+        val secondary = sourceBlockStartingAt(primitives, "fun DefaultSkinSecondaryButton(")
+        val textField = sourceBlockStartingAt(primitives, "fun DefaultSkinTextField(")
+        val formField = sourceBlockStartingAt(primitives, "fun DefaultSkinFormField(")
+        val hero = readSource("detail/CanonicalDetailsHero.kt")
+        // Inspect signatures separately because the helper extracts function bodies.
+        primitives shouldContain "minimumHeight: Dp = 48.dp"
+        primary shouldContain "modifier.heightIn(min = minimumHeight)"
+        secondary shouldContain ".heightIn(min = if (compact) 48.dp else 52.dp)"
+        secondary shouldContain "border = if (compact) null else BorderStroke"
+        secondary shouldContain "clickable(enabled = enabled, role = Role.Button, onClick = onClick)"
+        textField shouldContain ".heightIn(min = 48.dp)"
+        textField shouldContain "errorMessage != null -> errorColor"
+        formField shouldContain ".heightIn(min = 48.dp)"
+        formField shouldContain "modifier = Modifier.size(48.dp)"
+        formField shouldContain "onFocusChanged"
+        hero shouldContain "minimumHeight = 52.dp"
+        hero shouldContain "compact = false"
+    }
+
+    @Test
+    fun `circular toolbar surfaces shrink independently from accessible targets`() {
+        val toolbar = readSource("components/DefaultSkinNavigationHeader.kt")
+        val action = sourceBlockStartingAt(toolbar, "internal fun DefaultSkinToolbarAction(")
+        val sort = sourceBlockStartingAt(toolbar, "internal fun DefaultSkinSortDirectionAction(")
+        toolbar shouldContain "compact: Boolean = true"
+        action shouldContain "modifier.size(48.dp)"
+        action shouldContain "if (compact) 20.dp else 24.dp"
+        action shouldContain "onClick = onClick"
+        action shouldContain "enabled = enabled"
+        sort shouldContain ".size(48.dp)"
+        sort shouldContain "radius = 20.dp.toPx()"
+        sort shouldContain "role = Role.RadioButton"
+    }
+
+    @Test
+    fun `compact panel tabs preserve accessible selection and allow legacy geometry`() {
+        val controls = readSource("components/DefaultSkinPanelControls.kt")
+        val tabs = sourceBlockStartingAt(controls, "internal fun DefaultSkinPanelTabs(")
+        controls shouldContain "compact: Boolean = true"
+        tabs shouldContain "vertical = if (compact) 4.dp else 8.dp"
+        tabs shouldContain ".padding(if (compact) 2.dp else 4.dp)"
+        tabs shouldContain ".heightIn(min = 48.dp)"
+        tabs shouldContain ".selectableGroup()"
+        tabs shouldContain "role = selectionRole"
+        tabs shouldContain "enabled = enabled"
+        tabs shouldContain "onClick = { onSelect(index) }"
+    }
+
+    @Test
+    fun `secondary headers and anchored menus use compact geometry without changing actions`() {
+        val navigation = readSource("components/DefaultSkinNavigationHeader.kt")
+        val header = sourceBlockStartingAt(navigation, "internal fun DefaultSkinSecondaryHeader(")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val menu = sourceBlockStartingAt(surfaces, "internal fun DefaultSkinContextMenu(")
+        header shouldContain ".heightIn(min = 48.dp)"
+        header shouldContain "fontSize = 22.sp, lineHeight = 28.sp"
+        header shouldContain "centeredHeaderTitleWidth(width, side)"
+        header shouldContain "maxLines = 2"
+        header shouldContain "DefaultSkinToolbarAction(onClick = onBack)"
+        menu shouldContain "offset = DpOffset(0.dp, if (compact) 4.dp else 16.dp)"
+        menu shouldContain "onDismissRequest = onDismissRequest"
+        menu shouldContain "content = content"
+        menu shouldContain "colors.outline.copy(alpha = if (compact) 0.6f else 1f)"
+    }
+
+    @Test
+    fun `modal and sheet titles share explicit readable typography`() {
+        val sheet = readSource("components/DefaultSkinSheet.kt")
+        val heading = sourceBlockStartingAt(sheet, "internal fun DefaultSkinSheetHeader(")
+        val dialog = readSource("components/DefaultSkinDialog.kt")
+        heading shouldContain "fontSize = 22.sp, lineHeight = 28.sp"
+        heading shouldContain "modifier = Modifier.weight(1f)"
+        heading shouldContain "actions()"
+        dialog shouldContain "DefaultSkinSheetHeader(title, actions = titleActions)"
+        dialog shouldContain "onDismissRequest = onDismissRequest"
+        dialog shouldContain "confirmButton = confirmButton"
+        dialog shouldContain "dismissButton = dismissButton"
+    }
+
+    @Test
+    fun `entry actions share widths and recovery retains a separate accessible target`() {
+        val source = readSource("entry/TsuzukiEntryScreen.kt")
+        val welcome = sourceBlockStartingAt(source, "private fun WelcomeContent(")
+        val auth = sourceBlockStartingAt(source, "private fun AuthContent(")
+        welcome shouldContain "DefaultSkinSpacing.PageHorizontal"
+        welcome shouldContain "DefaultSkinPrimaryButton("
+        welcome shouldContain "DefaultSkinSecondaryButton("
+        welcome shouldContain "DefaultSkinTextAction("
+        welcome shouldContain "onClick = onGuest"
+        welcome shouldContain "onClick = onCreateAccount"
+        welcome shouldContain "onClick = onSignIn"
+        welcome.split("modifier = Modifier.fillMaxWidth(),").size shouldBe 4
+        auth shouldContain "Spacer(Modifier.height(8.dp))"
+        auth shouldContain "onClick = onForgotPassword"
+        auth shouldContain "enabled = !state.isWorking"
+    }
+
+    @Test
+    fun `catalog filters hide unavailable facets while retaining reset for active filters`() {
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val filters = readSource("components/CatalogViewFilters.kt")
+        search shouldContain "catalogViewFiltersAvailable(filterItems, filters)"
+        search shouldContain "if (!searchFocused && filtersAvailable)"
+        search shouldContain "if (showFilters && filtersAvailable)"
+        search shouldContain "if (!filtersAvailable) showFilters = false"
+        search shouldContain "if (filtersAvailable)"
+        filters shouldContain "filters.active || items.any"
+        filters shouldContain "it.format != CatalogItemFormat.UNKNOWN"
+        filters shouldContain "it.status != CatalogItemStatus.UNKNOWN"
+        filters shouldContain "if (formats.isNotEmpty())"
+        filters shouldContain "if (statuses.isNotEmpty())"
+        filters shouldContain "if (genres.isNotEmpty())"
+        filters shouldContain "onChange(CatalogViewFilters())"
+    }
+
+    @Test
+    fun `profile identity and metrics are compact without inventing activity`() {
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        val identity = sourceBlockStartingAt(profile, "private fun IdentityHeader(")
+        val statistics = sourceBlockStartingAt(profile, "private fun ProfileStatistics(")
+        val tracking = sourceBlockStartingAt(profile, "private fun TrackingSummary(")
+        identity shouldContain ".size(56.dp)"
+        identity shouldContain "Modifier.size(28.dp)"
+        identity shouldContain "Modifier.weight(1f)"
+        identity shouldContain "AccountState.EmailConfirmationRequired"
+        identity shouldContain "onClick = onAccount"
+        statistics shouldContain "BoxWithConstraints("
+        statistics shouldContain "LocalDensity.current.fontScale"
+        statistics shouldContain "metrics.size == 3"
+        statistics shouldContain "metrics.chunked(columnCount)"
+        statistics shouldContain "snapshot.reading.pagesRead?.let"
+        statistics shouldNotContain "Box(Modifier.weight(1f))"
+        statistics shouldNotContain "colors.surfaceMuted"
+        tracking shouldContain "DefaultSkinTextAction("
+        tracking shouldContain "text = statusSummary"
+        tracking shouldContain "MR.plurals.tsuzuki_profile_connected_count"
+        tracking shouldContain "MR.plurals.tsuzuki_profile_registered_count"
+        tracking shouldContain "trackerManager.get(tracker.id)"
+        tracking shouldContain "painterResource(service.getLogo())"
+        tracking shouldNotContain "defaultSkinValuePill("
+    }
+
+    @Test
+    fun `integration rows are compact and preserve actual configuration and connection state`() {
+        val source = readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt")
+        val row = sourceBlockStartingAt(source, "internal fun IntegrationSettingRow(")
+        val toggle = sourceBlockStartingAt(source, "internal fun IntegrationToggleRow(")
+        val credentials = sourceBlockStartingAt(source, "private fun MalClientIdConfiguration(")
+        row shouldContain ".heightIn(min = 56.dp)"
+        row shouldContain "Modifier.size(36.dp)"
+        row shouldContain "IntegrationBrandIcon(providerId = item.id.value, size = 32.dp)"
+        row shouldContain "TrackLogoIcon(tracker)"
+        row shouldContain "tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)"
+        row shouldNotContain ".defaultSkinValuePill("
+        row shouldNotContain "MR.strings.tsuzuki_mal_client_id_required"
+        credentials shouldContain "if (savedClientId.isBlank())"
+        credentials shouldContain "MR.strings.tsuzuki_mal_client_id_required"
+        toggle shouldContain ".heightIn(min = 56.dp)"
+        toggle shouldContain "onCheckedChange = onCheckedChange"
+    }
+
+    @Test
+    fun `legacy tracking dialogs share skin while preserving secure fields and all service behaviors`() {
+        val tracking = readSettingsSource("SettingsTrackingScreen.kt")
+        tracking.split("DefaultSkinDialog(").size shouldBe 3
+        tracking shouldNotContain "AlertDialog("
+        tracking shouldContain "DefaultSkinPrimaryButton("
+        tracking shouldContain "DefaultSkinSecondaryButton("
+        tracking shouldContain "OutlinedSecureTextField("
+        tracking shouldContain "contentType = ContentType.Password"
+        tracking shouldContain "tokenOnly = true"
+        tracking shouldContain "trackPreferences.autoUpdateTrack"
+        tracking shouldContain "trackPreferences.autoUpdateTrackOnMarkRead"
+        tracking shouldContain "enhancedTrackers.first"
+        tracking shouldContain "tracker.login(username, password)"
+        tracking shouldContain "refreshForLegacyTracker(tracker.id)"
+        tracking shouldContain "clearForLegacyTracker(tracker.id)"
+        tracking shouldContain "containerColor = MaterialTheme.colorScheme.error"
+    }
+
+    @Test
+    fun `collections empty state offers existing editor and cards keep real counts without default borders`() {
+        val collections = readSource("collections/CollectionsScreen.kt")
+        val ready = sourceBlockStartingAt(collections, "private fun CollectionsReadyContent(")
+        val card = sourceBlockStartingAt(collections, "private fun CollectionCard(")
+        val admin = readSource("collections/CollectionsAdminPresentation.kt")
+        ready shouldContain "if (collections.isEmpty())"
+        ready shouldContain "MR.strings.tsuzuki_collections_empty"
+        ready shouldContain "onClick = { onEdit(EditorDialog.CreateCollection) }"
+        ready shouldContain "CollectionsAction.ReorderCollections(displayedOrder)"
+        card shouldContain "CollectionStackIcon"
+        ready shouldContain "rememberReorderableLazyGridState(gridState)"
+        ready shouldContain "rememberReorderableLazyListState(lazyListState)"
+        ready shouldContain "GridCells.Adaptive(minSize = 148.dp)"
+        collections shouldContain "onLayoutChange(!showGrid)"
+        card shouldContain "if (grid)"
+        card shouldContain "graph.folders.size"
+        card shouldContain "onClick = onOpen"
+        admin shouldContain "outlineAlpha = if (isDragging) 1f else null"
+        admin shouldContain "shadowElevation = if (isDragging) 5.dp else 0.dp"
+    }
+
+    @Test
+    fun `list layout choices retain three modes and accessible selection in one compact rail`() {
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val display = sourceBlockStartingAt(builder, "private fun ListBuilderDisplayCards(")
+        display shouldContain ".selectableGroup()"
+        display shouldContain ".heightIn(min = 48.dp)"
+        display shouldContain "role = Role.RadioButton"
+        display shouldContain "selected = isSelected"
+        display shouldContain "onClick = { if (!isSelected) onSelected(value) }"
+        display shouldContain "Modifier.clearAndSetSemantics {}"
+        display shouldNotContain "BorderStroke("
+        builder shouldContain "selectedValue = editor.layoutType"
+        builder shouldContain "editor.copy(layoutType = option.takeUnless"
+    }
+
+    @Test
+    fun `builder lookup and selectors compact geometry preserves capability driven selection`() {
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val lookup = sourceBlockStartingAt(builder, "private fun RemoteLookupFilterSheet(")
+        val polarity = sourceBlockStartingAt(builder, "private fun FilterPolarityButton(")
+        val selector = sourceBlockStartingAt(builder, "private fun BuilderSelectorField(")
+        lookup shouldContain "MaterialSymbols.Rounded.Search"
+        lookup shouldContain "onStateChange(state.search(it))"
+        lookup shouldContain "capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE"
+        lookup shouldContain "state.selectValue(option.value, selection, capability)"
+        lookup shouldContain "onClick = onApply"
+        lookup shouldContain "state.clearDraft()"
+        lookup shouldContain "val resultsState = key(nativeQuery) { rememberLazyListState() }"
+        lookup shouldContain ".clipToBounds()"
+        lookup shouldContain "state = resultsState"
+        lookup shouldContain "contentPadding = PaddingValues(vertical = 4.dp)"
+        polarity shouldContain "Modifier.size(48.dp)"
+        polarity shouldContain "Modifier.size(36.dp)"
+        polarity shouldContain "role = Role.Checkbox"
+        polarity shouldContain "contentDescription = label"
+        selector shouldContain "enabled = enabled, role = Role.Button, onClick = onClick"
+        selector shouldContain "DefaultSkinSelectorChevron()"
+    }
+
+    @Test
+    fun `numeric filter sheet uses compact header actions without bypassing draft validation`() {
+        val builder = readSource("collections/ListBuilderScreen.kt")
+        val numeric = sourceBlockStartingAt(builder, "private fun NumericFilterControl(")
+        numeric shouldContain "capability.validNumericDraft(minimum, maximum, decimal)"
+        numeric shouldContain "if (valid)"
+        numeric shouldContain "capability.rangeExpression(minimum, maximum, decimal)"
+        numeric shouldContain "DefaultSkinToolbarAction(onClick = applyDraft, enabled = valid)"
+        numeric shouldContain "enabled = minimum.isNotBlank() || maximum.isNotBlank()"
+        numeric shouldContain "FlowRow("
+        numeric shouldContain "onDismissRequest = { expanded = false }"
+        numeric shouldContain "if (canMin)"
+        numeric shouldContain "if (canMax)"
+        numeric shouldNotContain "DefaultSkinPrimaryButton("
+        val slider = sourceBlockStartingAt(builder, "private fun NumericScaleSlider(")
+        slider shouldContain "startThumb = { NumericScaleThumb() }"
+        slider shouldContain "endThumb = { NumericScaleThumb() }"
+        slider shouldContain "state.startValue, state.endValue"
+        slider shouldContain "rememberRangeSliderState(start, end, steps = scale.sliderSteps, trackRange = range)"
+        slider shouldContain "rangeState.startValue = selected.start"
+        slider shouldContain "rangeState.endValue = selected.endInclusive"
+        slider shouldContain "state = sliderState"
+        slider shouldContain "steps = scale.sliderSteps"
+        slider shouldContain "scale.rangeSliderBounds("
+        val track = sourceBlockStartingAt(builder, "private fun NumericScaleTrack(")
+        track shouldContain "height(6.dp)"
+        track shouldContain "StrokeCap.Round"
+        track shouldContain "LayoutDirection.Rtl"
+    }
+
+    @Test
+    fun `collection transfer actions expose distinct icons without changing transfer callbacks`() {
+        val collections = readSource("collections/CollectionsScreen.kt")
+        val admin = readSource("collections/CollectionsAdminPresentation.kt")
+        collections shouldContain "onClick = onImportRequest"
+        collections shouldContain "icon = CollectionImportIcon"
+        collections shouldContain "onClick = onExportRequest"
+        collections shouldContain "icon = CollectionExportIcon"
+        admin shouldContain "collectionTransferIcon(importing = true)"
+        admin shouldContain "collectionTransferIcon(importing = false)"
+        admin shouldContain "icon = action.icon"
+    }
+
+    @Test
+    fun `monitoring landing preserves unregistered trackers and behavior preferences on canonical route`() {
+        val integrations = readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt")
+        val main = readSettingsSource("SettingsMainScreen.kt")
+        val search = readSettingsSource("SettingsSearchScreen.kt")
+        main shouldContain "screen = SettingsTsuzukiMonitoringScreen"
+        main shouldNotContain "screen = SettingsTrackingScreen"
+        search shouldContain "SettingsTsuzukiTrackingBehaviorScreen,"
+        integrations shouldContain "object SettingsTsuzukiMonitoringScreen : Screen()"
+        integrations shouldContain "SettingsTsuzukiIntegrationsScreen(trackingOnly = true).Content()"
+        integrations shouldContain "navigator.push(SettingsTsuzukiTrackingBehaviorScreen)"
+        integrations shouldContain "visibleItems.mapNotNull { it.legacyTrackerId }.toSet()"
+        integrations shouldContain ".filterNot { it.id in registeredIds }"
+        integrations shouldContain ".partition { it is EnhancedTracker }"
+        integrations shouldContain "getAcceptedSources()"
+        integrations shouldContain "SettingsTsuzukiTrackingServiceScreen(tracker.id)"
+        integrations shouldContain "MR.strings.tsuzuki_tracking_source_missing"
+    }
+
+    @Test
+    fun `tracking account detail follows compact gutters and preserves actual connection and recovery`() {
+        val tracking = trackingService()
+        val content = sourceBlockStartingAt(tracking, "private fun TrackingServiceContent(")
+        content shouldContain "start = DefaultSkinSpacing.PageHorizontal"
+        content shouldContain "end = DefaultSkinSpacing.PageHorizontal"
+        content shouldContain "TrackLogoIcon(tracker)"
+        content shouldNotContain "defaultSkinValuePill("
+        content shouldContain "tracker.isLoggedInFlow.collectAsState(initial = tracker.isLoggedIn)"
+        content shouldContain "enabled = isLoggedIn || canStartLogin"
+        content shouldContain "tracker.loginNoop()"
+        content shouldContain "onClick = onOpenProviders"
+        content shouldContain "onConfigureSource(source)"
+    }
+
     private fun providerLanding(): String = readSettingsSource("SettingsTsuzukiProvidersDefaultSkinScreen.kt")
 
     private fun providerDetail(): String = readSettingsSource("SettingsTsuzukiProviderDetailDefaultSkinScreen.kt")
 
     private fun trackingService(): String = readSettingsSource("SettingsTsuzukiTrackingServiceScreen.kt")
 
+    @Test
+    fun `source contract extraction skips default callback bodies`() {
+        val source = "fun sample(action: () -> Unit = {}) { action(); val proof = 42 } fun next() { error(\"next\") }"
+        val body = sourceBlockStartingAt(source, "fun sample(")
+        body shouldContain "val proof = 42"
+        body shouldNotContain "fun next"
+    }
+
     private fun sourceBlockStartingAt(source: String, marker: String): String {
         val markerStart = source.indexOf(marker)
         require(markerStart >= 0) { "Source block marker was not found: $marker" }
-        val openingBrace = source.indexOf('{', markerStart + marker.length)
+        // Function parameters may contain default lambdas. Find the end of the
+        // parameter list before looking for the body, rather than taking the
+        // first brace (which could be an empty default lambda).
+        val signatureEnd = if (marker.endsWith("(") && marker.contains("fun ")) {
+            var parens = 1
+            var index = markerStart + marker.length
+            while (index < source.length && parens > 0) {
+                when (source[index]) {
+                    '(' -> parens++
+                    ')' -> parens--
+                }
+                index++
+            }
+            require(parens == 0) { "Unclosed function parameter list: $marker" }
+            index
+        } else {
+            markerStart + marker.length
+        }
+        val openingBrace = source.indexOf('{', signatureEnd)
         require(openingBrace >= 0) { "Source block opening brace was not found: $marker" }
         var depth = 0
         for (index in openingBrace until source.length) {

@@ -1,5 +1,8 @@
 package eu.kanade.presentation.tsuzuki.search
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,17 +31,22 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -49,20 +56,38 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinFeedbackHost
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
+import eu.kanade.presentation.tsuzuki.components.catalogViewFiltersAvailable
+import eu.kanade.presentation.tsuzuki.components.catalogViewFormatLabel
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
+import eu.kanade.presentation.tsuzuki.components.defaultSkinSearchHighlight
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverBlock
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverKind
 import eu.kanade.tachiyomi.ui.tsuzuki.search.SearchState
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.ExpandLess
+import mihon.icons.materialsymbols.rounded.ExpandMore
+import mihon.icons.materialsymbols.rounded.FilterList
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
@@ -88,7 +113,47 @@ fun TsuzukiSearchScreen(
     val colors = defaultSkinColors()
     val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
     val resultItems = (state as? SearchState.Results)?.items.orEmpty()
+    var selectedFormat by rememberSaveable((state as? SearchState.Results)?.query) {
+        mutableStateOf<CatalogItemFormat?>(null)
+    }
     val currentFormats = resultItems.map { it.format }.distinct()
+    var filters by remember { mutableStateOf(CatalogViewFilters()) }
+    var showFilters by remember { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
+    val feedbackHostState = remember { SnackbarHostState() }
+    var awaitingRecentClear by remember { mutableStateOf(false) }
+    val recentClearConfirmed = when (state) {
+        is SearchState.Discover -> state.recentSearches.isEmpty()
+        is SearchState.NeedsIntegration -> state.recentSearches.isEmpty()
+        else -> false
+    }
+    val recentClearedMessage = stringResource(MR.strings.tsuzuki_search_recent_cleared)
+    val cancelRecentClearFeedback: () -> Unit = {
+        awaitingRecentClear = false
+        feedbackHostState.currentSnackbarData?.dismiss()
+    }
+    LaunchedEffect(awaitingRecentClear, recentClearConfirmed) {
+        if (awaitingRecentClear && recentClearConfirmed) {
+            // Keep the effect alive until the feedback completes; no success on Loading or Error.
+            feedbackHostState.showSnackbar(recentClearedMessage)
+            awaitingRecentClear = false
+        }
+    }
+    LaunchedEffect(state) {
+        if (state is SearchState.Error || state is SearchState.Results || state is SearchState.Empty) {
+            awaitingRecentClear = false
+        }
+    }
+    val filterItems = when (state) {
+        is SearchState.Results -> state.items
+        is SearchState.Discover -> state.blocks.flatMap { it.items }
+        else -> emptyList()
+    }
+
+    val filtersAvailable = catalogViewFiltersAvailable(filterItems, filters)
+    LaunchedEffect(filtersAvailable) {
+        if (!filtersAvailable) showFilters = false
+    }
 
     LaunchedEffect(observedFormats, currentFormats) {
         val additions = currentFormats.filterNot(observedFormats::contains)
@@ -101,14 +166,22 @@ fun TsuzukiSearchScreen(
     }
 
     val resultGroups = observedFormats.mapNotNull { format ->
-        resultItems.filter { it.format == format }
+        resultItems.filter { it.format == format && filters.matches(it) }
             .takeIf { it.isNotEmpty() }
             ?.let { format to it }
     }
 
+    val effectiveFormat = selectedFormat?.takeIf { selected -> resultGroups.any { it.first == selected } }
+    LaunchedEffect(selectedFormat, effectiveFormat, resultGroups.isNotEmpty()) {
+        // Do not silently reapply a hidden format after the user changes the advanced filters.
+        if (resultGroups.isNotEmpty() && selectedFormat != null && effectiveFormat == null) {
+            selectedFormat = null
+        }
+    }
     Scaffold(
         modifier = modifier,
         containerColor = colors.canvas,
+        snackbarHost = { DefaultSkinFeedbackHost(feedbackHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { contentPadding ->
         val listState = rememberLazyListState()
@@ -121,19 +194,42 @@ fun TsuzukiSearchScreen(
         ) {
             item(key = "search_header", contentType = "search_header") {
                 Column(Modifier.testTag("tsuzuki_search_header"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    DefaultSkinPageTitle(
-                        text = stringResource(MR.strings.tsuzuki_navigation_search),
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
-                    )
+                    DefaultSkinContextHeader(
+                        modifier = Modifier.padding(
+                            start = DefaultSkinSpacing.PageHorizontal,
+                            end = DefaultSkinSpacing.PageHorizontal,
+                            top = 20.dp,
+                        ),
+                    ) {
+                        DefaultSkinPageTitle(
+                            text = stringResource(MR.strings.tsuzuki_navigation_search),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!searchFocused && filtersAvailable) {
+                            SearchFilterAction(active = filters.active, onClick = { showFilters = true })
+                        }
+                    }
                     SearchField(
                         query = query,
-                        onQueryChange = onQueryChange,
-                        onSearch = onSearch,
+                        onQueryChange = {
+                            cancelRecentClearFeedback()
+                            onQueryChange(it)
+                        },
+                        onSearch = {
+                            cancelRecentClearFeedback()
+                            onSearch(it)
+                        },
+                        focused = searchFocused,
+                        onFocusChange = { searchFocused = it },
+                        filtersActive = filters.active,
+                        filtersAvailable = filtersAvailable,
+                        onShowFilters = { showFilters = true },
                         onClear = {
+                            cancelRecentClearFeedback()
                             onQueryChange("")
                             onRetry()
                         },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                     )
                 }
             }
@@ -145,11 +241,72 @@ fun TsuzukiSearchScreen(
                 }
                 is SearchState.NeedsIntegration -> needsIntegrationContent(
                     state.recentSearches,
-                    onRecentSearch,
+                    {
+                        cancelRecentClearFeedback()
+                        onRecentSearch(it)
+                    },
                     onOpenIntegrations,
                 )
-                is SearchState.Discover -> discoverContent(state, onRecentSearch, onClearRecent, onResultClick)
-                is SearchState.Results -> catalogItems(resultGroups, onResultClick)
+                is SearchState.Discover -> {
+                    val filtered = state.copy(
+                        blocks = state.blocks.map { block ->
+                            block.copy(items = block.items.filter { filters.matches(it) })
+                        },
+                    )
+                    discoverContent(
+                        filtered,
+                        {
+                            cancelRecentClearFeedback()
+                            onRecentSearch(it)
+                        },
+                        {
+                            awaitingRecentClear = true
+                            onClearRecent()
+                        },
+                        onResultClick,
+                    )
+                    if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {
+                        item(key = "filtered_empty") {
+                            MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
+                        }
+                    }
+                }
+                is SearchState.Results -> {
+                    if (filters.active && resultGroups.isEmpty()) {
+                        item(key = "filtered_empty") {
+                            MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
+                        }
+                    } else {
+                        if (resultGroups.size > 1) {
+                            item(key = "result_format_selector") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 20.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    item(key = "all") {
+                                        DefaultSkinChoiceChip(
+                                            text = stringResource(MR.strings.tsuzuki_search_all_formats),
+                                            selected = effectiveFormat == null,
+                                            onClick = { selectedFormat = null },
+                                        )
+                                    }
+                                    items(resultGroups, key = { it.first.name }) { (format, _) ->
+                                        DefaultSkinChoiceChip(
+                                            text = catalogViewFormatLabel(format),
+                                            selected = effectiveFormat == format,
+                                            onClick = { selectedFormat = format },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        catalogItems(
+                            resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat },
+                            state.query,
+                            onResultClick,
+                        )
+                    }
+                }
                 is SearchState.Empty -> item(key = "empty") {
                     MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
                 }
@@ -163,6 +320,9 @@ fun TsuzukiSearchScreen(
             }
         }
     }
+    if (showFilters && filtersAvailable) {
+        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+    }
 }
 
 @Composable
@@ -171,62 +331,123 @@ private fun SearchField(
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
     onClear: () -> Unit,
+    focused: Boolean,
+    onFocusChange: (Boolean) -> Unit,
+    filtersActive: Boolean,
+    filtersAvailable: Boolean,
+    onShowFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = defaultSkinColors()
+    val outline by animateColorAsState(
+        targetValue = if (focused) colors.foreground.copy(alpha = 0.5f) else colors.outline,
+        label = "searchFieldOutline",
+    )
     Surface(
-        modifier = modifier.heightIn(min = 54.dp),
-        shape = DefaultSkinShape.Control,
+        modifier = modifier.animateContentSize().heightIn(min = 48.dp),
+        shape = DefaultSkinShape.Field,
         color = colors.surface,
         contentColor = colors.foreground,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, outline),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_search_24dp),
-                contentDescription = null,
-                tint = colors.secondary,
-                modifier = Modifier.size(20.dp),
-            )
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
-                cursorBrush = SolidColor(colors.foreground),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
-                decorationBox = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isBlank()) {
-                            Text(
-                                text = stringResource(MR.strings.tsuzuki_search_query_label),
-                                color = colors.secondary,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                        innerTextField()
-                    }
-                },
-            )
-            if (query.isNotEmpty()) {
-                IconButton(onClick = onClear) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!focused) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_close_24dp),
-                        contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
+                        painter = painterResource(R.drawable.ic_search_24dp),
+                        contentDescription = null,
                         tint = colors.secondary,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-            } else {
-                Spacer(Modifier.size(42.dp))
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.weight(1f).onFocusChanged { onFocusChange(it.isFocused) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
+                    cursorBrush = SolidColor(colors.foreground),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isBlank()) {
+                                Text(
+                                    text = stringResource(MR.strings.tsuzuki_search_query_label),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                )
+                if (!focused && query.isNotEmpty()) {
+                    DefaultSkinToolbarAction(onClick = onClear, filled = false) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close_24dp),
+                            contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
+                            tint = colors.secondary,
+                        )
+                    }
+                }
+            }
+            if (focused) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DefaultSkinToolbarAction(
+                        onClick = { onSearch(query) },
+                        enabled = query.isNotBlank(),
+                        filled = false,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_search_24dp),
+                            contentDescription = stringResource(MR.strings.tsuzuki_navigation_search),
+                            tint = if (query.isNotBlank()) colors.foreground else colors.secondary,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            DefaultSkinToolbarAction(onClick = onClear, filled = false) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close_24dp),
+                                    contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
+                                    tint = colors.secondary,
+                                )
+                            }
+                        }
+                        if (filtersAvailable) {
+                            SearchFilterAction(active = filtersActive, onClick = onShowFilters)
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchFilterAction(active: Boolean, onClick: () -> Unit) {
+    val colors = defaultSkinColors()
+    DefaultSkinToolbarAction(
+        onClick = onClick,
+        modifier = Modifier.defaultSkinFilterState(active),
+        emphasized = active,
+    ) {
+        Icon(
+            MaterialSymbols.Rounded.FilterList,
+            stringResource(MR.strings.tsuzuki_library_filters),
+            tint = if (active) colors.onAccent else colors.foreground,
+        )
     }
 }
 
@@ -246,9 +467,9 @@ private fun LazyListScope.needsIntegrationContent(
     }
     item {
         val colors = defaultSkinColors()
-        DefaultSkinCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        DefaultSkinCard(modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
@@ -265,7 +486,7 @@ private fun LazyListScope.needsIntegrationContent(
                 DefaultSkinPrimaryButton(
                     text = stringResource(MR.strings.tsuzuki_search_configure_integrations),
                     onClick = onOpenIntegrations,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
         }
@@ -302,44 +523,64 @@ private fun RecentSearches(
     onClear: (() -> Unit)?,
 ) {
     val colors = defaultSkinColors()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val visibleSearches = if (expanded) searches else searches.take(3)
+    val canExpand = searches.size > 3
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        DefaultSkinContextHeader(
+            modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
         ) {
-            DefaultSkinSectionLabel(text = "Buscas recentes")
+            DefaultSkinSectionLabel(
+                text = stringResource(MR.strings.tsuzuki_search_recent),
+                modifier = Modifier.weight(1f),
+            )
             if (onClear != null) {
-                Text(
-                    text = "Limpar",
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onClear),
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                )
+                DefaultSkinToolbarAction(onClick = onClear) {
+                    Icon(
+                        MaterialSymbols.Rounded.Delete,
+                        contentDescription = stringResource(MR.strings.tsuzuki_search_clear_recent),
+                        tint = colors.secondary,
+                    )
+                }
             }
         }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        DefaultSkinListSurface(
+            modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
         ) {
-            items(items = searches, key = { it }) { search ->
-                Surface(
-                    modifier = Modifier.clickable(role = Role.Button) { onSearch(search) },
-                    shape = DefaultSkinShape.Pill,
-                    color = colors.surface,
-                    contentColor = colors.foreground,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
+            visibleSearches.forEachIndexed { index, search ->
+                DefaultSkinListActionRow(
+                    onClick = { onSearch(search) },
+                    showDivider = index < visibleSearches.lastIndex || canExpand,
                 ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search_24dp),
+                        contentDescription = null,
+                        tint = colors.secondary,
+                        modifier = Modifier.size(20.dp),
+                    )
                     Text(
                         text = search,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (canExpand) {
+                DefaultSkinListActionRow(onClick = { expanded = !expanded }) {
+                    Text(
+                        text = stringResource(
+                            if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
+                        ),
+                        modifier = Modifier.weight(1f),
+                        color = colors.secondary,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Icon(
+                        if (expanded) MaterialSymbols.Rounded.ExpandLess else MaterialSymbols.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = colors.secondary,
                     )
                 }
             }
@@ -379,31 +620,75 @@ private fun DiscoverSection(
 
 private fun LazyListScope.catalogItems(
     groups: List<Pair<CatalogItemFormat, List<CatalogItem>>>,
+    query: String,
     onResultClick: (CatalogItem) -> Unit,
 ) {
-    items(
-        items = groups,
-        key = { (format, _) -> "result_format_$format" },
-    ) { (format, groupedItems) ->
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    groups.forEach { (format, groupedItems) ->
+        item(key = "result_format_$format", contentType = "result_format") {
             DefaultSkinSectionLabel(
-                text = format.displayName(),
+                text = catalogViewFormatLabel(format),
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+        }
+        items(
+            items = groupedItems,
+            key = { "result:$format:${it.provider}:${it.providerId}" },
+            contentType = { "search_result_row" },
+        ) { result ->
+            SearchResultRow(
+                item = result,
+                highlightQuery = query,
+                onClick = { onResultClick(result) },
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(
+    item: CatalogItem,
+    highlightQuery: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = defaultSkinColors()
+    val title = item.preferredDisplayTitle()
+    val highlightedTitle = remember(title, highlightQuery) { defaultSkinSearchHighlight(title, highlightQuery) }
+    DefaultSkinCard(modifier = modifier.fillMaxWidth().testTag("search_result_row"), onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TsuzukiDefaultSkinCover(
+                data = item.coverUrl,
+                contentDescription = title,
+                modifier = Modifier.width(64.dp),
+                size = TsuzukiDefaultSkinCoverSize.Grid,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(
-                    items = groupedItems,
-                    key = { "${it.provider}:${it.providerId}" },
-                ) { result ->
-                    SearchCompactCard(
-                        item = result,
-                        year = metadataStartYear(result.startDate),
-                        onClick = { onResultClick(result) },
-                    )
-                }
+                Text(
+                    text = highlightedTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.foreground,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = listOfNotNull(metadataStartYear(item.startDate), catalogViewFormatLabel(item.format))
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                )
+                SearchCompactRatings(
+                    scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+                    tsuzukiRating = item.tsuzukiRating,
+                )
             }
         }
     }
@@ -416,6 +701,7 @@ internal fun SearchCompactCard(
     year: String? = null,
     onForegroundLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
     onAtmosphereLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
+    highlightQuery: String = "",
 ) {
     val colors = defaultSkinColors()
     Column(
@@ -431,8 +717,10 @@ internal fun SearchCompactCard(
             onForegroundLoadEvent = onForegroundLoadEvent,
             onAtmosphereLoadEvent = onAtmosphereLoadEvent,
         )
+        val title = item.preferredDisplayTitle()
+        val highlightedTitle = remember(title, highlightQuery) { defaultSkinSearchHighlight(title, highlightQuery) }
         Text(
-            text = item.preferredDisplayTitle(),
+            text = highlightedTitle,
             color = colors.foreground,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
@@ -534,17 +822,6 @@ private fun SearchCompactRatings(
             )
         }
     }
-}
-
-private fun CatalogItemFormat.displayName(): String = when (this) {
-    CatalogItemFormat.MANGA -> "Manga"
-    CatalogItemFormat.MANHWA -> "Manhwa"
-    CatalogItemFormat.MANHUA -> "Manhua"
-    CatalogItemFormat.WEBTOON -> "Webtoon"
-    CatalogItemFormat.ONE_SHOT -> "One-shot"
-    CatalogItemFormat.NOVEL -> "Novel"
-    CatalogItemFormat.DOUJIN -> "Doujinshi"
-    CatalogItemFormat.UNKNOWN -> "Outros"
 }
 
 private val FORMAT_ORDER = listOf(

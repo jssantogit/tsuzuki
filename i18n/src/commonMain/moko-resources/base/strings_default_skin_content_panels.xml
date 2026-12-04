@@ -1,0 +1,25 @@
+<resources>
+    <string name="tsuzuki_content_panel_reading_now">Reading now</string>
+    <string name="tsuzuki_content_panel_reading_now_source">Reading now: %1$s</string>
+    <string name="tsuzuki_content_panel_searching">Finding available chapters in up to %1$d reading sources…</string>
+    <string name="tsuzuki_content_panel_failed_attempts">%1$d source attempt(s) could not finish. Other sources are still being checked.</string>
+    <string name="tsuzuki_content_panel_confirm_edition">A possible edition needs your confirmation before it can be used.</string>
+    <string name="tsuzuki_content_panel_stop">Stop searching</string>
+    <string name="tsuzuki_content_panel_choose">Choose a reading source</string>
+    <string name="tsuzuki_content_panel_failed_sources">%1$d reading source(s) could not be queried. Available alternatives are shown below.</string>
+    <string name="tsuzuki_content_panel_more">Find more reading sources</string>
+    <string name="tsuzuki_content_panel_find">Find or add reading source</string>
+    <string name="tsuzuki_content_panel_link_title">Link a reading source</string>
+    <string name="tsuzuki_content_panel_link_empty">No enabled reading sources with internal sources were found.</string>
+    <string name="tsuzuki_content_panel_link_choice">Choose an installed, enabled reading source to search for this title.</string>
+    <string name="tsuzuki_content_panel_link_search">Searching %1$s…</string>
+    <string name="tsuzuki_content_panel_link_resolved">Bindings resolved in this search: %1$d</string>
+    <string name="tsuzuki_content_panel_link_existing">Previously stored bindings: %1$d. This count does not confirm readable chapters.</string>
+    <string name="tsuzuki_content_panel_link_empty_sources">Sources with an empty search: %1$d</string>
+    <string name="tsuzuki_content_panel_link_no_match">Sources without a safe title match: %1$d</string>
+    <string name="tsuzuki_content_panel_link_failed">Sources that could not be searched: %1$d</string>
+    <string name="tsuzuki_content_panel_link_confirm">Confirm the exact edition before linking. Internal source and language identify candidate provenance only.</string>
+    <string name="tsuzuki_content_panel_link_saving">Saving the selected edition…</string>
+    <string name="tsuzuki_content_panel_link_more">Search more sources (%1$d remaining)</string>
+    <string name="tsuzuki_content_panel_link_another">Choose another reading source</string>
+</resources>

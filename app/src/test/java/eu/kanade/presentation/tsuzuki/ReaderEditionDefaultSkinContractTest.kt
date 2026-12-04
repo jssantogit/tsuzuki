@@ -8,16 +8,91 @@ import java.nio.file.Path
 
 class ReaderEditionDefaultSkinContractTest {
     @Test
+    fun `reader header reserves space for chapter identity and uses a neutral scrubber`() {
+        val chrome = source("presentation/reader/ReaderDefaultSkinChrome.kt")
+        chrome shouldContain "Modifier.weight(1f, fill = false)"
+        chrome shouldContain "overflow = TextOverflow.Ellipsis"
+        chrome shouldContain "chapterLabel"
+        chrome shouldContain "Canvas(Modifier.fillMaxWidth().height(6.dp))"
+        chrome shouldContain "thumbColor = colors.accent"
+        chrome shouldContain "rememberSliderState("
+        chrome shouldContain "key(pageProgress.total)"
+        chrome shouldContain "trackRange = 1f..pageProgress.total.toFloat()"
+        chrome shouldContain "it.value = pageProgress.current.toFloat()"
+        chrome shouldContain "state = state"
+        chrome shouldContain "onPageIndexChange(it.roundToInt() - 1)"
+        chrome shouldContain "onValueChangeFinished = onPageIndexChangeFinished"
+        chrome shouldNotContain "MaterialTheme.colorScheme"
+        chrome shouldNotContain "horizontalScroll("
+        chrome shouldContain "readerToolbarTools("
+        chrome shouldContain "DefaultSkinContextMenu("
+        val moreMenu = chrome.substringAfter("DefaultSkinContextMenu(").substringBefore("tools.secondary.forEach")
+        moreMenu shouldContain "compact = false"
+        chrome shouldContain "onTool(tool)"
+        chrome shouldContain "onTool(ReaderSessionTool.CHAPTERS)"
+        chrome shouldContain "onTool(previous)"
+        chrome shouldContain "onTool(next)"
+        val activity = source("tachiyomi/ui/reader/ReaderActivity.kt")
+        activity shouldContain "readerHeaderChapterNumber("
+        activity shouldContain "?.displayTitle"
+        val viewModel = source("tachiyomi/ui/reader/ReaderViewModel.kt")
+        viewModel shouldContain "canonicalTitleRepository.getByIdAsFlow(titleId)"
+    }
+
+    @Test
+    fun `reader page counter has a nested neutral pill without changing scrubber behavior`() {
+        val chrome = source("presentation/reader/ReaderDefaultSkinChrome.kt")
+        val progress = chrome.substringAfter("if (pageProgress != null && pageProgress.total > 1)")
+            .substringBefore("val tools = readerToolbarTools(")
+        val bottomChrome = chrome.substringAfter(".align(Alignment.BottomCenter)")
+        bottomChrome shouldContain "RoundedCornerShape(24.dp)"
+        bottomChrome shouldContain "color = surface"
+        progress shouldNotContain "Surface("
+        progress shouldContain "pageProgress.current"
+        progress shouldContain "pageProgress.total"
+        val counter = bottomChrome.substringAfter("onClick = { onTool(previous) }")
+            .substringBefore("onClick = { onTool(next) }")
+        counter shouldContain "pageProgress?.let"
+        counter shouldContain "text = \"\${it.current}/\${it.total}\""
+        counter shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        counter shouldNotContain "chapterLabel"
+        progress shouldNotContain "defaultSkinValuePill("
+        bottomChrome shouldNotContain "chapterLabel"
+        val shared = source("presentation/tsuzuki/components/DefaultSkinPrimitives.kt")
+            .substringAfter("internal fun Modifier.defaultSkinValuePill(")
+            .substringBefore("@Composable")
+        shared shouldContain "background(color, DefaultSkinShape.Pill)"
+        shared shouldContain ".padding(horizontal = 12.dp, vertical = 6.dp)"
+        shared shouldNotContain "clickable("
+        counter shouldContain "color = colors.foreground"
+        bottomChrome shouldContain "if (pageProgress != null && pageProgress.total > 1)"
+        progress shouldContain "onPageIndexChange(it.roundToInt() - 1)"
+        progress shouldContain "onValueChangeFinished = onPageIndexChangeFinished"
+    }
+
+    @Test
     fun `reader source dialog uses the active Default Skin palette`() {
         val context = source("presentation/reader/ReaderSessionCards.kt")
             .substringAfter("fun ReaderContextCard(")
             .substringBefore("fun ColumnScope.ReaderChaptersCard(")
-        context shouldContain "val colors = defaultSkinColors()"
-        context shouldContain "shape = DefaultSkinShape.Card"
-        context shouldContain "color = colors.surface"
-        context shouldContain "contentColor = colors.foreground"
-        context shouldContain "border = BorderStroke(1.dp, colors.outline)"
-        context shouldContain "DefaultSkinTextAction("
+        context shouldContain "DefaultSkinCardSurface("
+        context shouldContain "outlineAlpha = 1f"
+        context shouldContain "DefaultSkinSheetHeader(title)"
+        context shouldContain "DefaultSkinToolbarAction(onClick = onDismiss)"
+        context shouldContain "MaterialSymbols.Rounded.Close"
+        val cards = source("presentation/reader/ReaderSessionCards.kt")
+        cards shouldContain "DefaultSkinTextField("
+        cards shouldContain "resolveReaderChapterJump(chapters, jump)"
+        cards shouldContain "MR.strings.tsuzuki_reader_chapter_number_hint"
+        cards shouldContain "enabled = !loading && jump.isNotBlank()"
+        val chapters = cards.substringAfter("fun ColumnScope.ReaderChaptersCard(")
+            .substringBefore("fun ReaderBrightnessCard(")
+        chapters shouldContain "heightIn(min = 48.dp)"
+        chapters shouldContain ".selectable(selected, enabled = !loading, role = Role.RadioButton)"
+        cards shouldContain "SettingsPreferenceSwitchIndicator("
+        cards shouldContain "DefaultSkinSingleChoiceOptions("
+        cards shouldNotContain "MaterialTheme.colorScheme.primary"
+        cards shouldNotContain "OutlinedTextField("
         context shouldNotContain "MaterialTheme.colorScheme.surface"
     }
 
@@ -70,6 +145,10 @@ class ReaderEditionDefaultSkinContractTest {
         val sourceCard = source("presentation/reader/ReaderSourceCard.kt")
         sourceCard shouldNotContain "MR.strings.tsuzuki_reader_available_source"
         sourceCard shouldContain "MR.strings.tsuzuki_reader_current_source"
+        sourceCard shouldContain "it.readerSourceKey == activeProviderSourceKey"
+        sourceCard shouldContain "it.option.key == activeOptionKey"
+        sourceCard shouldContain "readerProviderSourceName(option.contentSourceId)"
+        sourceCard shouldContain "readerLanguageLabel(option.facetId, displayLocale)"
         sourceCard shouldContain "option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)"
     }
 
@@ -78,13 +157,142 @@ class ReaderEditionDefaultSkinContractTest {
         val picker = source("presentation/tsuzuki/detail/CanonicalTitleDetailScreen.kt")
             .substringAfter("DetailsSheet.EDITION -> Column(")
             .substringBefore("DetailsSheet.INVENTORY -> Column(")
-        picker shouldContain "OutlinedTextFieldDefaults.colors("
+        picker shouldContain "DefaultSkinTextField("
         picker shouldContain "DefaultSkinShape.Card"
+        picker shouldContain ".clip(DefaultSkinShape.Card)"
+        picker shouldContain "Modifier.defaultSkinValuePill("
+        picker shouldContain "MR.strings.tsuzuki_editorial_skin_inspecting"
+        picker shouldContain "MaterialSymbols.Rounded.Check"
+        picker shouldContain "role = Role.RadioButton"
+        picker shouldContain "onEditionInspect(candidate)"
+        picker shouldContain "selectedEdition?.let(onEditionConfirm)"
+        picker shouldContain "onEditionSourceSelect(candidate)"
+        picker shouldContain "enabled = selectedEdition in editionPicker.candidates"
         picker shouldContain "colors.outline"
         picker shouldContain "colors.accent"
         picker shouldContain "DefaultSkinPrimaryButton("
         picker shouldNotContain "MaterialTheme.colorScheme"
         picker shouldNotContain "candidate.ref.externalWorkId"
+    }
+
+    @Test
+    fun `reader page actions and mode confirmation use shared controls`() {
+        val actions = source("presentation/reader/ReaderPageActionsDialog.kt")
+        actions shouldContain "DefaultSkinListSurface {"
+        actions shouldContain "DefaultSkinListIconAction("
+        actions shouldNotContain "DefaultSkinNavigationRow("
+        actions shouldContain "DefaultSkinDialog("
+        actions shouldContain "onShare(true)"
+        actions shouldContain "onShare(false)"
+        actions shouldContain "onSave()"
+        actions shouldContain "onSetAsCover()"
+        actions shouldNotContain "TextButton("
+        val modes = source("presentation/reader/components/ModeSelectionDialog.kt")
+        modes shouldContain "DefaultSkinPrimaryButton("
+        modes shouldContain "DefaultSkinSecondaryButton("
+        modes shouldContain "onClick = onApply"
+        modes shouldContain "onUseDefault?.let"
+        modes shouldNotContain "FilledTonalButton("
+    }
+
+    @Test
+    fun `reader settings share choice chips without changing preference callbacks`() {
+        listOf("ReadingModePage.kt", "GeneralSettingsPage.kt", "ColorFilterPage.kt").forEach { file ->
+            val settings = source("presentation/reader/settings/$file")
+            settings shouldContain "DefaultSkinChoiceChip("
+            settings shouldNotContain "FilterChip("
+            settings shouldNotContain "MaterialTheme.colorScheme.surfaceContainerHighest"
+        }
+        val modes = source("presentation/reader/settings/ReadingModePage.kt")
+        modes shouldContain "viewModel.onChangeReadingMode(it)"
+        modes shouldContain "viewModel.onChangeOrientation(it)"
+        val general = source("presentation/reader/settings/GeneralSettingsPage.kt")
+        general shouldContain "verticalNavigatorModes - mode"
+        general shouldContain "verticalNavigatorModes + mode"
+        val filters = source("presentation/reader/settings/ColorFilterPage.kt")
+        filters shouldContain "getColorValue(it, newRValue, RED_MASK, 16)"
+        filters shouldContain "viewModel.preferences.colorFilterMode.set(index)"
+    }
+
+    @Test
+    fun `reader settings reuse canonical switch and slider widgets`() {
+        listOf("ReadingModePage.kt", "GeneralSettingsPage.kt", "ColorFilterPage.kt").forEach { file ->
+            val settings = source("presentation/reader/settings/$file")
+            settings shouldContain "ReaderSettingsSwitch("
+            settings shouldContain "ReaderSettingsSlider("
+            settings shouldNotContain "CheckboxItem("
+            settings shouldNotContain "SliderItem("
+        }
+        val controls = source("presentation/reader/settings/ReaderSettingsControls.kt")
+        controls shouldContain "SwitchPreferenceWidget("
+        controls shouldContain "onCheckedChanged = { pref.toggle() }"
+        controls shouldContain "SliderPreferenceWidget("
+        controls shouldContain "valueRange = valueRange"
+        controls shouldContain "steps = steps"
+        controls shouldContain "onValueChange = onChange"
+        val filters = source("presentation/reader/settings/ColorFilterPage.kt")
+        filters shouldContain "valueRange = -75..100"
+        filters shouldContain "valueRange = 0..255"
+        filters shouldContain "steps = 0"
+    }
+
+    @Test
+    fun `reader panel tabs preserve paging and live color preview`() {
+        val dialog = source("presentation/reader/settings/ReaderSettingsDialog.kt")
+        val controls = source("presentation/tsuzuki/components/DefaultSkinPanelControls.kt")
+        dialog shouldContain "AdaptiveSheet("
+        dialog shouldContain "DefaultSkinPanelTabs("
+        dialog shouldContain "HorizontalPager("
+        dialog shouldContain "pagerState.animateScrollToPage(index)"
+        dialog shouldContain "window?.setDimAmount(0f)"
+        dialog shouldContain "window?.setDimAmount(0.5f)"
+        dialog shouldContain "onHideMenus()"
+        dialog shouldContain "onShowMenus()"
+        dialog shouldContain ".verticalScroll(rememberScrollState())"
+        controls shouldContain ".selectableGroup()"
+        val tabs = controls.substringAfter("internal fun DefaultSkinPanelTabs(")
+            .substringBefore("internal fun DefaultSkinIllustratedChoice(")
+        tabs shouldContain ".clip(DefaultSkinShape.Pill)"
+        tabs shouldContain ".background(colors.surfaceMuted)"
+        tabs shouldContain "targetValue = if (selected) colors.surface else Color.Transparent"
+        tabs shouldContain ".heightIn(min = 48.dp)"
+        tabs shouldContain "selectionRole: Role = Role.Tab"
+        tabs shouldContain "role = selectionRole"
+        tabs shouldContain "selected = selected"
+        tabs shouldContain "onClick = { onSelect(index) }"
+        dialog shouldNotContain "selectionRole ="
+        dialog shouldContain "compact = false"
+        controls shouldContain "role = Role.RadioButton"
+    }
+
+    @Test
+    fun `reader illustrated choices remain staged until apply or default`() {
+        listOf("OrientationSelectDialog.kt", "ReadingModeSelectDialog.kt").forEach { file ->
+            val dialog = source("presentation/reader/$file")
+            dialog shouldContain "DefaultSkinIllustratedChoice("
+            dialog shouldContain "selected = mode"
+            dialog shouldContain "onApply ="
+            dialog shouldContain "onUseDefault ="
+            dialog shouldNotContain "IconToggleButton("
+        }
+    }
+
+    @Test
+    fun `tap navigation exposes inversion only within the enabled active choice`() {
+        val modes = source("presentation/reader/settings/ReadingModePage.kt")
+            .substringAfter("private fun ColumnScope.TapZonesItems(")
+            .substringBefore("private fun ColumnScope.WebGpuViewerSettings(")
+        val controls = source("presentation/tsuzuki/components/DefaultSkinPanelControls.kt")
+            .substringAfter("internal fun DefaultSkinContextualChoice(")
+        modes shouldContain "ReaderPreferences.TapZones.forEachIndexed"
+        modes shouldContain "selected = selected == index"
+        modes shouldContain "onClick = { onSelect(index) }"
+        modes shouldContain "selectedContent = if (index != 5)"
+        modes shouldContain "onClick = { onSelectInvertMode(it) }"
+        controls shouldContain "if (selected && selectedContent != null)"
+        controls shouldContain "role = Role.RadioButton"
+        controls shouldContain ".animateContentSize()"
+        controls shouldContain "content = selectedContent"
     }
 
     private fun source(relative: String): String = Files.readString(

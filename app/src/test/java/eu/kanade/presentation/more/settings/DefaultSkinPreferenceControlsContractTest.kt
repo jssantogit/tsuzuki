@@ -71,6 +71,9 @@ class DefaultSkinPreferenceControlsContractTest {
         slider shouldContain "valueRange = valueRange"
         slider shouldContain "steps = steps"
         slider shouldContain "valueString"
+        slider shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        slider shouldContain "color = if (enabled) colors.foreground else colors.secondary"
+        slider shouldContain "stateDescription = valueString"
         slider shouldContain "enabled = enabled"
         slider shouldContain "SliderDefaults.colors("
         slider shouldContain "defaultSkinColors()"
@@ -81,6 +84,25 @@ class DefaultSkinPreferenceControlsContractTest {
         slider shouldContain "onValueChange: (Int) -> Unit"
         slider shouldContain "performHapticFeedback(HapticFeedbackType.TextHandleMove)"
         slider shouldNotContain "TextOverflow.Ellipsis"
+    }
+
+    @Test
+    fun `theme mode opts into segmented choices without bypassing preference validation`() {
+        val appearance = readSource("screen/SettingsAppearanceScreen.kt")
+        val dispatcher = readSource("PreferenceItem.kt")
+        val widget = readSource("widget/ListPreferenceWidget.kt")
+        appearance shouldContain "segmented = true"
+        appearance shouldContain "setAppCompatDelegateThemeMode(it)"
+        dispatcher shouldContain "segmented = item.segmented"
+        dispatcher shouldContain "if (item.internalOnValueChanged(newValue!!))"
+        dispatcher shouldContain "item.internalSet(newValue)"
+        widget shouldContain "entries.size in 2..3"
+        widget shouldContain "value in entries.keys"
+        widget shouldContain "DefaultSkinPanelTabs("
+        widget shouldContain "selectionRole = Role.RadioButton"
+        widget shouldContain "if (enabled && chosen != value) onValueChange(chosen)"
+        widget shouldContain "settingsPreferenceHighlightBackground(LocalPreferenceHighlighted.current)"
+        widget shouldContain "PreferenceControlSheet("
     }
 
     @Test
@@ -105,7 +127,7 @@ class DefaultSkinPreferenceControlsContractTest {
         multi shouldContain "PreferenceOptionRow("
         multi shouldContain "toggleable = true"
         multi.substringAfter("ScrollbarLazyColumn(") shouldNotContain "onValuesChange("
-        sheet shouldContain "ModalBottomSheet("
+        sheet shouldContain "DefaultSkinSheet("
         sheet shouldContain "defaultSkinColors()"
         sheet shouldContain "Modifier.selectable("
         sheet shouldContain "Modifier.toggleable("
@@ -166,8 +188,18 @@ class DefaultSkinPreferenceControlsContractTest {
         val source = readSource("components/SettingsPresentation.kt")
         val preferenceScreen = readSource("PreferenceScreen.kt")
 
-        source shouldContain "internal fun SettingsGroup("
-        source shouldContain "color = colors.surface"
+        val group = source.substringAfter("internal fun SettingsGroup(")
+            .substringBefore("internal fun SettingsGroupDivider(")
+        val surface = readSource("../../tsuzuki/components/DefaultSkinSurfaces.kt")
+            .substringAfter("internal fun DefaultSkinCardSurface(")
+            .substringBefore("internal fun DefaultSkinContextMenu(")
+
+        group shouldContain "DefaultSkinCardSurface("
+        group shouldContain "outlineAlpha = null"
+        group shouldContain "Column(content = content)"
+        surface shouldContain "selected: Boolean = false"
+        surface shouldContain "color = if (selected) colors.surfaceMuted else colors.surface"
+        surface shouldContain "contentColor = colors.foreground"
         source shouldContain "SettingsGroupDivider("
         source shouldContain "defaultSkinColors()"
         preferenceScreen shouldContain "SettingsGroup("

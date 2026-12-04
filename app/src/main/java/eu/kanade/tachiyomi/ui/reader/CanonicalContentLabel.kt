@@ -6,9 +6,11 @@ import tachiyomi.domain.tsuzuki.content.ContentOption
 internal fun canonicalContentLabel(
     sourceName: String?,
     option: ContentOption?,
-    fallbackLabel: String = "Reading source",
+    fallbackLabel: String,
 ): String = listOfNotNull(
-    sourceName ?: option?.addonId?.value ?: fallbackLabel,
+    sourceName?.trim()?.takeIf(String::isNotBlank)
+        ?: option?.addonId?.value?.takeIf(String::isNotBlank)
+        ?: fallbackLabel,
     option?.language?.takeIf(String::isNotBlank),
     option?.scanlationGroup?.takeIf(String::isNotBlank),
 ).joinToString(" · ")

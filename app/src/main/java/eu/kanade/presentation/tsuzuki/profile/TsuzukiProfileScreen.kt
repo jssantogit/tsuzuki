@@ -1,19 +1,18 @@
 package eu.kanade.presentation.tsuzuki.profile
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -22,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,19 +28,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.Settings
@@ -51,6 +57,7 @@ import tachiyomi.domain.tsuzuki.home.model.HomeContinueReadingItem
 import tachiyomi.domain.tsuzuki.profile.model.ProfileSnapshot
 import tachiyomi.domain.tsuzuki.profile.model.ProfileTrackerState
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -81,14 +88,16 @@ fun TsuzukiProfileScreen(
                 .verticalScroll(scrollState)
                 .padding(bottom = 32.dp),
         ) {
-            Row(
+            DefaultSkinContextHeader(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 4.dp),
             ) {
-                IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
+                DefaultSkinPageTitle(
+                    text = stringResource(MR.strings.tsuzuki_profile_skin_title),
+                    modifier = Modifier.weight(1f),
+                )
+                DefaultSkinToolbarAction(onClick = onSettings) {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.Settings,
                         contentDescription = stringResource(MR.strings.tsuzuki_profile_settings),
@@ -96,17 +105,16 @@ fun TsuzukiProfileScreen(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.size(48.dp))
             }
 
             IdentityHeader(
                 account = snapshot?.account,
+                displayName = snapshot?.displayName,
                 colors = colors,
                 onAccount = onAccount,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, start = 24.dp, end = 24.dp),
+                    .padding(top = 12.dp).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
             )
 
             if (snapshot == null) {
@@ -136,27 +144,29 @@ fun TsuzukiProfileScreen(
                     colors = colors,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 36.dp, start = 24.dp, end = 24.dp),
+                        .padding(
+                            top = DefaultSkinSpacing.Section,
+                        ).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 )
             }
 
             if (readingItems.isNotEmpty()) {
                 ProfileSectionTitle(
                     title = stringResource(MR.strings.tsuzuki_profile_continue_reading),
-                    modifier = Modifier.padding(top = 40.dp, start = 24.dp, end = 24.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(top = DefaultSkinSpacing.Section, bottom = 12.dp)
+                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 )
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                     pageSpacing = 12.dp,
                     key = { page -> readingItems[page].canonicalTitleId },
                 ) { page ->
                     val item = readingItems[page]
                     ContinueReadingCard(
                         item = item,
-                        colors = colors,
                         accessibilityPosition = stringResource(
                             MR.strings.tsuzuki_profile_pager_position,
                             page + 1,
@@ -184,8 +194,8 @@ fun TsuzukiProfileScreen(
                     onClick = onTracking,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = if (readingItems.isEmpty()) 40.dp else 36.dp)
-                        .padding(horizontal = 24.dp),
+                        .padding(top = 24.dp)
+                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 )
             }
         }
@@ -195,17 +205,19 @@ fun TsuzukiProfileScreen(
 @Composable
 private fun IdentityHeader(
     account: AccountState?,
+    displayName: String?,
     colors: DefaultSkinColors,
     onAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Row(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(96.dp)
+                .size(56.dp)
                 .clip(CircleShape)
                 .background(colors.surface),
             contentAlignment = Alignment.Center,
@@ -214,64 +226,44 @@ private fun IdentityHeader(
                 imageVector = MaterialSymbols.Rounded.Person,
                 contentDescription = stringResource(MR.strings.tsuzuki_profile_avatar_description),
                 tint = colors.secondary,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
-
-        when (account) {
-            null -> Unit
-            AccountState.LoggedOut -> {
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_profile_guest),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-                DefaultSkinPrimaryButton(
-                    text = stringResource(MR.strings.tsuzuki_profile_guest_action),
-                    onClick = onAccount,
-                    modifier = Modifier
-                        .padding(top = 16.dp)
-                        .widthIn(min = 184.dp),
-                )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val title = when (account) {
+                null -> null
+                AccountState.LoggedOut -> stringResource(MR.strings.tsuzuki_profile_guest)
+                is AccountState.Authenticated -> displayName?.takeIf(String::isNotBlank)
+                    ?: stringResource(MR.strings.tsuzuki_profile_skin_account)
+                is AccountState.EmailConfirmationRequired ->
+                    stringResource(MR.strings.tsuzuki_profile_confirmation_title)
             }
-            is AccountState.Authenticated -> {
+            if (title != null) {
                 Text(
-                    text = account.account.email,
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-            }
-            is AccountState.EmailConfirmationRequired -> {
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_profile_confirmation_title),
+                    text = title,
                     color = colors.foreground,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-                Text(
-                    text = account.email,
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp),
                 )
-                DefaultSkinPrimaryButton(
+            }
+            when (account) {
+                null -> Unit
+                AccountState.LoggedOut -> DefaultSkinPrimaryButton(
+                    text = stringResource(MR.strings.tsuzuki_profile_guest_action),
+                    onClick = onAccount,
+                )
+                is AccountState.Authenticated -> DefaultSkinSecondaryButton(
+                    text = stringResource(MR.strings.tsuzuki_profile_skin_manage_account),
+                    onClick = onAccount,
+                )
+                is AccountState.EmailConfirmationRequired -> DefaultSkinPrimaryButton(
                     text = stringResource(MR.strings.tsuzuki_profile_confirmation_action),
                     onClick = onAccount,
-                    modifier = Modifier
-                        .padding(top = 16.dp)
-                        .widthIn(min = 184.dp),
                 )
             }
         }
@@ -289,41 +281,45 @@ private fun ProfileStatistics(
     val pagesLabel = stringResource(MR.strings.tsuzuki_profile_pages_read)
     val metrics = buildList {
         add(completedLabel to snapshot.reading.completedTitles.toString())
+        add(stringResource(MR.strings.tsuzuki_profile_skin_reading) to snapshot.reading.currentlyReading.toString())
         add(chaptersLabel to snapshot.reading.chaptersRead.toString())
         snapshot.reading.pagesRead?.let { pages -> add(pagesLabel to pages.toString()) }
     }
 
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        metrics.forEachIndexed { index, (label, value) ->
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .width(1.dp)
-                        .height(34.dp)
-                        .background(colors.outline),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = value,
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                    softWrap = false,
-                )
-                Text(
-                    text = label,
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center,
-                )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ProfileSectionTitle(stringResource(MR.strings.tsuzuki_profile_skin_activity))
+        DefaultSkinCard {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                val fontScale = LocalDensity.current.fontScale
+                val columnCount = when {
+                    maxWidth < 220.dp || fontScale > 1.6f -> 1
+                    metrics.size == 3 && maxWidth >= 264.dp && fontScale <= 1.3f -> 3
+                    else -> 2
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    metrics.chunked(columnCount).forEach { group ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            group.forEach { (label, value) ->
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = value,
+                                        color = colors.foreground,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = label,
+                                        color = colors.secondary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -337,54 +333,15 @@ private fun ProfileSectionTitle(title: String, modifier: Modifier = Modifier) {
 @Composable
 private fun ContinueReadingCard(
     item: HomeContinueReadingItem,
-    colors: DefaultSkinColors,
     accessibilityPosition: String,
     onClick: () -> Unit,
 ) {
-    DefaultSkinCard(
+    DefaultSkinContinueReadingCard(
+        item = item,
+        chapterLabel = stringResource(MR.strings.tsuzuki_profile_reading_checkpoint, item.chapterDisplayNumber),
+        modifier = Modifier.fillMaxWidth().semantics { stateDescription = accessibilityPosition },
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 156.dp)
-            .semantics { stateDescription = accessibilityPosition },
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MangaCover.Book(
-                data = item.coverUrl ?: item.sourceCover,
-                fallbackData = listOf(item.sourceCover, item.sourceCover?.url),
-                contentDescription = item.title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.width(86.dp),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        MR.strings.tsuzuki_profile_reading_checkpoint,
-                        item.chapterDisplayNumber,
-                    ),
-                    color = colors.secondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -410,6 +367,7 @@ private fun PagerIndicator(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TrackingSummary(
     trackers: List<ProfileTrackerState>,
@@ -418,42 +376,64 @@ private fun TrackingSummary(
     modifier: Modifier = Modifier,
 ) {
     val connectedTrackers = trackers.filter { it.isLoggedIn }
-    val connectedNames = connectedTrackers.joinToString(separator = ", ") { it.name }
-    val statusSummary = stringResource(
-        MR.strings.tsuzuki_profile_tracking_summary,
+    val context = LocalContext.current
+    val trackerManager = remember(context) { context.appGraph.trackerManager }
+    val connected = pluralStringResource(
+        MR.plurals.tsuzuki_profile_connected_count,
         connectedTrackers.size,
+        connectedTrackers.size,
+    )
+    val registered = pluralStringResource(
+        MR.plurals.tsuzuki_profile_registered_count,
+        trackers.size,
         trackers.size,
     )
+    val statusSummary = "$connected · $registered"
     Column(modifier = modifier) {
         ProfileSectionTitle(
             title = stringResource(MR.strings.tsuzuki_profile_tracking),
             modifier = Modifier.padding(bottom = 12.dp),
         )
-        DefaultSkinCard(onClick = onClick) {
+        DefaultSkinCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (connectedNames.isNotBlank()) {
-                    Text(
-                        text = connectedNames,
-                        color = colors.foreground,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
+                if (connectedTrackers.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        connectedTrackers.forEach { tracker ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                val service = trackerManager.get(tracker.id)
+                                if (service != null) {
+                                    Image(
+                                        painter = painterResource(service.getLogo()),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(32.dp).clip(MaterialTheme.shapes.small),
+                                    )
+                                }
+                                Text(
+                                    text = tracker.name,
+                                    color = colors.foreground,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
                 }
                 Text(
                     text = statusSummary,
                     color = colors.secondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text(
+                DefaultSkinTextAction(
                     text = stringResource(MR.strings.tsuzuki_profile_open_tracking),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onClick,
                 )
             }
         }

@@ -6,16 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -23,33 +23,60 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
+import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogContent
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreenState
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Edit
+import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -58,11 +85,48 @@ fun CollectionBrowseScreen(
     navigateUp: () -> Unit,
     onFolder: (folderId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onCreateFolder: (() -> Unit)? = null,
+    onEditCollection: (() -> Unit)? = null,
+    onEditFolder: ((String) -> Unit)? = null,
 ) {
     val title = (state as? CollectionBrowseScreenState.Ready)?.collection?.title
         ?: stringResource(MR.strings.tsuzuki_collection_title)
-    val hasScrollableTitle = state is CollectionBrowseScreenState.Ready && state.collection.folders.isNotEmpty()
-    BrowseScaffold(navigateUp, modifier, statusTitle = title.takeUnless { hasScrollableTitle }) { contentModifier ->
+    BrowseScaffold(
+        navigateUp,
+        modifier,
+        statusTitle = title,
+        actions = {
+            if (state is CollectionBrowseScreenState.Ready) {
+                onCreateFolder?.let { create ->
+                    DefaultSkinToolbarAction(onClick = create) {
+                        Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+                    }
+                }
+                onEditCollection?.let { edit ->
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
+                            Icon(
+                                MaterialSymbols.Rounded.MoreVert,
+                                stringResource(MR.strings.tsuzuki_collections_actions),
+                            )
+                        }
+                        CollectionsAdminOverflowMenu(
+                            expanded = menuExpanded,
+                            onDismiss = { menuExpanded = false },
+                            actions = listOf(
+                                CollectionsAdminMenuAction(
+                                    title = stringResource(MR.strings.tsuzuki_collections_edit),
+                                    icon = MaterialSymbols.Rounded.Edit,
+                                    onClick = edit,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+    ) { contentModifier ->
         when (state) {
             CollectionBrowseScreenState.Loading -> BrowseLoading(contentModifier)
             CollectionBrowseScreenState.Missing, is CollectionBrowseScreenState.Error -> BrowseMessage(
@@ -73,16 +137,25 @@ fun CollectionBrowseScreen(
                 if (state.collection.folders.isEmpty()) {
                     BrowseMessage(stringResource(MR.strings.tsuzuki_collection_empty), contentModifier)
                 } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                    LazyColumn(
                         modifier = contentModifier,
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = DefaultSkinSpacing.PageHorizontal,
+                            vertical = 12.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
                     ) {
-                        item(key = "title", span = { GridItemSpan(maxLineSpan) }) { BrowseTitle(title) }
-                        items(state.collection.folders, key = { it.folderId }) { folder ->
-                            FolderTile(folder, { onFolder(folder.folderId) }, width = null)
+                        item(key = "folder_count") {
+                            DefaultSkinSectionLabel(
+                                pluralStringResource(
+                                    MR.plurals.tsuzuki_collections_admin_folder_count,
+                                    state.collection.folders.size,
+                                    state.collection.folders.size,
+                                ),
+                            )
+                        }
+                        item(key = "folder_directory") {
+                            BrowseFolderDirectory(state.collection.folders, onFolder, onEditFolder)
                         }
                     }
                 }
@@ -112,10 +185,40 @@ fun FolderCatalogScreen(
     } else {
         ready?.folder?.title ?: stringResource(MR.strings.tsuzuki_folder_title)
     }
+    var query by remember(ready?.folder?.folderId) { mutableStateOf("") }
+    var showSearch by remember(ready?.folder?.folderId) { mutableStateOf(false) }
+    var filters by remember(ready?.folder?.folderId) { mutableStateOf(CatalogViewFilters()) }
+    var showFilters by remember(ready?.folder?.folderId) { mutableStateOf(false) }
+    val colors = defaultSkinColors()
+    val filterItems = (ready?.content as? FolderCatalogContent.Content)?.items.orEmpty()
     BrowseScaffold(
         navigateUp,
         modifier,
-        statusTitle = title.takeUnless { state is FolderCatalogScreenState.Ready },
+        statusTitle = title,
+        actions = {
+            if (ready != null) {
+                DefaultSkinToolbarAction(
+                    onClick = {
+                        showSearch = !showSearch
+                        if (!showSearch) query = ""
+                    },
+                    filled = false,
+                ) {
+                    Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
+                }
+                DefaultSkinToolbarAction(
+                    onClick = { showFilters = true },
+                    modifier = Modifier.defaultSkinFilterState(filters.active),
+                    emphasized = filters.active,
+                ) {
+                    Icon(
+                        MaterialSymbols.Rounded.FilterList,
+                        stringResource(MR.strings.tsuzuki_library_filters),
+                        tint = if (filters.active) colors.onAccent else colors.foreground,
+                    )
+                }
+            }
+        },
     ) { contentModifier ->
         when (state) {
             FolderCatalogScreenState.Loading -> BrowseLoading(contentModifier)
@@ -127,7 +230,14 @@ fun FolderCatalogScreen(
             )
             is FolderCatalogScreenState.Ready -> FolderCatalogReady(
                 state,
-                title,
+                query,
+                showSearch,
+                filters,
+                { query = it },
+                {
+                    query = ""
+                    filters = CatalogViewFilters()
+                },
                 onChildFolder,
                 onSelectList,
                 onCatalogItem,
@@ -137,12 +247,19 @@ fun FolderCatalogScreen(
             )
         }
     }
+    if (showFilters) {
+        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+    }
 }
 
 @Composable
 private fun FolderCatalogReady(
     state: FolderCatalogScreenState.Ready,
-    title: String,
+    query: String,
+    showSearch: Boolean,
+    filters: CatalogViewFilters,
+    onQueryChange: (String) -> Unit,
+    onClearView: () -> Unit,
     onChildFolder: (String) -> Unit,
     onSelectList: (String) -> Unit,
     onCatalogItem: (CatalogItem) -> Unit,
@@ -161,48 +278,62 @@ private fun FolderCatalogReady(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "title", span = { GridItemSpan(maxLineSpan) }) { BrowseTitle(title) }
+            if (showSearch) {
+                item(key = "folder_search", span = { GridItemSpan(maxLineSpan) }) {
+                    DefaultSkinTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(MR.strings.tsuzuki_library_search),
+                        placeholder = stringResource(MR.strings.tsuzuki_library_search),
+                        showLabel = false,
+                    )
+                }
+            }
             if (!direct && state.folder.childFolders.isNotEmpty()) {
                 item(key = "child_folders", span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        items(state.folder.childFolders, key = { it.folderId }) { child ->
-                            FolderTile(child, { onChildFolder(child.folderId) })
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_browse_folders))
+                        BrowseFolderDirectory(state.folder.childFolders, onChildFolder)
                     }
                 }
             }
             if (state.showListSelector) {
                 item(key = "list_selector", span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        items(enabledLists, key = { it.id }) { list ->
-                            val selected = state.selectedListId == list.id
-                            Column(
-                                modifier = Modifier.width(IntrinsicSize.Min).heightIn(min = 48.dp)
-                                    .selectable(selected, role = Role.Tab, onClick = { onSelectList(list.id) }),
-                                verticalArrangement = Arrangement.Bottom,
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_browse_lists))
+                        val selectedIndex = enabledLists.indexOfFirst { it.id == state.selectedListId }
+                        if (enabledLists.size in 2..3 && enabledLists.all { it.title.length <= 16 }) {
+                            DefaultSkinPanelTabs(
+                                labels = enabledLists.map { it.title },
+                                selectedIndex = selectedIndex,
+                                onSelect = { index -> onSelectList(enabledLists[index].id) },
+                            )
+                        } else {
+                            LazyRow(
+                                modifier = Modifier.selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    list.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selected) {
-                                        colors.foreground
-                                    } else {
-                                        colors.secondary
-                                    },
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Box(
-                                    Modifier.fillMaxWidth().height(2.dp).background(
-                                        if (selected) {
-                                            colors.foreground
-                                        } else {
-                                            androidx.compose.ui.graphics.Color.Transparent
-                                        },
-                                    ),
-                                )
+                                items(enabledLists, key = { it.id }) { list ->
+                                    val selected = state.selectedListId == list.id
+                                    Box(
+                                        modifier = Modifier.widthIn(max = 240.dp)
+                                            .heightIn(min = 48.dp)
+                                            .clip(DefaultSkinShape.Pill)
+                                            .background(if (selected) colors.surfaceMuted else Color.Transparent)
+                                            .selectable(selected, role = Role.Tab, onClick = { onSelectList(list.id) })
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = list.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (selected) colors.foreground else colors.secondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -231,26 +362,50 @@ private fun FolderCatalogReady(
                             stringResource(MR.strings.tsuzuki_catalog_error),
                             color = colors.secondary,
                         )
-                        DefaultSkinTextAction(text = stringResource(MR.strings.action_retry), onClick = onRetry)
+                        DefaultSkinSecondaryButton(text = stringResource(MR.strings.action_retry), onClick = onRetry)
                     }
                 }
                 is FolderCatalogContent.Content -> {
-                    if (content.items.isEmpty()) {
+                    val visibleItems = content.items.filter { filters.matches(it, query) }
+                    if (visibleItems.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                stringResource(MR.strings.tsuzuki_catalog_empty),
-                                color = colors.secondary,
-                            )
+                            val filtered = filters.active || query.isNotBlank()
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (filtered && content.nextCursor != null) {
+                                            MR.strings.tsuzuki_browse_filtered_page_empty
+                                        } else if (filtered) {
+                                            MR.strings.tsuzuki_browse_filtered_empty
+                                        } else {
+                                            MR.strings.tsuzuki_catalog_empty
+                                        },
+                                    ),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (filtered) {
+                                    DefaultSkinSecondaryButton(
+                                        text = stringResource(MR.strings.tsuzuki_browse_clear_view),
+                                        onClick = onClearView,
+                                    )
+                                }
+                            }
                         }
                     } else {
-                        items(content.items, key = { "${it.provider}:${it.providerId}" }) { item ->
+                        items(visibleItems, key = { "${it.provider}:${it.providerId}" }) { item ->
                             CatalogGridItem(item, { onCatalogItem(item) })
                         }
                     }
                     if (content.nextCursor != null) {
                         item(key = "load_more", span = { GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                DefaultSkinTextAction(
+                                DefaultSkinSecondaryButton(
                                     text = stringResource(MR.strings.tsuzuki_catalog_load_more),
                                     onClick = onLoadMore,
                                 )
@@ -267,7 +422,8 @@ private fun FolderCatalogReady(
 private fun BrowseScaffold(
     navigateUp: () -> Unit,
     modifier: Modifier,
-    statusTitle: String? = null,
+    statusTitle: String,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable (Modifier) -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -276,33 +432,12 @@ private fun BrowseScaffold(
         containerColor = colors.canvas,
         contentColor = colors.foreground,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.canvas)
-                    .statusBarsPadding()
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { navigateUp() }) {
-                    Icon(
-                        MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                        contentDescription = stringResource(MR.strings.tsuzuki_collections_admin_back),
-                        tint = colors.foreground,
-                    )
-                }
-                statusTitle?.let {
-                    Text(
-                        text = it,
-                        modifier = Modifier.padding(start = 8.dp),
-                        color = colors.foreground,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            DefaultSkinSecondaryHeader(
+                title = statusTitle,
+                onBack = navigateUp,
+                modifier = Modifier.background(colors.canvas).statusBarsPadding().padding(horizontal = 16.dp),
+                actions = actions,
+            )
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).background(colors.canvas)) {
@@ -312,8 +447,91 @@ private fun BrowseScaffold(
 }
 
 @Composable
+private fun BrowseFolderDirectory(
+    folders: List<HomeFolderTile>,
+    onFolder: (String) -> Unit,
+    onEditFolder: ((String) -> Unit)? = null,
+) {
+    val colors = defaultSkinColors()
+    DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            folders.forEachIndexed { index, folder ->
+                key(folder.folderId) {
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            color = colors.outline.copy(alpha = 0.5f),
+                        )
+                    }
+                    BrowseFolderRow(
+                        folder = folder,
+                        onClick = { onFolder(folder.folderId) },
+                        onEdit = onEditFolder?.let { edit -> { edit(folder.folderId) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseFolderRow(
+    folder: HomeFolderTile,
+    onClick: () -> Unit,
+    onEdit: (() -> Unit)?,
+) {
+    val colors = defaultSkinColors()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = MaterialSymbols.Rounded.Folder,
+            contentDescription = null,
+            tint = colors.secondary,
+            modifier = Modifier.size(26.dp),
+        )
+        Text(
+            text = folder.title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = colors.foreground,
+        )
+        if (onEdit != null) {
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box {
+                DefaultSkinToolbarAction(onClick = { menuExpanded = true }, filled = false) {
+                    Icon(
+                        MaterialSymbols.Rounded.MoreVert,
+                        stringResource(MR.strings.tsuzuki_collections_actions),
+                    )
+                }
+                CollectionsAdminOverflowMenu(
+                    expanded = menuExpanded,
+                    onDismiss = { menuExpanded = false },
+                    actions = listOf(
+                        CollectionsAdminMenuAction(
+                            title = stringResource(MR.strings.tsuzuki_collections_edit),
+                            icon = MaterialSymbols.Rounded.Edit,
+                            onClick = onEdit,
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit) {
     val colors = defaultSkinColors()
+    val title = item.preferredDisplayTitle()
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
@@ -326,23 +544,25 @@ private fun CatalogGridItem(item: CatalogItem, onClick: () -> Unit) {
         ) {
             TsuzukiDefaultSkinCover(
                 data = item.coverUrl,
-                contentDescription = item.title,
+                contentDescription = title,
                 size = TsuzukiDefaultSkinCoverSize.Grid,
             )
             Text(
-                item.title,
+                title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = colors.foreground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                metadataStartYear(item.startDate).orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondary,
-                maxLines = 1,
-            )
+            metadataStartYear(item.startDate)?.let { year ->
+                Text(
+                    year,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -358,11 +578,11 @@ private fun BrowseLoading(modifier: Modifier = Modifier) {
 private fun BrowseMessage(message: String, modifier: Modifier = Modifier) {
     val colors = defaultSkinColors()
     Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, style = MaterialTheme.typography.bodyLarge, color = colors.secondary)
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.secondary,
+            textAlign = TextAlign.Center,
+        )
     }
-}
-
-@Composable
-private fun BrowseTitle(title: String) {
-    DefaultSkinPageTitle(text = title, modifier = Modifier.fillMaxWidth())
 }

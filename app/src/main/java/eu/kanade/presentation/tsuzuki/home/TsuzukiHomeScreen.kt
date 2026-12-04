@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,8 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -46,17 +49,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import eu.kanade.presentation.manga.components.MangaCover
-import eu.kanade.presentation.tsuzuki.collections.FolderTile
+import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.ui.tsuzuki.home.TsuzukiHomeScreenState
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Folder
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -76,6 +82,8 @@ fun TsuzukiHomeScreen(
     onContinueReading: (HomeContinueReadingItem) -> Unit,
     onFolder: (collectionId: String, folderId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onDiscover: (() -> Unit)? = null,
+    onCreateCollection: (() -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
     Scaffold(
@@ -150,6 +158,46 @@ fun TsuzukiHomeScreen(
                     }
                 }
             }
+
+            if (!state.isLoading && heroes.isEmpty() && !previousModuleExists) {
+                item(key = "home_empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_home_empty_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.foreground,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_home_empty_description),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.secondary,
+                            textAlign = TextAlign.Center,
+                        )
+                        onDiscover?.let { discover ->
+                            DefaultSkinPrimaryButton(
+                                text = stringResource(MR.strings.tsuzuki_home_action_discover),
+                                onClick = discover,
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            )
+                        }
+                        onCreateCollection?.let { create ->
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.tsuzuki_home_action_create_collection),
+                                onClick = create,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -220,11 +268,22 @@ private fun HomeHero(
             .fillMaxSize()
             .background(colors.canvas),
     ) {
-        AsyncImage(
-            model = item.bannerUrl ?: item.coverUrl,
+        val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
+        val trace = remember(item.provider, item.providerId, recorder.sessionId) {
+            DiagnosticTrace.start(
+                recorder = recorder,
+                workflow = DiagnosticWorkflow.ARTWORK_RESOLUTION,
+                subsystem = DiagnosticSubsystem.IMAGE,
+            )
+        }
+        MangaCoverFrame(
+            data = item.bannerUrl?.takeIf { it.isNotBlank() },
+            fallbackData = listOf(item.coverUrl?.takeIf { it.isNotBlank() }),
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
+            shape = RectangleShape,
             modifier = Modifier.fillMaxSize(),
+            onLoadEvent = { trace.recordArtworkLoad(it) },
         )
         Box(
             modifier = Modifier
@@ -359,7 +418,6 @@ private fun ContinueReadingCard(
     onClick: () -> Unit,
 ) {
     val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
-    val colors = defaultSkinColors()
     val trace = remember(item.canonicalTitleId, recorder.sessionId) {
         DiagnosticTrace.start(
             recorder = recorder,
@@ -368,50 +426,13 @@ private fun ContinueReadingCard(
             subsystem = DiagnosticSubsystem.IMAGE,
         )
     }
-    DefaultSkinCard(
-        onClick = onClick,
+    DefaultSkinContinueReadingCard(
+        item = item,
+        chapterLabel = stringResource(MR.strings.tsuzuki_details_chapter_label, item.chapterDisplayNumber),
         modifier = Modifier.width(304.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MangaCover.Book(
-                data = item.coverUrl ?: item.sourceCover,
-                fallbackData = listOf(item.sourceCover, item.sourceCover?.url),
-                contentDescription = item.title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.width(68.dp),
-                onLoadEvent = { trace.recordArtworkLoad(it) },
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.foreground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_details_chapter_label, item.chapterDisplayNumber),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondary,
-                )
-                if (item.lastPageRead > 0) {
-                    Text(
-                        text = stringResource(MR.strings.tsuzuki_home_page, item.lastPageRead),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondary,
-                    )
-                }
-            }
-        }
-    }
+        onClick = onClick,
+        onLoadEvent = { trace.recordArtworkLoad(it) },
+    )
 }
 
 @Composable
@@ -439,10 +460,37 @@ private fun CollectionHomeSection(
                 items = section.folders,
                 key = { folder -> folder.folderId },
             ) { folder ->
-                FolderTile(
-                    folder = folder,
+                DefaultSkinCard(
+                    modifier = Modifier.width(164.dp),
                     onClick = { onFolder(folder.folderId) },
-                )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(72.dp)
+                                .clip(DefaultSkinShape.Control)
+                                .background(colors.surfaceMuted),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(36.dp),
+                                tint = colors.secondary,
+                            )
+                        }
+                        Text(
+                            text = folder.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.foreground,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
