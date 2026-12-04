@@ -37,7 +37,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import cafe.adriel.voyager.navigator.Navigator
-import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.more.settings.components.SettingsCanvas
@@ -56,8 +55,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationAuthState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationConfigState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationSettingsItem
-import eu.kanade.tachiyomi.util.system.DeviceUtil
-import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import mihon.app.di.appGraph
 import org.json.JSONArray
 import org.json.JSONObject
@@ -161,8 +158,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 createFixture(activity.cacheDir, fixture, markerBands = fixture.name == "wide").toURI().toString()
             }
             val foregroundEvents = Collections.synchronizedList(mutableListOf<MangaCoverLoadEvent>())
-            val atmosphereEvents = Collections.synchronizedList(mutableListOf<MangaCoverLoadEvent>())
-            val terminalLoadEvents = CountDownLatch(if (data == null) 0 else 2)
+            val terminalLoadEvents = CountDownLatch(if (data == null) 0 else 1)
             val cardClicks = AtomicInteger()
             instrumentation.runOnMainSync {
                 activity.setValidationContent(sceneId = "search-${fixture.name}") {
@@ -177,12 +173,6 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                             onClick = { cardClicks.incrementAndGet() },
                             onForegroundLoadEvent = { event ->
                                 foregroundEvents += event
-                                if (event is MangaCoverLoadEvent.Succeeded || event is MangaCoverLoadEvent.Failed) {
-                                    terminalLoadEvents.countDown()
-                                }
-                            },
-                            onAtmosphereLoadEvent = { event ->
-                                atmosphereEvents += event
                                 if (event is MangaCoverLoadEvent.Succeeded || event is MangaCoverLoadEvent.Failed) {
                                     terminalLoadEvents.countDown()
                                 }
@@ -211,12 +201,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             if (fixture.name == "failed") {
                 assertTrue(foregroundEvents.any { it is MangaCoverLoadEvent.Failed && !it.willFallback })
-                assertTrue(atmosphereEvents.any { it is MangaCoverLoadEvent.Failed && !it.willFallback })
             } else if (fixture.name == "missing") {
                 assertTrue(foregroundEvents.any { it is MangaCoverLoadEvent.Attempt && !it.requestDataPresent })
             } else {
                 assertTrue(foregroundEvents.any { it is MangaCoverLoadEvent.Succeeded })
-                assertTrue(atmosphereEvents.any { it is MangaCoverLoadEvent.Succeeded })
             }
 
             val card = nodes.singleNode("search_compact_card")
@@ -547,209 +535,57 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     }
 
     @Test
-    fun appearanceUsesCompactAccessibleThemeSamplesAndKeepsThemeModeSeparate() = withHost { activity ->
+    fun appearanceExposesThemeModeAndGlobalCatalogControls() = withHost { activity ->
         val artifactDirectory = artifactDirectory()
-        val observedPreviewProperties = linkedMapOf<String, NodeSnapshot>()
-        listOf(false, true).forEach { dark ->
-            instrumentation.runOnMainSync {
-                activity.setValidationContent(
-                    sceneId = "appearance-theme-previews-${if (dark) "dark" else "light"}",
-                    dark = dark,
-                ) {
-                    Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
-                        SettingsAppearanceScreen.Content()
-                    }
-                }
-            }
-            val nodes = awaitSemantics(activity) { snapshot ->
-                snapshot.count { it.tag.startsWith("appearance_theme_preview_") } >= 2
-            }
-            val previews = nodes.filter { it.tag.startsWith("appearance_theme_preview_") }
-            assertTrue("Appearance should offer multiple real themes", previews.size >= 2)
-            previews.forEach { preview ->
-                observedPreviewProperties[preview.tag] = preview
-                val ratio = preview.layoutBounds.width / preview.layoutBounds.height
-                assertTrue("Theme sample ${preview.tag} should be compact landscape, ratio=$ratio", ratio > 1f)
-                assertTrue(
-                    "Theme sample must not dominate the viewport: ${preview.tag}",
-                    preview.layoutBounds.height < activity.composeView.height * 0.30f,
-                )
-                assertEquals(
-                    "Theme preview ${preview.tag} role=${preview.role} selected=${preview.selected} " +
-                        "click=${preview.hasClickAction} name=${preview.contentDescription}",
-                    Role.RadioButton,
-                    preview.role,
-                )
-                assertTrue(
-                    "Theme preview ${preview.tag} must remain selectable; " +
-                        "role=${preview.role} selected=${preview.selected} name=${preview.contentDescription}",
-                    preview.hasClickAction,
-                )
-                assertNotNull(
-                    "Theme preview ${preview.tag} must expose selected state; role=${preview.role}",
-                    preview.selected,
-                )
-                assertTrue(
-                    "Theme preview must announce a real theme name",
-                    preview.contentDescription.isNotEmpty(),
-                )
-            }
-            val selectedChoices = previews.filter { it.selected == true }
-            assertEquals("Exactly one real theme should be selected", 1, selectedChoices.size)
-            val themeModeTag = nodes.singleNode("appearance_theme_mode")
-            assertTrue(
-                "Theme Mode must remain a separate single-choice preference",
-                nodes.any {
-                    it.role == Role.Button && it.hasClickAction &&
-                        rectsOverlap(it.layoutBounds, themeModeTag.layoutBounds)
-                },
-            )
-            assertTrue(
-                "Appearance must retain its real switch preferences, including AMOLED",
-                nodes.any { it.role == Role.Switch },
-            )
-            val selectedPreview = previews.single { it.selected == true }
-            captureRenderedState(
-                activity = activity,
-                destination = File(artifactDirectory, if (dark) "appearance-dark.png" else "appearance-light.png"),
-                expectedTheme = if (dark) "dark" else "light",
-                fixtureId = "appearance-theme-previews",
-                expectedSceneId = "appearance-theme-previews-${if (dark) "dark" else "light"}",
-                targetTag = selectedPreview.tag,
-                identityTags = listOf(selectedPreview.tag, "appearance_theme_mode", "appearance_amoled"),
-            )
-
-            val availableThemes = AppTheme.entries
-                .filterNot { it.titleRes == null || (it == AppTheme.MONET && !DeviceUtil.isDynamicColorAvailable) }
-            val expectedThemeKeys = availableThemes.map { it.name.lowercase() }.toSet()
-            val observedThemeKeys = mutableSetOf<String>()
-            availableThemes.forEachIndexed { index, theme ->
-                val previewTag = "appearance_theme_preview_${theme.name.lowercase()}"
-                assertTrue(
-                    "Appearance theme rail must expose indexed horizontal scrolling",
-                    scrollHorizontalThemeRailToIndex(activity, index),
-                )
-                val previewNodes = awaitSemantics(activity) { snapshot ->
-                    snapshot.any { it.tag == previewTag }
-                }
-                val preview = previewNodes.singleNode(previewTag)
-                observedPreviewProperties[preview.tag] = preview
-                observedThemeKeys += theme.name.lowercase()
-                assertEquals(
-                    "Preview ${preview.tag} must expose radio-button semantics",
-                    Role.RadioButton,
-                    preview.role,
-                )
-                assertTrue("Preview ${preview.tag} must remain clickable", preview.hasClickAction)
-                assertNotNull("Preview ${preview.tag} must expose selected state", preview.selected)
-                assertTrue("Preview ${preview.tag} must announce its theme", preview.contentDescription.isNotEmpty())
-            }
-            assertEquals(
-                "Every available real theme must remain represented/selectable",
-                expectedThemeKeys,
-                observedThemeKeys,
-            )
-            if (!dark) {
-                val tealTag = "appearance_theme_preview_tealturquoise"
-                val tealPreview = observedPreviewProperties[tealTag]
-                    ?: throw AssertionError("The real Teal Turquoise preview was never exposed: $tealTag")
-                assertEquals(
-                    "Exact Teal Turquoise preview semantics; selected=${tealPreview.selected}, " +
-                        "click=${tealPreview.hasClickAction}, name=${tealPreview.contentDescription}",
-                    Role.RadioButton,
-                    tealPreview.role,
-                )
-                assertTrue("Exact Teal Turquoise preview must remain selectable", tealPreview.hasClickAction)
-                assertNotNull("Exact Teal Turquoise preview must expose selection", tealPreview.selected)
-                assertTrue(
-                    "Exact Teal Turquoise preview must announce its real name",
-                    tealPreview.contentDescription.isNotEmpty(),
-                )
-            }
-        }
-
         val preferences = activity.appGraph.uiPreferences
         val previousThemeMode = preferences.themeMode.get()
         val previousAmoled = preferences.themeDarkAmoled.get()
-        val availableThemes = AppTheme.entries
-            .filterNot { it.titleRes == null || (it == AppTheme.MONET && !DeviceUtil.isDynamicColorAvailable) }
-        val selectedAppTheme = preferences.appTheme.get()
-        val selectedThemeIndex = availableThemes.indexOf(selectedAppTheme)
-        assertTrue("Current theme must be present in the real theme choices", selectedThemeIndex >= 0)
-        val selectedThemeTag = "appearance_theme_preview_${selectedAppTheme.name.lowercase()}"
         val modeLabels = mapOf(
             ThemeMode.SYSTEM to activity.stringResource(MR.strings.theme_system),
             ThemeMode.LIGHT to activity.stringResource(MR.strings.theme_light),
             ThemeMode.DARK to activity.stringResource(MR.strings.theme_dark),
         )
         val themeModeTitle = activity.stringResource(MR.strings.tsuzuki_theme_mode_title)
+        val radiusLabel = activity.stringResource(MR.strings.tsuzuki_appearance_card_radius)
         try {
             preferences.themeDarkAmoled.set(true)
             instrumentation.runOnMainSync {
-                activity.setValidationContent(sceneId = "appearance-mode-system-light") {
+                activity.setValidationContent(sceneId = "appearance-theme-mode-system") {
                     Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
                         SettingsAppearanceScreen.Content()
                     }
                 }
             }
-            awaitSemantics(activity) { snapshot ->
-                snapshot.any { it.tag == "appearance_theme_mode" } &&
-                    snapshot.any { it.tag.startsWith("appearance_theme_preview_") }
-            }
-            assertTrue(
-                "Appearance theme rail must expose indexed horizontal scrolling",
-                scrollHorizontalThemeRailToIndex(activity, selectedThemeIndex),
-            )
-            val selectedThemeNodes = awaitSemantics(activity) { snapshot ->
-                snapshot.any { it.tag == selectedThemeTag }
-            }
-            val selectedThemePreview = selectedThemeNodes.singleNode(selectedThemeTag)
-            assertEquals("Theme Mode previews the currently selected real theme", true, selectedThemePreview.selected)
             ThemeMode.entries.forEach { mode ->
                 instrumentation.runOnMainSync {
                     preferences.themeMode.set(mode)
-                    activity.markValidationScene("appearance-mode-${mode.name.lowercase()}")
+                    activity.markValidationScene("appearance-theme-mode-${mode.name.lowercase()}")
                 }
                 val modeNodes = awaitSemantics(activity) { snapshot ->
                     snapshot.any { it.tag == "appearance_theme_mode" } &&
                         snapshot.any { modeLabels.getValue(mode) in it.text }
                 }
                 val modeTag = modeNodes.singleNode("appearance_theme_mode")
-                val modeRow = modeNodes.singleOrNull { it.tag == "appearance_theme_mode" && it.role == Role.Button }
-                    ?: modeNodes.single {
-                        it.role == Role.Button && rectsOverlap(it.layoutBounds, modeTag.layoutBounds)
-                    }
-                assertTrue(
-                    "Theme Mode is a single-choice setting",
-                    modeRow.role == Role.Button && modeRow.hasClickAction,
-                )
+                val modeRow = modeNodes.singleOrNull {
+                    it.tag == "appearance_theme_mode" && it.role == Role.Button
+                } ?: modeNodes.single {
+                    it.role == Role.Button && rectsOverlap(it.layoutBounds, modeTag.layoutBounds)
+                }
+                assertTrue("Theme Mode remains a single-choice control", modeRow.hasClickAction)
                 val modeTitle = modeNodes.single { themeModeTitle in it.text }
                 assertRectContains(modeTag.layoutBounds, modeTitle.layoutBounds)
                 val currentValue = modeNodes.single { modeLabels.getValue(mode) in it.text }
                 assertRectContains(modeTag.layoutBounds, currentValue.layoutBounds)
 
                 val amoledTag = modeNodes.singleNode("appearance_amoled")
-                val amoled = modeNodes.singleOrNull { it.tag == "appearance_amoled" && it.role == Role.Switch }
-                    ?: modeNodes.single {
-                        it.role == Role.Switch && rectsOverlap(it.layoutBounds, amoledTag.layoutBounds)
-                    }
-                assertTrue("AMOLED remains an accessible preference switch", amoled.role == Role.Switch)
-                assertEquals(
-                    "AMOLED's stored value survives disabled state",
-                    ToggleableState.On,
-                    amoled.toggleableState,
-                )
+                val amoled = modeNodes.singleOrNull {
+                    it.tag == "appearance_amoled" && it.role == Role.Switch
+                } ?: modeNodes.single {
+                    it.role == Role.Switch && rectsOverlap(it.layoutBounds, amoledTag.layoutBounds)
+                }
+                assertEquals(Role.Switch, amoled.role)
+                assertEquals("AMOLED's stored value survives disabled state", ToggleableState.On, amoled.toggleableState)
                 assertEquals("AMOLED is disabled only for Light mode", mode != ThemeMode.LIGHT, amoled.enabled)
-                captureRenderedState(
-                    activity = activity,
-                    destination = File(artifactDirectory, "appearance-mode-${mode.name.lowercase()}.png"),
-                    expectedTheme = "light",
-                    fixtureId = "theme-mode-${mode.name.lowercase()}",
-                    expectedSceneId = "appearance-mode-${mode.name.lowercase()}",
-                    targetTag = "appearance_theme_mode",
-                    identityTags = listOf("appearance_theme_mode", "appearance_amoled", selectedThemeTag),
-                    requiredSemanticText = modeLabels.getValue(mode),
-                )
 
                 val location = screenLocation(activity)
                 UiDevice.getInstance(instrumentation).click(
@@ -766,14 +602,87 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 }
                 assertEquals("Theme Mode offers System, Light, and Dark", 3, modeOptions.size)
                 assertEquals("Exactly one Theme Mode is selected", 1, modeOptions.count { it.selected == true })
+                assertTrue("Theme Mode options remain selectable", modeOptions.all { it.hasClickAction })
                 val selectedOption = modeOptions.single { it.selected == true }
                 assertTrue(
                     "Selected option reflects the displayed Theme Mode",
                     options.textWithin(selectedOption).contains(modeLabels.getValue(mode)),
                 )
-                assertTrue("Theme Mode options remain selectable", modeOptions.all { it.hasClickAction })
                 UiDevice.getInstance(instrumentation).pressBack()
                 awaitSemantics(activity) { snapshot -> snapshot.any { it.tag == "appearance_theme_mode" } }
+            }
+
+            listOf(false, true).forEach { dark ->
+                val sceneId = "appearance-catalog-${if (dark) "dark" else "light"}"
+                instrumentation.runOnMainSync {
+                    activity.setValidationContent(sceneId = sceneId, dark = dark) {
+                        Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
+                            SettingsAppearanceScreen.Content()
+                        }
+                    }
+                }
+                val nodes = awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == "appearance_theme_mode" } &&
+                        snapshot.any { it.tag == "appearance_amoled" } &&
+                        snapshot.any { it.tag == "appearance_custom_titles" } &&
+                        snapshot.any { it.tag == "appearance_catalog_landscape_mode" }
+                }
+                val themeModeTag = nodes.singleNode("appearance_theme_mode")
+                val themeModeButton = nodes.singleOrNull {
+                    it.tag == "appearance_theme_mode" && it.role == Role.Button
+                } ?: nodes.single {
+                    it.role == Role.Button && rectsOverlap(it.layoutBounds, themeModeTag.layoutBounds)
+                }
+                assertTrue("Theme Mode remains independently selectable", themeModeButton.hasClickAction)
+
+                val customTitlesTag = nodes.singleNode("appearance_custom_titles")
+                val customTitlesSwitch = nodes.singleOrNull {
+                    it.tag == "appearance_custom_titles" && it.role == Role.Switch
+                } ?: nodes.single {
+                    it.role == Role.Switch && rectsOverlap(it.layoutBounds, customTitlesTag.layoutBounds)
+                }
+                assertTrue("Custom titles remain a real preference switch", customTitlesSwitch.hasClickAction)
+
+                val landscapeTag = nodes.singleNode("appearance_catalog_landscape_mode")
+                val landscapeSwitch = nodes.singleOrNull {
+                    it.tag == "appearance_catalog_landscape_mode" && it.role == Role.Switch
+                } ?: nodes.single {
+                    it.role == Role.Switch && rectsOverlap(it.layoutBounds, landscapeTag.layoutBounds)
+                }
+                assertTrue("Landscape mode remains a real preference switch", landscapeSwitch.hasClickAction)
+                assertTrue(
+                    "Theme Mode and Catalog controls remain separate",
+                    !rectsOverlap(themeModeTag.layoutBounds, customTitlesTag.layoutBounds),
+                )
+
+                val location = screenLocation(activity)
+                val centerX = location[0] + activity.composeView.width / 2
+                UiDevice.getInstance(instrumentation).swipe(
+                    centerX,
+                    location[1] + (activity.composeView.height * 0.84f).toInt(),
+                    centerX,
+                    location[1] + (activity.composeView.height * 0.26f).toInt(),
+                    12,
+                )
+                val catalogNodes = awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == "appearance_catalog_landscape_mode" } &&
+                        snapshot.any { radiusLabel in it.text }
+                }
+                val radiusNode = catalogNodes.single { radiusLabel in it.text }
+                assertTrue("Global card radius control must have measured bounds", radiusNode.layoutBounds.height > 0f)
+                captureRenderedState(
+                    activity = activity,
+                    destination = File(
+                        artifactDirectory,
+                        "appearance-catalog-${if (dark) "dark" else "light"}.png",
+                    ),
+                    expectedTheme = if (dark) "dark" else "light",
+                    fixtureId = "appearance-catalog",
+                    expectedSceneId = sceneId,
+                    targetTag = "appearance_catalog_landscape_mode",
+                    identityTags = listOf("appearance_catalog_landscape_mode"),
+                    requiredSemanticText = radiusLabel,
+                )
             }
         } finally {
             instrumentation.runOnMainSync {
@@ -781,25 +690,6 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 preferences.themeDarkAmoled.set(previousAmoled)
             }
         }
-        writeMeasurements(
-            "appearance-measurements.csv",
-            listOf(
-                "preview,ratio,visible-bounds,unclipped-bounds,viewport-clipped,role,selected,click,accessible-name",
-            ) +
-                observedPreviewProperties.values.map {
-                    listOf(
-                        it.tag,
-                        "${it.layoutBounds.width / it.layoutBounds.height}",
-                        it.bounds.toCsv(),
-                        it.layoutBounds.toCsv(),
-                        (it.bounds != it.layoutBounds).toString(),
-                        it.role,
-                        it.selected,
-                        it.hasClickAction,
-                        it.contentDescription.joinToString("|"),
-                    ).joinToString(",")
-                },
-        )
     }
 
     @Test
@@ -1088,7 +978,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             val hero = nodes.singleNode("canonical_details_hero_content")
             val title = nodes.singleNode("canonical_details_hero_title")
-            val metadata = nodes.singleNode("canonical_details_hero_metadata")
+            val metadata = nodes.singleNode("canonical_details_editorial_metadata")
             val nextContent = nodes.singleNode("hero_first_post_content")
             assertVerticalFlow(title.layoutBounds, metadata.layoutBounds, "metadata for ${fixture.name}")
             assertVerticalFlow(metadata.layoutBounds, nextContent.layoutBounds, "post-Hero content for ${fixture.name}")
@@ -1125,7 +1015,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 identityTags = listOf(
                     "canonical_details_hero_content",
                     "canonical_details_hero_title",
-                    "canonical_details_hero_metadata",
+                    "canonical_details_editorial_metadata",
                 ),
                 requiredSemanticText = fixture.title,
             ) { bitmap, windowOrigin, _ ->

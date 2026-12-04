@@ -1212,7 +1212,7 @@ class DefaultSkinVisualContractTest {
             Path.of("app/src/main/java/eu/kanade/presentation/theme/TachiyomiTheme.kt"),
         )
         val primitives = readSource("components/DefaultSkinPrimitives.kt")
-        val home = readSource("tsuzuki/home/TsuzukiHomeScreen.kt")
+        val home = readSource("home/TsuzukiHomeScreen.kt")
 
         appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
         appearance shouldContain "uiPreferences.customCatalogTitles"
