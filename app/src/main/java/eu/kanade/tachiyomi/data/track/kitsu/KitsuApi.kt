@@ -45,7 +45,7 @@ import tachiyomi.domain.track.model.Track as DomainTrack
  * Construct the variable marker as a character so Kotlin never interpolates it.
  */
 internal fun kitsuPublicCreatorCreditsQuery(): String {
-    val idVariable = '\\u0024'.toString() + "id"
+    val idVariable = '\u0024'.toString() + "id"
     return listOf(
         "query Credits(" + idVariable + ": ID!) {",
         "  findMangaById(id: " + idVariable + ") {",
