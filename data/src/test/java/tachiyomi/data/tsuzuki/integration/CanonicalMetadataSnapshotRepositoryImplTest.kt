@@ -207,55 +207,58 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     }
 
     @Test
-    fun `legacy mixed snapshot is hidden by all repository read paths`() = runBlocking<Unit> {
+    fun `mixed provider snapshot persists with field level attribution`() = runBlocking<Unit> {
         val metadata = ResolvedMetadata(
             title = ProvenancedMetadata("Independent title", IntegrationId("mal")),
-            tags = ProvenancedMetadata(listOf("Synthetic tag"), IntegrationId("anilist")),
+            tags = ProvenancedMetadata(listOf("Synthetic tag"), IntegrationId("anilist"), "2", "AniList"),
         )
-        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+        val snapshot = CanonicalMetadataSnapshot(
             canonicalTitleId = "title",
             configurationFingerprint = "cfg",
-            payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(metadata),
+            metadata = metadata,
             refreshedAt = 100L,
         )
 
-        repository.get("title") shouldBe null
-        repository.getMany(listOf("title")) shouldBe emptyMap()
-        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() } shouldBe emptyMap()
+        repository.upsertIfNewer(snapshot)
+
+        repository.get("title") shouldBe snapshot
+        repository.getMany(listOf("title")) shouldBe mapOf("title" to snapshot)
+        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() } shouldBe
+            mapOf("title" to snapshot)
     }
 
     @Test
-    fun `rejected aggregate snapshot cannot replace an independent stored snapshot`() = runBlocking<Unit> {
-        val independent = CanonicalMetadataSnapshot(
+    fun `AniList rating metadata persists with its original source attribution`() = runBlocking<Unit> {
+        val snapshot = CanonicalMetadataSnapshot(
             canonicalTitleId = "title",
             configurationFingerprint = "cfg",
             metadata = ResolvedMetadata(
-                title = ProvenancedMetadata("Independent title", IntegrationId("mal")),
-                externalIds = mapOf(IntegrationId("anilist") to "2"),
-            ),
-            refreshedAt = 100L,
-        )
-        repository.upsertIfNewer(independent)
-        val affected = independent.copy(
-            refreshedAt = 200L,
-            metadata = independent.metadata.copy(
+                title = ProvenancedMetadata("AniList title", IntegrationId("anilist"), "2", "AniList"),
                 tsuzukiRating = TsuzukiRating(
                     value = 7.0,
                     sources = listOf(TsuzukiRatingSource("anilist", 70.0, 100.0)),
                 ),
             ),
+            refreshedAt = 200L,
         )
 
-        (runCatching { repository.upsertIfNewer(affected) }.exceptionOrNull() is IllegalArgumentException) shouldBe true
-        repository.get("title") shouldBe independent
-        repository.getMany(listOf("title"))["title"] shouldBe independent
-        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() }["title"] shouldBe independent
+        repository.upsertIfNewer(snapshot)
+
+        repository.get("title") shouldBe snapshot
+        repository.getMany(listOf("title"))["title"] shouldBe snapshot
+        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() }["title"] shouldBe snapshot
     }
 
     @Test
-    fun legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead() = runBlocking<Unit> {
+    fun legacyAniListSnapshotsRemainReadableAcrossAllRepositoryPaths() = runBlocking<Unit> {
         val metadata = ResolvedMetadata(
-            title = ProvenancedMetadata("Legacy AniList title", IntegrationId("anilist")),
+            title = ProvenancedMetadata("Legacy AniList title", IntegrationId("anilist"), "2", "AniList"),
+        )
+        val expected = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = metadata,
+            refreshedAt = 100L,
         )
         suspend fun insertLegacySnapshot(titleId: String) {
             database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
@@ -280,18 +283,19 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
 
         insertLegacySnapshot("title")
         insertLegacySnapshot("other")
-        CanonicalMetadataSnapshotRepositoryImpl(database).get("title") shouldBe null
-        hasRows() shouldBe false
+        val legacyRepository = CanonicalMetadataSnapshotRepositoryImpl(database)
+        legacyRepository.get("title") shouldBe expected
+        hasRows() shouldBe true
 
         insertLegacySnapshot("title")
         insertLegacySnapshot("other")
-        CanonicalMetadataSnapshotRepositoryImpl(database).getMany(listOf("title")) shouldBe emptyMap()
-        hasRows() shouldBe false
+        legacyRepository.getMany(listOf("title")) shouldBe mapOf("title" to expected)
+        hasRows() shouldBe true
 
         insertLegacySnapshot("title")
         insertLegacySnapshot("other")
-        CanonicalMetadataSnapshotRepositoryImpl(database).observeMany(listOf("title")).first() shouldBe emptyMap()
-        hasRows() shouldBe false
+        legacyRepository.observeMany(listOf("title")).first() shouldBe mapOf("title" to expected)
+        hasRows() shouldBe true
     }
 
     @Test
