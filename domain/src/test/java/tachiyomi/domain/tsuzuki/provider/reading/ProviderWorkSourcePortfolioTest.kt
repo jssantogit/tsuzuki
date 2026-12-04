@@ -353,6 +353,38 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `MangaDex unnumbered source rows are observable but never promote or open Reader`() {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val unnumbered = original.copy(
+            externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+            title = "Spirit Fingers",
+            url = null,
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            authors = listOf("Han Kyoung Chal"),
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 2,
+            coverageMinMilli = null,
+            coverageMaxMilli = null,
+            coverageHasMore = false,
+        )
+
+        val trusted = ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "en", listOf(unnumbered))
+        trusted shouldBe listOf(unnumbered)
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            mangaAll,
+            "en",
+            "Spirit Fingers",
+            setOf("Han Kyoung Chal"),
+            trusted,
+        ).single()
+
+        assessment.sourceChapterPageAttested shouldBe true
+        assessment.canCollectProvisionalChapters shouldBe true
+        assessment.canPromoteChapters shouldBe false
+        assessment.canOpenReader shouldBe false
+    }
+
+    @Test
     fun `MangaAll MangaFire internal HID URL still attests special edition and forbids foreign origin`() {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val colored = original.copy(
