@@ -72,7 +72,7 @@ enum class ProviderWorkDetailOutcome {
     DETAIL_FAILED,
 }
 
-/** First English source page only. These values do not prove canonical or edition identity. */
+/** Bounded source-page preview for the requested facet; never proves canonical or edition identity. */
 enum class ProviderCoverageOutcome {
     OBSERVED,
     EMPTY,
@@ -93,7 +93,9 @@ data class ProviderWorkCandidate(
     /** Source-verified creator names for optional editorial corroboration, never a ranking. */
     val authors: List<String> = emptyList(),
     val coverageOutcome: ProviderCoverageOutcome? = null,
+    /** Number of valid source rows observed, including rows with no parseable chapter number. */
     val coverageObservedCount: Int? = null,
+    /** Numeric range among numbered rows only; both are null when every observed row is unnumbered. */
     val coverageMinMilli: Int? = null,
     val coverageMaxMilli: Int? = null,
     val coverageHasMore: Boolean? = null,
@@ -117,10 +119,8 @@ data class ProviderWorkCandidate(
             ).all { it == null },
         ) { "Provider coverage needs a source outcome" }
         if (coverageOutcome == ProviderCoverageOutcome.OBSERVED) {
-            require(
-                coverageObservedCount != null && coverageObservedCount > 0 &&
-                    coverageMinMilli != null && coverageMaxMilli != null,
-            )
+            require(coverageObservedCount != null && coverageObservedCount > 0)
+            require((coverageMinMilli == null) == (coverageMaxMilli == null))
         }
         if (coverageOutcome == ProviderCoverageOutcome.EMPTY) {
             require(coverageObservedCount == 0 && coverageHasMore == false)
