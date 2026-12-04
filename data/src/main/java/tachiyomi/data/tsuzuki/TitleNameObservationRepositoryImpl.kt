@@ -18,7 +18,7 @@ class TitleNameObservationRepositoryImpl(
 
     override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> {
         database.tsuzuki_title_name_observationsQueries
-            .deleteAniListTsuzukiTitleNameObservationsByTitle(canonicalTitleId)
+            .deleteAniListTsuzukiTitleNameObservations()
         return database.tsuzuki_title_name_observationsQueries
             .getTsuzukiTitleNameObservationsByTitle(canonicalTitleId) {
                     titleId,

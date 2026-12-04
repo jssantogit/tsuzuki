@@ -7,6 +7,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -280,6 +281,49 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         insertLegacySnapshot()
         repository.observeMany(listOf("title")).first() shouldBe emptyMap()
         rowExists() shouldBe false
+    }
+
+
+    @Test
+    fun legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead() = runBlocking {
+        val metadata = ResolvedMetadata(
+            title = ProvenancedMetadata("Legacy AniList title", IntegrationId("anilist")),
+        )
+        suspend fun insertLegacySnapshot(titleId: String) {
+            database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+                canonicalTitleId = titleId,
+                configurationFingerprint = "cfg",
+                payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(metadata),
+                refreshedAt = 100L,
+            )
+        }
+        suspend fun hasRows(): Boolean = database.tsuzuki_metadata_snapshotQueries
+            .getAllTsuzukiMetadataSnapshots { id, _, _, _ -> id }
+            .awaitAsList()
+            .isNotEmpty()
+
+        database.tsuzuki_titlesQueries.insertTsuzukiTitle(
+            id = "other",
+            displayTitle = "Other",
+            identityState = "SOURCE_ONLY",
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+
+        insertLegacySnapshot("title")
+        insertLegacySnapshot("other")
+        CanonicalMetadataSnapshotRepositoryImpl(database).get("title") shouldBe null
+        hasRows() shouldBe false
+
+        insertLegacySnapshot("title")
+        insertLegacySnapshot("other")
+        CanonicalMetadataSnapshotRepositoryImpl(database).getMany(listOf("title")) shouldBe emptyMap()
+        hasRows() shouldBe false
+
+        insertLegacySnapshot("title")
+        insertLegacySnapshot("other")
+        CanonicalMetadataSnapshotRepositoryImpl(database).observeMany(listOf("title")).first() shouldBe emptyMap()
+        hasRows() shouldBe false
     }
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {

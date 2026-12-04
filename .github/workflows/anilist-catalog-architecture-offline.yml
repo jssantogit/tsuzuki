@@ -8,6 +8,7 @@ on:
       - 'data/src/main/java/tachiyomi/data/tsuzuki/collections/**'
       - 'data/src/test/java/tachiyomi/data/tsuzuki/collections/**'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/integration/**'
+      - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_metadata_snapshot.sq'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/TitleNameObservationRepositoryImpl.kt'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/TitleFormatObservationRepositoryImpl.kt'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/artwork/**'

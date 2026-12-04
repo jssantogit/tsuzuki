@@ -40,3 +40,13 @@ deleteAniListTsuzukiTitleNameObservationsByTitle:
 DELETE FROM tsuzuki_title_name_observations
 WHERE canonical_title_id = :canonicalTitleId
   AND lower(provider) = 'anilist';
+
+
+getAllTsuzukiTitleNameObservations:
+SELECT canonical_title_id, provider, source_key, value, updated_at
+FROM tsuzuki_title_name_observations
+ORDER BY canonical_title_id ASC, provider ASC, source_key ASC, value ASC;
+
+deleteAniListTsuzukiTitleNameObservations:
+DELETE FROM tsuzuki_title_name_observations
+WHERE lower(provider) = 'anilist';

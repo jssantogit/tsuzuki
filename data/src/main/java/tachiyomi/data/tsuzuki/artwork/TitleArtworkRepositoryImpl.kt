@@ -34,7 +34,7 @@ class TitleArtworkRepositoryImpl(
         canonicalTitleId: String,
     ): List<TitleArtworkObservation> {
         database.tsuzuki_title_artwork_observationsQueries
-            .deleteAniListTsuzukiTitleArtworkObservationsByTitle(canonicalTitleId)
+            .deleteAniListTsuzukiTitleArtworkObservations()
         return database.tsuzuki_title_artwork_observationsQueries
             .getTsuzukiTitleArtworkObservationsByTitle(
                 canonicalTitleId,

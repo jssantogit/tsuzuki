@@ -81,6 +81,13 @@ class AniListRetentionRepositoryBoundaryTest {
 
     @Test
     fun legacyAniListObservationsArePhysicallyPurgedBeforeRepositoryReadsReturn() = runBlocking {
+        database.tsuzuki_titlesQueries.insertTsuzukiTitle(
+            id = "other",
+            displayTitle = "Other",
+            identityState = "SOURCE_ONLY",
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
         database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
             canonicalTitleId = "title",
             provider = "AniList",
@@ -108,6 +115,19 @@ class AniListRetentionRepositoryBoundaryTest {
             updatedAt = 100L,
         )
 
+        database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
+            canonicalTitleId = "other", provider = "AniList", sourceKey = "en", value = "Other legacy", updatedAt = 100L,
+        )
+        database.tsuzuki_title_format_observationsQueries.upsertTsuzukiTitleFormatObservation(
+            canonicalTitleId = "other", provider = "AniList", format = CatalogItemFormat.MANGA.name, updatedAt = 100L,
+        )
+        database.tsuzuki_reported_chapter_countsQueries.upsertTsuzukiReportedChapterCount(
+            canonicalTitleId = "other", provider = "AniList", chapterCount = 12L, updatedAt = 100L,
+        )
+        database.tsuzuki_title_artwork_observationsQueries.upsertTsuzukiTitleArtworkObservation(
+            canonicalTitleId = "other", provider = "AniList", coverUrl = "https://example.invalid/other.jpg", bannerUrl = null, updatedAt = 100L,
+        )
+
         TitleNameObservationRepositoryImpl(database).getByTitle("title") shouldBe emptyList()
         TitleFormatObservationRepositoryImpl(database).observeAll().first() shouldBe emptyList()
         ReportedChapterCountRepositoryImpl(database).getByTitle("title") shouldBe emptyList()
@@ -116,16 +136,16 @@ class AniListRetentionRepositoryBoundaryTest {
         artwork.observeAll().first() shouldBe emptyList()
 
         database.tsuzuki_title_name_observationsQueries
-            .getTsuzukiTitleNameObservationsByTitle("title") { _, _, _, _, _ -> Unit }
+            .getAllTsuzukiTitleNameObservations { _, _, _, _, _ -> Unit }
             .awaitAsList() shouldBe emptyList()
         database.tsuzuki_title_format_observationsQueries
             .getAllTsuzukiTitleFormatObservations { _, _, _, _ -> Unit }
             .awaitAsList() shouldBe emptyList()
         database.tsuzuki_reported_chapter_countsQueries
-            .getTsuzukiReportedChapterCountsByTitle("title") { _, _, _, _ -> Unit }
+            .getAllTsuzukiReportedChapterCounts { _, _, _, _ -> Unit }
             .awaitAsList() shouldBe emptyList()
         database.tsuzuki_title_artwork_observationsQueries
-            .getTsuzukiTitleArtworkObservationsByTitle("title") { _, _, _, _, _ -> Unit }
+            .getAllTsuzukiTitleArtworkObservations { _, _, _, _, _ -> Unit }
             .awaitAsList() shouldBe emptyList()
     }
 

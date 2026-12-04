@@ -7,10 +7,14 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.tsuzuki.integration.model.allowsPersistentSnapshot
@@ -24,7 +28,11 @@ class CanonicalMetadataSnapshotRepositoryImpl(
     private val database: Database,
 ) : CanonicalMetadataSnapshotRepository {
 
+    private val retentionSweepMutex = Mutex()
+    private var retentionSweepComplete = false
+
     override suspend fun get(canonicalTitleId: String): CanonicalMetadataSnapshot? {
+        ensureRetentionSweep()
         val row = database.tsuzuki_metadata_snapshotQueries
             .getTsuzukiMetadataSnapshot(canonicalTitleId) {
                     titleId,
@@ -41,6 +49,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
 
     override suspend fun getMany(canonicalTitleIds: Collection<String>): Map<String, CanonicalMetadataSnapshot> {
         if (canonicalTitleIds.isEmpty()) return emptyMap()
+        ensureRetentionSweep()
         val snapshots = mutableMapOf<String, CanonicalMetadataSnapshot>()
         canonicalTitleIds.distinct().chunked(MAX_BATCH_SIZE).forEach { ids ->
             val rows = database.tsuzuki_metadata_snapshotQueries
@@ -75,13 +84,15 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                     validSnapshots
                 }
         }
-        return combine(batches) { snapshots ->
+        val observed = combine(batches) { snapshots ->
             snapshots.fold(emptyMap<String, CanonicalMetadataSnapshot>()) { all, batch ->
-                all +
-                    batch
+                all + batch
             }
+        }.distinctUntilChanged()
+        return flow {
+            ensureRetentionSweep()
+            emitAll(observed)
         }
-            .distinctUntilChanged()
     }
 
     override suspend fun upsertIfNewer(snapshot: CanonicalMetadataSnapshot): CanonicalMetadataSnapshot =
@@ -113,6 +124,20 @@ class CanonicalMetadataSnapshotRepositoryImpl(
         val refreshedAt: Long,
     )
 
+    private suspend fun ensureRetentionSweep() {
+        if (retentionSweepComplete) return
+        retentionSweepMutex.withLock {
+            if (retentionSweepComplete) return@withLock
+            database.tsuzuki_metadata_snapshotQueries
+                .getAllTsuzukiMetadataSnapshots { titleId, fingerprint, payload, refreshedAt ->
+                    SnapshotRow(titleId, fingerprint, payload, refreshedAt)
+                }
+                .awaitAsList()
+                .forEach { row -> row.toRetainableSnapshotOrInvalidate() }
+            retentionSweepComplete = true
+        }
+    }
+
     private suspend fun SnapshotRow.toRetainableSnapshotOrInvalidate(): CanonicalMetadataSnapshot? =
         try {
             toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
@@ -120,6 +145,8 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                     invalidateTitle(canonicalTitleId)
                     null
                 }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
         } catch (_: Exception) {
             invalidateTitle(canonicalTitleId)
             null

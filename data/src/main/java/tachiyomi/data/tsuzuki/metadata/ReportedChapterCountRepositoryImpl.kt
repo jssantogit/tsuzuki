@@ -18,7 +18,7 @@ class ReportedChapterCountRepositoryImpl(
 
     override suspend fun getByTitle(canonicalTitleId: String): List<ReportedChapterCount> {
         database.tsuzuki_reported_chapter_countsQueries
-            .deleteAniListTsuzukiReportedChapterCountsByTitle(canonicalTitleId)
+            .deleteAniListTsuzukiReportedChapterCounts()
         return database.tsuzuki_reported_chapter_countsQueries
             .getTsuzukiReportedChapterCountsByTitle(canonicalTitleId) { titleId, provider, chapterCount, updatedAt ->
                 ReportedChapterCount(
