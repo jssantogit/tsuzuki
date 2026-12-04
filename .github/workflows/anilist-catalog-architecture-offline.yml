@@ -70,6 +70,31 @@ jobs:
                   assert matches, (module, name, 'missing')
                   assert sum(int(r.get('tests',0))-int(r.get('skipped',0)) for r in matches)>0
                   assert all(int(r.get('failures',0))==int(r.get('errors',0))==0 for r in matches)
+          required_methods = {
+              'CatalogRetentionRepositoryBoundaryTest': [
+                  'legacyAniListObservationsArePhysicallyPurgedBeforeRepositoryReadsReturn',
+                  'aniListObservationsCannotBeReinsertedThroughRepositoryBoundaries',
+                  'independentObservationsSurviveGlobalRetentionCleanup',
+              ],
+              'CanonicalMetadataSnapshotRepositoryImplTest': [
+                  'legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead',
+              ],
+              'PersistentCatalogCacheStoreRetentionTest': [
+                  'legacyAniListAndMixedRowsArePurgedGloballyOnFirstCacheAccess',
+              ],
+              'CanonicalTitleRepositoryIdentitySafetyTest': [
+                  'displayTitleUpdateIsCompareAndSetAndPreservesCanonicalIdentity',
+              ],
+          }
+          for suite, methods in required_methods.items():
+              reports = pathlib.Path('data/build/test-results/testDebugUnitTest').glob('TEST-*.xml')
+              cases = [case for p in reports if p.stem.endswith('.'+suite)
+                       for case in ET.parse(p).getroot().iter('testcase')]
+              for method in methods:
+                  matches = [c for c in cases if c.get('name','').removesuffix('()') == method]
+                  assert len(matches) == 1, (suite, method, 'not executed exactly once')
+                  assert all(c.find(tag) is None for c in matches for tag in ('skipped','failure','error'))
+                  print(suite, method, 'verified')
           PY
       - name: Formatting
         run: ./gradlew :domain:spotlessKotlinCheck :data:spotlessKotlinCheck :app:spotlessKotlinCheck

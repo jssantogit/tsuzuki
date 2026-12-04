@@ -38,7 +38,7 @@ class CatalogRetentionRepositoryBoundaryTest {
     private var nativeLibraryDirectory: java.nio.file.Path? = null
 
     @BeforeEach
-    fun setUp() = runBlocking {
+    fun setUp() = runBlocking<Unit> {
         originalNativeLibraryPath = System.getProperty("org.sqlite.lib.path")
         nativeLibraryDirectory = Files.createTempDirectory("tsuzuki-anilist-retention")
         val nativeLibrary = nativeLibraryDirectory!!.resolve("libsqlitejdbc.so")
@@ -82,7 +82,7 @@ class CatalogRetentionRepositoryBoundaryTest {
     }
 
     @Test
-    fun legacyAniListObservationsArePhysicallyPurgedBeforeRepositoryReadsReturn() = runBlocking {
+    fun legacyAniListObservationsArePhysicallyPurgedBeforeRepositoryReadsReturn() = runBlocking<Unit> {
         database.tsuzuki_titlesQueries.insertTsuzukiTitle(
             id = "other",
             displayTitle = "Other",
@@ -166,7 +166,7 @@ class CatalogRetentionRepositoryBoundaryTest {
     }
 
     @Test
-    fun aniListObservationsCannotBeReinsertedThroughRepositoryBoundaries() = runBlocking {
+    fun aniListObservationsCannotBeReinsertedThroughRepositoryBoundaries() = runBlocking<Unit> {
         val names = TitleNameObservationRepositoryImpl(database)
         val formats = TitleFormatObservationRepositoryImpl(database)
         val counts = ReportedChapterCountRepositoryImpl(database)
@@ -207,6 +207,67 @@ class CatalogRetentionRepositoryBoundaryTest {
         database.tsuzuki_title_artwork_observationsQueries
             .getTsuzukiTitleArtworkObservationsByTitle("title") { _, _, _, _, _ -> Unit }
             .awaitAsList() shouldBe emptyList()
+    }
+
+    @Test
+    fun independentObservationsSurviveGlobalRetentionCleanup() = runBlocking<Unit> {
+        val names = TitleNameObservationRepositoryImpl(database)
+        val formats = TitleFormatObservationRepositoryImpl(database)
+        val counts = ReportedChapterCountRepositoryImpl(database)
+        val artwork = TitleArtworkRepositoryImpl(database)
+        val name = TitleNameObservation("title", "mal", "en", "Independent title", 100L)
+        val format = TitleFormatObservation("title", "mal", CatalogItemFormat.MANGA, 100L)
+        val count = ReportedChapterCount("title", "mal", 42, 100L)
+        val cover = TitleArtworkObservation("title", "mal", "https://example.invalid/mal.jpg", updatedAt = 100L)
+        names.upsert(name)
+        formats.upsert(format)
+        counts.upsert(count)
+        artwork.upsert(cover)
+
+        database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
+            canonicalTitleId = "title",
+            provider = "ANILIST",
+            sourceKey = "en",
+            value = "Legacy title",
+            updatedAt = 200L,
+        )
+        database.tsuzuki_title_format_observationsQueries.upsertTsuzukiTitleFormatObservation(
+            canonicalTitleId = "title",
+            provider = "ANILIST",
+            format = CatalogItemFormat.MANGA.name,
+            updatedAt = 200L,
+        )
+        database.tsuzuki_reported_chapter_countsQueries.upsertTsuzukiReportedChapterCount(
+            canonicalTitleId = "title",
+            provider = "ANILIST",
+            chapterCount = 12L,
+            updatedAt = 200L,
+        )
+        database.tsuzuki_title_artwork_observationsQueries.upsertTsuzukiTitleArtworkObservation(
+            canonicalTitleId = "title",
+            provider = "ANILIST",
+            coverUrl = "https://example.invalid/legacy.jpg",
+            bannerUrl = null,
+            updatedAt = 200L,
+        )
+
+        names.getByTitle("title") shouldBe listOf(name)
+        formats.observeAll().first() shouldBe listOf(format)
+        counts.getByTitle("title") shouldBe listOf(count)
+        artwork.getByTitle("title") shouldBe listOf(cover)
+        artwork.observeAll().first() shouldBe listOf(cover)
+        database.tsuzuki_title_name_observationsQueries
+            .getAllTsuzukiTitleNameObservations { _, provider, _, _, _ -> provider }
+            .awaitAsList() shouldBe listOf("mal")
+        database.tsuzuki_title_format_observationsQueries
+            .getAllTsuzukiTitleFormatObservations { _, provider, _, _ -> provider }
+            .awaitAsList() shouldBe listOf("mal")
+        database.tsuzuki_reported_chapter_countsQueries
+            .getAllTsuzukiReportedChapterCounts { _, provider, _, _ -> provider }
+            .awaitAsList() shouldBe listOf("mal")
+        database.tsuzuki_title_artwork_observationsQueries
+            .getAllTsuzukiTitleArtworkObservations { _, provider, _, _, _ -> provider }
+            .awaitAsList() shouldBe listOf("mal")
     }
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {

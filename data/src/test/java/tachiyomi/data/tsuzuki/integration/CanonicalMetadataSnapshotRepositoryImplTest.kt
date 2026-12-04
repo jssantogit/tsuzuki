@@ -43,7 +43,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     private var nativeLibraryDirectory: java.nio.file.Path? = null
 
     @BeforeEach
-    fun setUp() = runBlocking {
+    fun setUp() = runBlocking<Unit> {
         originalNativeLibraryPath = System.getProperty("org.sqlite.lib.path")
         nativeLibraryDirectory = Files.createTempDirectory("tsuzuki-metadata-snapshot")
         val nativeLibrary = nativeLibraryDirectory!!.resolve("libsqlitejdbc.so")
@@ -115,7 +115,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     }
 
     @Test
-    fun `resolved metadata snapshot round trips every detail-facing field`() = runBlocking {
+    fun `resolved metadata snapshot round trips every detail-facing field`() = runBlocking<Unit> {
         val rating = ProvenancedMetadata(
             value = ResolvedRating(
                 value = 8.7,
@@ -170,7 +170,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     }
 
     @Test
-    fun `batch reads invalidate corrupt rows and retain valid snapshots`() = runBlocking {
+    fun `batch reads invalidate corrupt rows and retain valid snapshots`() = runBlocking<Unit> {
         database.tsuzuki_titlesQueries.insertTsuzukiTitle(
             id = "corrupt-title",
             displayTitle = "Corrupt",
@@ -253,7 +253,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     }
 
     @Test
-    fun legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead() = runBlocking {
+    fun legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead() = runBlocking<Unit> {
         val metadata = ResolvedMetadata(
             title = ProvenancedMetadata("Legacy AniList title", IntegrationId("anilist")),
         )
