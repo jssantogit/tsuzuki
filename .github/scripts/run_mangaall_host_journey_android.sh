@@ -92,8 +92,9 @@ run_case() {
 }
 
 run_live_case() {
-  local label="$1" test_method="$2" raw="$output/$1.txt" exit_code=0
+  local label="$1" test_method="$2" raw exit_code=0
   shift 2
+  raw="$(mktemp "${TMPDIR:-/tmp}/mangaall-live-reader.XXXXXX")"
   adb shell pm clear "$app" | tr -d '\r' | grep -Fq 'Success'
   timeout --foreground 360s adb shell am instrument -w -r \
     -e class "$test_method" \
@@ -101,30 +102,33 @@ run_live_case() {
     -e mangaAllLiveReaderOptIn true \
     "$@" \
     "$runner" > "$raw" 2>&1 || exit_code=$?
-  cat "$raw"
+  # Publish only fixed-format verdicts; raw instrumentation output can contain
+  # source/CDN URLs and must remain outside the artifact directory.
+  grep -oE 'MANGAALL_LIVE_PAGE_GATE\|outcome=(PASS|INCONCLUSIVE)(\|provenance=DIRECT_LIVE_ANDROID\|pagesDecoded=1\|readerActivityPixels=REAL_CDN_VISIBLE|\|reason=[A-Z_]+)' "$raw" | sort -u || true
   if [ "$exit_code" != 0 ] ||
      ! grep -Fq 'INSTRUMENTATION_CODE: -1' "$raw" ||
-     ! grep -Fq 'OK (1 test)' "$raw"; then
+     ! grep -Fq 'OK (1 test)' "$raw" ||
+     ! grep -Fq 'MANGAALL_LIVE_PAGE_GATE|outcome=PASS|provenance=DIRECT_LIVE_ANDROID|pagesDecoded=1|readerActivityPixels=REAL_CDN_VISIBLE' "$raw"; then
     printf 'MANGAALL_JOURNEY|phase=%s|outcome=FAIL|runnerExit=%s\n' "$label" "$exit_code" >&2
-    # Live source pages are copyrighted content: never persist screenshots,
-    # UI snapshots, page bytes, CDN URLs or raw logcat from this test.
-    grep -E 'INSTRUMENTATION_FAILED|INSTRUMENTATION_CODE|FAILURES!!!|Tests run:' "$raw" || true
+    rm -f "$raw"
     return 1
   fi
+  rm -f "$raw"
   printf 'MANGAALL_JOURNEY|phase=%s|outcome=PASS\n' "$label"
 }
 
 if [[ "${MANGAALL_LOG_HORIZON_LIVE_READER_ONLY:-0}" == "1" ]]; then
-  run_live_case 'LOG_HORIZON_LIVE_MANGADEX_READER' "$log_horizon_live_reader_case" \
+  if ! run_live_case 'LOG_HORIZON_LIVE_MANGADEX_READER' "$log_horizon_live_reader_case" \
     -e providerWorkId 'mangadex:fead53e5-f3b5-4793-b19f-b483208ad04e' \
     -e facetLanguage 'en' \
     -e providerChapterNumber '1' \
-    -e providerChapterVolume '1'
-  if ! grep -Fq 'MANGAALL_LIVE_PAGE_GATE|outcome=PASS|provenance=DIRECT_LIVE_ANDROID|pagesDecoded=1|readerActivityPixels=REAL_CDN_VISIBLE' "$output/LOG_HORIZON_LIVE_MANGADEX_READER.txt"; then
-    echo 'MANGAALL_LIVE_READER|outcome=FAIL|reason=live_page_gate_not_pass' >&2
+    -e providerChapterVolume '1'; then
+    printf '%s\n' 'MANGAALL_LIVE_READER|work=Log_Horizon|source=MangaDex|facet=en|chapter=1|volume=1|outcome=FAIL|reason=READER_GATE_NOT_ACCEPTED' > "$output/live-reader-verdict.txt"
     exit 1
   fi
-  echo 'MANGAALL_LIVE_READER|work=Log_Horizon|source=MangaDex|facet=en|chapter=1|volume=1|association=AUTHOR_CORROBORATED|edition=UNRESOLVED|outcome=PASS'
+  live_verdict='MANGAALL_LIVE_READER|work=Log_Horizon|source=MangaDex|facet=en|chapter=1|volume=1|association=AUTHOR_CORROBORATED|edition=UNRESOLVED|outcome=PASS'
+  printf '%s\n' "$live_verdict" > "$output/live-reader-verdict.txt"
+  printf '%s\n' "$live_verdict"
   exit 0
 fi
 
