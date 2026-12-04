@@ -13,21 +13,30 @@ import java.util.concurrent.atomic.AtomicLong
  * Conservative per-process pacing for AniList's currently degraded public API limit.
  * Server-provided reset/retry headers always take precedence over the local interval.
  */
-@Inject
 @SingleIn(AppScope::class)
-class AnilistRequestGate {
+class AnilistRequestGate internal constructor(
+    private val nowMillis: () -> Long,
+) {
+    @Inject
+    constructor() : this(System::currentTimeMillis)
+
     private val mutex = Mutex()
     private var nextAllowedAtMillis = 0L
     private val serverBlockedUntilMillis = AtomicLong(0L)
 
     suspend fun acquire() {
         mutex.withLock {
-            val now = System.currentTimeMillis()
-            val waitUntil = maxOf(nextAllowedAtMillis, serverBlockedUntilMillis.get())
-            val waitMillis = (waitUntil - now).coerceAtLeast(0L)
-            if (waitMillis > 0L) delay(waitMillis)
-            val startedAt = maxOf(System.currentTimeMillis(), waitUntil)
-            nextAllowedAtMillis = startedAt + MINIMUM_INTERVAL_MILLIS
+            while (true) {
+                val now = nowMillis()
+                val waitUntil = maxOf(nextAllowedAtMillis, serverBlockedUntilMillis.get())
+                val waitMillis = (waitUntil - now).coerceAtLeast(0L)
+                if (waitMillis == 0L) {
+                    nextAllowedAtMillis = now + MINIMUM_INTERVAL_MILLIS
+                    break
+                }
+                // A previous response may extend the server block while this caller is suspended.
+                delay(waitMillis)
+            }
         }
     }
 
@@ -43,7 +52,7 @@ class AnilistRequestGate {
         retryAfterSeconds: Long?,
         resetAtEpochSeconds: Long?,
     ) {
-        val now = System.currentTimeMillis()
+        val now = nowMillis()
         val retryUntil = retryAfterSeconds
             ?.coerceAtLeast(0L)
             ?.let { now + it * 1000L }
