@@ -675,6 +675,47 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
     }
 
     @Test
+    fun `a later same owner refusal invalidates earlier success without stopping independent owner`() = runTest {
+        val rows = listOf(
+            item("kitsu", "42", "Work"),
+            item("kitsu", "43", "Work"),
+            item("kitsu", "44", "Work"),
+        )
+        val calls = mutableListOf<String>()
+        val kitsu = source(
+            "kitsu",
+            search = { CatalogPage(rows, false) },
+            detailResult = { id ->
+                calls += id
+                if (calls.size == 1) {
+                    Result.success(withVerifiedKitsuCredits(item("kitsu", id, "Work", authors = listOf("Author"))))
+                } else {
+                    Result.failure(CatalogError.HttpError(403, "Forbidden"))
+                }
+            },
+        )
+        var independentCalls = 0
+        val mal = source(
+            "mal",
+            search = { CatalogPage(listOf(item("mal", "71", "Work")), false) },
+            detailResult = { id ->
+                independentCalls++
+                Result.success(item("mal", id, "Work", authors = listOf("Other Author")))
+            },
+        )
+        val result = ResolveMangaAllIndependentCatalogIdentity(registry(kitsu, mal)).execute(
+            "Work",
+            requiredCreatorNames = listOf("Author"),
+        )
+        result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+        result.identity shouldBe null
+        result.candidateCount shouldBe 4
+        result.detailRejections shouldBe mapOf(MangaAllCatalogDetailRejection.ACCESS_STOP to 1)
+        calls.size shouldBe 2
+        independentCalls shouldBe 1
+    }
+
+    @Test
     fun `optional Kitsu credits do not erase a provider refusal`() = runTest {
         val row = item("kitsu", "42", "Work")
         val detail = row.copy(publishedCreditStatus = CatalogPublishedCreditStatus.ACCESS_STOP)
