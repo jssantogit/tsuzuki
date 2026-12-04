@@ -35,6 +35,7 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
@@ -165,7 +166,7 @@ class TsuzukiSearchScreenModel(
                     }
 
                     val baseItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
-                        query = CatalogQuery(query = normalized),
+                        query = CatalogQuery(query = normalized, sort = CatalogSort.RELEVANCE),
                     ) { partialItems ->
                         if (partialItems.isNotEmpty()) {
                             publishResults(collapseCorroboratedSearchDuplicates(partialItems))

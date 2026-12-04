@@ -25,6 +25,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -1074,6 +1075,46 @@ class TsuzukiSearchScreenModelTest {
         advanceUntilIdle()
 
         model.state.value.shouldBeInstanceOf<SearchState.Discover>()
+    }
+
+    @Test
+    fun `typed text search requests relevance before provider pagination`() = runTest(dispatcher) {
+        var receivedSort: CatalogSort? = null
+        val provider = object : SearchProvider {
+            override val integrationId = IntegrationId("kitsu")
+
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                receivedSort = query.sort
+                return Result.success(
+                    CatalogPage(
+                        items = listOf(CatalogItem("kitsu", "fixture", "Dandadan")),
+                        hasNextPage = false,
+                    ),
+                )
+            }
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun searchProviders(): List<SearchProvider> = listOf(provider)
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            registry = registry,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
+        )
+
+        dispatcher.scheduler.runCurrent()
+        val operation = model.search("Dandadan")
+        advanceUntilIdle()
+
+        operation.isCompleted shouldBe true
+        receivedSort shouldBe CatalogSort.RELEVANCE
+        model.state.value.shouldBeInstanceOf<SearchState.Results>().query shouldBe "Dandadan"
     }
 
     @Test
