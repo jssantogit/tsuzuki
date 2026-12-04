@@ -14,8 +14,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
 
@@ -40,6 +43,7 @@ enum class MangaCover(val ratio: Float) {
         shape: Shape = MaterialTheme.shapes.extraSmall,
         onClick: (() -> Unit)? = null,
         onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
+        disableImageCache: Boolean = false,
         contentScale: ContentScale = ContentScale.Crop,
     ) {
         MangaCoverFrame(
@@ -50,6 +54,7 @@ enum class MangaCover(val ratio: Float) {
             shape = shape,
             onClick = onClick,
             onLoadEvent = onLoadEvent,
+            disableImageCache = disableImageCache,
             contentScale = contentScale,
         )
     }
@@ -65,6 +70,7 @@ internal fun MangaCoverFrame(
     shape: Shape = MaterialTheme.shapes.extraSmall,
     onClick: (() -> Unit)? = null,
     onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
+    disableImageCache: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val candidates = remember(data, fallbackData) {
@@ -73,6 +79,19 @@ internal fun MangaCoverFrame(
     var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
     val errorPainter = rememberResourceBitmapPainter(id = R.drawable.cover_error)
     val currentCandidate = candidates.getOrNull(candidateIndex)
+    val context = LocalContext.current
+    val imageModel = remember(currentCandidate, disableImageCache, context) {
+        if (disableImageCache && currentCandidate != null) {
+            ImageRequest.Builder(context)
+                .data(currentCandidate)
+                .memoryCachePolicy(CachePolicy.DISABLED)
+                .diskCachePolicy(CachePolicy.DISABLED)
+                .networkCachePolicy(CachePolicy.DISABLED)
+                .build()
+        } else {
+            currentCandidate
+        }
+    }
     remember(candidateIndex, candidates, onLoadEvent) {
         onLoadEvent?.invoke(
             MangaCoverLoadEvent.Attempt(
@@ -85,7 +104,7 @@ internal fun MangaCoverFrame(
     }
 
     AsyncImage(
-        model = currentCandidate,
+        model = imageModel,
         placeholder = ColorPainter(CoverPlaceholderColor),
         error = errorPainter,
         fallback = errorPainter,

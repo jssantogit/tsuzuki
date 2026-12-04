@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import tachiyomi.domain.tsuzuki.catalog.interactor.GetDiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchCatalog
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.DiscoverFeed
 import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
@@ -290,10 +291,9 @@ class CatalogScreenModel(
         libraryActionStateFlow.value = LibraryActionState.Idle
         previewJob = viewModelScope.launch {
             try {
-                val canonicalTitle = canonicalTitleRepository.getByExternalIdentity(
-                    provider = item.provider,
-                    externalId = item.providerId,
-                )
+                val canonicalTitle = item.localMembershipIdentities().firstNotNullOfOrNull { (provider, externalId) ->
+                    canonicalTitleRepository.getByExternalIdentity(provider, externalId)
+                }
                 val libraryEntry = canonicalTitle?.let { canonicalLibraryRepository.get(it.id) }
                 if (selectedItemFlow.value == item && canonicalTitle != null && libraryEntry != null) {
                     libraryActionStateFlow.value = LibraryActionState.Saved(canonicalTitle.id)
@@ -426,4 +426,23 @@ class CatalogScreenModel(
             }
         }
     }
+}
+
+
+private fun CatalogItem.localMembershipIdentities(): List<Pair<String, String>> {
+    if (!provider.equals("anilist", ignoreCase = true)) {
+        return listOf(provider to providerId)
+    }
+    val safeIds = safeExternalIdsOrNull() ?: return emptyList()
+    return identityEvidence.asSequence()
+        .filter { evidence ->
+            evidence.sourceProvider.equals("anilist", ignoreCase = true) &&
+                evidence.sourceWorkId == providerId &&
+                !evidence.targetProvider.equals("anilist", ignoreCase = true)
+        }
+        .map { evidence -> evidence.targetProvider to evidence.targetWorkId }
+        .filter { (provider, externalId) -> safeIds[provider] == externalId }
+        .distinct()
+        .sortedBy { it.first }
+        .toList()
 }

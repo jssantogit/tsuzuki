@@ -26,6 +26,7 @@ import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.tachiyomi.R
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
@@ -56,6 +57,7 @@ fun CatalogItemCard(
         ) {
             MangaCover.Book(
                 data = item.coverUrl,
+                disableImageCache = !item.allowsPersistentCatalogContent(),
                 contentDescription = item.preferredDisplayTitle(),
                 modifier = Modifier.width(64.dp),
             )

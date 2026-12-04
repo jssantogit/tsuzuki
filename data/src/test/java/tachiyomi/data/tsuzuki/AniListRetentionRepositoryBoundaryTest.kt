@@ -116,16 +116,30 @@ class AniListRetentionRepositoryBoundaryTest {
         )
 
         database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
-            canonicalTitleId = "other", provider = "AniList", sourceKey = "en", value = "Other legacy", updatedAt = 100L,
+            canonicalTitleId = "other",
+            provider = "AniList",
+            sourceKey = "en",
+            value = "Other legacy",
+            updatedAt = 100L,
         )
         database.tsuzuki_title_format_observationsQueries.upsertTsuzukiTitleFormatObservation(
-            canonicalTitleId = "other", provider = "AniList", format = CatalogItemFormat.MANGA.name, updatedAt = 100L,
+            canonicalTitleId = "other",
+            provider = "AniList",
+            format = CatalogItemFormat.MANGA.name,
+            updatedAt = 100L,
         )
         database.tsuzuki_reported_chapter_countsQueries.upsertTsuzukiReportedChapterCount(
-            canonicalTitleId = "other", provider = "AniList", chapterCount = 12L, updatedAt = 100L,
+            canonicalTitleId = "other",
+            provider = "AniList",
+            chapterCount = 12L,
+            updatedAt = 100L,
         )
         database.tsuzuki_title_artwork_observationsQueries.upsertTsuzukiTitleArtworkObservation(
-            canonicalTitleId = "other", provider = "AniList", coverUrl = "https://example.invalid/other.jpg", bannerUrl = null, updatedAt = 100L,
+            canonicalTitleId = "other",
+            provider = "AniList",
+            coverUrl = "https://example.invalid/other.jpg",
+            bannerUrl = null,
+            updatedAt = 100L,
         )
 
         TitleNameObservationRepositoryImpl(database).getByTitle("title") shouldBe emptyList()
@@ -166,7 +180,9 @@ class AniListRetentionRepositoryBoundaryTest {
             counts.upsert(ReportedChapterCount("title", "AnIList", 42, 100L))
         }.exceptionOrNull() is IllegalArgumentException) shouldBe true
         (runCatching {
-            artwork.upsert(TitleArtworkObservation("title", "AnIList", "https://example.invalid/cover.jpg", updatedAt = 100L))
+            artwork.upsert(
+                TitleArtworkObservation("title", "AnIList", "https://example.invalid/cover.jpg", updatedAt = 100L),
+            )
         }.exceptionOrNull() is IllegalArgumentException) shouldBe true
 
         database.tsuzuki_title_name_observationsQueries

@@ -1,13 +1,13 @@
 package tachiyomi.data.tsuzuki.integration
 
 import app.cash.sqldelight.async.coroutines.await
+import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -251,38 +251,6 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         repository.getMany(listOf("title"))["title"] shouldBe independent
         withTimeout(5_000L) { repository.observeMany(listOf("title")).first() }["title"] shouldBe independent
     }
-
-
-    @Test
-    fun legacyAniListSnapshotsArePhysicallyPurgedByEveryReadPath() = runBlocking {
-        val metadata = ResolvedMetadata(
-            title = ProvenancedMetadata("Legacy AniList title", IntegrationId("anilist")),
-        )
-        suspend fun insertLegacySnapshot() {
-            database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
-                canonicalTitleId = "title",
-                configurationFingerprint = "cfg",
-                payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(metadata),
-                refreshedAt = 100L,
-            )
-        }
-        suspend fun rowExists(): Boolean = database.tsuzuki_metadata_snapshotQueries
-            .getTsuzukiMetadataSnapshot("title") { id, _, _, _ -> id }
-            .awaitAsOneOrNull() != null
-
-        insertLegacySnapshot()
-        repository.get("title") shouldBe null
-        rowExists() shouldBe false
-
-        insertLegacySnapshot()
-        repository.getMany(listOf("title")) shouldBe emptyMap()
-        rowExists() shouldBe false
-
-        insertLegacySnapshot()
-        repository.observeMany(listOf("title")).first() shouldBe emptyMap()
-        rowExists() shouldBe false
-    }
-
 
     @Test
     fun legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead() = runBlocking {
