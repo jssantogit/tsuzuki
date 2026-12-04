@@ -130,7 +130,7 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
                 for current_theme in ({"narrow"} if theme else {"light", "dark"}):
                     preview_bounds = "10;10;30;50"
                     rows.append(
-                        f"{current_theme},preview,appearance_work_card_radius_preview,,,,,"
+                        f"{current_theme},preview,appearance_work_card_radius_preview,,,false,,"
                         f"{preview_bounds},{preview_bounds},{section_bounds},{viewport_bounds},1.0,false"
                     )
                     for index, radius in enumerate((0, 4, 8, 12, 16)):
