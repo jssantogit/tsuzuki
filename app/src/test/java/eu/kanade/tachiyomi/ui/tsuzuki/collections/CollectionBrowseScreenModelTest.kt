@@ -303,7 +303,7 @@ class CollectionBrowseScreenModelTest {
     }
 
     @Test
-    fun `rows mode leaves list execution to visible previews and direct list remains available`() = runTest(dispatcher) {
+    fun `rows mode uses visible previews and permits direct list execution`() = runTest(dispatcher) {
         val (model, executor) = folderModel(
             listOf(list("first", true, 0)),
             CollectionDisplayMode.ROWS,
@@ -334,6 +334,7 @@ class CollectionBrowseScreenModelTest {
                 } else {
                     ExecuteCollectionListResult.Page(first, LogicalCatalogPage(listOf(item("one")), cursor))
                 }
+
                 else -> ExecuteCollectionListResult.Page(second, LogicalCatalogPage(listOf(item("two")), null))
             }
         }
@@ -488,12 +489,22 @@ class CollectionBrowseScreenModelTest {
         val second = list("second", true, 1).copy(folderId = "folder-2")
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(
             HomeFolderBrowse(
-                "collection-1", "folder-1", "First", emptyList(), listOf(first), CollectionDisplayMode.TABS,
+                "collection-1",
+                "folder-1",
+                "First",
+                emptyList(),
+                listOf(first),
+                CollectionDisplayMode.TABS,
             ),
         )
         every { interactor.subscribeFolder("collection-1", "folder-2") } returns MutableStateFlow(
             HomeFolderBrowse(
-                "collection-1", "folder-2", "Second", emptyList(), listOf(second), CollectionDisplayMode.TABS,
+                "collection-1",
+                "folder-2",
+                "Second",
+                emptyList(),
+                listOf(second),
+                CollectionDisplayMode.TABS,
             ),
         )
         val executor = mockk<ExecuteCollectionList>()

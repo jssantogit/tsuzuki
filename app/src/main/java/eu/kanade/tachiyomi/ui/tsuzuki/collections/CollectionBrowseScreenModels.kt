@@ -592,7 +592,9 @@ class FolderCatalogScreenModel(
                 )
 
                 currentCoroutineContext().ensureActive()
-                if (request.value != executingRequest || selectedListId.value != listId || activeListDefinition != definition) {
+                if (request.value != executingRequest || selectedListId.value != listId ||
+                    activeListDefinition != definition
+                ) {
                     return@launch
                 }
 
@@ -643,7 +645,9 @@ class FolderCatalogScreenModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                if (request.value == executingRequest && selectedListId.value == listId && activeListDefinition == definition) {
+                if (request.value == executingRequest && selectedListId.value == listId &&
+                    activeListDefinition == definition
+                ) {
                     content.value = failure(error.message ?: "Collection List execution failed")
                 }
             }

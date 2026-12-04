@@ -489,7 +489,11 @@ private fun FolderCatalogReady(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(tabs, key = { (id, _) -> id?.let { "list:$it" } ?: "all" }) { (id, title) ->
-                                    val selected = if (id == null) state.selectedAll else !state.selectedAll && id == state.selectedListId
+                                    val selected = if (id == null) {
+                                        state.selectedAll
+                                    } else {
+                                        !state.selectedAll && id == state.selectedListId
+                                    }
                                     Box(
                                         modifier = Modifier.widthIn(max = 240.dp)
                                             .heightIn(min = 48.dp)
