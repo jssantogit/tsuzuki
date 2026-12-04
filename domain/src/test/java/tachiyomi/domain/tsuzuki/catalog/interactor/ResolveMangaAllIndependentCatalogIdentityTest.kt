@@ -639,12 +639,16 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
                 MangaAllCatalogDetailRejection.ACCESS_STOP,
             Result.failure<CatalogItem>(CatalogError.RateLimitExceeded()) to
                 MangaAllCatalogDetailRejection.RATE_LIMITED,
-            Result.success(item("kitsu", "42", "Work").copy(
-                publishedCreditStatus = CatalogPublishedCreditStatus.ACCESS_STOP,
-            )) to MangaAllCatalogDetailRejection.ACCESS_STOP,
-            Result.success(item("kitsu", "42", "Work").copy(
-                publishedCreditStatus = CatalogPublishedCreditStatus.RATE_LIMITED,
-            )) to MangaAllCatalogDetailRejection.RATE_LIMITED,
+            Result.success(
+                item("kitsu", "42", "Work").copy(
+                    publishedCreditStatus = CatalogPublishedCreditStatus.ACCESS_STOP,
+                ),
+            ) to MangaAllCatalogDetailRejection.ACCESS_STOP,
+            Result.success(
+                item("kitsu", "42", "Work").copy(
+                    publishedCreditStatus = CatalogPublishedCreditStatus.RATE_LIMITED,
+                ),
+            ) to MangaAllCatalogDetailRejection.RATE_LIMITED,
         )
         for ((response, reason) in cases) {
             val rows = listOf(item("kitsu", "42", "Work"), item("kitsu", "43", "Work"))
