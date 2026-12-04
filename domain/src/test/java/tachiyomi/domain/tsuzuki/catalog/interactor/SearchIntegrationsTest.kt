@@ -1086,6 +1086,9 @@ class SearchIntegrationsTest {
             final.all { it.hasIdentityConflict } shouldBe true
             final.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
             final.all { item -> item.scores.map(CatalogScore::provider) == listOf(item.provider) } shouldBe true
+
+            val repeated = search.execute(query)
+            repeated shouldBe final
         }
     }
 
