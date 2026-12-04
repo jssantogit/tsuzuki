@@ -1,0 +1,45 @@
+name: MangaALL four-language app contract (offline)
+
+on:
+  push:
+    branches: ['research/mangaall-four-language-app-contract-20261204']
+    paths:
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentity.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolio.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentityTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolioTest.kt'
+      - '.github/workflows/mangaall-four-language-app-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: false
+          cache-cleanup: never
+      - name: Check format and MangaALL source-language contracts
+        run: |
+          ./gradlew :domain:spotlessKotlinCheck \
+            :domain:testDebugUnitTest \
+            --tests '*MangaAllReadingIdentityTest' \
+            --tests '*ProviderWorkSourcePortfolioTest' \
+            --stacktrace
+      - name: Compile Android app against updated domain policy
+        run: ./gradlew :app:compileDebugKotlin --stacktrace
+      - name: State exact nonshipping boundary
+        run: echo 'MANGAALL_FOUR_LANGUAGE_APP|offline=PASS|facets=mangadex:en,pt-br,pt,es|mangadot=en,pt-br|mangafire=en|signed_package=UNCHANGED|live=NOT_RUN|promotion=FALSE'
