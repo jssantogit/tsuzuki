@@ -181,7 +181,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     initialShapes.drop(1),
                     observedShapes.get().drop(1),
                 )
-                assertEquals("No fixture recreation between selections", sceneGeneration, activity.validationSceneGeneration)
+                assertEquals(
+                    "No fixture recreation between selections",
+                    sceneGeneration,
+                    activity.validationSceneGeneration,
+                )
             }
         } finally {
             instrumentation.runOnMainSync { preference.set(previous) }
