@@ -7,6 +7,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.Authenticator
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.Headers
@@ -81,6 +82,55 @@ class AnilistHttpClientTest {
             val request = server.takeRequest()
             request.headers["Cookie"] shouldBe null
             request.headers["Authorization"] shouldBe null
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `public API transport disables inherited automatic follow-ups`() {
+        val sharedClient = OkHttpClient.Builder()
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .authenticator { _, response -> response.request }
+            .proxyAuthenticator { _, response -> response.request }
+            .build()
+        val publicClient = sharedClient.forAniListPublicApi()
+
+        publicClient.retryOnConnectionFailure shouldBe false
+        publicClient.followRedirects shouldBe false
+        publicClient.followSslRedirects shouldBe false
+        publicClient.authenticator shouldBe Authenticator.NONE
+        publicClient.proxyAuthenticator shouldBe Authenticator.NONE
+    }
+
+    @Test
+    fun `redirect response is not followed`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(307)
+                    .addHeader("Location", server.url("/unexpected").toString())
+                    .body("")
+                    .build(),
+            )
+            server.enqueue(MockResponse.Builder().body("""{"data":{}}""").build())
+            val publicClient = AnilistHttpClient(
+                client = OkHttpClient.Builder().build().forAniListPublicApi(),
+                json = Json,
+                requestGate = AnilistRequestGate(),
+                endpoint = server.url("/graphql"),
+            )
+
+            val error = publicClient.execute("query { Page { media { id } } }", buildJsonObject {})
+                .exceptionOrNull()
+
+            (error is CatalogError.HttpError) shouldBe true
+            server.requestCount shouldBe 1
+            server.takeRequest().url.encodedPath shouldBe "/graphql"
         } finally {
             server.close()
         }
