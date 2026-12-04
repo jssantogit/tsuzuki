@@ -81,7 +81,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 .map { rows ->
                     rows.mapNotNull { row ->
                         try {
-                            row.toSnapshot()
+                            row.toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
                         } catch (_: Exception) {
                             null
                         }

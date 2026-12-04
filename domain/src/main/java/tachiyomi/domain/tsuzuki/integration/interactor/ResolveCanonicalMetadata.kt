@@ -139,12 +139,15 @@ class ResolveCanonicalMetadata private constructor(
         constructorMarker = Unit,
     )
 
+    private fun CanonicalMetadataSnapshot.isReadableUnder(fingerprint: String): Boolean =
+        configurationFingerprint == fingerprint && metadata.allowsPersistentSnapshot()
+
     suspend fun cached(canonicalTitleId: String): ResolvedMetadata? {
         registry.awaitReady()
         val configurationFingerprint = registry.configurationFingerprint()
         return snapshotRepository
             ?.get(canonicalTitleId)
-            ?.takeIf { snapshot -> snapshot.configurationFingerprint == configurationFingerprint && snapshot.metadata.allowsPersistentSnapshot() }
+            ?.takeIf { snapshot -> snapshot.isReadableUnder(configurationFingerprint) }
             ?.metadata
     }
 
@@ -156,7 +159,7 @@ class ResolveCanonicalMetadata private constructor(
         return repository.getMany(canonicalTitleIds.distinct())
             .values
             .asSequence()
-            .filter { snapshot -> snapshot.configurationFingerprint == configurationFingerprint }
+            .filter { snapshot -> snapshot.isReadableUnder(configurationFingerprint) }
             .associate { snapshot -> snapshot.canonicalTitleId to snapshot.metadata }
     }
 
@@ -174,7 +177,7 @@ class ResolveCanonicalMetadata private constructor(
                 registry.observeChanges().onStart { emit(Unit) },
             ) { snapshots, _ ->
                 val fingerprint = registry.configurationFingerprint()
-                snapshots.values.filter { it.configurationFingerprint == fingerprint && it.metadata.allowsPersistentSnapshot() }
+                snapshots.values.filter { it.isReadableUnder(fingerprint) }
                     .associate { it.canonicalTitleId to it.metadata }
             }.distinctUntilChanged(),
         )
@@ -188,7 +191,7 @@ class ResolveCanonicalMetadata private constructor(
         val configurationFingerprint = registry.configurationFingerprint()
         val cached = snapshotRepository
             ?.get(canonicalTitleId)
-            ?.takeIf { it.configurationFingerprint == configurationFingerprint && it.metadata.allowsPersistentSnapshot() }
+            ?.takeIf { it.isReadableUnder(configurationFingerprint) }
         val now = clock()
         if (
             !forceRefresh &&

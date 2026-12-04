@@ -276,9 +276,15 @@ class ResolveCanonicalMetadataCachingTest {
 
         resolver.cached(TITLE_ID) shouldBe null
         resolver.cached(listOf(TITLE_ID)) shouldBe emptyMap()
+        val observed = mutableListOf<Map<String, ResolvedMetadata>>()
+        backgroundScope.launch { resolver.observeCached(listOf(TITLE_ID)).collect { observed += it } }
+        runCurrent()
+        observed.last() shouldBe emptyMap()
         resolver.execute(TITLE_ID).getOrThrow().title?.value shouldBe "Live"
         provider.calls shouldBe 1
         snapshots.get(TITLE_ID)?.metadata?.title?.providerId shouldBe IntegrationId("kitsu")
+        runCurrent()
+        observed.last().getValue(TITLE_ID).title?.providerId shouldBe IntegrationId("kitsu")
     }
 
     private fun resolver(
