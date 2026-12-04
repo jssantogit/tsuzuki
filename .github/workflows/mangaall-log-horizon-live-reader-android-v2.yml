@@ -1,0 +1,64 @@
+name: MangaALL — Log Horizon English live Reader Android
+
+on:
+  push:
+    branches:
+      - "probe/mangaall-log-horizon-live-reader-*"
+    paths:
+      - ".github/workflows/mangaall-log-horizon-live-reader-android-v2.yml"
+      - ".github/scripts/run_mangaall_host_journey_android.sh"
+      - "app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/CanonicalReaderSourceSwitchInstrumentedTest.kt"
+      - "app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllReaderJourneyFixture.kt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mangaall-log-horizon-live-reader-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  log-horizon-live-reader:
+    if: startsWith(github.ref_name, 'probe/mangaall-log-horizon-live-reader-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout isolated probe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up JDK from repository toolchain
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version-file: .github/.java-version
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+
+      - name: Verify runner and build Android test APKs
+        run: |
+          bash -n .github/scripts/run_mangaall_host_journey_android.sh
+          ./gradlew --no-daemon :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Run bounded live Log Horizon Reader gate
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            MANGAALL_LOG_HORIZON_LIVE_READER_ONLY=1 .github/scripts/run_mangaall_host_journey_android.sh
+
+      - name: Upload sanitized live Reader evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mangaall-log-horizon-live-reader-v2-${{ github.run_id }}
+          path: .github/results/mangaall-host-journey-android/**
+          if-no-files-found: warn
