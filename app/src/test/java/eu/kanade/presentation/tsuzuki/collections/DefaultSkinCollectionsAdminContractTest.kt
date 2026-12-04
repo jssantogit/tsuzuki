@@ -239,10 +239,10 @@ class DefaultSkinCollectionsAdminContractTest {
 
         home shouldContain "Modifier.widthIn(max = 208.dp)"
         home shouldContain "homeFolderTileWidth(folder.tileFormat)"
-        home shouldContain "HOME_FOLDER_TILE_HEIGHT = 152.dp"
-        home shouldContain "CollectionTileFormat.WIDE -> 256.dp"
-        home shouldContain "CollectionTileFormat.SQUARE -> 152.dp"
-        home shouldContain "CollectionTileFormat.POSTER -> 102.dp"
+        home shouldContain "HOME_FOLDER_TILE_HEIGHT = 168.dp"
+        home shouldContain "CollectionTileFormat.WIDE -> 280.dp"
+        home shouldContain "CollectionTileFormat.SQUARE -> 168.dp"
+        home shouldContain "CollectionTileFormat.POSTER -> 112.dp"
         home shouldNotContain "collectionCover"
     }
 

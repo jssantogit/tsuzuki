@@ -610,7 +610,10 @@ internal fun FolderEditorScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item(key = "basic") {
-                Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group)) {
+                Column(
+                    modifier = Modifier.padding(bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
+                ) {
                     CollectionsAdminNameField(
                         value = title,
                         onValueChange = { title = it },

@@ -66,7 +66,7 @@ class GetConfiguredHomeSectionsTest {
     }
 
     @Test
-    fun `Home projects cover references without requesting any catalog lists`() = runTest {
+    fun `Home ignores collection cover but retains folder cover without requesting catalog lists`() = runTest {
         val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
         val collectionAsset = "a".repeat(64)
         val folderAsset = "b".repeat(64)
@@ -85,7 +85,6 @@ class GetConfiguredHomeSectionsTest {
             folders = listOf(
                 HomeFolderTile("folder-1", "Rows", folderAsset, CollectionTileFormat.POSTER, hideTitle = true),
             ),
-            coverAssetId = collectionAsset,
         )
         interactor.execute() shouldBe listOf(expected)
         interactor.subscribe().first() shouldBe listOf(expected)

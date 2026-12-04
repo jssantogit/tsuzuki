@@ -557,12 +557,12 @@ private fun CollectionHomeSection(
 }
 
 internal fun homeFolderTileWidth(format: CollectionTileFormat): Dp = when (format) {
-    CollectionTileFormat.WIDE -> 256.dp
-    CollectionTileFormat.SQUARE -> 152.dp
-    CollectionTileFormat.POSTER -> 102.dp
+    CollectionTileFormat.WIDE -> 280.dp
+    CollectionTileFormat.SQUARE -> 168.dp
+    CollectionTileFormat.POSTER -> 112.dp
 }
 
-internal val HOME_FOLDER_TILE_HEIGHT = 152.dp
+internal val HOME_FOLDER_TILE_HEIGHT = 168.dp
 
 internal fun homeModuleTopSpacing(previousModuleExists: Boolean, heroPrecedesModule: Boolean): Dp = when {
     previousModuleExists -> DefaultSkinSpacing.Section
