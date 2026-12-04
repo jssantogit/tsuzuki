@@ -171,7 +171,10 @@ object SettingsAppearanceScreen : SearchableSettings {
                     value = cardCornerRadius,
                     title = stringResource(MR.strings.tsuzuki_appearance_card_radius),
                     subtitle = stringResource(MR.strings.tsuzuki_appearance_card_radius_summary),
-                    valueString = stringResource(MR.strings.tsuzuki_appearance_card_radius_value, cardCornerRadius),
+                    valueString = stringResource(
+                        MR.strings.tsuzuki_appearance_card_radius_value,
+                        cardCornerRadius,
+                    ),
                     valueRange = 8..28 step 2,
                     steps = 9,
                     onValueChanged = { uiPreferences.cardCornerRadius.set(it) },
