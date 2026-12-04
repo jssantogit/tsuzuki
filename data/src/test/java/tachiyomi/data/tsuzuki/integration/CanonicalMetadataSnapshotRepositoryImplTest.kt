@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -202,6 +203,52 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         snapshots.keys shouldBe setOf("title")
         snapshots["title"]?.metadata?.startDate?.value shouldBe "2020-06-12"
         corruptRow shouldBe listOf("corrupt-title", "cfg-a", "{not-valid-json", "1234")
+    }
+
+    @Test
+    fun `legacy mixed snapshot is hidden by all repository read paths`() = runBlocking<Unit> {
+        val metadata = ResolvedMetadata(
+            title = ProvenancedMetadata("Independent title", IntegrationId("mal")),
+            tags = ProvenancedMetadata(listOf("Synthetic tag"), IntegrationId("anilist")),
+        )
+        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(metadata),
+            refreshedAt = 100L,
+        )
+
+        repository.get("title") shouldBe null
+        repository.getMany(listOf("title")) shouldBe emptyMap()
+        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() } shouldBe emptyMap()
+    }
+
+    @Test
+    fun `rejected aggregate snapshot cannot replace an independent stored snapshot`() = runBlocking<Unit> {
+        val independent = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = ResolvedMetadata(
+                title = ProvenancedMetadata("Independent title", IntegrationId("mal")),
+                externalIds = mapOf(IntegrationId("anilist") to "2"),
+            ),
+            refreshedAt = 100L,
+        )
+        repository.upsertIfNewer(independent)
+        val affected = independent.copy(
+            refreshedAt = 200L,
+            metadata = independent.metadata.copy(
+                tsuzukiRating = TsuzukiRating(
+                    value = 7.0,
+                    sources = listOf(TsuzukiRatingSource("anilist", 70.0, 100.0)),
+                ),
+            ),
+        )
+
+        (runCatching { repository.upsertIfNewer(affected) }.exceptionOrNull() is IllegalArgumentException) shouldBe true
+        repository.get("title") shouldBe independent
+        repository.getMany(listOf("title"))["title"] shouldBe independent
+        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() }["title"] shouldBe independent
     }
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {
