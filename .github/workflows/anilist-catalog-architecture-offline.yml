@@ -6,6 +6,7 @@ on:
       - '.github/workflows/anilist-catalog-architecture-offline.yml'
       - 'domain/src/**'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/collections/**'
+      - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_catalog_cache.sq'
       - 'data/src/test/java/tachiyomi/data/tsuzuki/collections/**'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/integration/**'
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_metadata_snapshot.sq'
@@ -54,8 +55,8 @@ jobs:
         if: failure()
         run: |
           find data/build/test-results/testDebugUnitTest -type f \( -name '*Anilist*xml' -o -name '*PersistentCatalogCacheStoreRetentionTest.xml' -o -name '*CanonicalMetadataSnapshotRepositoryImplTest.xml' -o -name '*AniListRetentionRepositoryBoundaryTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
-          find app/build/test-results/testDebugUnitTest -type f -name '*DefaultIntegrationRegistryTest.xml' -o -name '*CatalogScreenModelTest.xml' -print -exec sed -n '1,220p' {} \; || true
-          find domain/build/test-results/testDebugUnitTest -type f \( -name '*CatalogModelTest.xml' -o -name '*CatalogIdentityConflictTest.xml' -o -name '*MaterializeCanonicalTitleTest.xml' -o -name '*MaterializeCanonicalTitleFromCatalogTest.xml' -o -name '*ResolveCanonicalMetadataCachingTest.xml' -o -name '*CatalogCacheTest.xml' -o -name '*AddCatalogItemToLibraryTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
+          find app/build/test-results/testDebugUnitTest -type f \( -name '*DefaultIntegrationRegistryTest.xml' -o -name '*CatalogScreenModelTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
+          find domain/build/test-results/testDebugUnitTest -type f \( -name '*CatalogModelTest.xml' -o -name '*CatalogIdentityConflictTest.xml' -o -name '*MaterializeCanonicalTitleTest.xml' -o -name '*MaterializeCanonicalTitleFromCatalogTest.xml' -o -name '*ResolveCanonicalMetadataCachingTest.xml' -o -name '*CatalogCacheTest.xml' -o -name '*AddCatalogItemToLibraryTest.xml' -o -name '*ResolveIndependentCatalogItemForPersistenceTest.xml' \) -print -exec sed -n '1,220p' {} \; || true
       - name: Verify tests were actually discovered
         run: |
           python3 - <<'PY'

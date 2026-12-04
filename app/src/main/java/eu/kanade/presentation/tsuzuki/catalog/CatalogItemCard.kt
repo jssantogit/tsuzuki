@@ -118,6 +118,7 @@ fun CatalogCompactCard(
     ) {
         MangaCover.Book(
             data = item.coverUrl,
+            disableImageCache = !item.allowsPersistentCatalogContent(),
             contentDescription = item.preferredDisplayTitle(),
             modifier = Modifier.fillMaxWidth(),
         )

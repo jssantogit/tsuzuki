@@ -100,6 +100,22 @@ class PersistentCatalogCacheStoreRetentionTest {
     }
 
     @Test
+    fun legacyAniListAndMixedRowsArePurgedGloballyOnFirstCacheAccess() = runBlocking<Unit> {
+        val nativeKey = key("anilist")
+        val mixedKey = key("mal")
+        val cleanKey = key("kitsu")
+        seedRaw(nativeKey, page(CatalogItem("anilist", "2", "Synthetic")))
+        seedRaw(mixedKey, mixedPage())
+        seedRaw(cleanKey, page(CatalogItem("kitsu", "3", "Independent title")))
+
+        (store.get(cleanKey, 11) is CatalogCacheLookup.Hit) shouldBe true
+
+        rawPayload(nativeKey) shouldBe null
+        rawPayload(mixedKey) shouldBe null
+        (rawPayload(cleanKey) != null) shouldBe true
+    }
+
+    @Test
     fun `independent mapping and memory result remain usable without retaining mixed content`() = runBlocking<Unit> {
         val key = key("mal")
         val independent = page(

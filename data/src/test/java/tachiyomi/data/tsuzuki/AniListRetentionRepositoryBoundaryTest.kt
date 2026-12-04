@@ -170,20 +170,28 @@ class AniListRetentionRepositoryBoundaryTest {
         val counts = ReportedChapterCountRepositoryImpl(database)
         val artwork = TitleArtworkRepositoryImpl(database)
 
-        (runCatching {
-            names.upsert(TitleNameObservation("title", "AnIList", "en", "Legacy title", 100L))
-        }.exceptionOrNull() is IllegalArgumentException) shouldBe true
-        (runCatching {
-            formats.upsert(TitleFormatObservation("title", "AnIList", CatalogItemFormat.MANGA, 100L))
-        }.exceptionOrNull() is IllegalArgumentException) shouldBe true
-        (runCatching {
-            counts.upsert(ReportedChapterCount("title", "AnIList", 42, 100L))
-        }.exceptionOrNull() is IllegalArgumentException) shouldBe true
-        (runCatching {
-            artwork.upsert(
-                TitleArtworkObservation("title", "AnIList", "https://example.invalid/cover.jpg", updatedAt = 100L),
-            )
-        }.exceptionOrNull() is IllegalArgumentException) shouldBe true
+        (
+            runCatching {
+                names.upsert(TitleNameObservation("title", "AnIList", "en", "Legacy title", 100L))
+            }.exceptionOrNull() is IllegalArgumentException
+        ) shouldBe true
+        (
+            runCatching {
+                formats.upsert(TitleFormatObservation("title", "AnIList", CatalogItemFormat.MANGA, 100L))
+            }.exceptionOrNull() is IllegalArgumentException
+        ) shouldBe true
+        (
+            runCatching {
+                counts.upsert(ReportedChapterCount("title", "AnIList", 42, 100L))
+            }.exceptionOrNull() is IllegalArgumentException
+        ) shouldBe true
+        (
+            runCatching {
+                artwork.upsert(
+                    TitleArtworkObservation("title", "AnIList", "https://example.invalid/cover.jpg", updatedAt = 100L),
+                )
+            }.exceptionOrNull() is IllegalArgumentException
+        ) shouldBe true
 
         database.tsuzuki_title_name_observationsQueries
             .getTsuzukiTitleNameObservationsByTitle("title") { _, _, _, _, _ -> Unit }
