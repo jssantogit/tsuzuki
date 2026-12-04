@@ -123,6 +123,14 @@ fun CatalogItemDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+
+                    if (item.volumeCount != null) {
+                        Text(
+                            text = "Volumes: ${item.volumeCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -183,6 +191,37 @@ fun CatalogItemDetailSheet(
                 )
             }
 
+            if (item.authors.isNotEmpty() || item.artists.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                if (item.authors.isNotEmpty()) {
+                    Text(
+                        text = "Authors",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = item.authors.joinToString(", "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (item.artists.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Artists",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = item.artists.joinToString(", "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             if (item.genres.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 FlowRow(
@@ -193,6 +232,27 @@ fun CatalogItemDetailSheet(
                         SuggestionChip(
                             onClick = {},
                             label = { Text(text = genre, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
+            }
+
+            if (item.tags.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Tags",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    item.tags.take(12).forEach { tag ->
+                        SuggestionChip(
+                            onClick = {},
+                            label = { Text(text = tag, style = MaterialTheme.typography.labelSmall) },
                         )
                     }
                 }
