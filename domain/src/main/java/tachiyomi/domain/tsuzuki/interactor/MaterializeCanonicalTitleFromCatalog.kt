@@ -127,15 +127,13 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     ): CanonicalTitle {
         val repository = titleNameObservationRepository ?: return title
         if (catalogItem.safeExternalIdsOrNull() == null) return title
-        val currentNameHasIndependentEvidence = repository.getByTitle(title.id).any { observation ->
-            !observation.provider.equals("anilist", ignoreCase = true) &&
-                normalizeForDiscovery(observation.value) == normalizeForDiscovery(title.displayTitle)
-        }
-        if (currentNameHasIndependentEvidence) return title
-        return materializeCanonicalTitle.updateDisplayTitleIfUnchanged(
+        val refreshed = materializeCanonicalTitle.replaceLegacyAniListDisplayTitleIfUnchanged(
             title = title,
             displayTitle = catalogItem.preferredDisplayTitle(),
         )
+        // Purge legacy observations only after the transactional provenance check.
+        repository.getByTitle(title.id)
+        return refreshed
     }
 
     private suspend fun persistTitleNames(

@@ -6,6 +6,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -29,10 +30,15 @@ class CanonicalMetadataSnapshotRepositoryImpl(
 ) : CanonicalMetadataSnapshotRepository {
 
     private val retentionSweepMutex = Mutex()
+    @Volatile
     private var retentionSweepComplete = false
 
     override suspend fun get(canonicalTitleId: String): CanonicalMetadataSnapshot? {
         ensureRetentionSweep()
+        return getAfterRetentionSweep(canonicalTitleId)
+    }
+
+    private suspend fun getAfterRetentionSweep(canonicalTitleId: String): CanonicalMetadataSnapshot? {
         val row = database.tsuzuki_metadata_snapshotQueries
             .getTsuzukiMetadataSnapshot(canonicalTitleId) {
                     titleId,
@@ -95,12 +101,14 @@ class CanonicalMetadataSnapshotRepositoryImpl(
         }
     }
 
-    override suspend fun upsertIfNewer(snapshot: CanonicalMetadataSnapshot): CanonicalMetadataSnapshot =
-        database.transactionWithResult {
-            require(snapshot.metadata.allowsPersistentSnapshot()) {
-                "Snapshot contains non-retainable provider metadata"
-            }
-            val existing = get(snapshot.canonicalTitleId)
+    override suspend fun upsertIfNewer(snapshot: CanonicalMetadataSnapshot): CanonicalMetadataSnapshot {
+        require(snapshot.metadata.allowsPersistentSnapshot()) {
+            "Snapshot contains non-retainable provider metadata"
+        }
+        // Acquire the sweep lock before the database transaction, never in reverse order.
+        ensureRetentionSweep()
+        return database.transactionWithResult {
+            val existing = getAfterRetentionSweep(snapshot.canonicalTitleId)
             if (existing != null && existing.refreshedAt > snapshot.refreshedAt) {
                 return@transactionWithResult existing
             }
@@ -112,6 +120,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
             )
             snapshot
         }
+    }
 
     override suspend fun invalidateTitle(canonicalTitleId: String) {
         database.tsuzuki_metadata_snapshotQueries.deleteTsuzukiMetadataSnapshot(canonicalTitleId)
@@ -138,19 +147,25 @@ class CanonicalMetadataSnapshotRepositoryImpl(
         }
     }
 
-    private suspend fun SnapshotRow.toRetainableSnapshotOrInvalidate(): CanonicalMetadataSnapshot? =
-        try {
+    private suspend fun SnapshotRow.toRetainableSnapshotOrInvalidate(): CanonicalMetadataSnapshot? {
+        val snapshot = try {
             toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
-                ?: run {
-                    invalidateTitle(canonicalTitleId)
-                    null
-                }
-        } catch (error: kotlinx.coroutines.CancellationException) {
+        } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            invalidateTitle(canonicalTitleId)
             null
         }
+        if (snapshot == null) {
+            // Never erase a newer, independently sourced replacement of this observed row.
+            database.tsuzuki_metadata_snapshotQueries.deleteTsuzukiMetadataSnapshotIfUnchanged(
+                canonicalTitleId = canonicalTitleId,
+                configurationFingerprint = configurationFingerprint,
+                payloadJson = payloadJson,
+                refreshedAt = refreshedAt,
+            )
+        }
+        return snapshot
+    }
 
     private fun SnapshotRow.toSnapshot() = CanonicalMetadataSnapshot(
         canonicalTitleId = canonicalTitleId,

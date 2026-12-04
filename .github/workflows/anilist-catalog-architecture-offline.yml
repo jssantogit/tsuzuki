@@ -78,12 +78,14 @@ jobs:
               ],
               'CanonicalMetadataSnapshotRepositoryImplTest': [
                   'legacyAniListSnapshotsArePurgedGloballyOnFirstRepositoryRead',
+                  'staleRetentionDeletionCannotRemoveIndependentReplacement',
               ],
               'PersistentCatalogCacheStoreRetentionTest': [
                   'legacyAniListAndMixedRowsArePurgedGloballyOnFirstCacheAccess',
               ],
               'CanonicalTitleRepositoryIdentitySafetyTest': [
                   'displayTitleUpdateIsCompareAndSetAndPreservesCanonicalIdentity',
+                  'legacyNameReplacementRequiresExclusivePositiveProvenance',
               ],
           }
           for suite, methods in required_methods.items():

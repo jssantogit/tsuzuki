@@ -345,6 +345,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
         repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
         val names = FakeTitleNameObservationRepository()
         names.values += TitleNameObservation(existing.id, "AniList", "primary", "AniList title", 100L)
+        repository.nameEvidence = { names.values }
         val interactor = MaterializeCanonicalTitleFromCatalog(
             materializeCanonicalTitle = MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
             reportedChapterCountRepository = null,
@@ -372,7 +373,9 @@ class MaterializeCanonicalTitleFromCatalogTest {
         repository.insert(existing)
         repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
         val names = FakeTitleNameObservationRepository()
+        names.values += TitleNameObservation(existing.id, "AniList", "primary", "Preferred title", 100L)
         names.values += TitleNameObservation(existing.id, "kitsu", "primary", "Preferred title", 100L)
+        repository.nameEvidence = { names.values }
         val interactor = MaterializeCanonicalTitleFromCatalog(
             materializeCanonicalTitle = MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
             reportedChapterCountRepository = null,
@@ -385,6 +388,32 @@ class MaterializeCanonicalTitleFromCatalogTest {
         result.displayTitle shouldBe "Preferred title"
         repository.titles.getValue(existing.id).displayTitle shouldBe "Preferred title"
         names.values.any { it.provider == "kitsu" && it.value == "Preferred title" } shouldBe true
+    }
+
+    @Test
+    fun missingNameProvenanceDoesNotAuthorizeReplacingExistingTitle() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val existing = CanonicalTitle(
+            id = "existing-title",
+            displayTitle = "Existing independent title",
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = 100L,
+            updatedAt = 100L,
+        )
+        repository.insert(existing)
+        repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
+        val names = FakeTitleNameObservationRepository()
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
+            reportedChapterCountRepository = null,
+            clock = { 300L },
+            titleNameObservationRepository = names,
+        )
+
+        val result = interactor.execute(CatalogItem(provider = "mal", providerId = "1", title = "New title"))
+
+        result shouldBe existing
+        repository.titles.getValue(existing.id) shouldBe existing
     }
 
     @Test
@@ -498,6 +527,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
         val titles = mutableMapOf<String, CanonicalTitle>()
         val identities = mutableListOf<ExternalIdentity>()
+        var nameEvidence: () -> List<TitleNameObservation> = { emptyList() }
         private val flow = MutableStateFlow<CanonicalTitle?>(null)
 
         override suspend fun getById(id: String): CanonicalTitle? = titles[id]
@@ -526,7 +556,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
             flow.value = title
         }
 
-        override suspend fun updateDisplayTitleIfUnchanged(
+        override suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
             canonicalTitleId: String,
             expectedDisplayTitle: String,
             newDisplayTitle: String,
@@ -534,6 +564,16 @@ class MaterializeCanonicalTitleFromCatalogTest {
         ): Boolean {
             val current = titles[canonicalTitleId] ?: return false
             if (current.displayTitle != expectedDisplayTitle) return false
+            val matching = nameEvidence().filter {
+                it.canonicalTitleId == canonicalTitleId &&
+                    it.value.trim().equals(expectedDisplayTitle.trim(), ignoreCase = true)
+            }
+            if (
+                matching.none { it.provider.equals("anilist", ignoreCase = true) } ||
+                matching.any { !it.provider.equals("anilist", ignoreCase = true) }
+            ) {
+                return false
+            }
             val updated = current.copy(displayTitle = newDisplayTitle, updatedAt = updatedAt)
             titles[canonicalTitleId] = updated
             flow.value = updated

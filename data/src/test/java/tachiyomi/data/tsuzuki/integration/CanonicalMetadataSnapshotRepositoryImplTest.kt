@@ -294,6 +294,41 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         hasRows() shouldBe false
     }
 
+    @Test
+    fun staleRetentionDeletionCannotRemoveIndependentReplacement() = runBlocking<Unit> {
+        val oldPayload = CanonicalMetadataSnapshotJsonCodec.encode(
+            ResolvedMetadata(title = ProvenancedMetadata("Legacy", IntegrationId("anilist"))),
+        )
+        val independent = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = ResolvedMetadata(title = ProvenancedMetadata("Independent", IntegrationId("mal"))),
+            refreshedAt = 100L,
+        )
+        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = oldPayload,
+            refreshedAt = 100L,
+        )
+        val newPayload = CanonicalMetadataSnapshotJsonCodec.encode(independent.metadata)
+        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = newPayload,
+            refreshedAt = 100L,
+        )
+
+        database.tsuzuki_metadata_snapshotQueries.deleteTsuzukiMetadataSnapshotIfUnchanged(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = oldPayload,
+            refreshedAt = 100L,
+        )
+
+        repository.get("title") shouldBe independent
+    }
+
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {
         "aarch64", "arm64" -> "aarch64"
         "x86_64", "amd64" -> "x86_64"

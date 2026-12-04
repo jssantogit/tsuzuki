@@ -236,8 +236,15 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
     @Test
     fun displayTitleUpdateIsCompareAndSetAndPreservesCanonicalIdentity() = runBlocking<Unit> {
         val title = seed("title", "Legacy title", "mal", "1")
+        database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
+            canonicalTitleId = title.id,
+            provider = "AniList",
+            sourceKey = "primary",
+            value = "Legacy title",
+            updatedAt = 100L,
+        )
 
-        repository.updateDisplayTitleIfUnchanged(
+        repository.replaceLegacyAniListDisplayTitleIfUnchanged(
             canonicalTitleId = title.id,
             expectedDisplayTitle = "Legacy title",
             newDisplayTitle = "Independent title",
@@ -246,7 +253,7 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         repository.getById(title.id)?.displayTitle shouldBe "Independent title"
         repository.getById(title.id)?.updatedAt shouldBe 200L
 
-        repository.updateDisplayTitleIfUnchanged(
+        repository.replaceLegacyAniListDisplayTitleIfUnchanged(
             canonicalTitleId = title.id,
             expectedDisplayTitle = "Legacy title",
             newDisplayTitle = "Stale title",
@@ -254,6 +261,35 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
         ) shouldBe false
         repository.getById(title.id)?.displayTitle shouldBe "Independent title"
         repository.getByExternalIdentity("mal", "1")?.id shouldBe title.id
+    }
+
+    @Test
+    fun legacyNameReplacementRequiresExclusivePositiveProvenance() = runBlocking<Unit> {
+        val title = seed("title", "Existing name", "mal", "1")
+        suspend fun attempt() = repository.replaceLegacyAniListDisplayTitleIfUnchanged(
+            canonicalTitleId = title.id,
+            expectedDisplayTitle = title.displayTitle,
+            newDisplayTitle = "New independent name",
+            updatedAt = 200L,
+        )
+
+        attempt() shouldBe false
+        database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
+            canonicalTitleId = title.id,
+            provider = "AniList",
+            sourceKey = "primary",
+            value = "Existing name",
+            updatedAt = 100L,
+        )
+        database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
+            canonicalTitleId = title.id,
+            provider = "mal",
+            sourceKey = "primary",
+            value = "Existing name",
+            updatedAt = 100L,
+        )
+        attempt() shouldBe false
+        repository.getById(title.id) shouldBe title
     }
 
     private suspend fun seed(

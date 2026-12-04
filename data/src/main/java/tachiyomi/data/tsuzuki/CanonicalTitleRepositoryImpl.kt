@@ -150,7 +150,7 @@ class CanonicalTitleRepositoryImpl(
         )
     }
 
-    override suspend fun updateDisplayTitleIfUnchanged(
+    override suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
         canonicalTitleId: String,
         expectedDisplayTitle: String,
         newDisplayTitle: String,
@@ -158,6 +158,17 @@ class CanonicalTitleRepositoryImpl(
     ): Boolean = database.transactionWithResult {
         val current = getById(canonicalTitleId) ?: return@transactionWithResult false
         if (current.displayTitle != expectedDisplayTitle) return@transactionWithResult false
+        val matchingProviders = database.tsuzuki_title_name_observationsQueries
+            .getTsuzukiTitleNameObservationsByTitle(canonicalTitleId) { _, provider, _, value, _ -> provider to value }
+            .awaitAsList()
+            .filter { (_, value) -> value.trim().equals(current.displayTitle.trim(), ignoreCase = true) }
+            .map { (provider, _) -> provider }
+        if (
+            matchingProviders.none { it.equals("anilist", ignoreCase = true) } ||
+            matchingProviders.any { !it.equals("anilist", ignoreCase = true) }
+        ) {
+            return@transactionWithResult false
+        }
         database.tsuzuki_titlesQueries.updateTsuzukiTitleDisplayTitleIfUnchanged(
             canonicalTitleId = canonicalTitleId,
             expectedDisplayTitle = expectedDisplayTitle,

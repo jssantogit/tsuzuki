@@ -36,7 +36,8 @@ interface CanonicalTitleRepository {
         }
     }
 
-    suspend fun updateDisplayTitleIfUnchanged(
+    /** Replace only when persisted evidence attributes the current name exclusively to AniList. */
+    suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
         canonicalTitleId: String,
         expectedDisplayTitle: String,
         newDisplayTitle: String,

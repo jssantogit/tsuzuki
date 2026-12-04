@@ -44,3 +44,10 @@ getAllTsuzukiMetadataSnapshots:
 SELECT canonical_title_id, configuration_fingerprint, payload_json, refreshed_at
 FROM tsuzuki_metadata_snapshot
 ORDER BY canonical_title_id ASC;
+
+deleteTsuzukiMetadataSnapshotIfUnchanged:
+DELETE FROM tsuzuki_metadata_snapshot
+WHERE canonical_title_id = :canonicalTitleId
+  AND configuration_fingerprint = :configurationFingerprint
+  AND payload_json = :payloadJson
+  AND refreshed_at = :refreshedAt;

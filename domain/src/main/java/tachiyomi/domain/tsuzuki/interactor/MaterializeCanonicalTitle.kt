@@ -77,14 +77,14 @@ class MaterializeCanonicalTitle internal constructor(
         }
     }
 
-    suspend fun updateDisplayTitleIfUnchanged(
+    suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
         title: CanonicalTitle,
         displayTitle: String,
     ): CanonicalTitle {
         val normalized = displayTitle.trim()
         if (normalized.isEmpty() || normalized == title.displayTitle) return title
         val updatedAt = clock()
-        val updated = repository.updateDisplayTitleIfUnchanged(
+        val updated = repository.replaceLegacyAniListDisplayTitleIfUnchanged(
             canonicalTitleId = title.id,
             expectedDisplayTitle = title.displayTitle,
             newDisplayTitle = normalized,
