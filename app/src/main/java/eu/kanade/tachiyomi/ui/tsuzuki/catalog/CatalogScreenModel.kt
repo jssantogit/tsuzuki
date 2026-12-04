@@ -20,8 +20,8 @@ import kotlinx.coroutines.launch
 import tachiyomi.domain.tsuzuki.catalog.interactor.GetDiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchCatalog
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
-import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.DiscoverFeed
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.domain.tsuzuki.repository.CanonicalLibraryRepository
@@ -427,7 +427,6 @@ class CatalogScreenModel(
         }
     }
 }
-
 
 private fun CatalogItem.localMembershipIdentities(): List<Pair<String, String>> {
     if (!provider.equals("anilist", ignoreCase = true)) {
