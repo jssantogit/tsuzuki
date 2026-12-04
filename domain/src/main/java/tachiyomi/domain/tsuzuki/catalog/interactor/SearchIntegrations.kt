@@ -338,11 +338,10 @@ class SearchIntegrations(
                 }
             }
             .awaitAll()
-            .fold(item.externalIds.toMutableMap()) { accumulated, identities ->
-                accumulated.apply { putAll(identities) }
-            }
+            .flatMap { it.toList() }
 
-        val identifiedItem = item.copy(externalIds = resolvedIdentities)
+        val identifiedItem = item.reconcileRatingIdentities(resolvedIdentities)
+        if (identifiedItem.hasIdentityConflict) return@coroutineScope identifiedItem
 
         val matches = providersNeedingRating
             .map { provider ->
@@ -370,6 +369,12 @@ class SearchIntegrations(
             .awaitAll()
             .filterNotNull()
 
+        val verifiedClaims = matches.filter(CatalogRatingMatch::verifiedIdentity).map { match ->
+            match.rating.providerId to match.externalId
+        }
+        val reconciled = identifiedItem.reconcileRatingIdentities(verifiedClaims)
+        if (reconciled.hasIdentityConflict) return@coroutineScope reconciled
+
         val resolvedScores = matches.map { match ->
             CatalogScore(
                 provider = match.rating.providerId,
@@ -392,16 +397,22 @@ class SearchIntegrations(
                 ),
             )
 
-        identifiedItem.withRatingScores(scores).copy(
-            externalIds = buildMap {
-                putAll(identifiedItem.externalIds)
-                matches
-                    .filter(CatalogRatingMatch::verifiedIdentity)
-                    .forEach { match ->
-                        put(match.rating.providerId, match.externalId)
-                    }
-            },
-        )
+        reconciled.withRatingScores(scores)
+    }
+
+    // Retain all claims until conflict checking, rather than silently overwriting a namespace.
+    // The native ID is an independent anchor, even when it is absent from externalIds.
+    private fun CatalogItem.reconcileRatingIdentities(claims: List<Pair<String, String>>): CatalogItem {
+        if (hasIdentityConflict) return withQuarantinedIdentity()
+        val known = mutableMapOf(provider to providerId)
+        val resolved = linkedMapOf<String, String>()
+        for ((namespace, id) in externalIds.toList() + claims) {
+            if (namespace.isBlank() || id.isBlank()) continue
+            val previous = known.putIfAbsent(namespace, id)
+            if (previous != null && previous != id) return withQuarantinedIdentity()
+            resolved[namespace] = id
+        }
+        return copy(externalIds = resolved)
     }
 
     private fun CatalogItem.activeScores(activeProviderIds: Set<String>): List<CatalogScore> =
