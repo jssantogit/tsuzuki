@@ -252,6 +252,19 @@ class DefaultSkinCollectionsAdminContractTest {
     }
 
     @Test
+    fun `folder content never repeats its cover above tabs or rows`() {
+        val browse = readAppSource("collections/CollectionBrowseScreens.kt")
+        val home = readAppSource("home/TsuzukiHomeScreen.kt")
+        val models = browse.substringAfter("private fun FolderRowsContent(")
+            .substringBefore("private fun BrowseScaffold(")
+        models shouldNotContain "FolderArtworkHeader"
+        models shouldNotContain "folder_artwork"
+        models shouldNotContain "rememberCollectionArtworkFile"
+        browse shouldContain "rememberCollectionArtworkFile(folder.coverAssetId)"
+        home shouldContain "rememberCollectionArtworkFile(folder.coverAssetId)"
+    }
+
+    @Test
     fun `collection home placement is managed outside the collection editor`() {
         val root = readAppSource("collections/CollectionsScreen.kt")
         val editor = readAppSource("collections/CollectionEditorScreens.kt")

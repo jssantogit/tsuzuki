@@ -44,7 +44,6 @@ data class HomeFolderBrowse(
     val childFolders: List<HomeFolderTile>,
     val lists: List<CollectionList>,
     val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
-    val coverAssetId: String? = null,
     val showAllTab: Boolean = true,
 )
 

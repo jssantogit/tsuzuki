@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,7 +88,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import java.io.File
 
 @Composable
 fun CollectionBrowseScreen(
@@ -165,17 +163,11 @@ private fun FolderRowsContent(
 ) {
     val enabledLists = folder.lists.filter { it.enabled && it.deletedAt == null }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
-    val artwork = rememberCollectionArtworkFile(folder.coverAssetId)
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (artwork != null) {
-            item(key = "folder_artwork") {
-                FolderArtworkHeader(artwork, Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal))
-            }
-        }
         if (folder.childFolders.isNotEmpty()) {
             item(key = "child_folders") {
                 Column(Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
@@ -203,16 +195,6 @@ private fun FolderRowsContent(
             )
         }
     }
-}
-
-@Composable
-private fun FolderArtworkHeader(coverFile: File, modifier: Modifier = Modifier) {
-    CollectionArtworkImage(
-        coverFile,
-        modifier.fillMaxWidth()
-            .height(176.dp)
-            .clip(DefaultSkinShape.Card),
-    )
 }
 
 @Composable
@@ -433,7 +415,6 @@ private fun FolderCatalogReady(
     val enabledLists = state.folder.lists.filter { it.enabled && it.deletedAt == null }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
     val gridState = rememberLazyGridState()
-    val artwork = rememberCollectionArtworkFile(state.folder.coverAssetId)
     LaunchedEffect(state.folder.folderId, state.selectedListId, state.selectedAll) {
         gridState.scrollToItem(0)
     }
@@ -461,11 +442,6 @@ private fun FolderCatalogReady(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!direct && artwork != null) {
-                item(key = "folder_artwork", span = { GridItemSpan(maxLineSpan) }) {
-                    FolderArtworkHeader(artwork)
-                }
-            }
             if (showSearch) {
                 item(key = "folder_search", span = { GridItemSpan(maxLineSpan) }) {
                     DefaultSkinTextField(
