@@ -26,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.integration.IntegrationAttribution
+import eu.kanade.presentation.tsuzuki.integration.integrationDisplayName
+import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.tachiyomi.ui.tsuzuki.catalog.LibraryActionState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.BookmarkAdd
@@ -54,6 +57,12 @@ fun CatalogItemDetailSheet(
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            IntegrationAttribution(
+                providerId = item.provider,
+                size = 16.dp,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -96,7 +105,7 @@ fun CatalogItemDetailSheet(
 
                     item.safeScore()?.let { score ->
                         Text(
-                            text = "Score: ${score.value.toInt()}% (${score.provider})",
+                            text = "Score: ${ratingScaleLabel(score.provider, score.value, score.maxValue)} (${integrationDisplayName(score.provider)})",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
