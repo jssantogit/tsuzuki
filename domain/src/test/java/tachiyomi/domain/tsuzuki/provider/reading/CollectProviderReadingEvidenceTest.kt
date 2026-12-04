@@ -3924,6 +3924,15 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `MangaDex-only research never schedules a MangaDot lookup in either facet`() = runTest {
+        assertMangaDexResearchRouting(listOf("en", "pt-br"), setOf("mangadex"))
+    }
+
+    @Test
+    fun `new MangaDex facets never schedule unsupported MangaDot research`() = runTest {
+        assertMangaDexResearchRouting(listOf("pt", "es"), setOf("mangadex", "mangadot"))
+    }
+
+    private suspend fun assertMangaDexResearchRouting(facets: List<String>, sources: Set<String>) {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("kitsu")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
@@ -3936,7 +3945,7 @@ class CollectProviderReadingEvidenceTest {
             ),
             refreshedAt = 42L,
         )
-        for (facet in listOf("en", "pt-br")) {
+        for (facet in facets) {
             val cursors = mutableListOf<String>()
             val collector = CollectProviderReadingEvidence(
                 canonicalTitleRepository = titleRepository(canonicalTitle),
@@ -3955,7 +3964,7 @@ class CollectProviderReadingEvidenceTest {
                 clock = { 42L },
                 canonicalMetadataSnapshotRepository = metadata,
                 nativeMangaDotPortfolioResearch = true,
-                researchSourceIds = setOf("mangadex"),
+                researchSourceIds = sources,
             )
             collector.execute(canonicalTitle.id)
             cursors.isNotEmpty() shouldBe true
