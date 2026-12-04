@@ -18,7 +18,7 @@ on:
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_title_format_observations.sq'
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_reported_chapter_counts.sq'
       - 'data/src/main/sqldelight/tachiyomi/data/tsuzuki_title_artwork_observations.sq'
-      - 'data/src/test/java/tachiyomi/data/tsuzuki/AniListRetentionRepositoryBoundaryTest.kt'
+      - 'data/src/test/java/tachiyomi/data/tsuzuki/integration/AniListRetentionRepositoryBoundaryTest.kt'
       - 'data/src/test/java/tachiyomi/data/tsuzuki/integration/**'
       - 'data/src/main/java/tachiyomi/data/tsuzuki/CanonicalTitleRepositoryImpl.kt'
       - 'data/src/test/java/tachiyomi/data/tsuzuki/CanonicalTitleRepositoryIdentitySafetyTest.kt'
