@@ -164,7 +164,7 @@ class TsuzukiSearchScreenModel(
                         }
                     }
 
-                    val baseItems = searchIntegrations.executeBaseProgressively(
+                    val baseItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
                         query = CatalogQuery(query = normalized),
                     ) { partialItems ->
                         if (partialItems.isNotEmpty()) {

@@ -518,6 +518,60 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `progressive base search keeps native rows while publishing merged cache projections`() = runTest {
+        var kitsuCalls = 0
+        var malCalls = 0
+        val first = CatalogItem(
+            "kitsu",
+            "fixture-k",
+            "Fixture",
+            externalIds = mapOf("mal" to "101"),
+        )
+        val peer = CatalogItem("mal", "101", "Fixture")
+        val kitsu = object : SearchProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                kitsuCalls++
+                return Result.success(page(first))
+            }
+        }
+        val mal = object : SearchProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                malCalls++
+                return Result.success(page(peer))
+            }
+        }
+        val search = SearchIntegrations(registry(kitsu, mal))
+        val query = CatalogQuery(query = "Fixture")
+        val published = mutableListOf<List<CatalogItem>>()
+
+        val native = search.executeBaseProgressivelyWithNativeRows(query) { items ->
+            published += items
+        }
+
+        native.map { it.provider to it.providerId } shouldContainExactly listOf(
+            "kitsu" to "fixture-k",
+            "mal" to "101",
+        )
+        published.last().size shouldBe 1
+        published.last().single().externalIds shouldBe mapOf(
+            "kitsu" to "fixture-k",
+            "mal" to "101",
+        )
+
+        val cachedPublication = mutableListOf<List<CatalogItem>>()
+        val cachedNative = search.executeBaseProgressivelyWithNativeRows(query) { items ->
+            cachedPublication += items
+        }
+        cachedNative shouldBe native
+        cachedPublication.single().map { it.provider to it.providerId } shouldBe
+            published.last().map { it.provider to it.providerId }
+        kitsuCalls shouldBe 1
+        malCalls shouldBe 1
+    }
+
+    @Test
     fun `base search publishes a fast provider before a slow sibling finishes`() = runTest {
         val slowRelease = CompletableDeferred<Unit>()
         val fast = object : SearchProvider {

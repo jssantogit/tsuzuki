@@ -52,7 +52,7 @@ class SearchIntegrations(
     private val itemEnrichmentGate = Semaphore(ITEM_ENRICHMENT_CONCURRENCY)
 
     suspend fun execute(query: CatalogQuery): List<CatalogItem> =
-        consolidateEnrichedResults(enrichRatings(executeBase(query)))
+        consolidateEnrichedResults(enrichRatings(executeBaseNative(query)))
 
     /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
     fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> {
@@ -150,32 +150,53 @@ class SearchIntegrations(
         details: Map<Pair<String, String>, CatalogItem>,
     ): List<CatalogItem> = applySearchDuplicateEvidence(items, details, collapse = true)
 
-    suspend fun executeBase(query: CatalogQuery): List<CatalogItem> {
+    /** Returns the merged display projection while the cache retains every native provider row. */
+    suspend fun executeBase(query: CatalogQuery): List<CatalogItem> =
+        projectBaseItems(query, executeBaseNative(query))
+
+    /**
+     * Preserves the original progressive API: callbacks and the return value are merged display rows.
+     * Search UI that enriches identities must use [executeBaseProgressivelyWithNativeRows].
+     */
+    suspend fun executeBaseProgressively(
+        query: CatalogQuery,
+        onItems: suspend (List<CatalogItem>) -> Unit,
+    ): List<CatalogItem> {
+        val nativeItems = executeBaseProgressivelyWithNativeRows(query, onItems)
+        return projectBaseItems(query, nativeItems)
+    }
+
+    /**
+     * Returns source-native rows for enrichment and late conflict recovery.
+     * [onVisibleItems] receives the merged, ranked projection for immediate presentation.
+     * The cache stores the native rows, never the lossy merged projection.
+     */
+    suspend fun executeBaseProgressivelyWithNativeRows(
+        query: CatalogQuery,
+        onVisibleItems: suspend (List<CatalogItem>) -> Unit,
+    ): List<CatalogItem> {
+        val providers = registry.searchProviders()
+        if (providers.isEmpty()) return emptyList()
+        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
+        baseSearchCache.get(cacheKey)?.let { cachedNativeItems ->
+            onVisibleItems(projectBaseItems(query, cachedNativeItems))
+            return cachedNativeItems
+        }
+
+        val loaded = computeBase(query, providers, onVisibleItems)
+        if (loaded.cacheable) {
+            baseSearchCache.put(cacheKey, loaded.items)
+        }
+        return loaded.items
+    }
+
+    private suspend fun executeBaseNative(query: CatalogQuery): List<CatalogItem> {
         val providers = registry.searchProviders()
         if (providers.isEmpty()) return emptyList()
         val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
         return baseSearchCache.getOrFetch(cacheKey) {
             computeBase(query, providers) { }
         }
-    }
-
-    suspend fun executeBaseProgressively(
-        query: CatalogQuery,
-        onItems: suspend (List<CatalogItem>) -> Unit,
-    ): List<CatalogItem> {
-        val providers = registry.searchProviders()
-        if (providers.isEmpty()) return emptyList()
-        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
-        baseSearchCache.get(cacheKey)?.let { cached ->
-            onItems(cached)
-            return cached
-        }
-
-        val loaded = computeBase(query, providers, onItems)
-        if (loaded.cacheable) {
-            baseSearchCache.put(cacheKey, loaded.items)
-        }
-        return loaded.items
     }
 
     private suspend fun computeBase(
@@ -198,27 +219,29 @@ class SearchIntegrations(
             }
         }.toMutableList()
 
-        var merged = emptyList<CatalogItem>()
+        var nativeItems = emptyList<CatalogItem>()
         while (pending.isNotEmpty()) {
             val (completed, result) = awaitNext(pending)
             pending.remove(completed)
             val (index, items, succeeded) = result
             complete = complete && succeeded
             providerItems[index] = items
-            merged = providerItems
-                .filterNotNull()
-                .flatten()
-                // Exact provider ids and provider-published cross-provider mappings are safe.
-                // Title similarity alone remains intentionally insufficient.
-                .let(::mergeCatalogItemsByVerifiedIdentity)
-                .let { prioritizeCatalogSearchResults(query.query, it) }
-            onItems(merged)
+            nativeItems = providerItems.filterNotNull().flatten()
+            onItems(projectBaseItems(query, nativeItems))
         }
         BaseCatalogSearchCache.LoadResult(
-            items = merged,
+            items = nativeItems,
             cacheable = complete,
         )
     }
+
+    private fun projectBaseItems(
+        query: CatalogQuery,
+        nativeItems: List<CatalogItem>,
+    ): List<CatalogItem> = prioritizeCatalogSearchResults(
+        query.query,
+        mergeCatalogItemsByVerifiedIdentity(nativeItems),
+    )
 
     private fun baseSearchCacheKey(
         query: CatalogQuery,

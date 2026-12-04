@@ -443,6 +443,77 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
+    fun `search restores native rows when ratings contradict an exact cached crosswalk`() = runTest(
+        dispatcher,
+    ) {
+        val original = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            externalIds = mapOf("mal" to "101"),
+        )
+        val peer = CatalogItem(
+            provider = "mal",
+            providerId = "101",
+            title = "Fixture",
+        )
+        fun source(item: CatalogItem): SearchProvider = object : SearchProvider {
+            override val integrationId = IntegrationId(item.provider)
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> =
+                Result.success(CatalogPage(items = listOf(item), hasNextPage = false))
+        }
+        val mapper = object : RatingsProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(
+                    if (item.provider == "kitsu") {
+                        mapOf("mal" to "202", "bangumi" to "fixture-b")
+                    } else {
+                        emptyMap()
+                    },
+                )
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val registry = object : IntegrationRegistry {
+            override fun searchProviders(): List<SearchProvider> = listOf(source(original), source(peer))
+            override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+            override fun metadataProviders(): List<MetadataProvider> = emptyList()
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = listOf(mapper)
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(
+                registry,
+                RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
+            registry = registry,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
+        )
+
+        dispatcher.scheduler.runCurrent()
+        val operation = model.search("Fixture")
+        advanceUntilIdle()
+
+        operation.isCompleted shouldBe true
+        val items = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
+        items.map { it.provider to it.providerId } shouldBe listOf(
+            "kitsu" to "fixture-k",
+            "mal" to "101",
+        )
+        items.first().hasIdentityConflict shouldBe true
+        items.first().externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        items.last().externalIds shouldBe mapOf("mal" to "101")
+    }
+
+    @Test
     fun `native details collapse rows before ratings finish and late contradictions restore rows`() = runTest(
         dispatcher,
     ) {

@@ -34,6 +34,7 @@ class BaseCatalogSearchCache private constructor(
     )
 
     data class LoadResult(
+        /** Native provider rows before identity projection; retain them for late conflict recovery. */
         val items: List<CatalogItem>,
         val cacheable: Boolean,
     )
@@ -83,6 +84,7 @@ class BaseCatalogSearchCache private constructor(
     private val entries = LinkedHashMap<Key, Entry>(16, 0.75f, true)
     private val inFlight = mutableMapOf<Key, InFlight>()
 
+    /** Returns native provider rows, not a merged display projection. */
     suspend fun get(key: Key): List<CatalogItem>? = mutex.withLock {
         cachedLocked(key)
     }
