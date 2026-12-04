@@ -413,7 +413,9 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
-    fun `discover hidden verified peer rating updates the visible representative before shelf completes`() = runTest(dispatcher) {
+    fun `discover hidden verified peer rating updates the visible representative before shelf completes`() = runTest(
+        dispatcher,
+    ) {
         val ratingRelease = CompletableDeferred<Unit>()
         val neighborRelease = CompletableDeferred<Unit>()
         val original = CatalogItem(
