@@ -257,7 +257,7 @@ class ReconcileChapterEvidenceTest {
             producerKind = ProducerKind.PROVIDER,
             producerId = "mangaall-mangadex-en",
             externalChapterKey = "mangadex:chapter-unnumbered-1",
-            rawLabel = "Prologue",
+            rawLabel = "Unnumbered source entry",
             rawNumber = null,
             volume = null,
             title = "Prologue",
