@@ -258,6 +258,7 @@ private fun WorkCardRadiusPreference(
             style = MaterialTheme.typography.bodySmall,
         )
         Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             workCardRadiusPresets.forEach { radius ->
