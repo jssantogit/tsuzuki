@@ -2,9 +2,15 @@ package eu.kanade.tachiyomi.data.tsuzuki.collections
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.Animatable
 import android.net.Uri
+import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import coil3.ImageLoader
+import coil3.asDrawable
+import coil3.request.SuccessResult
+import eu.kanade.presentation.tsuzuki.collections.collectionGifRequest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +54,59 @@ class CollectionArtworkStoreInstrumentedTest {
             imported?.delete()
         }
     }
+
+    @Test
+    fun gifRetainsOriginalAnimationAfterSourceRemoval() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = File.createTempFile("collection-gif-", ".bin", context.cacheDir)
+        val store = CollectionArtworkStore(context)
+        val loader = ImageLoader.Builder(context).build()
+        var imported: File? = null
+        try {
+            val bytes = gifFixture()
+            source.writeBytes(bytes)
+            val id = store.importImage(Uri.fromFile(source))
+            imported = requireNotNull(store.fileFor(id))
+            assertEquals(id, store.importImage(Uri.fromFile(source)))
+            assertTrue(source.delete())
+            val reopened = requireNotNull(CollectionArtworkStore(context).fileFor(id))
+            assertTrue(bytes.contentEquals(reopened.readBytes()))
+            assertTrue(isCollectionGif(reopened))
+            val animated = loader.execute(collectionGifRequest(context, reopened, true))
+            assertTrue(animated is SuccessResult)
+            val drawable = (animated as SuccessResult).image.asDrawable(context.resources)
+            assertTrue("Visible GIF must decode to an animated drawable", drawable is Animatable)
+            val still = loader.execute(collectionGifRequest(context, reopened, false))
+            assertTrue(still is SuccessResult)
+            assertFalse(
+                "Offscreen GIF must decode to a still image",
+                (still as SuccessResult).image.asDrawable(context.resources) is Animatable,
+            )
+        } finally {
+            loader.shutdown()
+            source.delete()
+            imported?.delete()
+        }
+    }
+
+    @Test
+    fun rejectsGifTruncatedAfterFirstFrame() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = File.createTempFile("truncated-gif-", ".gif", context.cacheDir)
+        try {
+            val bytes = gifFixture()
+            source.writeBytes(bytes.copyOf(bytes.size - 1))
+            assertTrue(runCatching { CollectionArtworkStore(context).importImage(Uri.fromFile(source)) }.isFailure)
+        } finally {
+            source.delete()
+        }
+    }
+
+    private fun gifFixture(): ByteArray = Base64.decode(
+        "R0lGODlhEAAQAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAIwAAACwAAAAAEAAQAAAIHQABCBxIsKDB" +
+            "gwgTKlzIsKHDhxAjSpxIsaLFgQEBACH5BAEjAAEALAAAAAAQABAAgQAA/wAAAAAAAAAAAAgdAAEIHEiwoMGDCBMqXMiwocOHECNKnEixosWBAQEAOw==",
+        Base64.DEFAULT,
+    )
 
     @Test
     fun refusesInvalidImageAndPathLikeAssetIdentifier() = runBlocking {

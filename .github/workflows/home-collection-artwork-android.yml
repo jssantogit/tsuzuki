@@ -2,7 +2,7 @@ name: Home collection artwork — local persistence (Android)
 
 on:
   push:
-    branches: ['tsuzuki/home-collections-editorial-20261202']
+    branches: ['tsuzuki/home-collections-editorial-20261202', 'tsuzuki/home-collections-ui-refinement-20261204']
   workflow_dispatch:
 
 permissions:
