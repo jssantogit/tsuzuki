@@ -43,7 +43,8 @@ jobs:
           bash -n .github/scripts/run_mangaall_host_journey_android.sh
           ./gradlew --no-daemon :app:spotlessKotlinCheck :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
-      - name: Run bounded live Log Horizon Reader gate
+      # Read-only MangaDex C1 + CDN check; no page bytes or screenshots are uploaded.
+      - name: Run read-only Log Horizon EN chapter 1 Reader gate
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
