@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffData
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaTitles
 import eu.kanade.tachiyomi.data.track.kitsu.kitsuPublicCreatorCreditsQuery
+import eu.kanade.tachiyomi.data.track.kitsu.requireCompleteKitsuPublicCreatorCredits
 import eu.kanade.tachiyomi.data.track.kitsu.requireCreditsOrThrow
 import eu.kanade.tachiyomi.network.HttpException
 import io.kotest.matchers.shouldBe
@@ -298,6 +299,31 @@ class KitsuIntegrationProviderTest {
 
         match?.rating?.value shouldBe 79.88
         match?.verifiedIdentity shouldBe false
+    }
+
+    @Test
+    fun kitsuPublicCreatorResponseMismatchIsTypedIncomplete() {
+        val complete = KitsuPublicMangaCredits(
+            "42",
+            "MANGA",
+            KitsuPublicStaffConnection(emptyList(), KitsuPublicStaffPageInfo(false)),
+        )
+        requireCompleteKitsuPublicCreatorCredits("42", complete) shouldBe complete
+        val invalid = listOf(
+            complete.copy(id = "43"),
+            complete.copy(staff = complete.staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))),
+            complete.copy(
+                staff = complete.staff.copy(
+                    nodes = List(33) { KitsuMangaStaff("Story", KitsuMangaStaffPerson("Author")) },
+                ),
+            ),
+        )
+        for (credits in invalid) {
+            val failure = runCatching {
+                requireCompleteKitsuPublicCreatorCredits("42", credits)
+            }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.INCOMPLETE
+        }
     }
 
     @Test

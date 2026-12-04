@@ -60,6 +60,16 @@ internal fun kitsuPublicCreatorCreditsQuery(): String {
     ).joinToString("\n")
 }
 
+internal fun requireCompleteKitsuPublicCreatorCredits(
+    id: String,
+    credits: KitsuPublicMangaCredits,
+): KitsuPublicMangaCredits {
+    if (credits.id != id || credits.staff.pageInfo.hasNextPage || credits.staff.nodes.size > 32) {
+        throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    }
+    return credits
+}
+
 internal enum class KitsuPublicCreatorFailureKind {
     ACCESS_STOP,
     RATE_LIMITED,
@@ -614,9 +624,7 @@ class KitsuApi(
                     .awaitSuccess()
                     .parseAs<JsonObject>()
                 val credits = decodeKitsuPublicCreatorCredits(response) ?: return@withIOContext null
-                check(credits.id == id && !credits.staff.pageInfo.hasNextPage)
-                check(credits.staff.nodes.size <= 32)
-                credits
+                requireCompleteKitsuPublicCreatorCredits(id, credits)
             }
         }
     }
