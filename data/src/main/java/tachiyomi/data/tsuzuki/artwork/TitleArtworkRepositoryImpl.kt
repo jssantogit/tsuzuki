@@ -21,8 +21,6 @@ class TitleArtworkRepositoryImpl(
 ) : TitleArtworkRepository {
 
     override fun observeAll(): Flow<List<TitleArtworkObservation>> = flow {
-        database.tsuzuki_title_artwork_observationsQueries
-            .deleteAniListTsuzukiTitleArtworkObservations()
         emitAll(
             database.tsuzuki_title_artwork_observationsQueries
                 .getAllTsuzukiTitleArtworkObservations(::mapObservation)
@@ -33,8 +31,6 @@ class TitleArtworkRepositoryImpl(
     override suspend fun getByTitle(
         canonicalTitleId: String,
     ): List<TitleArtworkObservation> {
-        database.tsuzuki_title_artwork_observationsQueries
-            .deleteAniListTsuzukiTitleArtworkObservations()
         return database.tsuzuki_title_artwork_observationsQueries
             .getTsuzukiTitleArtworkObservationsByTitle(
                 canonicalTitleId,
@@ -44,9 +40,6 @@ class TitleArtworkRepositoryImpl(
     }
 
     override suspend fun upsert(observation: TitleArtworkObservation) {
-        require(!observation.provider.equals("anilist", ignoreCase = true)) {
-            "AniList artwork cannot be retained"
-        }
         database.tsuzuki_title_artwork_observationsQueries
             .upsertTsuzukiTitleArtworkObservation(
                 canonicalTitleId = observation.canonicalTitleId,
