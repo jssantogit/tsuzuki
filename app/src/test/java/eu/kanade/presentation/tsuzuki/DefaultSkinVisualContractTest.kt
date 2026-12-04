@@ -211,7 +211,8 @@ class DefaultSkinVisualContractTest {
         carousel shouldNotContain ".aspectRatio(HERO_ASPECT_RATIO)"
         homeHero shouldContain "DefaultSkinPrimaryButton("
         (homeHero.split("DefaultSkinPrimaryButton(").size - 1) shouldBe 1
-        homeHero shouldContain "Modifier.widthIn(min = 200.dp, max = 240.dp)"
+        homeHero shouldContain "Modifier.widthIn(max = 208.dp)"
+        homeHero shouldNotContain "Modifier.widthIn(min = 200.dp"
         homeHero shouldContain "MR.strings.tsuzuki_home_view_work"
         homeHero shouldContain "catalogFormatLabel(item.format)"
         homeHero shouldContain "metadataStartYear(item.startDate)"
