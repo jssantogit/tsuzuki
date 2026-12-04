@@ -914,11 +914,31 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `cold metadata cache obtains verified authors before selecting source identity`(): Unit = runBlocking {
+        assertMetadataRecovery(null)
+    }
+
+    @Test
+    fun `cached missing credits recover through the normal metadata resolver`(): Unit = runBlocking {
+        assertMetadataRecovery(ResolvedMetadata())
+    }
+
+    @Test
+    fun `cached foreign creator provenance cannot prevent metadata recovery`(): Unit = runBlocking {
+        val provider = IntegrationId("mal")
+        assertMetadataRecovery(
+            ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Other Writer"), provider, externalId = "foreign"),
+                externalIds = mapOf(provider to "mal-verified"),
+            ),
+        )
+    }
+
+    private suspend fun assertMetadataRecovery(cached: ResolvedMetadata?) {
         val metadataId = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
         coEvery { metadata.get(canonicalTitle.id) } returns null
         val resolver = mockk<ResolveCanonicalMetadata>()
-        coEvery { resolver.cached(canonicalTitle.id) } returns null
+        coEvery { resolver.cached(canonicalTitle.id) } returns cached
         coEvery { resolver.execute(canonicalTitle.id, false) } returns Result.success(
             ResolvedMetadata(
                 authors = ProvenancedMetadata(
@@ -995,11 +1015,26 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `cold metadata with unverified author provenance never authorizes a source`(): Unit = runBlocking {
+        assertMetadataRecoveryRejectsForeignCredits(null)
+    }
+
+    @Test
+    fun `unverified cached credits remain untrusted if normal resolver cannot repair them`(): Unit = runBlocking {
+        val provider = IntegrationId("mal")
+        assertMetadataRecoveryRejectsForeignCredits(
+            ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), provider, externalId = "unverified-work"),
+                externalIds = mapOf(provider to "different-verified-work"),
+            ),
+        )
+    }
+
+    private suspend fun assertMetadataRecoveryRejectsForeignCredits(cached: ResolvedMetadata?) {
         val metadataId = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
         coEvery { metadata.get(canonicalTitle.id) } returns null
         val resolver = mockk<ResolveCanonicalMetadata>()
-        coEvery { resolver.cached(canonicalTitle.id) } returns null
+        coEvery { resolver.cached(canonicalTitle.id) } returns cached
         // The same provider supplied the author's name, but this snapshot
         // does NOT prove the referenced external identity belongs to the work.
         coEvery { resolver.execute(canonicalTitle.id, false) } returns Result.success(
