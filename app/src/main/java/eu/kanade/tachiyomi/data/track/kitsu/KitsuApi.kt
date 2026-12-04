@@ -51,6 +51,7 @@ internal fun kitsuPublicCreatorCreditsQuery(): String {
         "  findMangaById(id: " + idVariable + ") {",
         "    id",
         "    subtype",
+        "    titles { preferred }",
         "    staff(first: 32) {",
         "      nodes { role person { name } }",
         "      pageInfo { hasNextPage }",
@@ -69,6 +70,27 @@ internal fun requireCompleteKitsuPublicCreatorCredits(
     }
     return credits
 }
+
+internal fun requireExactKitsuPublicCreatorWork(
+    id: String,
+    expectedTitle: String,
+    credits: KitsuPublicMangaCredits,
+): KitsuPublicMangaCredits {
+    requireCompleteKitsuPublicCreatorCredits(id, credits)
+    val preferredTitle = credits.titles?.preferred?.trim()
+    if (!credits.subtype.equals("MANGA", ignoreCase = true) ||
+        preferredTitle.isNullOrEmpty() ||
+        !preferredTitle.equals(expectedTitle, ignoreCase = true)
+    ) {
+        throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    }
+    return credits
+}
+
+internal fun shouldRetryKitsuPublicCreatorFailure(kind: KitsuPublicCreatorFailureKind): Boolean =
+    kind == KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
+
+internal fun shouldRetryKitsuPublicCreatorHttpStatus(code: Int): Boolean = code in 500..599
 
 internal enum class KitsuPublicCreatorFailureKind {
     ACCESS_STOP,
