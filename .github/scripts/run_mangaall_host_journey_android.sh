@@ -105,6 +105,7 @@ run_live_case() {
   # InstrumentationRegistry.sendStatus wraps each approved record in the
   # Android status envelope. Parse that envelope; the inner record is not stdout.
   # Raw instrumentation can contain upstream/CDN URLs and is never persisted.
+  # Foreground failures emit only the allowlisted window-category record below.
   {
     grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_READER_STAGE[|]stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)' "$raw" \
       | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
