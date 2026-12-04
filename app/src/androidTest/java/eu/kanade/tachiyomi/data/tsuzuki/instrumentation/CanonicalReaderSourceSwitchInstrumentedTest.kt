@@ -220,7 +220,9 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             liveChapterNumber = observedChapterNumber,
             liveChapterVolume = observedChapterVolume,
         ) { fixture ->
-            fixture.launchReader()
+            fixture.launchReader(
+                onMainFocusFailure = { reportForegroundDiagnostic("LOG_HORIZON_LIVE_MAIN_FOCUS") },
+            )
             val reader = awaitActivity(ReaderActivity::class.java)
             awaitReaderPages(reader, fixture.sourceA.name, expectedCount = 10)
             MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=INITIAL_READER_READY")
@@ -2359,6 +2361,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
         fun launchReader(
             legacyEntry: LegacyReaderEntry? = null,
             beforeReaderLaunch: (MainActivity) -> Unit = {},
+            onMainFocusFailure: () -> Unit = {},
         ) {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val context = instrumentation.targetContext
@@ -2391,7 +2394,8 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             // system dialog by its visible action; never dismiss Mihon ANRs or
             // weaken the required window-focus and rendered-image assertions.
             var dismissedPixelLauncherAnr = false
-            awaitSourceSwitchFixtureValue("MainActivity to own the foreground window") {
+            try {
+                awaitSourceSwitchFixtureValue("MainActivity to own the foreground window") {
                 var focused = false
                 instrumentation.runOnMainSync { focused = main.window.decorView.hasWindowFocus() }
                 if (!focused && !dismissedPixelLauncherAnr &&
@@ -2404,6 +2408,10 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                     dismissedPixelLauncherAnr = true
                 }
                 focused.takeIf { it }
+            }
+            } catch (error: AssertionError) {
+                onMainFocusFailure()
+                throw error
             }
             beforeReaderLaunch(main)
             // Instrumentation starts the separate singleTask Reader as a
