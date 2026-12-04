@@ -187,7 +187,7 @@ class DefaultIntegrationRegistryTest {
     }
 
     @Test
-    fun `AniList manifest requires permission for catalog capabilities and has no tracker scopes`() = runTest {
+    fun `AniList catalog capabilities are allowed with attribution and have no tracker scopes`() = runTest {
         val registry = registry(
             scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
             settings = MutableStateFlow(emptyList()),
@@ -196,12 +196,13 @@ class DefaultIntegrationRegistryTest {
 
         manifest.legacyTrackerId shouldBe null
         manifest.policyFor(IntegrationCapability.SEARCH)?.policy shouldBe
-            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.PERMISSION_REQUIRED
+            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION
         manifest.capabilities.values.map { it.policy }.toSet() shouldBe setOf(
-            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.PERMISSION_REQUIRED,
+            tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION,
         )
+        manifest.policyFor(IntegrationCapability.SEARCH)?.attribution shouldBe "AniList"
         manifest.policyFor(IntegrationCapability.SEARCH)?.notes shouldBe
-            "Pending clarification of permitted API use and local cache retention."
+            "Private read-only bibliographic catalog; source attribution required."
         manifest.declares(IntegrationCapability.SEARCH) shouldBe true
         manifest.declares(IntegrationCapability.DISCOVERY) shouldBe true
         manifest.declares(IntegrationCapability.METADATA_STAFF) shouldBe true
@@ -237,7 +238,7 @@ class DefaultIntegrationRegistryTest {
     }
 
     @Test
-    fun `registry blocks AniList related works even when capability is opted in before permission`() = runTest {
+    fun `registry exposes AniList related works after explicit capability opt in`() = runTest {
         val anilist = FakeRelatedWorksProvider("anilist")
         val settings = MutableStateFlow(
             listOf(
@@ -254,11 +255,11 @@ class DefaultIntegrationRegistryTest {
             relatedWorksProviders = setOf(anilist),
         )
 
-        registry.relatedWorksProviders() shouldBe emptyList()
+        registry.relatedWorksProviders() shouldBe listOf(anilist)
         registry.isGlobalCapabilityActive(
             IntegrationId("anilist"),
             IntegrationCapability.RELATIONS,
-        ) shouldBe false
+        ) shouldBe true
         settings.value = listOf(
             IntegrationSettings(IntegrationId("anilist"), true, """{"relations":false}""", 11),
         )
