@@ -104,6 +104,40 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `discover retains verified evidence even when bibliographic suppression hides its source`() {
+        val first = original.copy(
+            score = CatalogScore("kitsu", 80.0, 100.0),
+            scores = listOf(CatalogScore("kitsu", 80.0, 100.0)),
+        )
+        val second = peer.copy(
+            externalIds = mapOf("kitsu" to "fixture-k", "mal" to "101"),
+            score = CatalogScore("bangumi", 6.0),
+            scores = listOf(CatalogScore("bangumi", 6.0)),
+        )
+        listOf(first to second, second to first).forEach { (a, b) ->
+            collapseCorroboratedSearchDuplicates(listOf(a, b)).size shouldBe 1
+            val card = deduplicateCatalogItemsAcrossSections(listOf(listOf(a), listOf(b))).flatten().single()
+            (card.provider to card.providerId) shouldBe (a.provider to a.providerId)
+            card.externalIds["kitsu"] shouldBe "fixture-k"
+            card.externalIds["bangumi"] shouldBe "fixture-b"
+            card.scores.map(CatalogScore::provider).toSet() shouldBe setOf("kitsu", "bangumi")
+        }
+    }
+
+    @Test
+    fun `discover does not acquire IDs or ratings through presentation-only suppression`() {
+        val first = original.copy(externalIds = emptyMap())
+        val second = peer.copy(
+            externalIds = emptyMap(),
+            score = CatalogScore("bangumi", 6.0),
+            scores = listOf(CatalogScore("bangumi", 6.0)),
+        )
+        val card = deduplicateCatalogItemsAcrossSections(listOf(listOf(first), listOf(second))).flatten().single()
+        card.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        card.scores shouldBe emptyList()
+    }
+
+    @Test
     fun `discover retains genuinely distinct same provider works with otherwise similar evidence`() {
         val first = original.copy(externalIds = emptyMap())
         val distinct = first.copy(providerId = "fixture-distinct")

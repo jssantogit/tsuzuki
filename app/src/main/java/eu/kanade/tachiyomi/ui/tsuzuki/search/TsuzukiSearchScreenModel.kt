@@ -346,7 +346,7 @@ class TsuzukiSearchScreenModel(
                         recentSearches = recentSearches,
                         blocks = ordered.mapIndexedNotNull { index, block ->
                             deduplicated[index].takeIf { it.isNotEmpty() }?.let { items ->
-                                block.copy(items = items)
+                                block.copy(items = searchIntegrations.refreshProjectedRatings(items))
                             }
                         },
                     )
