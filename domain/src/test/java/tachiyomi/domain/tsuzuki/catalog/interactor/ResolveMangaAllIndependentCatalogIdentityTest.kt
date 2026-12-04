@@ -434,6 +434,32 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
     }
 
     @Test
+    fun `blank external id keys cannot connect unrelated works in the conflict graph`() = runTest {
+        val malformedCrosswalks = listOf(
+            mapOf("kitsu" to ""),
+            mapOf("" to "81"),
+        )
+        for (crosswalk in malformedCrosswalks) {
+            val target = item("mal", "42", "Work", externalIds = crosswalk)
+            val unrelated = item("mal", "43", "Different Work", externalIds = crosswalk)
+            val catalog = source(
+                "mal",
+                search = { CatalogPage(listOf(target, unrelated), false) },
+                detail = { id ->
+                    target.copy(providerId = id, authors = listOf("Author"))
+                },
+            )
+            val result = ResolveMangaAllIndependentCatalogIdentity(registry(catalog)).execute(
+                "Work",
+                requiredCreatorNames = listOf("Author"),
+            )
+            result.status shouldBe MangaAllCatalogIdentityStatus.RESOLVED
+            result.identity?.providerId shouldBe "42"
+            result.detailRejections shouldBe emptyMap()
+        }
+    }
+
+    @Test
     fun `new detail crosswalk cannot join contradictory observed identities`() = runTest {
         val row = item("mal", "42", "Work")
         val rival = item("mal", "43", "Another edition", externalIds = mapOf("mangaupdates" to "71"))

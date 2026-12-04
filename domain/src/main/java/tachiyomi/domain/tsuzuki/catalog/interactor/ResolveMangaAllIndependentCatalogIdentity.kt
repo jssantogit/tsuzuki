@@ -437,7 +437,9 @@ class ResolveMangaAllIndependentCatalogIdentity(
     private fun hasConflictingIdentity(seed: CatalogItem, observed: List<CatalogItem>): Boolean {
         fun keys(item: CatalogItem): Set<Pair<String, String>> = buildSet {
             add(item.provider to item.providerId)
-            addAll(item.externalIds.entries.map { it.key to it.value })
+            item.externalIds.forEach { (provider, id) ->
+                if (provider.isNotBlank() && id.isNotBlank()) add(provider to id)
+            }
         }
         val component = mutableSetOf(seed)
         val known = keys(seed).toMutableSet()
