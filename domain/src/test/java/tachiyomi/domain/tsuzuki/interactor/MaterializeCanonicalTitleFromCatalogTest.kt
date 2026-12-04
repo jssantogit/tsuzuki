@@ -357,8 +357,9 @@ class MaterializeCanonicalTitleFromCatalogTest {
 
         result.displayTitle shouldBe "MAL title"
         repository.titles.getValue(existing.id).displayTitle shouldBe "MAL title"
-        names.values.any { it.provider.equals("anilist", ignoreCase = true) && it.value == "AniList title" } shouldBe true
-        names.values.any { it.provider == "mal" && it.value == "MAL title" } shouldBe true
+        names.values shouldBe listOf(
+            TitleNameObservation(existing.id, "AniList", "primary", "AniList title", 100L),
+        )
     }
 
     @Test
