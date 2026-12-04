@@ -72,7 +72,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                             validSnapshots[snapshot.canonicalTitleId] = snapshot
                         }
                     }
-                    validSnapshots(CanonicalMetadataSnapshot::canonicalTitleId)
+                    validSnapshots
                 }
         }
         return combine(batches) { snapshots ->
