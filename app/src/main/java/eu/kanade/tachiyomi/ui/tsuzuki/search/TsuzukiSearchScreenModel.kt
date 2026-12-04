@@ -328,6 +328,7 @@ class TsuzukiSearchScreenModel(
                 // Keep raw provider rows for stable enrichment indices; the published snapshot is deduplicated.
                 val rawBlocks = mutableMapOf<DiscoverKind, DiscoverBlock>()
                 var snapshot = SearchState.Discover(recentSearches, emptyList())
+                val ratingSignals = Channel<Unit>(Channel.CONFLATED)
 
                 suspend fun publishSnapshot() {
                     val published = snapshot
@@ -384,24 +385,22 @@ class TsuzukiSearchScreenModel(
                             previous.coverUrl != updated.coverUrl ||
                             previous.chapterCount != updated.chapterCount ||
                             previous.volumeCount != updated.volumeCount
-                        // A conflict can be discovered across shelves while this raw row stays unmarked.
-                        // Never replace its quarantined visible projection with the raw rating update.
-                        val visibleConflict = snapshot.blocks.firstOrNull { it.kind == kind }?.items?.any {
-                            it.provider == updated.provider && it.providerId == updated.providerId &&
-                                it.hasIdentityConflict
-                        } == true
-                        if (identityChanged || visibleConflict) {
+                        if (identityChanged) {
                             publishVisibleSnapshot()
                         } else {
-                            val visible = updateVisibleDiscoverItem(snapshot, kind, updated)
-                            if (visible !== snapshot) {
-                                snapshot = visible
-                                publishSnapshot()
-                            }
+                            // Even a hidden row may contribute ratings to a visible verified group.
+                            // Reproject the raw shelves, never replace a merged card with one raw row.
+                            ratingSignals.trySend(Unit)
                         }
                     }
 
                 coroutineScope {
+                    val ratingPublisher = launch {
+                        for (signal in ratingSignals) {
+                            delay(RATING_PUBLICATION_WINDOW_MS)
+                            publicationGate.withLock { publishVisibleSnapshot() }
+                        }
+                    }
                     val completedBlocks = Channel<DiscoverBlock>(DISCOVER_REQUEST_COUNT)
                     val baseJobs = listOf(
                         launch {
@@ -498,6 +497,9 @@ class TsuzukiSearchScreenModel(
                     }
                     baseJobs.forEach { it.join() }
                     enrichmentJobs.forEach { it.join() }
+                    // Each completed block has published its final full projection.
+                    ratingSignals.close()
+                    ratingPublisher.cancelAndJoin()
                 }
             }
         } catch (error: CancellationException) {
@@ -510,29 +512,6 @@ class TsuzukiSearchScreenModel(
                 )
             }
         }
-    }
-
-    private fun updateVisibleDiscoverItem(
-        discover: SearchState.Discover,
-        kind: DiscoverKind,
-        item: CatalogItem,
-    ): SearchState.Discover {
-        val blockIndex = discover.blocks.indexOfFirst { it.kind == kind }
-        if (blockIndex < 0) return discover
-        val block = discover.blocks[blockIndex]
-        val itemIndex = block.items.indexOfFirst {
-            it.provider == item.provider && it.providerId == item.providerId
-        }
-        if (itemIndex < 0) return discover
-        return discover.copy(
-            blocks = discover.blocks.toMutableList().apply {
-                this[blockIndex] = block.copy(
-                    items = block.items.toMutableList().apply {
-                        this[itemIndex] = item.copy(titles = item.titles + block.items[itemIndex].titles)
-                    },
-                )
-            },
-        )
     }
 
     private suspend fun discoverBlock(
