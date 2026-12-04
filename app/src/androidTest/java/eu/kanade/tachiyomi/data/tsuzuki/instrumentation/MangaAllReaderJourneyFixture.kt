@@ -33,6 +33,7 @@ import tachiyomi.data.Database
 import tachiyomi.data.tsuzuki.CanonicalChapterRepositoryImpl
 import tachiyomi.data.tsuzuki.chapter.ChapterEvidenceRepositoryImpl
 import tachiyomi.data.tsuzuki.provider.ProviderReadingBindingRepositoryImpl
+import tachiyomi.data.tsuzuki.provider.ProviderWorkSourceAssociationRepositoryImpl
 import tachiyomi.domain.tsuzuki.chapter.evidence.ReconcileChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
@@ -55,6 +56,9 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterEvidenceAdapter
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingBinding
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderSourceEditionQualification
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourceAssociation
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkVerification
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.RefreshProviderReadingChapters
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
@@ -76,12 +80,19 @@ import java.util.zip.ZipOutputStream
  */
 internal data class MangaAllLiveReaderTarget(
     val workId: String,
-    val chapterId: String,
+    val chapterId: String?,
     val language: String,
+    val chapterNumber: Int? = null,
+    val volume: Int? = null,
 ) {
     init {
         require(Regex("(mangadex|mangadot|mangafire):[A-Za-z0-9._-]{1,128}").matches(workId))
-        require(Regex("[A-Za-z0-9._:-]{1,160}").matches(chapterId))
+        require(chapterId == null || Regex("[A-Za-z0-9._:-]{1,160}").matches(chapterId))
+        require(chapterId != null || (chapterNumber != null && volume != null)) {
+            "A live Reader target requires an exact chapter ID or a unique chapter number and volume"
+        }
+        require(chapterNumber == null || chapterNumber in 1..9999)
+        require(volume == null || volume in 1..9999)
         require(Regex("[a-z]{2}(-[a-z]{2})?").matches(language))
     }
 }
@@ -125,7 +136,8 @@ internal class MangaAllReaderJourneyFixture(
         syntheticMangaDot -> "mangadot:131"
         else -> "mangafire:zk12"
     }
-    private val sourceChapterId = liveTarget?.chapterId ?: when {
+    private var sourceChapterId = liveTarget?.chapterId ?: when {
+        liveTarget != null -> "${liveTarget.workId.substringBefore(':')}:pending-chapter"
         originalCode7Package || originalCode8Package || originalCode9Package || originalCode10Package ->
             "mangafire:punpun-fixture-ch1"
         syntheticMangaDex -> "mangadex:aaaa1111-2222-4333-8444-555555555555"
@@ -390,7 +402,25 @@ internal class MangaAllReaderJourneyFixture(
         val canonicalRepository = CanonicalChapterRepositoryImpl(database)
         val evidenceRepository = ChapterEvidenceRepositoryImpl(database)
         val bindingRepository = ProviderReadingBindingRepositoryImpl(database)
-        bindingRepository.upsert(binding)
+        val workSourceAssociationRepository = ProviderWorkSourceAssociationRepositoryImpl(database)
+        if (liveTarget == null) {
+            bindingRepository.upsert(binding)
+        } else {
+            val association = ProviderWorkSourceAssociation(
+                canonicalTitleId = chapter.canonicalTitleId,
+                ref = binding.ref,
+                workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+                editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+                observedAt = System.currentTimeMillis(),
+            )
+            assertTrue(
+                "Live Reader fixture must persist the provisional author-corroborated work association",
+                workSourceAssociationRepository.observe(association),
+            )
+            val persistedAssociation = workSourceAssociationRepository.get(binding.ref)
+            assertEquals(ProviderWorkVerification.AUTHOR_CORROBORATED, persistedAssociation?.workVerification)
+            assertEquals(ProviderSourceEditionQualification.UNRESOLVED, persistedAssociation?.editionQualification)
+        }
         val reconciler = ReconcileChapterEvidence(
             parser = ParseCanonicalChapterLabel(),
             canonicalChapterRepository = canonicalRepository,
@@ -412,9 +442,14 @@ internal class MangaAllReaderJourneyFixture(
                     )
                 }
                 if (observed !is ProviderCallResult.Success) return "CHAPTER_ATTESTATION_UNAVAILABLE"
-                selectedChapters += observed.value.items.filter {
-                    it.providerChapterId == sourceChapterId &&
-                        (it.language == null || it.language == liveTarget.language)
+                selectedChapters += observed.value.items.filter { observation ->
+                    val idMatches = liveTarget.chapterId?.let { observation.providerChapterId == it } ?: true
+                    val numberMatches = liveTarget.chapterNumber?.let {
+                        observation.rawNumber == it.toDouble()
+                    } ?: true
+                    val volumeMatches = liveTarget.volume?.let { observation.volume == it } ?: true
+                    idMatches && numberMatches && volumeMatches &&
+                        (observation.language == null || observation.language == liveTarget.language)
                 }
                 val next = observed.value.nextCursor
                 if (next == null) {
@@ -428,6 +463,9 @@ internal class MangaAllReaderJourneyFixture(
             if (selectedChapters.isEmpty()) return "CHAPTER_NOT_ATTESTED_IN_BOUND"
             if (selectedChapters.size != 1) return "CHAPTER_AMBIGUOUS"
             val selected = selectedChapters.single()
+            if (liveTarget.chapterId == null) {
+                sourceChapterId = selected.providerChapterId
+            }
             // A disposable canonical fixture must reflect the *actual*
             // source chapter number. Never remap a signed source chapter 336
             // onto synthetic chapter 1 merely to satisfy the Reader test.
@@ -462,6 +500,7 @@ internal class MangaAllReaderJourneyFixture(
             bindingRepository = bindingRepository,
             gateway = gateway,
             providerRegistry = registry,
+            workSourceAssociationRepository = workSourceAssociationRepository,
         )
         val options = resolver.options(chapter.id)
         if (liveTarget != null && (options.size != 1 || options.single().providerChapterId != sourceChapterId)) {
@@ -469,6 +508,12 @@ internal class MangaAllReaderJourneyFixture(
         }
         assertEquals("Provider snapshot must reconcile to the exact canonical Reader chapter", 1, options.size)
         selectedOption = options.single()
+        if (liveTarget != null) {
+            assertTrue(
+                "Live Reader must resolve through the provisional work-source association, not a user-confirmed binding",
+                selectedOption.bindingId.startsWith("work-source:"),
+            )
+        }
         assertEquals(providerId, selectedOption.providerId)
         assertEquals(workId, selectedOption.externalWorkId)
         assertEquals(sourceChapterId, selectedOption.providerChapterId)
