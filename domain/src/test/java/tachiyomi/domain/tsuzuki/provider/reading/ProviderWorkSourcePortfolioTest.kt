@@ -300,7 +300,7 @@ class ProviderWorkSourcePortfolioTest {
             coverageMaxMilli = 1_000,
             coverageHasMore = true,
         )
-        for (language in listOf("en", "pt-br")) {
+        for (language in MANGAALL_MANGADEX_LANGUAGES.sorted()) {
             val sources = ProviderWorkSourcePortfolio.trustedCandidates(
                 mangaAll,
                 language,
@@ -332,6 +332,19 @@ class ProviderWorkSourcePortfolioTest {
             assessed.single().canOpenReader shouldBe false
         }
         ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "ja", listOf(verified)) shouldBe emptyList()
+        ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "fr", listOf(verified)) shouldBe emptyList()
+        for (language in listOf("pt", "es")) {
+            ProviderWorkSourcePortfolio.trustedCandidates(
+                mangaAll,
+                language,
+                listOf(verified.copy(externalWorkId = "mangafire:kx1p6")),
+            ) shouldBe emptyList()
+            ProviderWorkSourcePortfolio.trustedCandidates(
+                mangaAll,
+                language,
+                listOf(verified.copy(externalWorkId = "mangadot:317")),
+            ) shouldBe emptyList()
+        }
         ProviderWorkSourcePortfolio.trustedCandidates(
             mangaAll,
             "en",
