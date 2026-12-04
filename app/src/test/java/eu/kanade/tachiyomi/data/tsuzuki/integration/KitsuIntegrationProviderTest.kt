@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.classifyKitsuPublicCreatorErrors
 import eu.kanade.tachiyomi.data.track.kitsu.decodeKitsuPublicCreatorCredits
+import eu.kanade.tachiyomi.data.track.kitsu.kitsuPublicCreatorCreditsQuery
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPoster
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaPosters
@@ -297,6 +298,15 @@ class KitsuIntegrationProviderTest {
 
         match?.rating?.value shouldBe 79.88
         match?.verifiedIdentity shouldBe false
+    }
+
+    @Test
+    fun `kitsu public creator GraphQL query preserves server variable syntax`() {
+        val query = kitsuPublicCreatorCreditsQuery()
+        query.contains("query Credits(\\$id: ID!)") shouldBe true
+        query.contains("findMangaById(id: \\$id)") shouldBe true
+        query.contains("query Credits(1762: ID!)") shouldBe false
+        query.contains("findMangaById(id: 1762)") shouldBe false
     }
 
     @Test

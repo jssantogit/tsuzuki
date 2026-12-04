@@ -40,6 +40,23 @@ import uy.kohesive.injekt.injectLazy
 import kotlin.time.Instant
 import tachiyomi.domain.track.model.Track as DomainTrack
 
+/**
+ * Keep GraphQL's single-dollar variable markers literal. This is deliberately a
+ * multi-dollar Kotlin template: the request variables are supplied separately.
+ */
+internal fun kitsuPublicCreatorCreditsQuery(): String = $"""
+    |query Credits($id: ID!) {
+      |findMangaById(id: $id) {
+        |id
+        |subtype
+        |staff(first: 32) {
+          |nodes { role person { name } }
+          |pageInfo { hasNextPage }
+        |}
+      |}
+    |}
+""".trimMargin()
+
 internal enum class KitsuPublicCreatorFailureKind {
     ACCESS_STOP,
     RATE_LIMITED,
@@ -580,18 +597,7 @@ class KitsuApi(
 
     override suspend fun getPublicCreatorCredits(id: String): KitsuPublicMangaCredits? {
         require(id.matches(Regex("[1-9][0-9]*")))
-        val query = $"""
-            |query Credits($id: ID!) {
-              |findMangaById(id: $id) {
-                |id
-                |subtype
-                |staff(first: 32) {
-                  |nodes { role person { name } }
-                  |pageInfo { hasNextPage }
-                |}
-              |}
-            |}
-        """.trimMargin()
+        val query = kitsuPublicCreatorCreditsQuery()
         val payload = buildJsonObject {
             put("query", query)
             putJsonObject("variables") { put("id", id) }
