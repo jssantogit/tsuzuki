@@ -142,9 +142,9 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
                             f"Button,{selected},true,{radius} dp,{bounds},{bounds},"
                             f"{section_bounds},{viewport_bounds},1.0,false"
                         )
-                content = "\\n".join(rows) + "\\n"
+                content = "\n".join(rows) + "\n"
             else:
-                content = "fixture,bounds\\nsample,0;0;1;1\\n"
+                content = "fixture,bounds\nsample,0;0;1;1\n"
             (self.renders / name).write_text(content, encoding="utf-8")
 
     def test_complete_non_skipped_instrumentation_and_render_evidence_passes(self) -> None:
@@ -163,7 +163,7 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
             row.replace(",16 dp,", ",16...,") if ",preset:16," in row else row
             for row in rows
         ]
-        path.write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+        path.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
         with self.assertRaises(EvidenceError):
             verify(self.junit, self.renders)
