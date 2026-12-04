@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,12 +14,8 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseEditorTarget
-import eu.kanade.presentation.tsuzuki.collections.CollectionRowsScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreen
-import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
-import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
-import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import eu.kanade.presentation.tsuzuki.collections.CollectionBrowseScreen as CollectionBrowseScreenContent
@@ -42,7 +37,6 @@ class CollectionBrowseScreen(
             screenModel.bind(collectionId)
         }
 
-        var selectedFolderId by rememberSaveable(collectionId, initialFolderId) { mutableStateOf(initialFolderId) }
         var adminTarget by remember { mutableStateOf<CollectionBrowseEditorTarget?>(null) }
         val target = adminTarget
         if (target != null) {
@@ -63,35 +57,13 @@ class CollectionBrowseScreen(
             return
         }
 
-        val collection = (state as? CollectionBrowseScreenState.Ready)?.collection
-        if (collection != null && collection.displayMode == CollectionDisplayMode.TABS &&
-            collection.folders.isNotEmpty()
-        ) {
-            val activeFolder = collection.folders.firstOrNull { it.folderId == selectedFolderId }
-                ?: collection.folders.first()
+        if (initialFolderId != null) {
             FolderBrowseContent(
                 collectionId = collectionId,
-                folderId = activeFolder.folderId,
-                folderTabs = collection.folders,
-                collectionTitle = collection.title,
-                onSelectFolder = { selectedFolderId = it },
+                folderId = initialFolderId,
                 onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
                 onEditFolder = {
-                    adminTarget =
-                        CollectionBrowseEditorTarget.EditFolder(collectionId, activeFolder.folderId)
-                },
-            )
-            return
-        }
-
-        if (collection != null && collection.displayMode == CollectionDisplayMode.ROWS &&
-            collection.folders.isNotEmpty()
-        ) {
-            CollectionRowsContent(
-                collection = collection,
-                onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
-                onEditFolder = { folderId ->
-                    adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, folderId)
+                    adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, initialFolderId)
                 },
             )
             return
@@ -106,10 +78,7 @@ class CollectionBrowseScreen(
             navigateUp = navigator::pop,
             onFolder = { folderId ->
                 navigator.push(
-                    FolderCatalogScreen(
-                        collectionId = collectionId,
-                        folderId = folderId,
-                    ),
+                    CollectionBrowseScreen(collectionId, initialFolderId = folderId),
                 )
             },
         )
@@ -123,7 +92,7 @@ class FolderCatalogScreen(
 
     @Composable
     override fun Content() {
-        FolderBrowseContent(collectionId, folderId)
+        CollectionBrowseScreen(collectionId, initialFolderId = folderId).Content()
     }
 }
 
@@ -139,42 +108,10 @@ class DirectListScreen(
 }
 
 @Composable
-private fun CollectionRowsContent(
-    collection: HomeCollectionBrowse,
-    onCreateFolder: () -> Unit,
-    onEditFolder: (String) -> Unit,
-) {
-    val navigator = LocalNavigator.currentOrThrow
-    val screenModel = metroViewModel<FolderCatalogScreenModel>()
-    val flow = remember(collection.collectionId) { screenModel.observeRows(collection.collectionId) }
-    val folders by flow.collectAsStateWithLifecycle(initialValue = null)
-    CollectionRowsScreen(
-        collection = collection,
-        folders = folders,
-        navigateUp = navigator::pop,
-        onCreateFolder = onCreateFolder,
-        onEditFolder = onEditFolder,
-        onFolder = { folderId ->
-            navigator.push(FolderCatalogScreen(collection.collectionId, folderId))
-        },
-        onList = { folderId, listId ->
-            navigator.push(DirectListScreen(collection.collectionId, folderId, listId))
-        },
-        preview = screenModel::previewList,
-        onCatalogItem = screenModel::openCatalogItem,
-        onSaveCatalogItem = { screenModel.saveCatalogItem(it) },
-    )
-    ObserveFolderCatalogEvents(screenModel)
-}
-
-@Composable
 private fun FolderBrowseContent(
     collectionId: String,
     folderId: String,
     preferredListId: String? = null,
-    folderTabs: List<HomeFolderTile> = emptyList(),
-    collectionTitle: String? = null,
-    onSelectFolder: ((String) -> Unit)? = null,
     onCreateFolder: (() -> Unit)? = null,
     onEditFolder: (() -> Unit)? = null,
 ) {
@@ -213,10 +150,8 @@ private fun FolderBrowseContent(
         onLoadMore = screenModel::loadMore,
         onRetry = screenModel::retry,
         preferredListId = preferredListId,
-        folderTabs = folderTabs,
-        selectedFolderId = folderId,
-        collectionTitle = collectionTitle,
-        onSelectFolder = onSelectFolder,
+        preview = screenModel::previewList,
+        onOpenList = { listId -> navigator.push(DirectListScreen(collectionId, folderId, listId)) },
         onCreateFolder = onCreateFolder,
         onEditFolder = onEditFolder,
     )

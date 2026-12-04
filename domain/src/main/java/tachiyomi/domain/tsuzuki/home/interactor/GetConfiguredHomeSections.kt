@@ -87,9 +87,12 @@ class GetConfiguredHomeSections(
         folderId: String,
     ): Flow<HomeFolderBrowse?> {
         return combine(
+            store.observeCollections(),
             store.observeFolders(collectionId),
             store.observeLists(folderId),
-        ) { folders, lists ->
+        ) { collections, folders, lists ->
+            val collection = collections.firstOrNull { it.id == collectionId && it.origin == CollectionOrigin.USER }
+                ?: return@combine null
             val folder = folders.firstOrNull { it.id == folderId }
                 ?: return@combine null
 
@@ -102,6 +105,8 @@ class GetConfiguredHomeSections(
                     .sortedWith(compareBy({ it.sortOrder }, { it.id }))
                     .map { it.asHomeTile() },
                 lists = lists.sortedWith(compareBy({ it.sortOrder }, { it.id })),
+                displayMode = collection.displayMode,
+                coverAssetId = folder.coverAssetId,
             )
         }
     }

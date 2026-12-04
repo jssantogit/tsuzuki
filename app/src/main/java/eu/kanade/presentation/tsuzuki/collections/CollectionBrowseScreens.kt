@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,8 +77,8 @@ import mihon.icons.materialsymbols.rounded.Folder
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
-import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
@@ -149,60 +150,64 @@ fun CollectionBrowseScreen(
 }
 
 @Composable
-internal fun CollectionRowsScreen(
-    collection: HomeCollectionBrowse,
-    folders: List<HomeFolderBrowse>?,
-    navigateUp: () -> Unit,
-    onCreateFolder: () -> Unit,
-    onEditFolder: (String) -> Unit,
-    onFolder: (String) -> Unit,
-    onList: (String, String) -> Unit,
+private fun FolderRowsContent(
+    folder: HomeFolderBrowse,
     preview: suspend (CollectionList) -> FolderCatalogContent,
+    onChildFolder: (String) -> Unit,
+    onOpenList: (String) -> Unit,
     onCatalogItem: (CatalogItem) -> Unit,
-    onSaveCatalogItem: (CatalogItem) -> Unit,
+    onSaveCatalogItem: ((CatalogItem) -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
-    BrowseScaffold(
-        navigateUp,
-        Modifier,
-        statusTitle = collection.title,
-        actions = {
-            DefaultSkinToolbarAction(onClick = onCreateFolder) {
-                Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
-            }
-        },
-    ) { contentModifier ->
-        if (folders == null) {
-            BrowseLoading(contentModifier)
-        } else {
-            LazyColumn(
-                modifier = contentModifier,
-                contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                collection.folders.forEach { tile ->
-                    item(key = "folder:${tile.folderId}") {
-                        Box(Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
-                            BrowseFolderRow(
-                                folder = tile,
-                                onClick = { onFolder(tile.folderId) },
-                                onEdit = { onEditFolder(tile.folderId) },
-                            )
-                        }
-                    }
-                    val folder = folders.firstOrNull { it.folderId == tile.folderId }
-                    items(folder?.lists.orEmpty(), key = { "list:${it.id}" }) { list ->
-                        CollectionCatalogPreview(
-                            list = list,
-                            preview = preview,
-                            onOpenList = { onList(tile.folderId, list.id) },
-                            onCatalogItem = onCatalogItem,
-                            onSaveCatalogItem = onSaveCatalogItem,
-                        )
-                    }
+    val enabledLists = folder.lists.filter { it.enabled && it.deletedAt == null }
+        .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "folder_artwork") {
+            FolderArtworkHeader(folder.coverAssetId)
+        }
+        if (folder.childFolders.isNotEmpty()) {
+            item(key = "child_folders") {
+                Column(Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal)) {
+                    DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_browse_folders))
+                    BrowseFolderDirectory(folder.childFolders, onChildFolder)
                 }
             }
         }
+        if (enabledLists.isEmpty() && folder.childFolders.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    text = stringResource(MR.strings.tsuzuki_folder_no_lists),
+                    modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                    color = defaultSkinColors().secondary,
+                )
+            }
+        }
+        items(enabledLists, key = { it.id }) { list ->
+            CollectionCatalogPreview(
+                list = list,
+                preview = preview,
+                onOpenList = { onOpenList(list.id) },
+                onCatalogItem = onCatalogItem,
+                onSaveCatalogItem = onSaveCatalogItem,
+            )
+        }
     }
+}
+
+@Composable
+private fun FolderArtworkHeader(assetId: String?) {
+    val coverFile = rememberCollectionArtworkFile(assetId) ?: return
+    CollectionArtworkImage(
+        coverFile,
+        Modifier.fillMaxWidth()
+            .padding(horizontal = DefaultSkinSpacing.PageHorizontal)
+            .height(176.dp)
+            .clip(DefaultSkinShape.Card),
+    )
 }
 
 @Composable
@@ -211,7 +216,7 @@ private fun CollectionCatalogPreview(
     preview: suspend (CollectionList) -> FolderCatalogContent,
     onOpenList: () -> Unit,
     onCatalogItem: (CatalogItem) -> Unit,
-    onSaveCatalogItem: (CatalogItem) -> Unit,
+    onSaveCatalogItem: ((CatalogItem) -> Unit)?,
 ) {
     val colors = defaultSkinColors()
     var content by remember(list) { mutableStateOf<FolderCatalogContent>(FolderCatalogContent.Loading) }
@@ -262,7 +267,7 @@ private fun CollectionCatalogPreview(
                                 CatalogGridItem(
                                     item = item,
                                     onClick = { onCatalogItem(item) },
-                                    onSave = { onSaveCatalogItem(item) },
+                                    onSave = onSaveCatalogItem?.let { save -> { save(item) } },
                                 )
                             }
                         }
@@ -285,17 +290,17 @@ fun FolderCatalogScreen(
     modifier: Modifier = Modifier,
     preferredListId: String? = null,
     onSaveCatalogItem: ((CatalogItem) -> Unit)? = null,
-    folderTabs: List<HomeFolderTile> = emptyList(),
-    selectedFolderId: String? = null,
-    collectionTitle: String? = null,
-    onSelectFolder: ((String) -> Unit)? = null,
+    preview: (suspend (CollectionList) -> FolderCatalogContent)? = null,
+    onOpenList: ((String) -> Unit)? = null,
     onCreateFolder: (() -> Unit)? = null,
     onEditFolder: (() -> Unit)? = null,
 ) {
     val ready = state as? FolderCatalogScreenState.Ready
     val requestedList = preferredListId ?: ready?.preferredListId
     val direct = requestedList != null
-    val title = collectionTitle ?: if (direct) {
+    val rows = !direct && ready?.folder?.displayMode == CollectionDisplayMode.ROWS &&
+        preview != null && onOpenList != null
+    val title = if (direct) {
         ready?.folder?.lists?.firstOrNull { it.id == requestedList }?.title
             ?: stringResource(MR.strings.tsuzuki_direct_list_title)
     } else {
@@ -322,7 +327,7 @@ fun FolderCatalogScreen(
                     Icon(MaterialSymbols.Rounded.Edit, stringResource(MR.strings.tsuzuki_collections_edit))
                 }
             }
-            if (ready != null) {
+            if (ready != null && !rows) {
                 DefaultSkinToolbarAction(
                     onClick = {
                         showSearch = !showSearch
@@ -347,34 +352,6 @@ fun FolderCatalogScreen(
         },
     ) { contentModifier ->
         Column(contentModifier) {
-            if (folderTabs.isNotEmpty() && onSelectFolder != null) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().selectableGroup(),
-                    contentPadding = PaddingValues(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(folderTabs, key = { it.folderId }) { folder ->
-                        val selected = folder.folderId == selectedFolderId
-                        Box(
-                            modifier = Modifier.widthIn(max = 240.dp)
-                                .heightIn(min = 44.dp)
-                                .clip(DefaultSkinShape.Pill)
-                                .background(if (selected) colors.surfaceMuted else Color.Transparent)
-                                .selectable(selected, role = Role.Tab, onClick = { onSelectFolder(folder.folderId) })
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = folder.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (selected) colors.foreground else colors.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (state) {
                     FolderCatalogScreenState.Loading -> BrowseLoading(Modifier.fillMaxSize())
@@ -388,7 +365,17 @@ fun FolderCatalogScreen(
                         ),
                         Modifier.fillMaxSize(),
                     )
-                    is FolderCatalogScreenState.Ready -> FolderCatalogReady(
+                    is FolderCatalogScreenState.Ready -> if (rows && preview != null && onOpenList != null) {
+                        FolderRowsContent(
+                            folder = state.folder,
+                            preview = preview,
+                            onChildFolder = onChildFolder,
+                            onOpenList = onOpenList,
+                            onCatalogItem = onCatalogItem,
+                            onSaveCatalogItem = onSaveCatalogItem,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else FolderCatalogReady(
                         state,
                         query,
                         showSearch,
@@ -433,7 +420,8 @@ private fun FolderCatalogReady(
 ) {
     val colors = defaultSkinColors()
     val direct = state.preferredListId != null
-    val enabledLists = state.folder.lists.filter { it.enabled }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    val enabledLists = state.folder.lists.filter { it.enabled && it.deletedAt == null }
+        .sortedWith(compareBy({ it.sortOrder }, { it.id }))
     BoxWithConstraints(modifier) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(defaultSkinWorkGridColumnCount(maxWidth)),
@@ -442,6 +430,11 @@ private fun FolderCatalogReady(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!direct && state.folder.coverAssetId != null) {
+                item(key = "folder_artwork", span = { GridItemSpan(maxLineSpan) }) {
+                    FolderArtworkHeader(state.folder.coverAssetId)
+                }
+            }
             if (showSearch) {
                 item(key = "folder_search", span = { GridItemSpan(maxLineSpan) }) {
                     DefaultSkinTextField(

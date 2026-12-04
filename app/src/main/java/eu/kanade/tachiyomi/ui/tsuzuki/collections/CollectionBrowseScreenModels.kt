@@ -34,6 +34,7 @@ import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionList
 import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionListRequest
 import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionListResult
 import tachiyomi.domain.tsuzuki.collections.execution.ResidualPageCursor
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.scheduler.QuerySchedulePriority
 import tachiyomi.domain.tsuzuki.home.interactor.GetConfiguredHomeSections
@@ -129,7 +130,8 @@ sealed interface FolderCatalogScreenState {
         val preferredListId: String? = null,
     ) : FolderCatalogScreenState {
         val showListSelector: Boolean
-            get() = preferredListId == null && folder.lists.count(CollectionList::enabled) > 1
+            get() = preferredListId == null && folder.displayMode == CollectionDisplayMode.TABS &&
+                folder.lists.count { it.enabled && it.deletedAt == null } > 1
     }
 
     data object Missing : FolderCatalogScreenState
@@ -250,8 +252,15 @@ class FolderCatalogScreenModel(
                     return@collectLatest
                 }
 
+                if (projection.preferredListId == null && projection.folder.displayMode == CollectionDisplayMode.ROWS) {
+                    listJob?.cancel()
+                    selectedListId.value = null
+                    content.value = FolderCatalogContent.Idle
+                    return@collectLatest
+                }
+
                 val enabledLists = projection.folder.lists
-                    .filter(CollectionList::enabled)
+                    .filter { it.enabled && it.deletedAt == null }
                     .sortedWith(compareBy({ it.sortOrder }, { it.id }))
                 val current = selectedListId.value
                 val target = if (projection.preferredListId != null) {
@@ -323,7 +332,8 @@ class FolderCatalogScreenModel(
     fun selectList(listId: String) {
         if (request.value?.preferredListId != null) return
         val folder = (projection.value as? FolderBrowseProjection.Ready)?.folder ?: return
-        if (folder.lists.none { it.id == listId && it.enabled }) return
+        if (folder.displayMode != CollectionDisplayMode.TABS) return
+        if (folder.lists.none { it.id == listId && it.enabled && it.deletedAt == null }) return
         if (selectedListId.value == listId && content.value !is FolderCatalogContent.Error) return
 
         selectedListId.value = listId

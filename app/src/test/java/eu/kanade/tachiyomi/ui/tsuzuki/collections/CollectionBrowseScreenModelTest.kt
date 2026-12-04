@@ -28,6 +28,7 @@ import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionListReque
 import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionListResult
 import tachiyomi.domain.tsuzuki.collections.execution.LogicalCatalogPage
 import tachiyomi.domain.tsuzuki.collections.execution.ResidualPageCursor
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
@@ -92,6 +93,7 @@ class CollectionBrowseScreenModelTest {
                     title = "Romance",
                     childFolders = emptyList(),
                     lists = listOf(disabled, first, second),
+                    displayMode = CollectionDisplayMode.TABS,
                 ),
             )
 
@@ -135,6 +137,7 @@ class CollectionBrowseScreenModelTest {
                     title = "Romance",
                     childFolders = emptyList(),
                     lists = listOf(first, second),
+                    displayMode = CollectionDisplayMode.TABS,
                 ),
             )
 
@@ -298,6 +301,21 @@ class CollectionBrowseScreenModelTest {
     }
 
     @Test
+    fun `rows mode leaves list execution to visible previews and direct list remains available`() = runTest(dispatcher) {
+        val (model, executor) = folderModel(listOf(list("first", true, 0)), CollectionDisplayMode.ROWS)
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        val ready = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+        ready.content shouldBe FolderCatalogContent.Idle
+        ready.showListSelector shouldBe false
+        coVerify(exactly = 0) { executor.execute(any()) }
+        model.bind("collection-1", "folder-1", preferredListId = "first")
+        advanceUntilIdle()
+        model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>().selectedListId shouldBe "first"
+        coVerify(exactly = 1) { executor.execute(any()) }
+    }
+
+    @Test
     fun `pagination retains existing items and deduplicates provider identity`() = runTest(dispatcher) {
         val only = list("only", true, 0)
         val (model, executor) = folderModel(listOf(only))
@@ -346,10 +364,10 @@ class CollectionBrowseScreenModelTest {
         val first = list("first", true, 0)
         val second = list("second", true, 1).copy(folderId = "folder-2")
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-1", "First", emptyList(), listOf(first)),
+            HomeFolderBrowse("collection-1", "folder-1", "First", emptyList(), listOf(first), CollectionDisplayMode.TABS),
         )
         every { interactor.subscribeFolder("collection-1", "folder-2") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-2", "Second", emptyList(), listOf(second)),
+            HomeFolderBrowse("collection-1", "folder-2", "Second", emptyList(), listOf(second), CollectionDisplayMode.TABS),
         )
         val executor = mockk<ExecuteCollectionList>()
         val cancelled = CompletableDeferred<Unit>()
@@ -405,10 +423,13 @@ class CollectionBrowseScreenModelTest {
         ready.showListSelector shouldBe false
     }
 
-    private fun folderModel(lists: List<CollectionList>): Pair<FolderCatalogScreenModel, ExecuteCollectionList> {
+    private fun folderModel(
+        lists: List<CollectionList>,
+        mode: CollectionDisplayMode = CollectionDisplayMode.TABS,
+    ): Pair<FolderCatalogScreenModel, ExecuteCollectionList> {
         val interactor = mockk<GetConfiguredHomeSections>()
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-1", "Folder", emptyList(), lists),
+            HomeFolderBrowse("collection-1", "folder-1", "Folder", emptyList(), lists, mode),
         )
         val executor = mockk<ExecuteCollectionList>()
         coEvery { executor.execute(any()) } answers {

@@ -43,6 +43,8 @@ data class HomeFolderBrowse(
     val title: String,
     val childFolders: List<HomeFolderTile>,
     val lists: List<CollectionList>,
+    val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+    val coverAssetId: String? = null,
 )
 
 sealed interface HomeSection {
