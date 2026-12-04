@@ -46,13 +46,13 @@ internal fun DefaultSkinContinueReadingCard(
     val banner = item.bannerUrl?.takeIf { it.isNotBlank() }
     var bannerFailed by remember(banner) { mutableStateOf(false) }
     if (editorial && banner != null && !bannerFailed) {
-        DefaultSkinCard(onClick = onClick, modifier = modifier) {
+        DefaultSkinCard(onClick = onClick, modifier = modifier, shape = DefaultSkinShape.WorkCard) {
             Box(Modifier.fillMaxWidth().height(148.dp)) {
                 MangaCoverFrame(
                     data = banner,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    shape = DefaultSkinShape.Card,
+                    shape = DefaultSkinShape.WorkCard,
                     modifier = Modifier.matchParentSize(),
                     onLoadEvent = { event ->
                         onLoadEvent?.invoke(event)
@@ -98,6 +98,7 @@ internal fun DefaultSkinContinueReadingCard(
     DefaultSkinCard(
         onClick = onClick,
         modifier = modifier.heightIn(min = 112.dp),
+        shape = DefaultSkinShape.WorkCard,
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

@@ -148,7 +148,7 @@ object SettingsAppearanceScreen : SearchableSettings {
     private fun getCatalogGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
-        val cardCornerRadius by uiPreferences.cardCornerRadius.collectAsState()
+        val workCardCornerRadius by uiPreferences.workCardCornerRadius.collectAsState()
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.tsuzuki_appearance_catalog),
             preferenceItems = listOf(
@@ -174,16 +174,16 @@ object SettingsAppearanceScreen : SearchableSettings {
                     testTag = "appearance_catalog_landscape_mode",
                 ),
                 Preference.PreferenceItem.SliderPreference(
-                    value = cardCornerRadius,
+                    value = workCardCornerRadius,
                     title = stringResource(MR.strings.tsuzuki_appearance_card_radius),
                     subtitle = stringResource(MR.strings.tsuzuki_appearance_card_radius_summary),
                     valueString = stringResource(
                         MR.strings.tsuzuki_appearance_card_radius_value,
-                        cardCornerRadius,
+                        workCardCornerRadius,
                     ),
                     valueRange = 8..28 step 2,
                     steps = 9,
-                    onValueChanged = { uiPreferences.cardCornerRadius.set(it) },
+                    onValueChanged = { uiPreferences.workCardCornerRadius.set(it) },
                 ),
             ),
         )

@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -40,12 +41,13 @@ internal fun DefaultSkinCardSurface(
     selected: Boolean = false,
     outlineAlpha: Float? = if (selected) 1f else null,
     shadowElevation: Dp = 0.dp,
+    shape: Shape = DefaultSkinShape.Card,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
     Surface(
         modifier = modifier,
-        shape = DefaultSkinShape.Card,
+        shape = shape,
         color = if (selected) colors.surfaceMuted else colors.surface,
         contentColor = colors.foreground,
         border = outlineAlpha?.let { BorderStroke(1.dp, colors.outline.copy(alpha = it)) },

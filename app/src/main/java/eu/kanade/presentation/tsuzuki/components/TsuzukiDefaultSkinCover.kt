@@ -44,7 +44,7 @@ internal fun TsuzukiDefaultSkinCover(
             fallbackData = fallbackData,
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize().then(foregroundModifier),
-            shape = DefaultSkinShape.Control,
+            shape = DefaultSkinShape.WorkCard,
             onClick = onClick,
             onLoadEvent = onLoadEvent,
             contentScale = ContentScale.Crop,

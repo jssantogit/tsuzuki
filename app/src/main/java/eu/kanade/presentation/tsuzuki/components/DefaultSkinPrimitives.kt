@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.theme.LocalWorkCardShape
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Visibility
@@ -151,8 +152,9 @@ object DefaultSkinSpacing {
 }
 
 object DefaultSkinShape {
-    val Card: Shape
-        @Composable get() = MaterialTheme.shapes.medium
+    val Card: Shape = RoundedCornerShape(18.dp)
+    val WorkCard: Shape
+        @Composable get() = LocalWorkCardShape.current
     val Control = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(999.dp)
     val Action = Pill
@@ -552,6 +554,7 @@ fun DefaultSkinCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    shape: Shape = DefaultSkinShape.Card,
     content: @Composable () -> Unit,
 ) {
     val clickableModifier = if (onClick == null) {
@@ -568,6 +571,7 @@ fun DefaultSkinCard(
         modifier = modifier.then(clickableModifier),
         selected = selected,
         outlineAlpha = if (selected) 1f else null,
+        shape = shape,
         content = content,
     )
 }
