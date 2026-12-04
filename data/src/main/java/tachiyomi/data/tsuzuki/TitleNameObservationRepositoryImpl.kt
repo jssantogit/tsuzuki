@@ -16,8 +16,10 @@ class TitleNameObservationRepositoryImpl(
     private val database: Database,
 ) : TitleNameObservationRepository {
 
-    override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+    override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> {
         database.tsuzuki_title_name_observationsQueries
+            .deleteAniListTsuzukiTitleNameObservationsByTitle(canonicalTitleId)
+        return database.tsuzuki_title_name_observationsQueries
             .getTsuzukiTitleNameObservationsByTitle(canonicalTitleId) {
                     titleId,
                     provider,
@@ -34,8 +36,12 @@ class TitleNameObservationRepositoryImpl(
                 )
             }
             .awaitAsList()
+    }
 
     override suspend fun upsert(observation: TitleNameObservation) {
+        require(!observation.provider.equals("anilist", ignoreCase = true)) {
+            "AniList title names cannot be retained"
+        }
         database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(
             canonicalTitleId = observation.canonicalTitleId,
             provider = observation.provider,

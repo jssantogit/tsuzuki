@@ -36,17 +36,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
             }
             .awaitAsOneOrNull()
             ?: return null
-        return try {
-            CanonicalMetadataSnapshot(
-                canonicalTitleId = row.canonicalTitleId,
-                configurationFingerprint = row.configurationFingerprint,
-                metadata = CanonicalMetadataSnapshotJsonCodec.decode(row.payloadJson),
-                refreshedAt = row.refreshedAt,
-            ).takeIf { it.metadata.allowsPersistentSnapshot() }
-        } catch (_: Exception) {
-            invalidateTitle(canonicalTitleId)
-            null
-        }
+        return row.toRetainableSnapshotOrInvalidate()
     }
 
     override suspend fun getMany(canonicalTitleIds: Collection<String>): Map<String, CanonicalMetadataSnapshot> {
@@ -59,12 +49,9 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 }
                 .awaitAsList()
             rows.forEach { row ->
-                val snapshot = try {
-                    row.toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
-                } catch (_: Exception) {
-                    null
+                row.toRetainableSnapshotOrInvalidate()?.let { snapshot ->
+                    snapshots[snapshot.canonicalTitleId] = snapshot
                 }
-                if (snapshot != null) snapshots[snapshot.canonicalTitleId] = snapshot
             }
         }
         return snapshots
@@ -79,13 +66,13 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 }
                 .subscribeToList()
                 .map { rows ->
-                    rows.mapNotNull { row ->
-                        try {
-                            row.toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
-                        } catch (_: Exception) {
-                            null
+                    val validSnapshots = mutableMapOf<String, CanonicalMetadataSnapshot>()
+                    rows.forEach { row ->
+                        row.toRetainableSnapshotOrInvalidate()?.let { snapshot ->
+                            validSnapshots[snapshot.canonicalTitleId] = snapshot
                         }
-                    }.associateBy(CanonicalMetadataSnapshot::canonicalTitleId)
+                    }
+                    validSnapshots(CanonicalMetadataSnapshot::canonicalTitleId)
                 }
         }
         return combine(batches) { snapshots ->
@@ -125,6 +112,18 @@ class CanonicalMetadataSnapshotRepositoryImpl(
         val payloadJson: String,
         val refreshedAt: Long,
     )
+
+    private suspend fun SnapshotRow.toRetainableSnapshotOrInvalidate(): CanonicalMetadataSnapshot? =
+        try {
+            toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
+                ?: run {
+                    invalidateTitle(canonicalTitleId)
+                    null
+                }
+        } catch (_: Exception) {
+            invalidateTitle(canonicalTitleId)
+            null
+        }
 
     private fun SnapshotRow.toSnapshot() = CanonicalMetadataSnapshot(
         canonicalTitleId = canonicalTitleId,

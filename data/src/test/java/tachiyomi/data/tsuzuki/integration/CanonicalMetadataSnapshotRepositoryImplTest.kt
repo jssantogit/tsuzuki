@@ -169,7 +169,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     }
 
     @Test
-    fun `batch reads omit corrupt rows without invalidating their persisted snapshots`() = runBlocking {
+    fun `batch reads invalidate corrupt rows and retain valid snapshots`() = runBlocking {
         database.tsuzuki_titlesQueries.insertTsuzukiTitle(
             id = "corrupt-title",
             displayTitle = "Corrupt",
@@ -202,7 +202,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
 
         snapshots.keys shouldBe setOf("title")
         snapshots["title"]?.metadata?.startDate?.value shouldBe "2020-06-12"
-        corruptRow shouldBe listOf("corrupt-title", "cfg-a", "{not-valid-json", "1234")
+        corruptRow shouldBe null
     }
 
     @Test
@@ -249,6 +249,37 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         repository.get("title") shouldBe independent
         repository.getMany(listOf("title"))["title"] shouldBe independent
         withTimeout(5_000L) { repository.observeMany(listOf("title")).first() }["title"] shouldBe independent
+    }
+
+
+    @Test
+    fun legacyAniListSnapshotsArePhysicallyPurgedByEveryReadPath() = runBlocking {
+        val metadata = ResolvedMetadata(
+            title = ProvenancedMetadata("Legacy AniList title", IntegrationId("anilist")),
+        )
+        suspend fun insertLegacySnapshot() {
+            database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+                canonicalTitleId = "title",
+                configurationFingerprint = "cfg",
+                payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(metadata),
+                refreshedAt = 100L,
+            )
+        }
+        suspend fun rowExists(): Boolean = database.tsuzuki_metadata_snapshotQueries
+            .getTsuzukiMetadataSnapshot("title") { id, _, _, _ -> id }
+            .awaitAsOneOrNull() != null
+
+        insertLegacySnapshot()
+        repository.get("title") shouldBe null
+        rowExists() shouldBe false
+
+        insertLegacySnapshot()
+        repository.getMany(listOf("title")) shouldBe emptyMap()
+        rowExists() shouldBe false
+
+        insertLegacySnapshot()
+        repository.observeMany(listOf("title")).first() shouldBe emptyMap()
+        rowExists() shouldBe false
     }
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {

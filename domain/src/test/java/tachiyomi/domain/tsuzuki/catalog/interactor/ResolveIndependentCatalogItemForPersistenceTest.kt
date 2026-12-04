@@ -8,6 +8,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -18,8 +20,6 @@ import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
-import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
-import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 
 class ResolveIndependentCatalogItemForPersistenceTest {
 

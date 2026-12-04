@@ -5,6 +5,8 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -18,12 +20,20 @@ class TitleFormatObservationRepositoryImpl(
     private val database: Database,
 ) : TitleFormatObservationRepository {
 
-    override fun observeAll(): Flow<List<TitleFormatObservation>> =
+    override fun observeAll(): Flow<List<TitleFormatObservation>> = flow {
         database.tsuzuki_title_format_observationsQueries
-            .getAllTsuzukiTitleFormatObservations(::mapObservation)
-            .subscribeToList()
+            .deleteAniListTsuzukiTitleFormatObservations()
+        emitAll(
+            database.tsuzuki_title_format_observationsQueries
+                .getAllTsuzukiTitleFormatObservations(::mapObservation)
+                .subscribeToList(),
+        )
+    }
 
     override suspend fun upsert(observation: TitleFormatObservation) {
+        require(!observation.provider.equals("anilist", ignoreCase = true)) {
+            "AniList title formats cannot be retained"
+        }
         database.tsuzuki_title_format_observationsQueries
             .upsertTsuzukiTitleFormatObservation(
                 canonicalTitleId = observation.canonicalTitleId,

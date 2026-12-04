@@ -16,8 +16,10 @@ class ReportedChapterCountRepositoryImpl(
     private val database: Database,
 ) : ReportedChapterCountRepository {
 
-    override suspend fun getByTitle(canonicalTitleId: String): List<ReportedChapterCount> =
+    override suspend fun getByTitle(canonicalTitleId: String): List<ReportedChapterCount> {
         database.tsuzuki_reported_chapter_countsQueries
+            .deleteAniListTsuzukiReportedChapterCountsByTitle(canonicalTitleId)
+        return database.tsuzuki_reported_chapter_countsQueries
             .getTsuzukiReportedChapterCountsByTitle(canonicalTitleId) { titleId, provider, chapterCount, updatedAt ->
                 ReportedChapterCount(
                     canonicalTitleId = titleId,
@@ -27,8 +29,12 @@ class ReportedChapterCountRepositoryImpl(
                 )
             }
             .awaitAsList()
+    }
 
     override suspend fun upsert(value: ReportedChapterCount) {
+        require(!value.provider.equals("anilist", ignoreCase = true)) {
+            "AniList reported chapter counts cannot be retained"
+        }
         database.tsuzuki_reported_chapter_countsQueries.upsertTsuzukiReportedChapterCount(
             canonicalTitleId = value.canonicalTitleId,
             provider = value.provider,
