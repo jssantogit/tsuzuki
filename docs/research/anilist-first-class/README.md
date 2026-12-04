@@ -29,6 +29,7 @@ The implementation is deliberately complementary to the manga-reading workflow a
 
 - No OAuth, authenticated owner data, tracking, user lists, mutations or write-back.
 - No chapter inventory, reader content, bulk crawling, mass collection, export, backup or offline catalog mirror.
+- The MangaALL multi-work identity certification resolver explicitly excludes AniList, even if a future policy change enables interactive catalog lookup. AniList is not a source for batch certification or corpus collection.
 - Every AniList capability is marked `PERMISSION_REQUIRED` while permitted API use and local cache retention remain unresolved. The runtime registry blocks provider exposure even if stale settings say enabled; the provider lifecycle remains disabled.
 - The owner-imposed offline-only instruction is superseded. The current live-smoke workflow remains removed; remaining AniList workflows use offline fixtures. No new source request or activation has been performed.
 - The configuration fingerprint includes manifest policies and attribution, so metadata snapshots and search-cache entries created under a previous policy are not reused after this permission hold. This invalidates reads; it does not claim physical deletion of old rows.
