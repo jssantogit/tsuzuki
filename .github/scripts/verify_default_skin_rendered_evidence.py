@@ -470,7 +470,8 @@ def _paeth_predictor(left: int, above: int, upper_left: int) -> int:
 def _verify_required_probe(name: str, probes: object) -> None:
     expected: dict[str, str] = {}
     if name == "search-wide.png":
-        expected = {"foreground-left-marker": "fff631a6", "foreground-right-marker": "ff19ddf2"}
+        # Both edge probes must sample the center-crop fill; the colored side markers are discarded.
+        expected = {"foreground-left-marker": "fff6cfda", "foreground-right-marker": "fff6cfda"}
     elif name == "palette-light.png":
         expected = {"canvas": "fff7f7f8", "surface": "ffffffff"}
     elif name == "palette-dark.png":
