@@ -38,6 +38,7 @@ class ApkLaneTest(unittest.TestCase):
             "tsuzuki/default-skin-final-verify-4",
             "tsuzuki/default-skin-1.0-signed-smoke-20261201",
             "tsuzuki/default-skin-fourth-audit-20261201",
+            "tsuzuki/home-collections-ui-refinement-20261204",
         ):
             lane = resolve_lane(branch)
             self.assertEqual(lane["lane"], "release")
