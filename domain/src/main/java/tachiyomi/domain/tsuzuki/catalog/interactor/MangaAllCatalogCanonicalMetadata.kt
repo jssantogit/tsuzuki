@@ -16,7 +16,7 @@ fun MangaAllCatalogIdentityResult.toCanonicalReadingMetadata(): ResolvedMetadata
     if (status != MangaAllCatalogIdentityStatus.RESOLVED) return null
     val verified = identity ?: return null
     val providerId = verified.provider.takeIf {
-        it.isNotBlank() && it.length <= 128 && !it.startsWith("app.tsuzuki.mangaall")
+        it.isNotBlank() && it.length <= 128 && !it.startsWith("app.tsuzuki.mangaall") && !it.equals("anilist", ignoreCase = true)
     } ?: return null
     val workId = verified.providerId.takeIf { it.isNotBlank() && it.length <= 512 } ?: return null
     if (verified.title.isBlank() || verified.title.length > 1024) return null
