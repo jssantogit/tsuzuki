@@ -168,7 +168,7 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
     }
 }
 
-private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
+internal fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
     externalIds.forEach { (providerId, externalId) ->
         if (providerId.isNotBlank() && externalId.isNotBlank()) {

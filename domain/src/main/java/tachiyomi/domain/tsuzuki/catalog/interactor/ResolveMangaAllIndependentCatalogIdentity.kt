@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.identityKeys
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
@@ -435,21 +436,16 @@ class ResolveMangaAllIndependentCatalogIdentity(
     private fun creatorKey(name: String): String = mangaAllCatalogCreatorKey(name)
 
     private fun hasConflictingIdentity(seed: CatalogItem, observed: List<CatalogItem>): Boolean {
-        fun keys(item: CatalogItem): Set<Pair<String, String>> = buildSet {
-            add(item.provider to item.providerId)
-            item.externalIds.forEach { (provider, id) ->
-                if (provider.isNotBlank() && id.isNotBlank()) add(provider to id)
-            }
-        }
         val component = mutableSetOf(seed)
-        val known = keys(seed).toMutableSet()
+        val known = seed.identityKeys().toMutableSet()
         var changed: Boolean
         do {
             changed = false
             for (item in observed) {
-                if (item !in component && keys(item).any(known::contains)) {
+                val itemKeys = item.identityKeys()
+                if (item !in component && itemKeys.any(known::contains)) {
                     component += item
-                    known += keys(item)
+                    known += itemKeys
                     changed = true
                 }
             }
