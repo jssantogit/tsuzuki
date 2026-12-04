@@ -1,0 +1,61 @@
+name: MangaALL — systemic creator recovery (OFFLINE)
+on:
+  push:
+    branches:
+      - 'research/mangaall-systemic-recovery-20261204'
+    paths:
+      - '.github/workflows/mangaall-systemic-creator-recovery.yml'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidence.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceTest.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mangaall-systemic-creator-recovery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  creator-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+      - name: Domain formatting and focused regression tests
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :domain:spotlessKotlinCheck :domain:testDebugUnitTest \
+            --tests '*CollectProviderReadingEvidenceTest' \
+            --tests '*CollectProviderReadingEvidenceEligibilityTest' \
+            --tests '*ResolveCanonicalMetadataTest' --stacktrace
+      - name: Verify new regression cases actually ran
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path('domain/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          assert reports, 'No domain JUnit reports'
+          names = set()
+          for path in reports:
+              root = ET.parse(path).getroot()
+              assert int(root.get('failures', '0')) == 0 and int(root.get('errors', '0')) == 0
+              names.update(case.get('name', '') for case in root.findall('testcase') if case.find('skipped') is None)
+          for name in (
+              'cached missing credits recover through the normal metadata resolver',
+              'cached foreign creator provenance cannot prevent metadata recovery',
+              'unverified cached credits remain untrusted if normal resolver cannot repair them',
+              'creator attestation auto binds only the uniquely corroborated source identity',
+          ):
+              assert any(name in observed for observed in names), 'Missing executed regression: ' + name
+          print('MANGAALL_SYSTEMIC_CREATOR_RECOVERY|offline=PASS|live=NOT_STARTED|promotion=false')
+          PY
