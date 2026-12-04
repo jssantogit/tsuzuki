@@ -96,6 +96,7 @@ class AnilistCatalogProviderTest {
         details.bannerUrl shouldBe "https://img.example/banner.jpg"
         details.authors shouldBe listOf("Chugong")
         details.artists shouldBe listOf("DUBU")
+        client.lastQuery.lines().any { it.trim() == "isAdult" } shouldBe true
         (provider.getDetails("not-an-id").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
     }
 
