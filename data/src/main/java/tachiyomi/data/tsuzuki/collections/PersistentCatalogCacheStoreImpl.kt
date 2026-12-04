@@ -10,6 +10,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.collections.cache.CatalogCacheKey
 import tachiyomi.domain.tsuzuki.collections.cache.CatalogCacheLookup
 import tachiyomi.domain.tsuzuki.collections.cache.PersistentCatalogCacheStore
+import tachiyomi.domain.tsuzuki.collections.cache.allowsPersistentPage
 import tachiyomi.domain.tsuzuki.collections.cache.classifyCacheWindow
 import tachiyomi.domain.tsuzuki.collections.cache.safeCacheDeadline
 
@@ -24,6 +25,10 @@ class PersistentCatalogCacheStoreImpl(
         key: CatalogCacheKey,
         now: Long,
     ): CatalogCacheLookup {
+        if (!key.allowsPersistentPage()) {
+            remove(key)
+            return CatalogCacheLookup.Miss
+        }
         val row = database.tsuzuki_catalog_cacheQueries
             .getTsuzukiCatalogCache(
                 providerId = key.providerId,
@@ -60,6 +65,11 @@ class PersistentCatalogCacheStoreImpl(
             return CatalogCacheLookup.Miss
         }
 
+        if (!key.allowsPersistentPage(page)) {
+            remove(key)
+            return CatalogCacheLookup.Miss
+        }
+
         return CatalogCacheLookup.Hit(
             page = page,
             freshness = freshness,
@@ -74,6 +84,10 @@ class PersistentCatalogCacheStoreImpl(
         ttlMillis: Long,
         staleWhileRevalidateMillis: Long,
     ) {
+        if (!key.allowsPersistentPage(page)) {
+            remove(key)
+            return
+        }
         val expiresAt = safeCacheDeadline(fetchedAt, ttlMillis)
         val staleUntil = safeCacheDeadline(expiresAt, staleWhileRevalidateMillis)
 
