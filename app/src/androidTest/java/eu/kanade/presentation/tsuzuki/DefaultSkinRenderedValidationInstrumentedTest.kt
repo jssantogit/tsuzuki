@@ -658,12 +658,20 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                         snapshot.any { it.tag == "appearance_catalog_landscape_mode" }
                 }
                 val themeModeTag = nodes.singleNode("appearance_theme_mode")
-                val themeModeButton = nodes.singleOrNull {
-                    it.tag == "appearance_theme_mode" && it.role == Role.Button
-                } ?: nodes.single {
-                    it.role == Role.Button && rectsOverlap(it.layoutBounds, themeModeTag.layoutBounds)
+                val themeModeOptions = nodes.filter {
+                    it.role == Role.RadioButton &&
+                        nodes.textWithin(it).any { text -> text in modeLabels.values }
                 }
-                assertTrue("Theme Mode remains independently selectable", themeModeButton.hasClickAction)
+                assertEquals("Theme Mode keeps all three segments", 3, themeModeOptions.size)
+                assertEquals(
+                    "Exactly one Theme Mode segment is selected",
+                    1,
+                    themeModeOptions.count { it.selected == true },
+                )
+                assertTrue("Theme Mode remains independently selectable", themeModeOptions.all { it.hasClickAction })
+                themeModeOptions.forEach { option ->
+                    assertRectContains(themeModeTag.layoutBounds, option.layoutBounds)
+                }
 
                 val customTitlesTag = nodes.singleNode("appearance_custom_titles")
                 val customTitlesSwitch = nodes.singleOrNull {
