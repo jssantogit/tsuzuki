@@ -461,8 +461,23 @@ def exact_provider_access_stop_observed(collect):
     )
 
 
+def _empty_mangadot_summary(row, index):
+    if row.get("source") != "mangadot" or row.get("index") != index:
+        return False
+    if "mappedRows" in row:
+        return all(row.get(key) == 0 for key in (
+            "observed", "mappedRows", "rawOne", "parsedOne", "mappedOne",
+        ))
+    if "regular" in row:
+        return (
+            row.get("mapped") == 0 and row.get("regular") == 0
+            and row.get("chapterOne") == 0 and row.get("min") == -1 and row.get("max") == -1
+        )
+    return False
+
+
 def exact_mangadex_isolation(collect, index, owner):
-    """Classify only exact-scope receipts; missing evidence cannot authorize RESTORE."""
+    """Classify exact-scope receipts; zero-valued secondary summaries are not requests."""
     acquisition = collect.get("acquisition", [])
     upper = acquisition + collect.get("lookupFailures", []) + collect.get("chapterFailures", [])
     upper += collect.get("requiredCredits", [])
@@ -470,7 +485,13 @@ def exact_mangadex_isolation(collect, index, owner):
              + collect.get("optionRejections", []))
     diagnostics = collect.get("diagnostics", [])
     if (any(row.get("source") != "MANGADEX" or row.get("index") != index for row in upper)
-            or any(row.get("source") != "mangadex" or row.get("index") != index for row in lower)
+            or any(
+                not (
+                    row.get("source") == "mangadex" and row.get("index") == index
+                    or _empty_mangadot_summary(row, index)
+                )
+                for row in lower
+            )
             or any(row.get("index") != index or row.get("dotOptions") not in (0, None)
                    for row in diagnostics)):
         return "FAILED"

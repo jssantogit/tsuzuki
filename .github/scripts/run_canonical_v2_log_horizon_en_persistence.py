@@ -220,13 +220,18 @@ def exact_inventory(inventory):
     if inventory.get("status") != "VALID" or len(rows) != 1:
         return False
     row = rows[0]
+    observed = row.get("observations")
+    numberless = row.get("unmappedNumberless")
+    valid_reader_shape = (
+        (observed == 5 and row.get("outcome") == "TERMINAL_MAPPED" and numberless == 0)
+        or (observed == 6 and row.get("outcome") == "MAPPING_INCOMPLETE" and numberless == 1)
+    )
     return (
         row.get("index") == INDEX and row.get("source") == "mangadex"
-        and row.get("hidDigest") == HID_DIGEST and row.get("outcome") == "MAPPING_INCOMPLETE"
+        and row.get("hidDigest") == HID_DIGEST and valid_reader_shape
         and row.get("sourceOutcome") == "TERMINAL_OBSERVED"
-        and row.get("pages") == 1 and row.get("observations") == COUNT
-        and row.get("mapped") == MAPPED and row.get("storedComplete") is True
-        and row.get("unmappedNumberless") == 1 and row.get("unmappedNumbered") == 0
+        and row.get("pages") == 1 and row.get("mapped") == MAPPED
+        and row.get("storedComplete") is True and row.get("unmappedNumbered") == 0
         and row.get("chapterOneReleaseDigests") == [RELEASE]
     )
 
@@ -280,6 +285,8 @@ def stage():
         originalPlanSha256=sha(plan_raw), corpusSha256=sha(lock_raw),
         planSha256=sha(new_plan), hidDigest=HID_DIGEST, releaseDigest=RELEASE,
         expectedObservations=COUNT, expectedMapped=MAPPED, expectedUnmappedNumberless=1,
+        expectedReaderObservations=[5, 6], expectedReaderMapped=MAPPED,
+        expectedReaderUnmappedNumberless=[0, 1], expectedReaderUnmappedNumbered=0,
         eligible=1, baseline=99,
         creatorDigests=list(CREATOR_DIGESTS), editionBinding="NOT_ESTABLISHED",
         canonicalSQLite="NOT_EXECUTED", reader="NOT_EXECUTED",
@@ -450,6 +457,10 @@ def run():
     assert preflight["kitsuVerificationSha256"] == KITSU_RECEIPT_SHA256
     assert preflight["kitsuVerificationAttempts"] in (1, 2, 3)
     assert preflight["releaseDigest"] == RELEASE and preflight["hidDigest"] == HID_DIGEST
+    assert preflight["expectedReaderObservations"] == [5, 6]
+    assert preflight["expectedReaderMapped"] == MAPPED
+    assert preflight["expectedReaderUnmappedNumberless"] == [0, 1]
+    assert preflight["expectedReaderUnmappedNumbered"] == 0
     assert preflight["eligible"] == 1 and preflight["canonicalPromotion"] is False
     assert preflight["editionBinding"] == "NOT_ESTABLISHED"
     assert sha((ASSETS / f"mangaall-{COHORT}-reading-lock.json").read_bytes()) == preflight["corpusSha256"]
@@ -731,6 +742,43 @@ class Tests(unittest.TestCase):
 
     def test_exact_inventory(self):
         self.assertTrue(exact_inventory(self.inventory))
+    def test_exact_inventory_accepts_terminal_mapped_reader_view(self):
+        inventory = json.loads(json.dumps(self.inventory))
+        row = inventory["rows"][0]
+        row["outcome"] = "TERMINAL_MAPPED"
+        row["observations"] = 5
+        row["unmappedNumberless"] = 0
+        self.assertTrue(exact_inventory(inventory))
+
+    def test_exact_inventory_rejects_numbered_or_extra_unmapped_rows(self):
+        for observed, numberless, numbered in ((5, 0, 1), (7, 2, 0), (4, 0, 0)):
+            inventory = json.loads(json.dumps(self.inventory))
+            row = inventory["rows"][0]
+            row["observations"] = observed
+            row["unmappedNumberless"] = numberless
+            row["unmappedNumbered"] = numbered
+            self.assertFalse(exact_inventory(inventory))
+
+    def test_mangadex_isolation_allows_zero_mangadot_summary_rows(self):
+        collect = dict(
+            processOk=True, invalid=0,
+            acquisition=[dict(index=INDEX, source="MANGADEX", event="PROVIDER_READING_CHAPTER_ATTEMPT")],
+            lookupFailures=[], chapterFailures=[],
+            requiredCredits=[dict(index=INDEX, source="MANGADEX", required=2, matched=2)],
+            ranges=[
+                dict(index=INDEX, source="mangadex", mapped=5, regular=5, min=0, max=4, chapterOne=1),
+                dict(index=INDEX, source="mangadot", mapped=0, regular=0, min=-1, max=-1, chapterOne=0),
+            ],
+            evidenceRanges=[
+                dict(index=INDEX, source="mangadex", observed=5, mappedRows=5, rawOne=1, parsedOne=1, mappedOne=1),
+                dict(index=INDEX, source="mangadot", observed=0, mappedRows=0, rawOne=0, parsedOne=0, mappedOne=0),
+            ],
+            optionRejections=[], diagnostics=[dict(index=INDEX, dexOptions=1, dotOptions=0)],
+        )
+        self.assertEqual(exact_mangadex_isolation(collect, INDEX, OWNER), "MANGADEX_ONLY")
+        collect["ranges"][1]["mapped"] = 1
+        self.assertEqual(exact_mangadex_isolation(collect, INDEX, OWNER), "FAILED")
+
 
     def test_wrong_hid_rejected(self):
         self.inventory["rows"][0]["hidDigest"] = "f" * 64
