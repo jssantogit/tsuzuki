@@ -72,7 +72,6 @@ fun safeCacheDeadline(
     return if (Long.MAX_VALUE - base < duration) Long.MAX_VALUE else base + duration
 }
 
-// The key itself can identify a non-retainable source even when its result is empty.
+// Persist private catalog pages normally while retaining each item's source provenance.
 fun CatalogCacheKey.allowsPersistentPage(page: CatalogPage? = null): Boolean =
-    !providerId.equals("anilist", ignoreCase = true) &&
-        page?.items.orEmpty().all(CatalogItem::allowsPersistentCatalogContent)
+    page?.items.orEmpty().all(CatalogItem::allowsPersistentCatalogContent)
