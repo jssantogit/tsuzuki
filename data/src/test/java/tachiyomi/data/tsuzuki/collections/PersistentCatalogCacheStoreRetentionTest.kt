@@ -72,51 +72,57 @@ class PersistentCatalogCacheStoreRetentionTest {
     }
 
     @Test
-    fun `native and mixed AniList pages never enter SQLite`() = runBlocking<Unit> {
+    fun `native and mixed AniList pages persist with source provenance`() = runBlocking<Unit> {
         val nativeKey = key("anilist")
         val mixedKey = key("mal")
-        store.put(nativeKey, page(CatalogItem("anilist", "2", "Synthetic")), 10, 100, 100)
-        store.put(mixedKey, mixedPage(), 10, 100, 100)
-
-        rawPayload(nativeKey) shouldBe null
-        rawPayload(mixedKey) shouldBe null
-        store.get(nativeKey, 11) shouldBe CatalogCacheLookup.Miss
-        store.get(mixedKey, 11) shouldBe CatalogCacheLookup.Miss
-    }
-
-    @Test
-    fun `legacy native and mixed rows are deleted on access`() = runBlocking<Unit> {
-        val nativeKey = key("anilist")
-        val mixedKey = key("mal")
-        seedRaw(nativeKey, page(CatalogItem("anilist", "2", "Synthetic")))
-        seedRaw(mixedKey, mixedPage())
+        val nativePage = page(CatalogItem("anilist", "2", "Synthetic"))
+        val mixed = mixedPage()
+        store.put(nativeKey, nativePage, 10, 100, 100)
+        store.put(mixedKey, mixed, 10, 100, 100)
 
         (rawPayload(nativeKey) != null) shouldBe true
         (rawPayload(mixedKey) != null) shouldBe true
-        store.get(nativeKey, 11) shouldBe CatalogCacheLookup.Miss
-        store.get(mixedKey, 11) shouldBe CatalogCacheLookup.Miss
-        rawPayload(nativeKey) shouldBe null
-        rawPayload(mixedKey) shouldBe null
+        (store.get(nativeKey, 11) as CatalogCacheLookup.Hit).page shouldBe nativePage
+        (store.get(mixedKey, 11) as CatalogCacheLookup.Hit).page shouldBe mixed
     }
 
     @Test
-    fun legacyAniListAndMixedRowsArePurgedGloballyOnFirstCacheAccess() = runBlocking<Unit> {
+    fun `legacy native and mixed rows remain readable on access`() = runBlocking<Unit> {
+        val nativeKey = key("anilist")
+        val mixedKey = key("mal")
+        val nativePage = page(CatalogItem("anilist", "2", "Synthetic"))
+        val mixed = mixedPage()
+        seedRaw(nativeKey, nativePage)
+        seedRaw(mixedKey, mixed)
+
+        (store.get(nativeKey, 11) as CatalogCacheLookup.Hit).page shouldBe nativePage
+        (store.get(mixedKey, 11) as CatalogCacheLookup.Hit).page shouldBe mixed
+        (rawPayload(nativeKey) != null) shouldBe true
+        (rawPayload(mixedKey) != null) shouldBe true
+    }
+
+    @Test
+    fun `first cache access preserves AniList and independent provider rows`() = runBlocking<Unit> {
         val nativeKey = key("anilist")
         val mixedKey = key("mal")
         val cleanKey = key("kitsu")
-        seedRaw(nativeKey, page(CatalogItem("anilist", "2", "Synthetic")))
-        seedRaw(mixedKey, mixedPage())
+        val nativePage = page(CatalogItem("anilist", "2", "Synthetic"))
+        val mixed = mixedPage()
+        seedRaw(nativeKey, nativePage)
+        seedRaw(mixedKey, mixed)
         seedRaw(cleanKey, page(CatalogItem("kitsu", "3", "Independent title")))
 
         (store.get(cleanKey, 11) is CatalogCacheLookup.Hit) shouldBe true
 
-        rawPayload(nativeKey) shouldBe null
-        rawPayload(mixedKey) shouldBe null
+        (store.get(nativeKey, 11) as CatalogCacheLookup.Hit).page shouldBe nativePage
+        (store.get(mixedKey, 11) as CatalogCacheLookup.Hit).page shouldBe mixed
+        (rawPayload(nativeKey) != null) shouldBe true
+        (rawPayload(mixedKey) != null) shouldBe true
         (rawPayload(cleanKey) != null) shouldBe true
     }
 
     @Test
-    fun `independent mapping and memory result remain usable without retaining mixed content`() = runBlocking<Unit> {
+    fun `independent mappings and AniList metadata both persist without losing provenance`() = runBlocking<Unit> {
         val key = key("mal")
         val independent = page(
             CatalogItem(
@@ -134,7 +140,8 @@ class PersistentCatalogCacheStoreRetentionTest {
 
         val mixed = mixedPage()
         store.put(key, mixed, 12, 100, 100)
-        rawPayload(key) shouldBe null
+        (rawPayload(key) != null) shouldBe true
+        (store.get(key, 13) as CatalogCacheLookup.Hit).page shouldBe mixed
         mixed.items.single().titleEvidence.single().provider shouldBe "anilist"
     }
 
