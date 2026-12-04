@@ -1982,6 +1982,15 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         options.forEachIndexed { index, option ->
             assertEquals("Preset ${radii[index]} dp must be a button", Role.Button, option.role)
             assertTrue("Preset ${radii[index]} dp must be clickable", option.hasClickAction)
+            val labelNode = nodes.single { node ->
+                node.tag != option.tag &&
+                    labels[index] in node.text &&
+                    rectContains(option.layoutBounds, node.layoutBounds)
+            }
+            assertTrue(
+                "Preset ${radii[index]} dp label must retain 24.5 dp of width on $theme viewport",
+                labelNode.layoutBounds.width / density >= 24.5f,
+            )
             assertTrue(
                 "Preset ${radii[index]} dp must retain a 48 dp touch target",
                 option.layoutBounds.height / density >= 47.5f,
