@@ -269,6 +269,7 @@ private fun WorkCardRadiusPreference(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("appearance_work_card_radius_$radius"),
+                    horizontalContentPadding = 8.dp,
                 )
             }
         }
