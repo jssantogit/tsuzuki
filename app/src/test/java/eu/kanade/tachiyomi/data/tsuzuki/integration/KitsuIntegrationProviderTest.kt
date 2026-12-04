@@ -5,6 +5,10 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailure
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorFailureKind
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorResponse
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaCredits
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaTitles
+import eu.kanade.tachiyomi.data.track.kitsu.requireExactKitsuPublicCreatorWork
+import eu.kanade.tachiyomi.data.track.kitsu.shouldRetryKitsuPublicCreatorFailure
+import eu.kanade.tachiyomi.data.track.kitsu.shouldRetryKitsuPublicCreatorHttpStatus
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffConnection
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
@@ -334,6 +338,55 @@ class KitsuIntegrationProviderTest {
         query.contains("findMangaById(id: " + idVariable + ")") shouldBe true
         query.contains("query Credits(1762: ID!)") shouldBe false
         query.contains("findMangaById(id: 1762)") shouldBe false
+    }
+
+    @Test
+    fun kitsuPublicCreatorExactWorkRequiresMatchingMangaTitleAndId() {
+        val staff = KitsuPublicStaffConnection(
+            nodes = listOf(
+                KitsuMangaStaff("Story", KitsuMangaStaffPerson("Mamare Touno")),
+                KitsuMangaStaff("Art", KitsuMangaStaffPerson("Kazuhiro Hara")),
+            ),
+            pageInfo = KitsuPublicStaffPageInfo(false),
+        )
+        val valid = KitsuPublicMangaCredits(
+            id = "1762",
+            subtype = "MANGA",
+            staff = staff,
+            titles = KitsuPublicMangaTitles("Log Horizon"),
+        )
+        requireExactKitsuPublicCreatorWork("1762", "Log Horizon", valid) shouldBe valid
+        requireExactKitsuPublicCreatorWork("1762", "log horizon", valid) shouldBe valid
+
+        val invalid = listOf(
+            valid.copy(id = "1763"),
+            valid.copy(subtype = "NOVEL"),
+            valid.copy(titles = null),
+            valid.copy(titles = KitsuPublicMangaTitles("Different Work")),
+        )
+        for (credits in invalid) {
+            val failure = runCatching {
+                requireExactKitsuPublicCreatorWork("1762", "Log Horizon", credits)
+            }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.INCOMPLETE
+        }
+    }
+
+    @Test
+    fun kitsuPublicCreatorRetryPolicyRetriesOnlyTransientFailures() {
+        shouldRetryKitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE) shouldBe true
+        listOf(
+            KitsuPublicCreatorFailureKind.ACCESS_STOP,
+            KitsuPublicCreatorFailureKind.RATE_LIMITED,
+            KitsuPublicCreatorFailureKind.INCOMPLETE,
+            KitsuPublicCreatorFailureKind.FAILED,
+        ).forEach { kind ->
+            shouldRetryKitsuPublicCreatorFailure(kind) shouldBe false
+        }
+        shouldRetryKitsuPublicCreatorHttpStatus(503) shouldBe true
+        shouldRetryKitsuPublicCreatorHttpStatus(429) shouldBe false
+        shouldRetryKitsuPublicCreatorHttpStatus(403) shouldBe false
+        shouldRetryKitsuPublicCreatorHttpStatus(404) shouldBe false
     }
 
     @Test
