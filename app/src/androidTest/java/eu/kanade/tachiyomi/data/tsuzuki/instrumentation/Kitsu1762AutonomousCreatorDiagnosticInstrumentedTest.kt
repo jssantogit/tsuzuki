@@ -11,13 +11,13 @@ import eu.kanade.tachiyomi.data.track.kitsu.requireExactKitsuPublicCreatorWork
 import eu.kanade.tachiyomi.data.track.kitsu.shouldRetryKitsuPublicCreatorFailure
 import eu.kanade.tachiyomi.data.track.kitsu.shouldRetryKitsuPublicCreatorHttpStatus
 import eu.kanade.tachiyomi.network.HttpException
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
 
 @RunWith(AndroidJUnit4::class)
 class Kitsu1762AutonomousCreatorDiagnosticInstrumentedTest {
