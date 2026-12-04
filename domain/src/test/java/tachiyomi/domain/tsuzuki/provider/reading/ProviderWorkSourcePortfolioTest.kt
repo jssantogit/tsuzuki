@@ -804,7 +804,10 @@ class ProviderWorkSourcePortfolioTest {
             ProviderWorkSourcePortfolio.trustedCandidates(
                 mangaAll,
                 language,
-                listOf(verified.copy(externalWorkId = "mangadot:317"), original.copy(externalWorkId = "mangafire:kx1p6")),
+                listOf(
+                    verified.copy(externalWorkId = "mangadot:317"),
+                    original.copy(externalWorkId = "mangafire:kx1p6"),
+                ),
             ) shouldBe emptyList()
         }
         ProviderWorkSourcePortfolio.trustedCandidates(
