@@ -44,11 +44,5 @@ data class ResolvedMetadata(
     val externalIds: Map<IntegrationId, String> = emptyMap(),
 )
 
-// An independently verified external ID is not itself a provider-supplied metadata field.
-fun ResolvedMetadata.allowsPersistentSnapshot(): Boolean =
-    listOfNotNull(
-        title, synopsis, artworkUrl, status, format, editorialChapterCount, rating,
-        ratingDetails, authors, artists, genres, tags, startDate, endDate, editorialVolumeCount,
-    ).none { it.providerId.value.equals("anilist", ignoreCase = true) } &&
-        ratings.none { it.providerId.value.equals("anilist", ignoreCase = true) } &&
-        tsuzukiRating?.sources.orEmpty().none { it.providerId.equals("anilist", ignoreCase = true) }
+// Private metadata snapshots may retain provider-attributed fields from enabled catalog sources.
+fun ResolvedMetadata.allowsPersistentSnapshot(): Boolean = true
