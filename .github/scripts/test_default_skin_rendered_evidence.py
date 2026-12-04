@@ -119,13 +119,32 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
             }
             (self.renders / f"{png_path.stem}.json").write_text(json.dumps(metadata), encoding="utf-8")
         for name in REQUIRED_CSVS:
-            if name == "appearance-measurements.csv":
-                content = (
-                    "preview,ratio,visible-bounds,unclipped-bounds,viewport-clipped,role,selected,click,accessible-name\n"
-                    "appearance_theme_preview_tealturquoise,2.5,0;0;2;1,0;0;2;1,false,RadioButton,false,true,Teal Turquoise\n"
-                )
+            if name in {"appearance-measurements.csv", "appearance-narrow-measurements.csv"}:
+                theme = "narrow" if name == "appearance-narrow-measurements.csv" else None
+                section_bounds = "0;0;70;120"
+                viewport_bounds = "0;0;80;200" if theme == "narrow" else "0;0;200;200"
+                rows = [
+                    "theme,component,tag,role,selected,click,accessible-name,visible-bounds,layout-bounds,"
+                    "section-bounds,viewport-bounds,density,viewport-clipped"
+                ]
+                for current_theme in ({"narrow"} if theme else {"light", "dark"}):
+                    preview_bounds = "10;10;30;50"
+                    rows.append(
+                        f"{current_theme},preview,appearance_work_card_radius_preview,,,,,"
+                        f"{preview_bounds},{preview_bounds},{section_bounds},{viewport_bounds},1.0,false"
+                    )
+                    for index, radius in enumerate((0, 4, 8, 12, 16)):
+                        left = index * 11
+                        bounds = f"{left};60;{left + 10};108"
+                        selected = str(radius == 12).lower()
+                        rows.append(
+                            f"{current_theme},preset:{radius},appearance_work_card_radius_{radius},"
+                            f"Button,{selected},true,{radius} dp,{bounds},{bounds},"
+                            f"{section_bounds},{viewport_bounds},1.0,false"
+                        )
+                content = "\\n".join(rows) + "\\n"
             else:
-                content = "fixture,bounds\nsample,0;0;1;1\n"
+                content = "fixture,bounds\\nsample,0;0;1;1\\n"
             (self.renders / name).write_text(content, encoding="utf-8")
 
     def test_complete_non_skipped_instrumentation_and_render_evidence_passes(self) -> None:
@@ -135,6 +154,19 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
 
         self.assertEqual(len(REQUIRED_TESTS), result["tests"])
         self.assertEqual(len(REQUIRED_PNGS), result["pngs"])
+
+    def test_radius_measurements_reject_a_truncated_narrow_preset_label(self) -> None:
+        self.write_evidence()
+        path = self.renders / "appearance-narrow-measurements.csv"
+        rows = path.read_text(encoding="utf-8").splitlines()
+        rows = [
+            row.replace(",16 dp,", ",16...,") if ",preset:16," in row else row
+            for row in rows
+        ]
+        path.write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+
+        with self.assertRaises(EvidenceError):
+            verify(self.junit, self.renders)
 
     def test_zero_test_report_is_rejected(self) -> None:
         (self.junit / "TEST-empty.xml").write_text("<testsuite tests='0' />", encoding="utf-8")
