@@ -91,8 +91,7 @@ class GetConfiguredHomeSections(
             store.observeFolders(collectionId),
             store.observeLists(folderId),
         ) { collections, folders, lists ->
-            val collection = collections.firstOrNull { it.id == collectionId && it.origin == CollectionOrigin.USER }
-                ?: return@combine null
+            val collection = collections.firstOrNull { it.id == collectionId } ?: return@combine null
             val folder = folders.firstOrNull { it.id == folderId }
                 ?: return@combine null
 

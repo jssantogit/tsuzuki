@@ -3,4 +3,7 @@
     <string name="tsuzuki_home_read">Ler</string>
     <string name="tsuzuki_home_details">Detalhes</string>
     <string name="tsuzuki_home_folder_card_size">Tamanho dos cards de pastas na Home</string>
+    <string name="tsuzuki_home_folder_card_compact">Compacto</string>
+    <string name="tsuzuki_home_folder_card_medium">Médio</string>
+    <string name="tsuzuki_home_folder_card_large">Grande</string>
 </resources>

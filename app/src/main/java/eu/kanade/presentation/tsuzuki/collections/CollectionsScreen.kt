@@ -70,7 +70,10 @@ sealed interface CollectionBrowseEditorTarget {
     val collectionId: String
 
     data class EditCollection(override val collectionId: String) : CollectionBrowseEditorTarget
-    data class CreateFolder(override val collectionId: String) : CollectionBrowseEditorTarget
+    data class CreateFolder(
+        override val collectionId: String,
+        val parentFolderId: String? = null,
+    ) : CollectionBrowseEditorTarget
     data class EditFolder(
         override val collectionId: String,
         val folderId: String,
@@ -115,7 +118,8 @@ fun CollectionsScreen(
         directGraph?.let { graph ->
             when (directEditor) {
                 is CollectionBrowseEditorTarget.EditCollection -> EditorDialog.RenameCollection(graph.collection)
-                is CollectionBrowseEditorTarget.CreateFolder -> EditorDialog.CreateFolder(graph.collection.id, null)
+                is CollectionBrowseEditorTarget.CreateFolder ->
+                    EditorDialog.CreateFolder(graph.collection.id, directEditor.parentFolderId)
                 is CollectionBrowseEditorTarget.EditFolder ->
                     graph.folders
                         .firstOrNull { it.folder.id == directEditor.folderId }

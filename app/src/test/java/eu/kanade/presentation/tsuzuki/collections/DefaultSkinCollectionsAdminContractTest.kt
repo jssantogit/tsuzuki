@@ -245,6 +245,9 @@ class DefaultSkinCollectionsAdminContractTest {
         home shouldContain "CollectionTileFormat.POSTER -> 0.675f"
         home shouldContain "collectionPosterWidth.collectAsState()"
         home shouldNotContain "HOME_FOLDER_TILE_HEIGHT"
+        val editor = readAppSource("collections/CollectionEditorScreens.kt")
+        editor shouldContain "MR.strings.tsuzuki_collection_show_all_tab"
+        editor shouldContain "checked = showAllTab"
         home shouldNotContain "collectionCover"
     }
 

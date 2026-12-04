@@ -61,7 +61,9 @@ class CollectionBrowseScreen(
             FolderBrowseContent(
                 collectionId = collectionId,
                 folderId = initialFolderId,
-                onCreateFolder = { adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId) },
+                onCreateFolder = {
+                    adminTarget = CollectionBrowseEditorTarget.CreateFolder(collectionId, parentFolderId = initialFolderId)
+                },
                 onEditFolder = {
                     adminTarget = CollectionBrowseEditorTarget.EditFolder(collectionId, initialFolderId)
                 },

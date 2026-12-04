@@ -137,7 +137,11 @@ object SettingsAppearanceScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.collectionPosterWidth,
-                    entries = listOf(126, 144, 168).associateWith { "$it dp" },
+                    entries = linkedMapOf(
+                        126 to stringResource(MR.strings.tsuzuki_home_folder_card_compact),
+                        144 to stringResource(MR.strings.tsuzuki_home_folder_card_medium),
+                        168 to stringResource(MR.strings.tsuzuki_home_folder_card_large),
+                    ),
                     title = stringResource(MR.strings.tsuzuki_home_folder_card_size),
                 ),
                 Preference.PreferenceItem.SwitchPreference(

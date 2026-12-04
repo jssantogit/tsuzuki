@@ -94,6 +94,7 @@ class CollectionBrowseScreenModelTest {
                     childFolders = emptyList(),
                     lists = listOf(disabled, first, second),
                     displayMode = CollectionDisplayMode.TABS,
+                    showAllTab = false,
                 ),
             )
 
@@ -138,6 +139,7 @@ class CollectionBrowseScreenModelTest {
                     childFolders = emptyList(),
                     lists = listOf(first, second),
                     displayMode = CollectionDisplayMode.TABS,
+                    showAllTab = false,
                 ),
             )
 
@@ -322,7 +324,7 @@ class CollectionBrowseScreenModelTest {
     fun `all tab interleaves sources with separate cursors and no title-only deduplication`() = runTest(dispatcher) {
         val first = list("first", true, 0)
         val second = list("second", true, 1)
-        val (model, executor) = folderModel(listOf(first, second))
+        val (model, executor) = folderModel(listOf(first, second), showAllTab = true)
         val cursor = ResidualPageCursor(rawOffset = 20)
         coEvery { executor.execute(any()) } coAnswers {
             val request = firstArg<ExecuteCollectionListRequest>()
@@ -337,8 +339,6 @@ class CollectionBrowseScreenModelTest {
         }
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
-        model.selectAll()
-        advanceUntilIdle()
         val firstPage = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
         firstPage.selectedAll shouldBe true
         firstPage.content.shouldBeInstanceOf<FolderCatalogContent.Content>().items.map(CatalogItem::providerId) shouldBe
@@ -351,6 +351,38 @@ class CollectionBrowseScreenModelTest {
         lastPage.hasMore shouldBe false
         coVerify(exactly = 1) { executor.execute(match { it.listId == "second" }) }
         coVerify(exactly = 1) { executor.execute(match { it.listId == "first" && it.cursor == cursor }) }
+    }
+
+    @Test
+    fun `all tab retries only failing source and keeps successful data`() = runTest(dispatcher) {
+        val first = list("first", true, 0)
+        val second = list("second", true, 1)
+        val (model, executor) = folderModel(listOf(first, second), showAllTab = true)
+        var secondAttempts = 0
+        coEvery { executor.execute(any()) } coAnswers {
+            val request = firstArg<ExecuteCollectionListRequest>()
+            if (request.listId == first.id) {
+                ExecuteCollectionListResult.Page(first, LogicalCatalogPage(listOf(item("one")), null))
+            } else if (++secondAttempts == 1) {
+                ExecuteCollectionListResult.ProviderFailure(IllegalStateException("temporary"))
+            } else {
+                ExecuteCollectionListResult.Page(second, LogicalCatalogPage(listOf(item("two")), null))
+            }
+        }
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        val partial = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        partial.items.map(CatalogItem::providerId) shouldBe listOf("one")
+        partial.pageLoadFailed shouldBe true
+        model.retry()
+        advanceUntilIdle()
+        val recovered = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        recovered.items.map(CatalogItem::providerId) shouldBe listOf("one", "two")
+        recovered.pageLoadFailed shouldBe false
+        coVerify(exactly = 1) { executor.execute(match { it.listId == "first" }) }
+        secondAttempts shouldBe 2
     }
 
     @Test
@@ -521,10 +553,19 @@ class CollectionBrowseScreenModelTest {
     private fun folderModel(
         lists: List<CollectionList>,
         mode: CollectionDisplayMode = CollectionDisplayMode.TABS,
+        showAllTab: Boolean = false,
     ): Pair<FolderCatalogScreenModel, ExecuteCollectionList> {
         val interactor = mockk<GetConfiguredHomeSections>()
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-1", "Folder", emptyList(), lists, mode),
+            HomeFolderBrowse(
+                "collection-1",
+                "folder-1",
+                "Folder",
+                emptyList(),
+                lists,
+                displayMode = mode,
+                showAllTab = showAllTab,
+            ),
         )
         val executor = mockk<ExecuteCollectionList>()
         coEvery { executor.execute(any()) } answers {

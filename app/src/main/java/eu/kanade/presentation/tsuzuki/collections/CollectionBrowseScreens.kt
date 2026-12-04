@@ -89,6 +89,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import java.io.File
 
 @Composable
 fun CollectionBrowseScreen(
@@ -164,13 +165,16 @@ private fun FolderRowsContent(
 ) {
     val enabledLists = folder.lists.filter { it.enabled && it.deletedAt == null }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    val artwork = rememberCollectionArtworkFile(folder.coverAssetId)
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item(key = "folder_artwork") {
-            FolderArtworkHeader(folder.coverAssetId)
+        if (artwork != null) {
+            item(key = "folder_artwork") {
+                FolderArtworkHeader(artwork, Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal))
+            }
         }
         if (folder.childFolders.isNotEmpty()) {
             item(key = "child_folders") {
@@ -202,12 +206,10 @@ private fun FolderRowsContent(
 }
 
 @Composable
-private fun FolderArtworkHeader(assetId: String?) {
-    val coverFile = rememberCollectionArtworkFile(assetId) ?: return
+private fun FolderArtworkHeader(coverFile: File, modifier: Modifier = Modifier) {
     CollectionArtworkImage(
         coverFile,
-        Modifier.fillMaxWidth()
-            .padding(horizontal = DefaultSkinSpacing.PageHorizontal)
+        modifier.fillMaxWidth()
             .height(176.dp)
             .clip(DefaultSkinShape.Card),
     )
@@ -431,6 +433,10 @@ private fun FolderCatalogReady(
     val enabledLists = state.folder.lists.filter { it.enabled && it.deletedAt == null }
         .sortedWith(compareBy({ it.sortOrder }, { it.id }))
     val gridState = rememberLazyGridState()
+    val artwork = rememberCollectionArtworkFile(state.folder.coverAssetId)
+    LaunchedEffect(state.folder.folderId, state.selectedListId, state.selectedAll) {
+        gridState.scrollToItem(0)
+    }
     val page = state.content as? FolderCatalogContent.Content
     val visibleItems = page?.items.orEmpty().filter { filters.matches(it, query) }
     LaunchedEffect(state.folder.folderId, state.selectedListId, state.selectedAll, page, filters, query) {
@@ -455,9 +461,9 @@ private fun FolderCatalogReady(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!direct && state.folder.coverAssetId != null) {
+            if (!direct && artwork != null) {
                 item(key = "folder_artwork", span = { GridItemSpan(maxLineSpan) }) {
-                    FolderArtworkHeader(state.folder.coverAssetId)
+                    FolderArtworkHeader(artwork)
                 }
             }
             if (showSearch) {
@@ -558,7 +564,7 @@ private fun FolderCatalogReady(
                     }
                 }
                 is FolderCatalogContent.Content -> {
-                    if (visibleItems.isEmpty()) {
+                    if (visibleItems.isEmpty() && !content.isLoadingMore && !content.pageLoadFailed) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             val filtered = filters.active || query.isNotBlank()
                             Column(
