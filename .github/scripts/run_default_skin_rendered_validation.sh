@@ -9,6 +9,13 @@ mkdir -p "$renders_dir" "$junit_dir"
 rm -f "$results_dir/run-info.txt" "$results_dir/verification.txt"
 rm -rf app/build/outputs/androidTest-results/connected/debug
 
+# Exercise the fail-closed verifier contract before provisioning or using the emulator.
+if ! python3 .github/scripts/test_default_skin_rendered_evidence.py; then
+  printf 'RESULT=VALIDATION_FAILURE\\nREASON=RENDERED_EVIDENCE_CONTRACT_TESTS_FAILED\\n' > "$results_dir/run-info.txt"
+  echo '::error::Rendered evidence verifier contract tests failed'
+  exit 1
+fi
+
 # Require exactly one emulator, never fall through to an attached personal device.
 mapfile -t online_serials < <(adb devices | awk '$2 == "device" { print $1 }')
 if (( ${#online_serials[@]} != 1 )) || [[ ! "${online_serials[0]:-}" =~ ^emulator-[0-9]+$ ]]; then
