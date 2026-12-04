@@ -1,11 +1,28 @@
-package eu.kanade.presentation.more.settings.screen
-
 import android.app.Activity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -14,6 +31,10 @@ import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.datetime.TimeZone
@@ -24,7 +45,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.time.Clock
-
 object SettingsAppearanceScreen : SearchableSettings {
 
     @ReadOnlyComposable
@@ -167,28 +187,94 @@ object SettingsAppearanceScreen : SearchableSettings {
                     ),
                     title = stringResource(MR.strings.tsuzuki_home_folder_card_size),
                 ),
+                Preference.PreferenceItem.CustomPreference(
+                    title = stringResource(MR.strings.tsuzuki_appearance_card_radius),
+                    content = {
+                        WorkCardRadiusPreference(
+                            value = workCardCornerRadius,
+                            onValueChange = { uiPreferences.workCardCornerRadius.set(it) },
+                        )
+                    },
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.catalogLandscapeMode,
                     title = stringResource(MR.strings.tsuzuki_appearance_catalog_landscape_mode),
                     subtitle = stringResource(MR.strings.tsuzuki_appearance_catalog_landscape_mode_summary),
                     testTag = "appearance_catalog_landscape_mode",
                 ),
-                Preference.PreferenceItem.SliderPreference(
-                    value = workCardCornerRadius,
-                    title = stringResource(MR.strings.tsuzuki_appearance_card_radius),
-                    subtitle = stringResource(MR.strings.tsuzuki_appearance_card_radius_summary),
-                    valueString = stringResource(
-                        MR.strings.tsuzuki_appearance_card_radius_value,
-                        workCardCornerRadius,
-                    ),
-                    valueRange = 0..16 step 4,
-                    steps = 3,
-                    onValueChanged = { uiPreferences.workCardCornerRadius.set(it) },
-                ),
             ),
         )
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WorkCardRadiusPreference(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val shape = DefaultSkinShape.WorkCard
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("appearance_work_card_radius"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 56.dp, height = 84.dp)
+                    .clip(shape)
+                    .background(colors.surfaceMuted)
+                    .border(1.dp, colors.outline, shape)
+                    .testTag("appearance_work_card_radius_preview"),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(MR.strings.tsuzuki_appearance_card_radius),
+                    color = colors.foreground,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = stringResource(MR.strings.tsuzuki_appearance_card_radius_value, value),
+                    modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                    color = colors.foreground,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+        Text(
+            text = stringResource(MR.strings.tsuzuki_appearance_card_radius_summary),
+            color = colors.secondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            workCardRadiusPresets.forEach { radius ->
+                DefaultSkinChoiceChip(
+                    text = stringResource(MR.strings.tsuzuki_appearance_card_radius_value, radius),
+                    selected = value == radius,
+                    onClick = { onValueChange(radius) },
+                    modifier = Modifier.testTag("appearance_work_card_radius_$radius"),
+                )
+            }
+        }
+    }
+}
+
+private val workCardRadiusPresets = listOf(0, 4, 8, 12, 16)
 
 private val DateFormats = listOf(
     "", // Default
