@@ -106,7 +106,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val preference = activity.appGraph.uiPreferences.workCardCornerRadius
         val previous = preference.get()
         try {
-            for (radius in listOf(0, 16)) {
+            for (radius in listOf(0, 4, 8, 12, 16)) {
                 instrumentation.runOnMainSync {
                     preference.set(radius)
                     activity.setValidationContent(sceneId = "global-work-card-radius-$radius") {
@@ -122,6 +122,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                                     Modifier.testTag("default-skin-card-radius"),
                                 )
                                 Text(
+                                    (DefaultSkinShape.Control == RoundedCornerShape(14.dp)).toString(),
+                                    Modifier.testTag("default-skin-control-radius"),
+                                )
+                                Text(
                                     (CardDefaults.shape == MaterialTheme.shapes.medium).toString(),
                                     Modifier.testTag("material-card-radius"),
                                 )
@@ -132,10 +136,12 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val nodes = awaitSemantics(activity) { snapshot ->
                     snapshot.any { it.tag == "work-card-radius" && it.text == listOf("true") } &&
                         snapshot.any { it.tag == "default-skin-card-radius" && it.text == listOf("true") } &&
+                        snapshot.any { it.tag == "default-skin-control-radius" && it.text == listOf("true") } &&
                         snapshot.any { it.tag == "material-card-radius" && it.text == listOf("true") }
                 }
                 assertEquals(listOf("true"), nodes.singleNode("work-card-radius").text)
                 assertEquals(listOf("true"), nodes.singleNode("default-skin-card-radius").text)
+                assertEquals(listOf("true"), nodes.singleNode("default-skin-control-radius").text)
                 assertEquals(listOf("true"), nodes.singleNode("material-card-radius").text)
             }
         } finally {
@@ -272,10 +278,15 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             if (fixture.name == "wide") {
                 val leftMarker = AndroidColor.rgb(246, 49, 166)
                 val rightMarker = AndroidColor.rgb(25, 221, 242)
+                val centeredCropBackground = AndroidColor.rgb(246, 207, 218)
                 assertEquals(
-                    "Fit must preserve the complete source's left and right markers",
-                    listOf(leftMarker, rightMarker),
+                    "Crop must keep the centered poster region and exclude both side marker bands",
+                    listOf(centeredCropBackground, centeredCropBackground),
                     markerPixels.values.map { it.color },
+                )
+                assertTrue(
+                    "The cropped poster must not expose either discarded side marker",
+                    markerPixels.values.none { it.color == leftMarker || it.color == rightMarker },
                 )
             }
             measurements += listOf(
@@ -547,6 +558,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val preferences = activity.appGraph.uiPreferences
         val previousThemeMode = preferences.themeMode.get()
         val previousAmoled = preferences.themeDarkAmoled.get()
+        val previousRadius = preferences.workCardCornerRadius.get()
         val modeLabels = mapOf(
             ThemeMode.SYSTEM to activity.stringResource(MR.strings.theme_system),
             ThemeMode.LIGHT to activity.stringResource(MR.strings.theme_light),
@@ -555,6 +567,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val themeModeTitle = activity.stringResource(MR.strings.tsuzuki_theme_mode_title)
         val radiusLabel = activity.stringResource(MR.strings.tsuzuki_appearance_card_radius)
         try {
+            preferences.workCardCornerRadius.set(12)
             preferences.themeDarkAmoled.set(true)
             instrumentation.runOnMainSync {
                 activity.setValidationContent(sceneId = "appearance-theme-mode-system") {
@@ -631,6 +644,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             listOf(false, true).forEach { dark ->
                 val sceneId = "appearance-catalog-${if (dark) "dark" else "light"}"
                 instrumentation.runOnMainSync {
+                    preferences.workCardCornerRadius.set(12)
                     activity.setValidationContent(sceneId = sceneId, dark = dark) {
                         Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
                             SettingsAppearanceScreen.Content()
@@ -675,17 +689,30 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val centerX = location[0] + activity.composeView.width / 2
                 UiDevice.getInstance(instrumentation).swipe(
                     centerX,
-                    location[1] + (activity.composeView.height * 0.84f).toInt(),
+                    location[1] + (activity.composeView.height * 0.90f).toInt(),
                     centerX,
-                    location[1] + (activity.composeView.height * 0.26f).toInt(),
-                    12,
+                    location[1] + (activity.composeView.height * 0.10f).toInt(),
+                    16,
                 )
                 val catalogNodes = awaitSemantics(activity) { snapshot ->
                     snapshot.any { it.tag == "appearance_catalog_landscape_mode" } &&
+                        snapshot.any { it.tag == "appearance_work_card_radius" } &&
                         snapshot.any { radiusLabel in it.text }
                 }
-                val radiusNode = catalogNodes.single { radiusLabel in it.text }
-                assertTrue("Global card radius control must have measured bounds", radiusNode.layoutBounds.height > 0f)
+                val radiusNode = catalogNodes.singleNode("appearance_work_card_radius")
+                val radiusPreview = catalogNodes.singleNode("appearance_work_card_radius_preview")
+                val radiusOptions = listOf(0, 4, 8, 12, 16).map { radius ->
+                    catalogNodes.singleNode("appearance_work_card_radius_$radius")
+                }
+                assertTrue("Global work-card radius control must have measured bounds", radiusNode.layoutBounds.height > 0f)
+                assertTrue("Live preview must be measured", radiusPreview.layoutBounds.height > 0f)
+                assertEquals("All five Nuvio radius presets must be exposed", 5, radiusOptions.size)
+                assertTrue("Every radius preset must be selectable", radiusOptions.all { it.role == Role.Button && it.hasClickAction })
+                assertEquals("Exactly one radius preset must be selected", 1, radiusOptions.count { it.selected == true })
+                assertTrue(
+                    "Default radius must match Nuvio's 12 dp preset",
+                    catalogNodes.textWithin(radiusOptions.single { it.selected == true }).contains("12 dp"),
+                )
                 captureRenderedState(
                     activity = activity,
                     destination = File(
@@ -695,8 +722,17 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     expectedTheme = if (dark) "dark" else "light",
                     fixtureId = "appearance-catalog",
                     expectedSceneId = sceneId,
-                    targetTag = "appearance_catalog_landscape_mode",
-                    identityTags = listOf("appearance_catalog_landscape_mode"),
+                    targetTag = "appearance_work_card_radius",
+                    identityTags = listOf(
+                        "appearance_catalog_landscape_mode",
+                        "appearance_work_card_radius",
+                        "appearance_work_card_radius_preview",
+                        "appearance_work_card_radius_0",
+                        "appearance_work_card_radius_4",
+                        "appearance_work_card_radius_8",
+                        "appearance_work_card_radius_12",
+                        "appearance_work_card_radius_16",
+                    ),
                     requiredSemanticText = radiusLabel,
                 )
             }
@@ -704,6 +740,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             instrumentation.runOnMainSync {
                 preferences.themeMode.set(previousThemeMode)
                 preferences.themeDarkAmoled.set(previousAmoled)
+                preferences.workCardCornerRadius.set(previousRadius)
             }
         }
     }
