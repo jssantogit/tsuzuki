@@ -417,7 +417,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
-    fun `native and mixed ephemeral catalog items fail before any canonical writes`() = runTest {
+    fun `AniList identity still requires independent canonical reading identity while mixed metadata persists`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val names = FakeTitleNameObservationRepository()
         val formats = FakeTitleFormatObservationRepository()
@@ -434,17 +434,23 @@ class MaterializeCanonicalTitleFromCatalogTest {
             provider = "mal",
             providerId = "1",
             title = "Independent title",
+            chapterCount = 42,
             identityEvidence = listOf(CatalogIdentityEvidence("anilist", "3", "mal", "1")),
         )
 
-        listOf(item, mixed).forEach { affected ->
-            (runCatching { interactor.execute(affected) }.exceptionOrNull() is IllegalArgumentException) shouldBe true
-        }
+        (runCatching { interactor.execute(item) }.exceptionOrNull() is IllegalArgumentException) shouldBe true
         repository.titles.size shouldBe 0
         repository.identities shouldBe emptyList()
+
+        val result = interactor.execute(mixed)
+
+        result.displayTitle shouldBe "Independent title"
+        repository.identities.map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("mal" to "1", "anilist" to "3")
+        counts.values.single().provider shouldBe "mal"
+        counts.values.single().chapterCount shouldBe 42
         names.values shouldBe emptyList()
         formats.values shouldBe emptyList()
-        counts.values shouldBe emptyList()
     }
 
     private class FakeTitleNameObservationRepository : TitleNameObservationRepository {
