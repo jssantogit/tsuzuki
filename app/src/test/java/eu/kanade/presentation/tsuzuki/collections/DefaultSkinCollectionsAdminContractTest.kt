@@ -174,6 +174,7 @@ class DefaultSkinCollectionsAdminContractTest {
         collectionEditor shouldContain "CollectionSettingSwitchPill("
         folderEditor shouldContain "CollectionArtworkEditor(artwork)"
         folderEditor shouldContain "CollectionSettingSwitchPill("
+        folderEditor shouldContain "endLabel = stringResource(MR.strings.tsuzuki_collection_tile_title_hide)"
         formatOptions shouldNotContain "Modifier.weight(1f)"
 
         source shouldContain "CollectionsAdminEditorPage("

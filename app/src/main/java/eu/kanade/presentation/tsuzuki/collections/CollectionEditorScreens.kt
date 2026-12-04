@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -621,8 +620,9 @@ internal fun FolderEditorScreen(
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_title))
                     CollectionSettingSwitchPill(
                         startLabel = stringResource(MR.strings.tsuzuki_collection_tile_title_show),
-                        checked = !hideTitle,
-                        onCheckedChange = { hideTitle = !it },
+                        endLabel = stringResource(MR.strings.tsuzuki_collection_tile_title_hide),
+                        checked = hideTitle,
+                        onCheckedChange = { hideTitle = it },
                     )
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_format))
                     Row(horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap)) {
