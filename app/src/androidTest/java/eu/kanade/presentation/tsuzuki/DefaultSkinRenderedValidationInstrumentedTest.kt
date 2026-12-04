@@ -556,26 +556,33 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     }
                 }
             }
-            ThemeMode.entries.forEach { mode ->
+            ThemeMode.entries.forEachIndexed { index, mode ->
                 instrumentation.runOnMainSync {
                     preferences.themeMode.set(mode)
                     activity.markValidationScene("appearance-theme-mode-${mode.name.lowercase()}")
                 }
                 val modeNodes = awaitSemantics(activity) { snapshot ->
                     snapshot.any { it.tag == "appearance_theme_mode" } &&
-                        snapshot.any { modeLabels.getValue(mode) in it.text }
+                        snapshot.any {
+                            it.role == Role.RadioButton && snapshot.textWithin(it).contains(modeLabels.getValue(mode))
+                        }
                 }
                 val modeTag = modeNodes.singleNode("appearance_theme_mode")
-                val modeRow = modeNodes.singleOrNull {
-                    it.tag == "appearance_theme_mode" && it.role == Role.Button
-                } ?: modeNodes.single {
-                    it.role == Role.Button && rectsOverlap(it.layoutBounds, modeTag.layoutBounds)
-                }
-                assertTrue("Theme Mode remains a single-choice control", modeRow.hasClickAction)
                 val modeTitle = modeNodes.single { themeModeTitle in it.text }
                 assertRectContains(modeTag.layoutBounds, modeTitle.layoutBounds)
-                val currentValue = modeNodes.single { modeLabels.getValue(mode) in it.text }
-                assertRectContains(modeTag.layoutBounds, currentValue.layoutBounds)
+                val modeOptions = modeNodes.filter {
+                    it.role == Role.RadioButton &&
+                        modeNodes.textWithin(it).any { text -> text in modeLabels.values }
+                }
+                assertEquals("Theme Mode exposes three segmented options", 3, modeOptions.size)
+                assertEquals("Exactly one Theme Mode is selected", 1, modeOptions.count { it.selected == true })
+                assertTrue("Theme Mode options remain selectable", modeOptions.all { it.hasClickAction })
+                val selectedOption = modeOptions.single { it.selected == true }
+                assertTrue(
+                    "Selected option reflects the displayed Theme Mode",
+                    modeNodes.textWithin(selectedOption).contains(modeLabels.getValue(mode)),
+                )
+                assertRectContains(modeTag.layoutBounds, selectedOption.layoutBounds)
 
                 val amoledTag = modeNodes.singleNode("appearance_amoled")
                 val amoled = modeNodes.singleOrNull {
@@ -584,32 +591,34 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     it.role == Role.Switch && rectsOverlap(it.layoutBounds, amoledTag.layoutBounds)
                 }
                 assertEquals(Role.Switch, amoled.role)
-                assertEquals("AMOLED's stored value survives disabled state", ToggleableState.On, amoled.toggleableState)
+                assertEquals(
+                    "AMOLED's stored value survives disabled state",
+                    ToggleableState.On,
+                    amoled.toggleableState,
+                )
                 assertEquals("AMOLED is disabled only for Light mode", mode != ThemeMode.LIGHT, amoled.enabled)
 
+                val nextMode = ThemeMode.entries[(index + 1) % ThemeMode.entries.size]
+                val nextOption = modeOptions.single {
+                    modeNodes.textWithin(it).contains(modeLabels.getValue(nextMode))
+                }
                 val location = screenLocation(activity)
-                UiDevice.getInstance(instrumentation).click(
-                    location[0] + modeRow.bounds.center.x.toInt(),
-                    location[1] + modeRow.bounds.center.y.toInt(),
-                )
-                val options = awaitSemantics(activity) { snapshot ->
-                    snapshot.count {
-                        it.role == Role.RadioButton && snapshot.textWithin(it).any { text -> text in modeLabels.values }
-                    } == 3
-                }
-                val modeOptions = options.filter {
-                    it.role == Role.RadioButton && options.textWithin(it).any { text -> text in modeLabels.values }
-                }
-                assertEquals("Theme Mode offers System, Light, and Dark", 3, modeOptions.size)
-                assertEquals("Exactly one Theme Mode is selected", 1, modeOptions.count { it.selected == true })
-                assertTrue("Theme Mode options remain selectable", modeOptions.all { it.hasClickAction })
-                val selectedOption = modeOptions.single { it.selected == true }
                 assertTrue(
-                    "Selected option reflects the displayed Theme Mode",
-                    options.textWithin(selectedOption).contains(modeLabels.getValue(mode)),
+                    "Segmented Theme Mode option accepts selection",
+                    UiDevice.getInstance(instrumentation).click(
+                        location[0] + nextOption.bounds.center.x.toInt(),
+                        location[1] + nextOption.bounds.center.y.toInt(),
+                    ),
                 )
-                UiDevice.getInstance(instrumentation).pressBack()
-                awaitSemantics(activity) { snapshot -> snapshot.any { it.tag == "appearance_theme_mode" } }
+                awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == "appearance_theme_mode" } &&
+                        snapshot.any {
+                            it.role == Role.RadioButton &&
+                                it.selected == true &&
+                                snapshot.textWithin(it).contains(modeLabels.getValue(nextMode))
+                        }
+                }
+                assertEquals("Selecting a segment persists its Theme Mode", nextMode, preferences.themeMode.get())
             }
 
             listOf(false, true).forEach { dark ->
