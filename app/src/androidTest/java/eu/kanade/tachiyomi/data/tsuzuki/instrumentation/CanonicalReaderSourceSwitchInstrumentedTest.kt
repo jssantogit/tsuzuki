@@ -2360,8 +2360,8 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
 
         fun launchReader(
             legacyEntry: LegacyReaderEntry? = null,
-            beforeReaderLaunch: (MainActivity) -> Unit = {},
             onMainFocusFailure: () -> Unit = {},
+            beforeReaderLaunch: (MainActivity) -> Unit = {},
         ) {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val context = instrumentation.targetContext
