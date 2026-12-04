@@ -21,6 +21,7 @@ import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.RelatedWorksProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
@@ -53,6 +54,7 @@ class DefaultIntegrationRegistry(
     private val metadataProviders: Set<MetadataProvider> = emptySet(),
     private val chapterEvidenceProviders: Set<ChapterEvidenceProvider> = emptySet(),
     private val ratingsProviders: Set<RatingsProvider> = emptySet(),
+    private val relatedWorksProviders: Set<RelatedWorksProvider> = emptySet(),
     private val trackingProviders: Set<TrackingProvider> = emptySet(),
     private val userListProviders: Set<UserListProvider> = emptySet(),
     private val inventoryProducers: Set<IndependentInventoryProducer> = emptySet(),
@@ -84,27 +86,10 @@ class DefaultIntegrationRegistry(
 
     override fun manifests(): List<IntegrationManifest> = integrationManifests
 
-    override fun configurationFingerprint(): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        settings.value
-            .sortedWith(compareBy({ it.integrationId.value }, IntegrationSettings::updatedAt))
-            .forEach { value ->
-                val token = buildString {
-                    append(value.integrationId.value)
-                    append('\u0000')
-                    append(value.enabled)
-                    append('\u0000')
-                    append(value.updatedAt)
-                    append('\u0000')
-                    append(value.configJson)
-                }.encodeToByteArray()
-                digest.update(token.size.toString().encodeToByteArray())
-                digest.update(':'.code.toByte())
-                digest.update(token)
-                digest.update(';'.code.toByte())
-            }
-        return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte) }
-    }
+    override fun configurationFingerprint(): String = integrationConfigurationFingerprint(
+        settings = settings.value,
+        manifests = integrationManifests,
+    )
 
     override fun isGlobalCapabilityActive(
         integrationId: tachiyomi.domain.tsuzuki.integration.IntegrationId,
@@ -153,9 +138,24 @@ class DefaultIntegrationRegistry(
         capability = IntegrationCapability.RATINGS,
     )
 
+    override fun relatedWorksProviders(): List<RelatedWorksProvider> = allowedProviders(
+        providers = relatedWorksProviders,
+        capability = IntegrationCapability.RELATIONS,
+    )
+
     override fun trackingProviders(): List<TrackingProvider> {
         val enabledIds = enabledIntegrationIds(IntegrationCapability.TRACKING)
-        return trackingProviders.filter { it.integrationId.value in enabledIds }
+        return trackingProviders.filter { provider ->
+            if (provider.integrationId.value !in enabledIds) return@filter false
+            val policy = integrationManifests
+                .firstOrNull { it.integrationId == provider.integrationId }
+                ?.policyFor(IntegrationCapability.TRACKING)
+                ?.policy
+                ?: return@filter false
+            policy == IntegrationPolicy.ALLOWED ||
+                policy == IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION ||
+                policy == IntegrationPolicy.USER_OWNED_DATA
+        }
     }
 
     override fun userListProviders(): List<UserListProvider> = allowedProviders(
@@ -174,6 +174,7 @@ class DefaultIntegrationRegistry(
                 is DiscoveryProvider -> provider.integrationId
                 is MetadataProvider -> provider.integrationId
                 is RatingsProvider -> provider.integrationId
+                is RelatedWorksProvider -> provider.integrationId
                 is UserListProvider -> provider.integrationId
                 else -> return@filter false
             }
@@ -272,7 +273,7 @@ class BuiltinIntegrationProviderRegistry(
             )
             ProviderRegistration(
                 descriptor = descriptor,
-                lifecycleStatus = if (persisted?.enabled == true) {
+                lifecycleStatus = if (enabledCapabilities.isNotEmpty()) {
                     ProviderLifecycleStatus.ENABLED
                 } else {
                     ProviderLifecycleStatus.DISABLED
@@ -379,4 +380,52 @@ class BuiltinIntegrationProviderRegistry(
             ProviderCapabilities.DownloadsManageV1,
         )
     }
+}
+
+/**
+ * Cache fingerprints include capability policy as well as user settings. A policy revocation or
+ * permission hold must invalidate snapshots created under the previous policy.
+ */
+internal fun integrationConfigurationFingerprint(
+    settings: List<IntegrationSettings>,
+    manifests: List<IntegrationManifest>,
+): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+
+    fun update(token: String) {
+        val bytes = token.encodeToByteArray()
+        digest.update(bytes.size.toString().encodeToByteArray())
+        digest.update(':'.code.toByte())
+        digest.update(bytes)
+        digest.update(';'.code.toByte())
+    }
+
+    update("integration-registry-fingerprint-v2")
+    settings
+        .sortedWith(compareBy({ it.integrationId.value }, IntegrationSettings::updatedAt))
+        .forEach { value ->
+            update("setting")
+            update(value.integrationId.value)
+            update(value.enabled.toString())
+            update(value.updatedAt.toString())
+            update(value.configJson)
+        }
+    manifests
+        .sortedBy { it.integrationId.value }
+        .forEach { manifest ->
+            update("manifest")
+            update(manifest.integrationId.value)
+            manifest.capabilities.entries
+                .sortedBy { it.key.name }
+                .forEach { (capability, policy) ->
+                    update("capability")
+                    update(capability.name)
+                    update(policy.policy.name)
+                    update(policy.attribution.orEmpty())
+                    update(policy.notes.orEmpty())
+                }
+            update("end-manifest")
+        }
+
+    return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte) }
 }

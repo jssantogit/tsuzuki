@@ -6,8 +6,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortDirection
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortKey
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
@@ -15,6 +21,8 @@ import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
 import tachiyomi.domain.tsuzuki.collections.query.QueryField
 import tachiyomi.domain.tsuzuki.collections.query.QueryOperator
 import tachiyomi.domain.tsuzuki.collections.query.QueryValue
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 
 class CatalogCacheTest {
 
@@ -174,6 +182,50 @@ class CatalogCacheTest {
 
         second.getOrThrow() shouldBe page
         calls shouldBe 2
+    }
+
+    @Test
+    fun `persistent retention allows native AniList keys including empty pages`() {
+        val aniListKey = key().copy(providerId = "anilist")
+        aniListKey.allowsPersistentPage() shouldBe true
+        aniListKey.allowsPersistentPage(page.copy(items = emptyList())) shouldBe true
+        key().allowsPersistentPage(page) shouldBe true
+    }
+
+    @Test
+    fun `persistent retention preserves AniList evidence hidden in a mixed page`() {
+        val native = page.items.single()
+        val affected = listOf(
+            native.copy(provider = "anilist"),
+            native.copy(titles = mapOf("source:anilist" to "Foreign title")),
+            native.copy(titleEvidence = listOf(CatalogTitleEvidence("anilist", "2", "primary", "Foreign title"))),
+            native.copy(
+                metadataEvidence = listOf(CatalogMetadataEvidence("anilist", "2", CatalogItemFormat.MANGA, "JP")),
+            ),
+            native.copy(tagEvidence = listOf(CatalogTagEvidence("anilist", "2", "3", "Foreign tag", 80))),
+            native.copy(identityEvidence = listOf(CatalogIdentityEvidence("anilist", "2", "fake", "1"))),
+            native.copy(score = CatalogScore("anilist", 70.0)),
+            native.copy(scores = listOf(CatalogScore("anilist", 70.0))),
+            native.copy(tsuzukiRating = TsuzukiRating(7.0, listOf(TsuzukiRatingSource("anilist", 70.0, 100.0)))),
+        )
+        affected.forEach { item ->
+            key().allowsPersistentPage(page.copy(items = listOf(native, item))) shouldBe true
+        }
+    }
+
+    @Test
+    fun `persistent retention still rejects malformed catalog identity`() {
+        val invalid = page.items.single().copy(providerId = "")
+        key().allowsPersistentPage(page.copy(items = listOf(invalid))) shouldBe false
+    }
+
+    @Test
+    fun `independent target crosswalk is preserved with AniList source provenance`() {
+        val native = page.items.single().copy(
+            externalIds = mapOf("anilist" to "2"),
+            identityEvidence = listOf(CatalogIdentityEvidence("fake", "1", "anilist", "2")),
+        )
+        key().allowsPersistentPage(page.copy(items = listOf(native))) shouldBe true
     }
 
     @Test

@@ -242,6 +242,55 @@ class ResolveCanonicalMetadataCachingTest {
         snapshots.batchReadCount shouldBe 0
     }
 
+    @Test
+    fun `AniList metadata persists with source attribution and reported chapter count`() = runTest {
+        val provider = CountingMetadataProvider(providerId = "anilist")
+        val counts = FakeReportedChapterCountRepository()
+        val snapshots = FakeSnapshotRepository()
+        val resolver = resolver(
+            provider = provider,
+            snapshots = snapshots,
+            counts = counts,
+            clock = { 20_000L },
+            scope = backgroundScope,
+        )
+
+        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow().title?.value shouldBe "Live"
+        provider.calls shouldBe 1
+        snapshots.get(TITLE_ID)?.metadata?.title shouldBe
+            ProvenancedMetadata("Live", IntegrationId("anilist"), "k1")
+        snapshots.get(TITLE_ID)?.metadata?.editorialChapterCount?.value shouldBe 42
+        counts.values.single().provider shouldBe "anilist"
+        counts.values.single().chapterCount shouldBe 42
+    }
+
+    @Test
+    fun `matching fingerprint exposes a persisted AniList snapshot with provenance`() = runTest {
+        val provider = CountingMetadataProvider()
+        val metadata = ResolvedMetadata(
+            title = ProvenancedMetadata("Legacy", IntegrationId("anilist"), "2", "AniList"),
+        )
+        val snapshots = FakeSnapshotRepository(
+            CanonicalMetadataSnapshot(
+                canonicalTitleId = TITLE_ID,
+                configurationFingerprint = "cfg",
+                metadata = metadata,
+                refreshedAt = 1_000L,
+            ),
+        )
+        val resolver = resolver(provider, snapshots, clock = { 1_500L }, scope = backgroundScope)
+
+        resolver.cached(TITLE_ID) shouldBe metadata
+        resolver.cached(listOf(TITLE_ID)) shouldBe mapOf(TITLE_ID to metadata)
+        val observed = mutableListOf<Map<String, ResolvedMetadata>>()
+        backgroundScope.launch { resolver.observeCached(listOf(TITLE_ID)).collect { observed += it } }
+        runCurrent()
+        observed.last() shouldBe mapOf(TITLE_ID to metadata)
+        resolver.execute(TITLE_ID).getOrThrow() shouldBe metadata
+        provider.calls shouldBe 0
+        snapshots.get(TITLE_ID)?.metadata?.title?.providerId shouldBe IntegrationId("anilist")
+    }
+
     private fun resolver(
         provider: CountingMetadataProvider,
         snapshots: FakeSnapshotRepository,
@@ -258,7 +307,7 @@ class ResolveCanonicalMetadataCachingTest {
             maxEntries = 32,
         ),
     ) = ResolveCanonicalMetadata(
-        canonicalTitleRepository = FakeCanonicalTitleRepository(),
+        canonicalTitleRepository = FakeCanonicalTitleRepository(provider.integrationId.value),
         registry = registry,
         titleArtworkRepository = mockk(relaxed = true),
         diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
@@ -272,8 +321,9 @@ class ResolveCanonicalMetadataCachingTest {
 
     private class CountingMetadataProvider(
         private val gate: CompletableDeferred<Unit>? = null,
+        providerId: String = "kitsu",
     ) : MetadataProvider {
-        override val integrationId = IntegrationId("kitsu")
+        override val integrationId = IntegrationId(providerId)
         var calls = 0
 
         override suspend fun getDetails(externalId: String): Result<CatalogItem> {
@@ -281,7 +331,7 @@ class ResolveCanonicalMetadataCachingTest {
             gate?.await()
             return Result.success(
                 CatalogItem(
-                    provider = "kitsu",
+                    provider = integrationId.value,
                     providerId = externalId,
                     title = "Live",
                     chapterCount = 42,
@@ -390,14 +440,14 @@ class ResolveCanonicalMetadataCachingTest {
         }
     }
 
-    private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
+    private class FakeCanonicalTitleRepository(private val providerId: String) : CanonicalTitleRepository {
         override suspend fun getById(id: String): CanonicalTitle? = null
         override fun getByIdAsFlow(id: String): Flow<CanonicalTitle?> = emptyFlow()
         override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? = null
         override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> = listOf(
             ExternalIdentity(
                 canonicalTitleId = canonicalTitleId,
-                provider = "kitsu",
+                provider = providerId,
                 externalId = "k1",
                 verified = true,
                 createdAt = 1L,

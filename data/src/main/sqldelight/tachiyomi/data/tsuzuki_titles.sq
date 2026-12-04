@@ -55,3 +55,11 @@ ON CONFLICT(id) DO UPDATE SET
 deleteTsuzukiTitle:
 DELETE FROM tsuzuki_titles
 WHERE id = :id;
+
+
+updateTsuzukiTitleDisplayTitleIfUnchanged:
+UPDATE tsuzuki_titles
+SET display_title = :newDisplayTitle,
+    updated_at = :updatedAt
+WHERE id = :canonicalTitleId
+  AND display_title = :expectedDisplayTitle;

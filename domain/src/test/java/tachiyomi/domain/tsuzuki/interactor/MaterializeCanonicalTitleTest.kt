@@ -119,6 +119,72 @@ class MaterializeCanonicalTitleTest {
         repository.identities.size shouldBe 0
     }
 
+    @Test
+    fun aniListNativeIdentityIsRejectedBeforeAnyCanonicalWrite() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val interactor = MaterializeCanonicalTitle(repository)
+
+        val failure = runCatching {
+            interactor.fromCatalog(
+                displayTitle = "AniList title",
+                provider = "AniList",
+                externalId = "3",
+            )
+        }.exceptionOrNull()
+
+        (failure is IllegalArgumentException) shouldBe true
+        repository.titles shouldBe emptyMap()
+        repository.identities shouldBe emptyList()
+    }
+
+    @Test
+    fun `conflicting persisted owners never receive a third crosswalk`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        var counter = 0
+        val interactor = MaterializeCanonicalTitle(repository, { "title-${++counter}" }, { 100L })
+        val first = interactor.fromCatalog("First", "mal", "1")
+        val second = interactor.fromCatalog("Second", "kitsu", "2")
+        val result = interactor.fromCatalog(
+            "Third",
+            "qobuz",
+            "3",
+            mapOf("mal" to "1", "kitsu" to "2", "bangumi" to "4"),
+        )
+        repository.getByExternalIdentity("mal", "1") shouldBe first
+        repository.getByExternalIdentity("kitsu", "2") shouldBe second
+        repository.getByExternalIdentity("qobuz", "3") shouldBe result
+        repository.getByExternalIdentity("bangumi", "4") shouldBe null
+        repository.titles.size shouldBe 3
+    }
+
+    @Test
+    fun `stored provider namespace blocks a rival native identity`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        var counter = 0
+        val interactor = MaterializeCanonicalTitle(repository, { "title-${++counter}" }, { 100L })
+        val first = interactor.fromCatalog("First", "mal", "1", mapOf("kitsu" to "2"))
+        val rival = interactor.fromCatalog("Rival", "mal", "9", mapOf("kitsu" to "2"))
+        (first.id == rival.id) shouldBe false
+        repository.getByExternalIdentity("kitsu", "2") shouldBe first
+        repository.getByExternalIdentity("mal", "9") shouldBe rival
+    }
+
+    @Test
+    fun `primary owner remains unchanged when a foreign owner conflicts`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        var counter = 0
+        val interactor = MaterializeCanonicalTitle(repository, { "title-${++counter}" }, { 100L })
+        val first = interactor.fromCatalog("First", "mal", "1")
+        interactor.fromCatalog("Second", "kitsu", "2")
+        interactor.fromCatalog(
+            "First",
+            "mal",
+            "1",
+            mapOf("kitsu" to "2", "anilist" to "3"),
+        ) shouldBe first
+        repository.getByExternalIdentity("anilist", "3") shouldBe null
+    }
+
     private class RacingCanonicalTitleRepository(
         private val winner: CanonicalTitle,
     ) : CanonicalTitleRepository {
@@ -166,6 +232,9 @@ class MaterializeCanonicalTitleTest {
                 ?.canonicalTitleId
             return titleId?.let(titles::get)
         }
+
+        override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> =
+            identities.filter { it.canonicalTitleId == canonicalTitleId }
 
         override suspend fun getOrCreateByExternalIdentity(
             title: CanonicalTitle,

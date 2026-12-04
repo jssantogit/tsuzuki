@@ -1,6 +1,8 @@
 package tachiyomi.domain.tsuzuki.collections.cache
 
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
 
@@ -69,3 +71,7 @@ fun safeCacheDeadline(
     require(duration >= 0) { "Cache duration cannot be negative" }
     return if (Long.MAX_VALUE - base < duration) Long.MAX_VALUE else base + duration
 }
+
+// Persist private catalog pages normally while retaining each item's source provenance.
+fun CatalogCacheKey.allowsPersistentPage(page: CatalogPage? = null): Boolean =
+    page?.items.orEmpty().all(CatalogItem::allowsPersistentCatalogContent)

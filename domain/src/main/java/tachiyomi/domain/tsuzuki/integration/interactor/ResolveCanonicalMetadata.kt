@@ -38,6 +38,7 @@ import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedRating
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
+import tachiyomi.domain.tsuzuki.integration.model.allowsPersistentSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
@@ -138,12 +139,15 @@ class ResolveCanonicalMetadata private constructor(
         constructorMarker = Unit,
     )
 
+    private fun CanonicalMetadataSnapshot.isReadableUnder(fingerprint: String): Boolean =
+        configurationFingerprint == fingerprint && metadata.allowsPersistentSnapshot()
+
     suspend fun cached(canonicalTitleId: String): ResolvedMetadata? {
         registry.awaitReady()
         val configurationFingerprint = registry.configurationFingerprint()
         return snapshotRepository
             ?.get(canonicalTitleId)
-            ?.takeIf { snapshot -> snapshot.configurationFingerprint == configurationFingerprint }
+            ?.takeIf { snapshot -> snapshot.isReadableUnder(configurationFingerprint) }
             ?.metadata
     }
 
@@ -155,7 +159,7 @@ class ResolveCanonicalMetadata private constructor(
         return repository.getMany(canonicalTitleIds.distinct())
             .values
             .asSequence()
-            .filter { snapshot -> snapshot.configurationFingerprint == configurationFingerprint }
+            .filter { snapshot -> snapshot.isReadableUnder(configurationFingerprint) }
             .associate { snapshot -> snapshot.canonicalTitleId to snapshot.metadata }
     }
 
@@ -173,7 +177,7 @@ class ResolveCanonicalMetadata private constructor(
                 registry.observeChanges().onStart { emit(Unit) },
             ) { snapshots, _ ->
                 val fingerprint = registry.configurationFingerprint()
-                snapshots.values.filter { it.configurationFingerprint == fingerprint }
+                snapshots.values.filter { it.isReadableUnder(fingerprint) }
                     .associate { it.canonicalTitleId to it.metadata }
             }.distinctUntilChanged(),
         )
@@ -187,7 +191,7 @@ class ResolveCanonicalMetadata private constructor(
         val configurationFingerprint = registry.configurationFingerprint()
         val cached = snapshotRepository
             ?.get(canonicalTitleId)
-            ?.takeIf { it.configurationFingerprint == configurationFingerprint }
+            ?.takeIf { it.isReadableUnder(configurationFingerprint) }
         val now = clock()
         if (
             !forceRefresh &&
@@ -215,6 +219,7 @@ class ResolveCanonicalMetadata private constructor(
 
         val metadata = result.getOrNull()
         if (metadata != null) {
+            if (!metadata.allowsPersistentSnapshot()) return Result.success(metadata)
             snapshotRepository?.upsertIfNewer(
                 CanonicalMetadataSnapshot(
                     canonicalTitleId = canonicalTitleId,

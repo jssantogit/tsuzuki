@@ -15,6 +15,10 @@ interface CanonicalTitleRepository {
     fun getAllAsFlow(): Flow<List<CanonicalTitle>> = flowOf(emptyList())
     suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle?
     suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> = emptyList()
+
+    /** Production repositories must serialize catalog identity preflight and writes in one transaction. */
+    suspend fun resolveCatalogIdentityAtomically(resolve: suspend () -> CanonicalTitle): CanonicalTitle = resolve()
+
     suspend fun getOrCreateByExternalIdentity(
         title: CanonicalTitle,
         identity: ExternalIdentity,
@@ -31,6 +35,14 @@ interface CanonicalTitleRepository {
             }
         }
     }
+
+    /** Replace only when persisted evidence attributes the current name exclusively to AniList. */
+    suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
+        canonicalTitleId: String,
+        expectedDisplayTitle: String,
+        newDisplayTitle: String,
+        updatedAt: Long,
+    ): Boolean = false
 
     suspend fun addExternalIdentity(identity: ExternalIdentity)
 

@@ -29,6 +29,31 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
     }
 
     @Test
+    fun `AniList is excluded from bulk MangaALL identity certification`() = runTest {
+        var anilistSearchCalls = 0
+        val anilist = source(
+            "anilist",
+            search = {
+                anilistSearchCalls++
+                CatalogPage(listOf(item("anilist", "3", "Work")), false)
+            },
+            detail = { error("AniList must not enter bulk certification") },
+        )
+        val mal = source(
+            "mal",
+            search = { CatalogPage(listOf(item("mal", "42", "Work")), false) },
+            detail = { item("mal", it, "Work") },
+        )
+
+        val result = ResolveMangaAllIndependentCatalogIdentity(registry(anilist, mal)).execute("Work")
+
+        result.status shouldBe MangaAllCatalogIdentityStatus.RESOLVED
+        result.identity?.provider shouldBe "mal"
+        result.catalogsQueried shouldBe 1
+        anilistSearchCalls shouldBe 0
+    }
+
+    @Test
     fun `a real catalog integration result must be verified by its own detail endpoint`() = runTest {
         val mal = source(
             "mal",

@@ -1,6 +1,7 @@
 package tachiyomi.data.tsuzuki.integration
 
 import app.cash.sqldelight.async.coroutines.await
+import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -8,6 +9,7 @@ import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,7 +43,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     private var nativeLibraryDirectory: java.nio.file.Path? = null
 
     @BeforeEach
-    fun setUp() = runBlocking {
+    fun setUp() = runBlocking<Unit> {
         originalNativeLibraryPath = System.getProperty("org.sqlite.lib.path")
         nativeLibraryDirectory = Files.createTempDirectory("tsuzuki-metadata-snapshot")
         val nativeLibrary = nativeLibraryDirectory!!.resolve("libsqlitejdbc.so")
@@ -113,7 +115,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     }
 
     @Test
-    fun `resolved metadata snapshot round trips every detail-facing field`() = runBlocking {
+    fun `resolved metadata snapshot round trips every detail-facing field`() = runBlocking<Unit> {
         val rating = ProvenancedMetadata(
             value = ResolvedRating(
                 value = 8.7,
@@ -168,7 +170,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
     }
 
     @Test
-    fun `batch reads omit corrupt rows without invalidating their persisted snapshots`() = runBlocking {
+    fun `batch reads invalidate corrupt rows and retain valid snapshots`() = runBlocking<Unit> {
         database.tsuzuki_titlesQueries.insertTsuzukiTitle(
             id = "corrupt-title",
             displayTitle = "Corrupt",
@@ -201,7 +203,134 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
 
         snapshots.keys shouldBe setOf("title")
         snapshots["title"]?.metadata?.startDate?.value shouldBe "2020-06-12"
-        corruptRow shouldBe listOf("corrupt-title", "cfg-a", "{not-valid-json", "1234")
+        corruptRow shouldBe null
+    }
+
+    @Test
+    fun `mixed provider snapshot persists with field level attribution`() = runBlocking<Unit> {
+        val metadata = ResolvedMetadata(
+            title = ProvenancedMetadata("Independent title", IntegrationId("mal")),
+            tags = ProvenancedMetadata(listOf("Synthetic tag"), IntegrationId("anilist"), "2", "AniList"),
+        )
+        val snapshot = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = metadata,
+            refreshedAt = 100L,
+        )
+
+        repository.upsertIfNewer(snapshot)
+
+        repository.get("title") shouldBe snapshot
+        repository.getMany(listOf("title")) shouldBe mapOf("title" to snapshot)
+        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() } shouldBe
+            mapOf("title" to snapshot)
+    }
+
+    @Test
+    fun `AniList rating metadata persists with its original source attribution`() = runBlocking<Unit> {
+        val snapshot = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = ResolvedMetadata(
+                title = ProvenancedMetadata("AniList title", IntegrationId("anilist"), "2", "AniList"),
+                tsuzukiRating = TsuzukiRating(
+                    value = 7.0,
+                    sources = listOf(TsuzukiRatingSource("anilist", 70.0, 100.0)),
+                ),
+            ),
+            refreshedAt = 200L,
+        )
+
+        repository.upsertIfNewer(snapshot)
+
+        repository.get("title") shouldBe snapshot
+        repository.getMany(listOf("title"))["title"] shouldBe snapshot
+        withTimeout(5_000L) { repository.observeMany(listOf("title")).first() }["title"] shouldBe snapshot
+    }
+
+    @Test
+    fun legacyAniListSnapshotsRemainReadableAcrossAllRepositoryPaths() = runBlocking<Unit> {
+        val metadata = ResolvedMetadata(
+            title = ProvenancedMetadata("Legacy AniList title", IntegrationId("anilist"), "2", "AniList"),
+        )
+        val expected = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = metadata,
+            refreshedAt = 100L,
+        )
+        suspend fun insertLegacySnapshot(titleId: String) {
+            database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+                canonicalTitleId = titleId,
+                configurationFingerprint = "cfg",
+                payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(metadata),
+                refreshedAt = 100L,
+            )
+        }
+        suspend fun hasRows(): Boolean = database.tsuzuki_metadata_snapshotQueries
+            .getAllTsuzukiMetadataSnapshots { id, _, _, _ -> id }
+            .awaitAsList()
+            .isNotEmpty()
+
+        database.tsuzuki_titlesQueries.insertTsuzukiTitle(
+            id = "other",
+            displayTitle = "Other",
+            identityState = "SOURCE_ONLY",
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+
+        insertLegacySnapshot("title")
+        insertLegacySnapshot("other")
+        val legacyRepository = CanonicalMetadataSnapshotRepositoryImpl(database)
+        legacyRepository.get("title") shouldBe expected
+        hasRows() shouldBe true
+
+        insertLegacySnapshot("title")
+        insertLegacySnapshot("other")
+        legacyRepository.getMany(listOf("title")) shouldBe mapOf("title" to expected)
+        hasRows() shouldBe true
+
+        insertLegacySnapshot("title")
+        insertLegacySnapshot("other")
+        legacyRepository.observeMany(listOf("title")).first() shouldBe mapOf("title" to expected)
+        hasRows() shouldBe true
+    }
+
+    @Test
+    fun staleRetentionDeletionCannotRemoveIndependentReplacement() = runBlocking<Unit> {
+        val oldPayload = CanonicalMetadataSnapshotJsonCodec.encode(
+            ResolvedMetadata(title = ProvenancedMetadata("Legacy", IntegrationId("anilist"))),
+        )
+        val independent = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = ResolvedMetadata(title = ProvenancedMetadata("Independent", IntegrationId("mal"))),
+            refreshedAt = 100L,
+        )
+        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = oldPayload,
+            refreshedAt = 100L,
+        )
+        val newPayload = CanonicalMetadataSnapshotJsonCodec.encode(independent.metadata)
+        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = newPayload,
+            refreshedAt = 100L,
+        )
+
+        database.tsuzuki_metadata_snapshotQueries.deleteTsuzukiMetadataSnapshotIfUnchanged(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = oldPayload,
+            refreshedAt = 100L,
+        )
+
+        repository.get("title") shouldBe independent
     }
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {

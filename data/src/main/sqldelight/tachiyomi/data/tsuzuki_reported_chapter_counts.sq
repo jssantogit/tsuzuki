@@ -29,3 +29,16 @@ VALUES (
 ON CONFLICT(canonical_title_id, provider) DO UPDATE SET
     chapter_count = excluded.chapter_count,
     updated_at = excluded.updated_at;
+
+
+deleteAniListTsuzukiReportedChapterCountsByTitle:
+DELETE FROM tsuzuki_reported_chapter_counts
+WHERE canonical_title_id = :canonicalTitleId
+  AND lower(provider) = 'anilist';
+
+
+getAllTsuzukiReportedChapterCounts:
+SELECT canonical_title_id, provider, chapter_count, updated_at
+FROM tsuzuki_reported_chapter_counts
+ORDER BY canonical_title_id ASC, provider ASC;
+

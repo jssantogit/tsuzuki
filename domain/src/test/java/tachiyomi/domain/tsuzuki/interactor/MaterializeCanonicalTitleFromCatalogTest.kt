@@ -6,14 +6,21 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
+import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
+import tachiyomi.domain.tsuzuki.model.TitleNameObservation
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
+import tachiyomi.domain.tsuzuki.repository.TitleFormatObservationRepository
+import tachiyomi.domain.tsuzuki.repository.TitleNameObservationRepository
 
 class MaterializeCanonicalTitleFromCatalogTest {
 
@@ -178,6 +185,305 @@ class MaterializeCanonicalTitleFromCatalogTest {
         repository.identities.single().externalId shouldBe "321"
     }
 
+    @Test
+    fun `harmonized identity provenance is materialized only when internally consistent`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val existing = CanonicalTitle(
+            id = "mal-canonical",
+            displayTitle = "One Piece",
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = 100L,
+            updatedAt = 100L,
+        )
+        repository.insert(existing)
+        repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
+        )
+
+        val result = interactor.execute(
+            CatalogItem(
+                provider = "mal",
+                providerId = "1",
+                title = "One Piece",
+                identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1")),
+            ),
+        )
+
+        result.id shouldBe existing.id
+        repository.identities.map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("mal" to "1", "kitsu" to "2")
+    }
+
+    @Test
+    fun `harmonized materialization persists only native title and format evidence`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val names = FakeTitleNameObservationRepository()
+        val formats = FakeTitleFormatObservationRepository()
+        val materializer = MaterializeCanonicalTitle(
+            repository = repository,
+            idFactory = { "uuid-native-evidence" },
+            clock = { 5000L },
+        )
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = materializer,
+            reportedChapterCountRepository = null,
+            clock = { 6000L },
+            titleFormatObservationRepository = formats,
+            titleNameObservationRepository = names,
+        )
+
+        interactor.execute(
+            CatalogItem(
+                provider = "kitsu",
+                providerId = "2",
+                title = "Kitsu primary",
+                titles = mapOf("en" to "Kitsu English", "source:mal" to "MAL alias"),
+                format = CatalogItemFormat.MANGA,
+                identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1")),
+                titleEvidence = listOf(
+                    CatalogTitleEvidence("kitsu", "2", "primary", "Kitsu primary"),
+                    CatalogTitleEvidence("kitsu", "2", "en", "Kitsu English"),
+                    CatalogTitleEvidence("mal", "1", "primary", "MAL alias"),
+                ),
+                metadataEvidence = listOf(
+                    CatalogMetadataEvidence("kitsu", "2", CatalogItemFormat.UNKNOWN, "KR"),
+                    CatalogMetadataEvidence("mal", "1", CatalogItemFormat.MANGA, "JP"),
+                ),
+            ),
+        )
+
+        names.values.map { Triple(it.provider, it.sourceKey, it.value) } shouldBe listOf(
+            Triple("kitsu", "en", "Kitsu English"),
+        )
+        formats.values shouldBe emptyList()
+    }
+
+    @Test
+    fun `unsafe identity row does not persist unprovenanced title aliases`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val names = FakeTitleNameObservationRepository()
+        val materializer = MaterializeCanonicalTitle(
+            repository = repository,
+            idFactory = { "uuid-unsafe-alias" },
+            clock = { 5000L },
+        )
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = materializer,
+            reportedChapterCountRepository = null,
+            clock = { 6000L },
+            titleNameObservationRepository = names,
+        )
+
+        interactor.execute(
+            CatalogItem(
+                provider = "mal",
+                providerId = "1",
+                title = "Native MAL title",
+                format = CatalogItemFormat.MANHWA,
+                titles = mapOf("en" to "Unprovenanced foreign title"),
+                externalIds = mapOf("mal" to "9"),
+            ),
+        )
+
+        names.values shouldBe emptyList()
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "1")
+    }
+
+    @Test
+    fun `legacy merged row without provenance materializes only its native identity`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val materializer = MaterializeCanonicalTitle(repository)
+        val result = MaterializeCanonicalTitleFromCatalog(materializer).execute(
+            CatalogItem(
+                provider = "mal",
+                providerId = "1",
+                title = "Native MAL title",
+                format = CatalogItemFormat.MANHWA,
+                externalIds = mapOf("kitsu" to "2"),
+                titles = mapOf("en" to "Foreign Kitsu title", "source:kitsu" to "Foreign Kitsu title"),
+            ),
+        )
+
+        result.displayTitle shouldBe "Native MAL title"
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "1")
+    }
+
+    @Test
+    fun `quarantined catalog row cannot attach any external identity`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val materializer = MaterializeCanonicalTitle(
+            repository = repository,
+            idFactory = { "quarantined-native" },
+            clock = { 5000L },
+        )
+        val title = MaterializeCanonicalTitleFromCatalog(materializer).execute(
+            CatalogItem(
+                provider = "bangumi",
+                providerId = "3",
+                title = "Ambiguous work",
+                externalIds = mapOf("mal" to "1", "kitsu" to "2"),
+                identityConflict = true,
+            ),
+        )
+
+        title.id shouldBe "quarantined-native"
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("bangumi" to "3")
+    }
+
+    @Test
+    fun legacyAniListObservationIsPreservedWhileIndependentDisplayTitleWins() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val existing = CanonicalTitle(
+            id = "legacy-title",
+            displayTitle = "AniList title",
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = 100L,
+            updatedAt = 100L,
+        )
+        repository.insert(existing)
+        repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
+        val names = FakeTitleNameObservationRepository()
+        names.values += TitleNameObservation(existing.id, "AniList", "primary", "AniList title", 100L)
+        repository.nameEvidence = { names.values }
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
+            reportedChapterCountRepository = null,
+            clock = { 300L },
+            titleNameObservationRepository = names,
+        )
+
+        val result = interactor.execute(CatalogItem(provider = "mal", providerId = "1", title = "MAL title"))
+
+        result.displayTitle shouldBe "MAL title"
+        repository.titles.getValue(existing.id).displayTitle shouldBe "MAL title"
+        names.values shouldBe listOf(
+            TitleNameObservation(existing.id, "AniList", "primary", "AniList title", 100L),
+        )
+    }
+
+    @Test
+    fun independentTitleObservationProtectsExistingCanonicalDisplayName() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val existing = CanonicalTitle(
+            id = "preferred-title",
+            displayTitle = "Preferred title",
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = 100L,
+            updatedAt = 100L,
+        )
+        repository.insert(existing)
+        repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
+        val names = FakeTitleNameObservationRepository()
+        names.values += TitleNameObservation(existing.id, "AniList", "primary", "Preferred title", 100L)
+        names.values += TitleNameObservation(existing.id, "kitsu", "primary", "Preferred title", 100L)
+        repository.nameEvidence = { names.values }
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
+            reportedChapterCountRepository = null,
+            clock = { 300L },
+            titleNameObservationRepository = names,
+        )
+
+        val result = interactor.execute(CatalogItem(provider = "mal", providerId = "1", title = "MAL title"))
+
+        result.displayTitle shouldBe "Preferred title"
+        repository.titles.getValue(existing.id).displayTitle shouldBe "Preferred title"
+        names.values.any { it.provider == "kitsu" && it.value == "Preferred title" } shouldBe true
+    }
+
+    @Test
+    fun missingNameProvenanceDoesNotAuthorizeReplacingExistingTitle() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val existing = CanonicalTitle(
+            id = "existing-title",
+            displayTitle = "Existing independent title",
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = 100L,
+            updatedAt = 100L,
+        )
+        repository.insert(existing)
+        repository.addExternalIdentity(ExternalIdentity(existing.id, "mal", "1", true, 100L))
+        val names = FakeTitleNameObservationRepository()
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(repository, { "unused" }, { 200L }),
+            reportedChapterCountRepository = null,
+            clock = { 300L },
+            titleNameObservationRepository = names,
+        )
+
+        val result = interactor.execute(CatalogItem(provider = "mal", providerId = "1", title = "New title"))
+
+        result shouldBe existing
+        repository.titles.getValue(existing.id) shouldBe existing
+    }
+
+    @Test
+    fun `AniList needs independent Reader mapping and mixed metadata persists`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val names = FakeTitleNameObservationRepository()
+        val formats = FakeTitleFormatObservationRepository()
+        val counts = FakeReportedChapterCountRepository()
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(repository),
+            reportedChapterCountRepository = counts,
+            clock = { 6000L },
+            titleFormatObservationRepository = formats,
+            titleNameObservationRepository = names,
+        )
+        val item = CatalogItem("anilist", "3", "Synthetic title", chapterCount = 42)
+        val mixed = CatalogItem(
+            provider = "mal",
+            providerId = "1",
+            title = "Independent title",
+            chapterCount = 42,
+            identityEvidence = listOf(CatalogIdentityEvidence("anilist", "3", "mal", "1")),
+        )
+
+        (runCatching { interactor.execute(item) }.exceptionOrNull() is IllegalArgumentException) shouldBe true
+        repository.titles.size shouldBe 0
+        repository.identities shouldBe emptyList()
+
+        val result = interactor.execute(mixed)
+
+        result.displayTitle shouldBe "Independent title"
+        repository.identities.map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("mal" to "1", "anilist" to "3")
+        counts.values.single().provider shouldBe "mal"
+        counts.values.single().chapterCount shouldBe 42
+        names.values shouldBe emptyList()
+        formats.values shouldBe emptyList()
+    }
+
+    private class FakeTitleNameObservationRepository : TitleNameObservationRepository {
+        val values = mutableListOf<TitleNameObservation>()
+
+        override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+            values.filter { it.canonicalTitleId == canonicalTitleId }
+
+        override suspend fun upsert(observation: TitleNameObservation) {
+            values.removeAll {
+                it.canonicalTitleId == observation.canonicalTitleId &&
+                    it.provider == observation.provider &&
+                    it.sourceKey == observation.sourceKey
+            }
+            values += observation
+        }
+    }
+
+    private class FakeTitleFormatObservationRepository : TitleFormatObservationRepository {
+        private val state = MutableStateFlow<List<TitleFormatObservation>>(emptyList())
+        val values: List<TitleFormatObservation> get() = state.value
+
+        override fun observeAll(): Flow<List<TitleFormatObservation>> = state
+
+        override suspend fun upsert(observation: TitleFormatObservation) {
+            state.value = state.value.filterNot {
+                it.canonicalTitleId == observation.canonicalTitleId && it.provider == observation.provider
+            } + observation
+        }
+    }
+
     private class FakeReportedChapterCountRepository : ReportedChapterCountRepository {
         val values = mutableListOf<ReportedChapterCount>()
 
@@ -225,6 +531,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
         val titles = mutableMapOf<String, CanonicalTitle>()
         val identities = mutableListOf<ExternalIdentity>()
+        var nameEvidence: () -> List<TitleNameObservation> = { emptyList() }
         private val flow = MutableStateFlow<CanonicalTitle?>(null)
 
         override suspend fun getById(id: String): CanonicalTitle? = titles[id]
@@ -251,6 +558,30 @@ class MaterializeCanonicalTitleFromCatalogTest {
         override suspend fun insert(title: CanonicalTitle) {
             titles[title.id] = title
             flow.value = title
+        }
+
+        override suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
+            canonicalTitleId: String,
+            expectedDisplayTitle: String,
+            newDisplayTitle: String,
+            updatedAt: Long,
+        ): Boolean {
+            val current = titles[canonicalTitleId] ?: return false
+            if (current.displayTitle != expectedDisplayTitle) return false
+            val matching = nameEvidence().filter {
+                it.canonicalTitleId == canonicalTitleId &&
+                    it.value.trim().equals(expectedDisplayTitle.trim(), ignoreCase = true)
+            }
+            if (
+                matching.none { it.provider.equals("anilist", ignoreCase = true) } ||
+                matching.any { !it.provider.equals("anilist", ignoreCase = true) }
+            ) {
+                return false
+            }
+            val updated = current.copy(displayTitle = newDisplayTitle, updatedAt = updatedAt)
+            titles[canonicalTitleId] = updated
+            flow.value = updated
+            return true
         }
 
         override suspend fun addExternalIdentity(identity: ExternalIdentity) {

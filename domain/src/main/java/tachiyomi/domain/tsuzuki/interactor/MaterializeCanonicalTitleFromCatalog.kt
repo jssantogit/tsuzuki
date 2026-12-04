@@ -5,7 +5,9 @@ import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
@@ -62,12 +64,16 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     )
 
     suspend fun execute(catalogItem: CatalogItem): CanonicalTitle {
-        val title = materializeCanonicalTitle.fromCatalog(
+        require(catalogItem.allowsPersistentCatalogContent()) {
+            "Catalog item requires independently sourced metadata before persistent materialization"
+        }
+        val materializedTitle = materializeCanonicalTitle.fromCatalog(
             displayTitle = catalogItem.preferredDisplayTitle(),
             provider = catalogItem.provider,
             externalId = catalogItem.providerId,
-            externalIds = catalogItem.externalIds,
+            externalIds = catalogItem.safeExternalIdsOrNull().orEmpty(),
         )
+        val title = refreshDisplayTitleFromIndependentSource(materializedTitle, catalogItem)
         val now = clock()
         reportedChapterCountRepository?.upsert(
             ReportedChapterCount(
@@ -77,12 +83,19 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
                 updatedAt = now,
             ),
         )
-        if (catalogItem.format != CatalogItemFormat.UNKNOWN) {
+        val nativeFormat = catalogItem.metadataEvidence.firstOrNull {
+            it.provider == catalogItem.provider && it.providerWorkId == catalogItem.providerId
+        }?.format ?: catalogItem.format.takeIf {
+            catalogItem.metadataEvidence.isEmpty() &&
+                !catalogItem.identityConflict &&
+                catalogItem.titles.keys.none { key -> key.startsWith("source:") }
+        }
+        if (nativeFormat != null && nativeFormat != CatalogItemFormat.UNKNOWN) {
             titleFormatObservationRepository?.upsert(
                 TitleFormatObservation(
                     canonicalTitleId = title.id,
                     provider = catalogItem.provider,
-                    format = catalogItem.format,
+                    format = nativeFormat,
                     updatedAt = now,
                 ),
             )
@@ -108,6 +121,21 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
         return title
     }
 
+    private suspend fun refreshDisplayTitleFromIndependentSource(
+        title: CanonicalTitle,
+        catalogItem: CatalogItem,
+    ): CanonicalTitle {
+        val repository = titleNameObservationRepository ?: return title
+        if (catalogItem.safeExternalIdsOrNull() == null) return title
+        val refreshed = materializeCanonicalTitle.replaceLegacyAniListDisplayTitleIfUnchanged(
+            title = title,
+            displayTitle = catalogItem.preferredDisplayTitle(),
+        )
+        // Read existing source observations only after the transactional provenance check.
+        repository.getByTitle(title.id)
+        return refreshed
+    }
+
     private suspend fun persistTitleNames(
         title: CanonicalTitle,
         catalogItem: CatalogItem,
@@ -115,8 +143,25 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     ) {
         val repository = titleNameObservationRepository ?: return
         val seen = linkedSetOf(normalizeForDiscovery(title.displayTitle))
-        val observedNames = sequenceOf("primary" to catalogItem.title) +
-            catalogItem.titles.asSequence().map { it.key to it.value }
+        val nativeEvidence = catalogItem.titleEvidence.filter {
+            it.provider == catalogItem.provider && it.providerWorkId == catalogItem.providerId
+        }
+        val primary = nativeEvidence.firstOrNull { it.sourceKey == "primary" }?.value ?: catalogItem.title
+        val observedNames = if (nativeEvidence.isNotEmpty()) {
+            sequenceOf("primary" to primary) +
+                nativeEvidence.asSequence()
+                    .filterNot { it.sourceKey == "primary" }
+                    .map { it.sourceKey to it.value }
+        } else if (
+            catalogItem.identityConflict ||
+            catalogItem.safeExternalIdsOrNull() == null ||
+            catalogItem.titles.keys.any { it.startsWith("source:") }
+        ) {
+            sequenceOf("primary" to catalogItem.title)
+        } else {
+            sequenceOf("primary" to catalogItem.title) +
+                catalogItem.titles.asSequence().map { it.key to it.value }
+        }
         observedNames.forEach { (rawSourceKey, rawValue) ->
             val sourceKey = rawSourceKey.trim()
             val value = rawValue.trim()

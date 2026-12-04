@@ -1,0 +1,17 @@
+name: AniList research (offline)
+on:
+  push:
+    branches: [research/anilist-first-class]
+    paths:
+      - 'docs/research/anilist-first-class/**'
+      - '.github/workflows/anilist-research-offline.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Synthetic response validation (no source HTTP)
+        run: node docs/research/anilist-first-class/offline-contract.cjs

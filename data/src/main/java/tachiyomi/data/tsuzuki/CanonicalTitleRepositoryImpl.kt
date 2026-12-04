@@ -81,6 +81,10 @@ class CanonicalTitleRepositoryImpl(
         return getById(titleId)
     }
 
+    override suspend fun resolveCatalogIdentityAtomically(
+        resolve: suspend () -> CanonicalTitle,
+    ): CanonicalTitle = database.transactionWithResult { resolve() }
+
     override suspend fun getOrCreateByExternalIdentity(
         title: CanonicalTitle,
         identity: ExternalIdentity,
@@ -118,6 +122,8 @@ class CanonicalTitleRepositoryImpl(
                     title
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             getByExternalIdentity(identity.provider, identity.externalId)?.let { return it }
             throw e
@@ -142,6 +148,34 @@ class CanonicalTitleRepositoryImpl(
             createdAt = title.createdAt,
             updatedAt = title.updatedAt,
         )
+    }
+
+    override suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
+        canonicalTitleId: String,
+        expectedDisplayTitle: String,
+        newDisplayTitle: String,
+        updatedAt: Long,
+    ): Boolean = database.transactionWithResult {
+        val current = getById(canonicalTitleId) ?: return@transactionWithResult false
+        if (current.displayTitle != expectedDisplayTitle) return@transactionWithResult false
+        val matchingProviders = database.tsuzuki_title_name_observationsQueries
+            .getTsuzukiTitleNameObservationsByTitle(canonicalTitleId) { _, provider, _, value, _ -> provider to value }
+            .awaitAsList()
+            .filter { (_, value) -> value.trim().equals(current.displayTitle.trim(), ignoreCase = true) }
+            .map { (provider, _) -> provider }
+        if (
+            matchingProviders.none { it.equals("anilist", ignoreCase = true) } ||
+            matchingProviders.any { !it.equals("anilist", ignoreCase = true) }
+        ) {
+            return@transactionWithResult false
+        }
+        database.tsuzuki_titlesQueries.updateTsuzukiTitleDisplayTitleIfUnchanged(
+            canonicalTitleId = canonicalTitleId,
+            expectedDisplayTitle = expectedDisplayTitle,
+            newDisplayTitle = newDisplayTitle,
+            updatedAt = updatedAt,
+        )
+        true
     }
 
     override suspend fun addExternalIdentity(identity: ExternalIdentity) {

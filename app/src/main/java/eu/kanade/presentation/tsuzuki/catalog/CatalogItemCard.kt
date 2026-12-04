@@ -22,13 +22,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.integration.IntegrationAttribution
 import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.tachiyomi.R
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.safeScores
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import java.util.Locale
 
@@ -55,6 +58,7 @@ fun CatalogItemCard(
         ) {
             MangaCover.Book(
                 data = item.coverUrl,
+                disableImageCache = !item.allowsPersistentCatalogContent(),
                 contentDescription = item.preferredDisplayTitle(),
                 modifier = Modifier.width(64.dp),
             )
@@ -64,6 +68,10 @@ fun CatalogItemCard(
                     .weight(1f)
                     .padding(start = 12.dp),
             ) {
+                IntegrationAttribution(
+                    providerId = item.provider,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
                 Text(
                     text = item.preferredDisplayTitle(),
                     style = MaterialTheme.typography.titleMedium,
@@ -82,7 +90,7 @@ fun CatalogItemCard(
                 }
 
                 CatalogRatingBadges(
-                    scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+                    scores = item.safeScores(),
                     tsuzukiRating = item.tsuzukiRating,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -115,8 +123,14 @@ fun CatalogCompactCard(
     ) {
         MangaCover.Book(
             data = item.coverUrl,
+            disableImageCache = !item.allowsPersistentCatalogContent(),
             contentDescription = item.preferredDisplayTitle(),
             modifier = Modifier.fillMaxWidth(),
+        )
+        IntegrationAttribution(
+            providerId = item.provider,
+            size = 12.dp,
+            modifier = Modifier.padding(top = 4.dp),
         )
         Text(
             text = item.preferredDisplayTitle(),
@@ -127,7 +141,7 @@ fun CatalogCompactCard(
             modifier = Modifier.padding(top = 4.dp),
         )
         CatalogRatingBadges(
-            scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+            scores = item.safeScores(),
             tsuzukiRating = item.tsuzukiRating,
             modifier = Modifier.padding(top = 2.dp),
         )

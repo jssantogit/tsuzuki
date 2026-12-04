@@ -41,3 +41,6 @@ ON CONFLICT(canonical_title_id, provider) DO UPDATE SET
     cover_url = excluded.cover_url,
     banner_url = excluded.banner_url,
     updated_at = excluded.updated_at;
+
+
+

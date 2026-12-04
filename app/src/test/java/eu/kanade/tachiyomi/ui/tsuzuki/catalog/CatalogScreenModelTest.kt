@@ -28,6 +28,7 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.GetDiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchCatalog
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
@@ -45,6 +46,7 @@ import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 import tachiyomi.domain.tsuzuki.library.model.CanonicalLibraryItem
+import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalLibraryEntry
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
@@ -509,6 +511,59 @@ class CatalogScreenModelTest {
         advanceUntilIdle()
 
         screenModel.state.value.libraryActionState.shouldBeInstanceOf<LibraryActionState.Saved>()
+    }
+
+    @Test
+    fun anilistPreviewFindsExistingMembershipThroughIndependentMalCrosswalk() = runTest(testDispatcher) {
+        val fakeProvider = FakeCatalogProvider()
+        val titleRepository = FakeCanonicalTitleRepository()
+        val libraryRepository = FakeCanonicalLibraryRepository()
+        val existingTitle = CanonicalTitle(
+            id = "canonical-mal",
+            displayTitle = "MAL title",
+            identityState = CanonicalIdentityState.RESOLVED,
+            createdAt = 1000L,
+            updatedAt = 1000L,
+        )
+        titleRepository.insert(existingTitle)
+        titleRepository.addExternalIdentity(
+            ExternalIdentity(
+                canonicalTitleId = existingTitle.id,
+                provider = "mal",
+                externalId = "123",
+                verified = true,
+                createdAt = 1000L,
+            ),
+        )
+        val existingEntry = CanonicalLibraryEntry(
+            canonicalTitleId = existingTitle.id,
+            status = LibraryStatus.PLANNING,
+            favorite = true,
+            addedAt = 1000L,
+            updatedAt = 1000L,
+        )
+        libraryRepository.upsert(existingEntry)
+        val screenModel = createScreenModel(
+            provider = fakeProvider,
+            titleRepository = titleRepository,
+            libraryRepository = libraryRepository,
+        )
+        advanceUntilIdle()
+
+        val item = CatalogItem(
+            provider = "anilist",
+            providerId = "3",
+            title = "AniList title",
+            externalIds = mapOf("mal" to "123"),
+            identityEvidence = listOf(CatalogIdentityEvidence("anilist", "3", "mal", "123")),
+        )
+        screenModel.openPreview(item)
+        advanceUntilIdle()
+
+        screenModel.state.value.libraryActionState.shouldBeInstanceOf<LibraryActionState.Saved>()
+        val savedState = screenModel.state.value.libraryActionState as LibraryActionState.Saved
+        savedState.canonicalTitleId shouldBe existingTitle.id
+        titleRepository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "123")
     }
 
     @Test
