@@ -102,23 +102,44 @@ run_live_case() {
     -e mangaAllLiveReaderOptIn true \
     "$@" \
     "$runner" > "$raw" 2>&1 || exit_code=$?
-  # Keep only closed, non-content diagnostics. Raw instrumentation can contain
-  # upstream/CDN URLs and is never persisted or printed.
+  # InstrumentationRegistry.sendStatus wraps each approved record in the
+  # Android status envelope. Parse that envelope; the inner record is not stdout.
+  # Raw instrumentation can contain upstream/CDN URLs and is never persisted.
   {
-    grep -oE 'MANGAALL_LIVE_READER_STAGE\|stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)' "$raw" | sort -u || true
-    grep -oE 'MANGAALL_LIVE_PAGE_GATE\|outcome=(PASS|INCONCLUSIVE)\|[^[:space:]]{1,450}' "$raw" | sort -u || true
+    grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_READER_STAGE\\|stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)' "$raw" \
+      | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
+    grep -oE 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_PAGE_GATE\\|outcome=(PASS|INCONCLUSIVE)\\|[^[:space:]]{1,450}' "$raw" \
+      | sed 's/^INSTRUMENTATION_STATUS: stream=//' | sort -u || true
     grep -oE 'INSTRUMENTATION_STATUS: (class|test|numtests|current)=[A-Za-z0-9_.$#]+' "$raw" | sort -u || true
     grep -oE 'INSTRUMENTATION_STATUS_CODE: -?[0-9]+' "$raw" | sort -u || true
     grep -oE 'INSTRUMENTATION_CODE: -?[0-9]+' "$raw" | sort -u || true
-    grep -oE 'OK \([0-9]+ tests?\)|FAILURES!!!|INSTRUMENTATION_FAILED' "$raw" | sort -u || true
-    awk '/INSTRUMENTATION_STATUS: stack=/ { sub(/^.*stack=/,""); sub(/:.*/,""); print "MANGAALL_TEST_EXCEPTION|class=" $0; exit }' "$raw"
+    grep -oE 'OK \\([0-9]+ tests?\\)|FAILURES!!!|INSTRUMENTATION_FAILED' "$raw" | sort -u || true
+    awk '
+      /INSTRUMENTATION_STATUS: stack=/ {
+        exception = $0
+        sub(/^.*stack=/, "", exception)
+        sub(/:.*/, "", exception)
+        print "MANGAALL_TEST_EXCEPTION|class=" exception
+        in_stack = 1
+        next
+      }
+      in_stack && /^[[:space:]]+at [A-Za-z0-9_.$<>]+\\([^()[:space:]]+:[0-9]+\\)$/ {
+        frame = $0
+        sub(/^[[:space:]]+at /, "", frame)
+        print "MANGAALL_TEST_FRAME|" frame
+        frames++
+        if (frames >= 8) exit
+        next
+      }
+      in_stack && /^INSTRUMENTATION_STATUS_CODE:/ { exit }
+    ' "$raw"
     printf 'MANGAALL_TEST_RUNNER|exit=%s\n' "$exit_code"
   } > "$output/live-reader-diagnostics.txt"
   cat "$output/live-reader-diagnostics.txt"
   if [ "$exit_code" != 0 ] ||
      ! grep -Fq 'INSTRUMENTATION_CODE: -1' "$raw" ||
      ! grep -Fq 'OK (1 test)' "$raw" ||
-     ! grep -Fq 'MANGAALL_LIVE_PAGE_GATE|outcome=PASS|provenance=DIRECT_LIVE_ANDROID|pagesDecoded=1|readerActivityPixels=REAL_CDN_VISIBLE' "$raw"; then
+     ! grep -Fq 'INSTRUMENTATION_STATUS: stream=MANGAALL_LIVE_PAGE_GATE|outcome=PASS|provenance=DIRECT_LIVE_ANDROID|pagesDecoded=1|readerActivityPixels=REAL_CDN_VISIBLE' "$raw"; then
     printf 'MANGAALL_JOURNEY|phase=%s|outcome=FAIL|runnerExit=%s\n' "$label" "$exit_code" >&2
     rm -f "$raw"
     return 1
