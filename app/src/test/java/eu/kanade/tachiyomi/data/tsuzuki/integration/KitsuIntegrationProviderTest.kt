@@ -342,6 +342,31 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
+    fun kitsuPublicCreatorGraphQlResponsePreservesPreferredTitle() {
+        val response = Json.parseToJsonElement(
+            """
+                {
+                  "data": {
+                    "findMangaById": {
+                      "id": "1762",
+                      "subtype": "MANGA",
+                      "titles": { "preferred": "Log Horizon" },
+                      "staff": {
+                        "nodes": [
+                          { "role": "Story", "person": { "name": "Mamare Touno" } },
+                          { "role": "Art", "person": { "name": "Kazuhiro Hara" } }
+                        ],
+                        "pageInfo": { "hasNextPage": false }
+                      }
+                    }
+                  }
+                }
+            """.trimIndent(),
+        ).jsonObject
+        decodeKitsuPublicCreatorCredits(response)?.titles?.preferred shouldBe "Log Horizon"
+    }
+
+    @Test
     fun kitsuPublicCreatorExactWorkRequiresMatchingMangaTitleAndId() {
         val staff = KitsuPublicStaffConnection(
             nodes = listOf(
