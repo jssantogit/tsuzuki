@@ -154,6 +154,12 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
         runMangaAllContinuousReaderJourney(originalCode7Package = false, syntheticMangaDot = true)
     }
 
+    @Test(timeout = 300_000L)
+    fun mangaAllSyntheticMangaDexSourceTapFailureAndRetryPublishesDecodedReaderPixels() {
+        requireOptIn()
+        runMangaAllContinuousReaderJourney(originalCode7Package = false, syntheticMangaDex = true)
+    }
+
     /** Original, unmodified code7 .tsz + the same ReaderActivity tap→503→retry→PNG path. */
     @Test(timeout = 300_000L)
     fun mangaAllOriginalCode7TszSourceTap503RetryRendersCdnPixels() {
@@ -290,6 +296,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
         originalCode7Package: Boolean,
         originalCode8Package: Boolean = false,
         syntheticMangaDot: Boolean = false,
+        syntheticMangaDex: Boolean = false,
     ) {
         val expectedMangaAllGreen = Color.rgb(12, 168, 82)
         // Guard the screenshot oracle itself: the first continuous E2E RED
@@ -319,11 +326,16 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                 originalCode7Package,
                 originalCode8Package,
                 syntheticMangaDot = syntheticMangaDot,
+                syntheticMangaDex = syntheticMangaDex,
             )
             try {
                 runBlocking { mangaAll.attach() }
 
-                val sourceName = if (syntheticMangaDot) "MangaDot" else "MangaFire"
+                val sourceName = when {
+                    syntheticMangaDex -> "MangaDex"
+                    syntheticMangaDot -> "MangaDot"
+                    else -> "MangaFire"
+                }
 
                 fun openAndTapMangaAllSource() {
                     reader.viewModel.openContentSelector()
@@ -2307,6 +2319,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             originalCode10Package: Boolean = false,
             liveTarget: MangaAllLiveReaderTarget? = null,
             syntheticMangaDot: Boolean = false,
+            syntheticMangaDex: Boolean = false,
         ) = MangaAllReaderJourneyFixture(
             context = InstrumentationRegistry.getInstrumentation().targetContext,
             reader = reader,
@@ -2319,6 +2332,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             originalCode10Package = originalCode10Package,
             liveTarget = liveTarget,
             syntheticMangaDot = syntheticMangaDot,
+            syntheticMangaDex = syntheticMangaDex,
         )
 
         fun launchReader(
