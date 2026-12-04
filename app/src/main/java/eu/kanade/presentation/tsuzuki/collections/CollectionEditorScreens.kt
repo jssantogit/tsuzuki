@@ -1,6 +1,7 @@
 package eu.kanade.presentation.tsuzuki.collections
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
@@ -77,8 +82,6 @@ internal fun CollectionEditorScreen(
     onClose: () -> Unit,
 ) {
     val collection = graph?.collection
-    val artwork = rememberCollectionArtworkPicker(collection?.coverAssetId)
-    var pinnedOnHome by rememberSaveable(collection?.id) { mutableStateOf(collection?.pinnedOnHome ?: false) }
     var displayMode by rememberSaveable(collection?.id) {
         mutableStateOf(collection?.displayMode ?: CollectionDisplayMode.ROWS)
     }
@@ -231,18 +234,16 @@ internal fun CollectionEditorScreen(
                 MR.strings.tsuzuki_collections_admin_create_collection
             },
         ),
-        footerEnabled = title.isNotBlank() && !artwork.busy,
+        footerEnabled = title.isNotBlank(),
         onFooterClick = {
             if (persistentMode) {
-                if (title.trim() != collection.title || artwork.assetId != collection.coverAssetId ||
-                    pinnedOnHome != collection.pinnedOnHome || displayMode != collection.displayMode
+                if (title.trim() != collection.title || collection.coverAssetId != null ||
+                    displayMode != collection.displayMode
                 ) {
                     onAction(
                         CollectionsAction.RenameCollection(
                             collection = collection,
                             title = title.trim(),
-                            coverAssetId = artwork.assetId,
-                            pinnedOnHome = pinnedOnHome,
                             displayMode = displayMode,
                         ),
                     )
@@ -252,8 +253,6 @@ internal fun CollectionEditorScreen(
                     CollectionsAction.CreateCollection(
                         title = title.trim(),
                         folders = draftFolders.map(DraftFolderEntry::draft),
-                        coverAssetId = artwork.assetId,
-                        pinnedOnHome = pinnedOnHome,
                         displayMode = displayMode,
                     ),
                 )
@@ -272,46 +271,24 @@ internal fun CollectionEditorScreen(
                 top = 12.dp,
                 bottom = 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
         ) {
             item(key = "basic") {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group)) {
                     CollectionsAdminNameField(
                         value = title,
                         onValueChange = { title = it },
                         label = stringResource(MR.strings.tsuzuki_collections_admin_collection_name),
                     )
-                    CollectionArtworkEditor(artwork)
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_display_mode))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DefaultSkinChoiceChip(
-                            text = stringResource(MR.strings.tsuzuki_collection_display_rows),
-                            selected = displayMode == CollectionDisplayMode.ROWS,
-                            onClick = { displayMode = CollectionDisplayMode.ROWS },
-                            modifier = Modifier.weight(1f),
-                        )
-                        DefaultSkinChoiceChip(
-                            text = stringResource(MR.strings.tsuzuki_collection_display_tabs),
-                            selected = displayMode == CollectionDisplayMode.TABS,
-                            onClick = { displayMode = CollectionDisplayMode.TABS },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_home_position))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DefaultSkinChoiceChip(
-                            text = stringResource(MR.strings.tsuzuki_collection_home_regular),
-                            selected = !pinnedOnHome,
-                            onClick = { pinnedOnHome = false },
-                            modifier = Modifier.weight(1f),
-                        )
-                        DefaultSkinChoiceChip(
-                            text = stringResource(MR.strings.tsuzuki_collection_home_pinned),
-                            selected = pinnedOnHome,
-                            onClick = { pinnedOnHome = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    CollectionSettingSwitchPill(
+                        startLabel = stringResource(MR.strings.tsuzuki_collection_display_rows),
+                        endLabel = stringResource(MR.strings.tsuzuki_collection_display_tabs),
+                        checked = displayMode == CollectionDisplayMode.TABS,
+                        onCheckedChange = { checked ->
+                            displayMode = if (checked) CollectionDisplayMode.TABS else CollectionDisplayMode.ROWS
+                        },
+                    )
                 }
             }
 
@@ -634,7 +611,7 @@ internal fun FolderEditorScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item(key = "basic") {
-                Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group)) {
                     CollectionsAdminNameField(
                         value = title,
                         onValueChange = { title = it },
@@ -642,22 +619,13 @@ internal fun FolderEditorScreen(
                     )
                     CollectionArtworkEditor(artwork)
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_title))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DefaultSkinChoiceChip(
-                            text = stringResource(MR.strings.tsuzuki_collection_tile_title_show),
-                            selected = !hideTitle,
-                            onClick = { hideTitle = false },
-                            modifier = Modifier.weight(1f),
-                        )
-                        DefaultSkinChoiceChip(
-                            text = stringResource(MR.strings.tsuzuki_collection_tile_title_hide),
-                            selected = hideTitle,
-                            onClick = { hideTitle = true },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    CollectionSettingSwitchPill(
+                        startLabel = stringResource(MR.strings.tsuzuki_collection_tile_title_show),
+                        checked = !hideTitle,
+                        onCheckedChange = { hideTitle = !it },
+                    )
                     EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_tile_format))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap)) {
                         CollectionTileFormat.entries.forEach { format ->
                             DefaultSkinChoiceChip(
                                 text = stringResource(
@@ -669,7 +637,6 @@ internal fun FolderEditorScreen(
                                 ),
                                 selected = tileFormat == format,
                                 onClick = { tileFormat = format },
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -1001,6 +968,55 @@ internal fun EditorSectionLabel(text: String) {
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+@Composable
+private fun CollectionSettingSwitchPill(
+    startLabel: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    endLabel: String? = null,
+) {
+    val colors = defaultSkinColors()
+    Surface(
+        shape = DefaultSkinShape.Pill,
+        color = colors.surfaceMuted,
+        contentColor = colors.foreground,
+        border = BorderStroke(1.dp, colors.outline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = startLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.onAccent,
+                    checkedTrackColor = colors.accent,
+                    checkedBorderColor = colors.accent,
+                    uncheckedThumbColor = colors.foreground,
+                    uncheckedTrackColor = colors.surface,
+                    uncheckedBorderColor = colors.outline,
+                ),
+            )
+            endLabel?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
 }
 
 @Composable

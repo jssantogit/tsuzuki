@@ -570,6 +570,7 @@ private fun CollectionsReadyContent(
                         },
                         onEdit = onEdit,
                         onDelete = onDelete,
+                        onAction = onAction,
                         onDuplicate = { onAction(CollectionsAction.DuplicateCollection(graph.collection.id)) },
                         onOpen = { openCollection(graph) },
                     )
@@ -604,6 +605,7 @@ private fun CollectionsReadyContent(
                         },
                         onEdit = onEdit,
                         onDelete = onDelete,
+                        onAction = onAction,
                         onDuplicate = { onAction(CollectionsAction.DuplicateCollection(graph.collection.id)) },
                         onOpen = { openCollection(graph) },
                     )
@@ -621,11 +623,11 @@ private fun CollectionCard(
     reorderHandleModifier: Modifier,
     onEdit: (EditorDialog) -> Unit,
     onDelete: (DeleteTarget) -> Unit,
+    onAction: (CollectionsAction) -> Unit,
     onDuplicate: () -> Unit,
     onOpen: () -> Unit,
 ) {
     val collection = graph.collection
-    val coverFile = rememberCollectionArtworkFile(collection.coverAssetId)
     val colors = defaultSkinColors()
     val editAction = if (collection.origin == CollectionOrigin.USER) {
         listOf(
@@ -638,6 +640,29 @@ private fun CollectionCard(
                         CollectionCardAction.EDIT,
                         onOpen = {},
                         onEdit = { onEdit(EditorDialog.RenameCollection(it)) },
+                    )
+                },
+            ),
+        )
+    } else {
+        emptyList()
+    }
+    val homeAction = if (collection.origin == CollectionOrigin.USER) {
+        listOf(
+            CollectionsAdminMenuAction(
+                title = stringResource(
+                    if (collection.pinnedOnHome) {
+                        MR.strings.tsuzuki_collection_home_unpin
+                    } else {
+                        MR.strings.tsuzuki_collection_home_pin
+                    },
+                ),
+                onClick = {
+                    onAction(
+                        CollectionsAction.SetCollectionPinnedOnHome(
+                            collectionId = collection.id,
+                            pinnedOnHome = !collection.pinnedOnHome,
+                        ),
                     )
                 },
             ),
@@ -674,7 +699,7 @@ private fun CollectionCard(
             },
         ),
     )
-    val menuActions = editAction + commonActions
+    val menuActions = editAction + homeAction + commonActions
     val identity: @Composable () -> Unit = {
         Text(
             text = collection.title,
@@ -709,16 +734,12 @@ private fun CollectionCard(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (coverFile != null) {
-                        CollectionArtworkImage(coverFile, Modifier.fillMaxWidth().height(100.dp))
-                    } else {
-                        Icon(
-                            imageVector = CollectionStackIcon,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = colors.secondary,
-                        )
-                    }
+                    Icon(
+                        imageVector = CollectionStackIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = colors.secondary,
+                    )
                     Box(Modifier.align(Alignment.TopEnd)) { CollectionsAdminReorderHandle(reorderHandleModifier) }
                 }
                 identity()
@@ -729,16 +750,12 @@ private fun CollectionCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (coverFile != null) {
-                    CollectionArtworkImage(coverFile, Modifier.size(48.dp))
-                } else {
-                    Icon(
-                        imageVector = CollectionStackIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = colors.secondary,
-                    )
-                }
+                Icon(
+                    imageVector = CollectionStackIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = colors.secondary,
+                )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),

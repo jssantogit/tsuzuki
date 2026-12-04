@@ -328,9 +328,9 @@ private fun HomeHero(
             }
             DefaultSkinPrimaryButton(
                 text = stringResource(MR.strings.tsuzuki_home_view_work),
-                modifier = Modifier.widthIn(min = 200.dp, max = 240.dp),
+                modifier = Modifier.widthIn(max = 208.dp),
                 minimumHeight = 48.dp,
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 onClick = onDetails,
             )
             if (itemCount > 1) {
@@ -479,13 +479,11 @@ private fun CollectionHomeSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val collectionCover = rememberCollectionArtworkFile(section.coverAssetId)
         Row(
             modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            collectionCover?.let { CollectionArtworkImage(it, Modifier.size(32.dp)) }
             Text(
                 text = section.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -515,14 +513,9 @@ private fun CollectionHomeSection(
                 }
                 // The tile is the editorial surface, not an icon nested in a second card.
                 Box(
-                    modifier = Modifier.width(
-                        when (folder.tileFormat) {
-                            CollectionTileFormat.WIDE -> 188.dp
-                            CollectionTileFormat.SQUARE -> 112.dp
-                            CollectionTileFormat.POSTER -> 75.dp
-                        },
-                    )
-                        .height(112.dp)
+                    modifier = Modifier
+                        .width(homeFolderTileWidth(folder.tileFormat))
+                        .height(HOME_FOLDER_TILE_HEIGHT)
                         .clip(DefaultSkinShape.Card)
                         .background(
                             Brush.linearGradient(
@@ -562,6 +555,14 @@ private fun CollectionHomeSection(
         }
     }
 }
+
+internal fun homeFolderTileWidth(format: CollectionTileFormat): Dp = when (format) {
+    CollectionTileFormat.WIDE -> 256.dp
+    CollectionTileFormat.SQUARE -> 152.dp
+    CollectionTileFormat.POSTER -> 102.dp
+}
+
+internal val HOME_FOLDER_TILE_HEIGHT = 152.dp
 
 internal fun homeModuleTopSpacing(previousModuleExists: Boolean, heroPrecedesModule: Boolean): Dp = when {
     previousModuleExists -> DefaultSkinSpacing.Section

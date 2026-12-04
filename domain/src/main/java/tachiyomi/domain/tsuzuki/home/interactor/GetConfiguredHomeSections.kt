@@ -28,7 +28,6 @@ class GetConfiguredHomeSections(
                 HomeSection.CollectionSection(
                     collectionId = collection.id,
                     title = collection.title,
-                    coverAssetId = collection.coverAssetId,
                     displayMode = collection.displayMode,
                     folders = store.getFolders(collection.id)
                         .rootFolders()
@@ -114,7 +113,6 @@ class GetConfiguredHomeSections(
             HomeSection.CollectionSection(
                 collectionId = collection.id,
                 title = collection.title,
-                coverAssetId = collection.coverAssetId,
                 displayMode = collection.displayMode,
                 folders = folders
                     .rootFolders()
