@@ -131,7 +131,7 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
             title = title,
             displayTitle = catalogItem.preferredDisplayTitle(),
         )
-        // Purge legacy observations only after the transactional provenance check.
+        // Read existing source observations only after the transactional provenance check.
         repository.getByTitle(title.id)
         return refreshed
     }
