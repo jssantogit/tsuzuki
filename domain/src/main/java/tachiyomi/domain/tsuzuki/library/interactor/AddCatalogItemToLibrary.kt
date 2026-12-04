@@ -17,6 +17,15 @@ class AddCatalogItemToLibrary internal constructor(
     private val resolveIndependentCatalogItemForPersistence: ResolveIndependentCatalogItemForPersistence? = null,
 ) {
 
+    constructor(
+        materializeCanonicalTitleFromCatalog: MaterializeCanonicalTitleFromCatalog,
+        canonicalLibraryRepository: CanonicalLibraryRepository,
+    ) : this(
+        materializeCanonicalTitleFromCatalog = materializeCanonicalTitleFromCatalog,
+        canonicalLibraryRepository = canonicalLibraryRepository,
+        clock = { Clock.System.now().toEpochMilliseconds() },
+    )
+
     @Inject
     constructor(
         materializeCanonicalTitleFromCatalog: MaterializeCanonicalTitleFromCatalog,
