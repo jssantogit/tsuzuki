@@ -10,6 +10,8 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentityTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolioTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/chapter/evidence/ReconcileChapterEvidenceTest.kt'
+      - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshot.kt'
+      - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshotTest.kt'
       - '.github/workflows/mangaall-four-language-app-contract.yml'
 
 permissions:
@@ -41,6 +43,12 @@ jobs:
             --tests '*MangaAllReadingIdentityTest' \
             --tests '*ProviderWorkSourcePortfolioTest' \
             --tests '*ReconcileChapterEvidenceTest' \
+            --stacktrace
+      - name: Validate native chapter snapshots preserve unnumbered rows
+        run: |
+          ./gradlew :core:common:spotlessKotlinCheck \
+            :core:common:testDebugUnitTest \
+            --tests '*MangaAllFutureHostChapterSnapshotTest' \
             --stacktrace
       - name: Compile Android app against updated domain policy
         run: ./gradlew :app:compileDebugKotlin --stacktrace
