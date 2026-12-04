@@ -72,6 +72,9 @@ internal object MangaAllInstrumentationVerdict {
                 """\|sourceRequests=([0-9]|[1-9][0-9])\|sourceHttp=(NONE|[1-5][0-9]{2})""",
         ),
         Regex(
+            """MANGAALL_LIVE_READER_STAGE\|stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)""",
+        ),
+        Regex(
             """MANGAALL_LIVE_PAGE_GATE\|outcome=PASS""" +
                 """\|provenance=DIRECT_LIVE_ANDROID\|pagesDecoded=[12]""" +
                 """\|readerActivityPixels=(NOT_TESTED|REAL_CDN_VISIBLE)""",

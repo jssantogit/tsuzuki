@@ -201,6 +201,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
     private fun runMangaAllPublishedLiveReader(code9: Boolean, code10: Boolean = false) {
         require(!code9 || !code10) { "At most one signed MangaAll generation" }
         requireOptIn()
+        MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=START")
         val args = InstrumentationRegistry.getArguments()
         assertEquals("true", args.getString("mangaAllLiveReaderOptIn"))
         val observedChapterNumber = requireNotNull(args.getString("providerChapterNumber"))
@@ -222,6 +223,7 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
             fixture.launchReader()
             val reader = awaitActivity(ReaderActivity::class.java)
             awaitReaderPages(reader, fixture.sourceA.name, expectedCount = 10)
+            MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=INITIAL_READER_READY")
             val initialChapter = requireNotNull(reader.viewModel.state.value.currentChapter)
             val mangaAll = fixture.mangaAllJourney(
                 reader,
@@ -241,11 +243,13 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                     )
                     return@withFixture
                 }
+                MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=CHAPTER_ATTESTED")
                 reader.viewModel.openContentSelector()
                 awaitValue("the exact observed live MangaAll chapter option") {
                     reader.viewModel.state.value.providerSourceOptions.singleOrNull()
                         ?.takeIf { it == mangaAll.selectedOption }
                 }
+                MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=PROVIDER_OPTION_READY")
                 val sourceName = when (target.workId.substringBefore(':')) {
                     "mangadex" -> "MangaDex"
                     "mangadot" -> "MangaDot"
@@ -256,7 +260,9 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                     "Exact live MangaAll source must be offered by the real Reader source card",
                     device.wait(Until.hasObject(By.text(sourceName)), UI_TIMEOUT_MS),
                 )
+                MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=SOURCE_CARD_VISIBLE")
                 device.findObject(By.text(sourceName)).click()
+                MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=SOURCE_SELECTED")
                 val readerReady = try {
                     awaitValue("real CDN image to become the visible Reader chapter") {
                         val state = reader.viewModel.state.value
@@ -287,12 +293,14 @@ class CanonicalReaderSourceSwitchInstrumentedTest {
                     )
                     return@withFixture
                 }
+                MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=CDN_READER_READY")
                 if (!hasLiveReaderPixelEvidence(reader)) {
                     MangaAllInstrumentationVerdict.publish(
                         "MANGAALL_LIVE_PAGE_GATE|outcome=INCONCLUSIVE|reason=SCREEN_PIXELS_NOT_ATTESTED",
                     )
                     return@withFixture
                 }
+                MangaAllInstrumentationVerdict.publish("MANGAALL_LIVE_READER_STAGE|stage=PIXELS_VERIFIED")
                 assertEquals(fixture.chapter.id, reader.viewModel.state.value.activeCanonicalChapterId)
                 MangaAllInstrumentationVerdict.publish(
                     "MANGAALL_LIVE_PAGE_GATE|outcome=PASS|provenance=DIRECT_LIVE_ANDROID" +

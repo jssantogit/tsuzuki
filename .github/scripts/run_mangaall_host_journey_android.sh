@@ -102,9 +102,19 @@ run_live_case() {
     -e mangaAllLiveReaderOptIn true \
     "$@" \
     "$runner" > "$raw" 2>&1 || exit_code=$?
-  # Publish only fixed-format verdicts; raw instrumentation output can contain
-  # source/CDN URLs and must remain outside the artifact directory.
-  grep -oE 'MANGAALL_LIVE_PAGE_GATE\|outcome=(PASS|INCONCLUSIVE)(\|provenance=DIRECT_LIVE_ANDROID\|pagesDecoded=1\|readerActivityPixels=REAL_CDN_VISIBLE|\|reason=[A-Z_]+)' "$raw" | sort -u || true
+  # Keep only closed, non-content diagnostics. Raw instrumentation can contain
+  # upstream/CDN URLs and is never persisted or printed.
+  {
+    grep -oE 'MANGAALL_LIVE_READER_STAGE\|stage=(START|INITIAL_READER_READY|CHAPTER_ATTESTED|PROVIDER_OPTION_READY|SOURCE_CARD_VISIBLE|SOURCE_SELECTED|CDN_READER_READY|PIXELS_VERIFIED)' "$raw" | sort -u || true
+    grep -oE 'MANGAALL_LIVE_PAGE_GATE\|outcome=(PASS|INCONCLUSIVE)\|[^[:space:]]{1,450}' "$raw" | sort -u || true
+    grep -oE 'INSTRUMENTATION_STATUS: (class|test|numtests|current)=[A-Za-z0-9_.$#]+' "$raw" | sort -u || true
+    grep -oE 'INSTRUMENTATION_STATUS_CODE: -?[0-9]+' "$raw" | sort -u || true
+    grep -oE 'INSTRUMENTATION_CODE: -?[0-9]+' "$raw" | sort -u || true
+    grep -oE 'OK \([0-9]+ tests?\)|FAILURES!!!|INSTRUMENTATION_FAILED' "$raw" | sort -u || true
+    awk '/INSTRUMENTATION_STATUS: stack=/ { sub(/^.*stack=/,""); sub(/:.*/,""); print "MANGAALL_TEST_EXCEPTION|class=" $0; exit }' "$raw"
+    printf 'MANGAALL_TEST_RUNNER|exit=%s\n' "$exit_code"
+  } > "$output/live-reader-diagnostics.txt"
+  cat "$output/live-reader-diagnostics.txt"
   if [ "$exit_code" != 0 ] ||
      ! grep -Fq 'INSTRUMENTATION_CODE: -1' "$raw" ||
      ! grep -Fq 'OK (1 test)' "$raw" ||
