@@ -28,6 +28,10 @@ INDICES = frozenset((INDEX,))
 FACET = "en"
 OWNER = "kitsu"
 OWNER_ID = "1762"
+KITSU_RUN = 47320915550
+KITSU_HEAD = "ae86030a020a893276032fe1df8cbcd031bd991d"
+KITSU_ARTIFACT = 15833981508
+KITSU_RECEIPT_SHA256 = "0ea54d21d68fcd3eb150ffa6cdf81cae67645ce970a8188676a027e030147834"
 HID = "mangadex:fead53e5-f3b5-4793-b19f-b483208ad04e"
 RELEASE = "3b4a31450331afe99e475616f061ca859ce947864fc4ff566e6cb45a32c39230"
 COUNT = 6
@@ -51,6 +55,21 @@ def one(root, filename):
     raw = matches[0].read_bytes()
     assert 0 < len(raw) <= 4_000_000
     return raw
+
+
+def validate_kitsu_receipt(raw):
+    line = raw.decode("utf-8").strip()
+    fields = line.split("|")
+    assert len(fields) == 7 and fields[0] == "KITSU_1762_AUTONOMOUS", line
+    values = dict(field.split("=", 1) for field in fields[1:])
+    assert values.get("status") == "CREDITS_RETURNED", line
+    assert values.get("attempts") in {"1", "2", "3"}, line
+    assert values.get("title") == "Log Horizon", line
+    assert values.get("subtype") == "MANGA", line
+    assert values.get("creators") == "Story:Mamare Touno;Art:Kazuhiro Hara", line
+    assert values.get("promotion") == "false", line
+    assert set(values) == {"status", "attempts", "title", "subtype", "creators", "promotion"}
+    return values
 
 
 HID_DIGEST = sha(("provider-binding:" + sha(
@@ -222,6 +241,7 @@ def stage():
     )
     lock, plan, receipts = map(json.loads, (lock_raw, plan_raw, receipt_raw))
     evidence = check_evidence(discovery, metadata, editorial, lock, plan, receipts)
+    kitsu_receipt = validate_kitsu_receipt(one("inputs/kitsu", "status.txt"))
     # Preserve the fixed cohort and original failed Shikimori candidate. Create
     # a separate one-row diagnostic owner from the explicit MangaDex Kitsu link.
     candidate = dict(evidence["originalCandidate"])
@@ -251,7 +271,10 @@ def stage():
     OUT.mkdir(exist_ok=True)
     preflight = dict(
         caseId=CASE, facet=FACET, catalog=OWNER, ownerId=OWNER_ID,
-        ownerEvidence="MANGADEX_DECLARED_KITSU_LINK_PENDING_LIVE_CATALOG_DETAIL",
+        ownerEvidence="KITSU_1762_LIVE_IDENTITY_AND_CREDITS_VERIFIED",
+        kitsuVerificationRunId=KITSU_RUN, kitsuVerificationHead=KITSU_HEAD,
+        kitsuVerificationArtifactId=KITSU_ARTIFACT, kitsuVerificationSha256=KITSU_RECEIPT_SHA256,
+        kitsuVerificationAttempts=int(kitsu_receipt["attempts"]),
         previousShikimoriOwnerDigest=OLD_SHIKIMORI_DIGEST,
         previousShikimoriCrosswalk="NOT_ESTABLISHED",
         originalPlanSha256=sha(plan_raw), corpusSha256=sha(lock_raw),
@@ -420,6 +443,12 @@ def run():
     preflight = json.loads((OUT / "preflight.json").read_bytes())
     assert preflight["caseId"] == CASE and preflight["facet"] == FACET
     assert preflight["catalog"] == OWNER and preflight["ownerId"] == OWNER_ID
+    assert preflight["ownerEvidence"] == "KITSU_1762_LIVE_IDENTITY_AND_CREDITS_VERIFIED"
+    assert preflight["kitsuVerificationRunId"] == KITSU_RUN
+    assert preflight["kitsuVerificationHead"] == KITSU_HEAD
+    assert preflight["kitsuVerificationArtifactId"] == KITSU_ARTIFACT
+    assert preflight["kitsuVerificationSha256"] == KITSU_RECEIPT_SHA256
+    assert preflight["kitsuVerificationAttempts"] in (1, 2, 3)
     assert preflight["releaseDigest"] == RELEASE and preflight["hidDigest"] == HID_DIGEST
     assert preflight["eligible"] == 1 and preflight["canonicalPromotion"] is False
     assert preflight["editionBinding"] == "NOT_ESTABLISHED"
@@ -751,6 +780,22 @@ class Tests(unittest.TestCase):
     def test_extra_source_rejected(self):
         sources = {"MANGADEX", "MANGADOT"}
         self.assertNotEqual(sources, {"MANGADEX"})
+
+    def test_kitsu_receipt_requires_exact_identity_and_credit_evidence(self):
+        raw = (
+            "KITSU_1762_AUTONOMOUS|status=CREDITS_RETURNED|attempts=1|"
+            "title=Log Horizon|subtype=MANGA|"
+            "creators=Story:Mamare Touno;Art:Kazuhiro Hara|promotion=false"
+        ).encode()
+        self.assertEqual(validate_kitsu_receipt(raw)["attempts"], "1")
+        for invalid in (
+            raw.replace(b"Log Horizon", b"Different Work"),
+            raw.replace(b"promotion=false", b"promotion=true"),
+            raw.replace(b"status=CREDITS_RETURNED", b"status=GRAPHQL_FAILED"),
+        ):
+            with self.subTest(receipt=invalid):
+                with self.assertRaises(AssertionError):
+                    validate_kitsu_receipt(invalid)
 
     def test_numeric_namespace_collision_is_not_crosswalk(self):
         self.assertNotEqual(OLD_SHIKIMORI_DIGEST, OWNER_DIGEST)

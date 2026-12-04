@@ -1,7 +1,7 @@
-name: Canonical V2 — Log Horizon exact EN SQLite and Reader restart
+name: Canonical V2 — Log Horizon exact EN SQLite and Reader restart (Kitsu 1762 verified)
 on:
   push:
-    branches: ['research/canonical-v2-pending-matrix-20261201']
+    branches: ['research/srchat-mangaall-android-compile-20261203']
     paths: ['.github/scripts/run_canonical_v2_log_horizon_en_persistence.py', '.github/workflows/canonical-v2-log-horizon-en-persistence.yml', 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/CanonicalV2PendingCaptureInstrumentedTest.kt', 'app/src/androidTest/java/eu/kanade/tachiyomi/data/tsuzuki/instrumentation/MangaAllFrozen30CanonicalPersistenceInstrumentedTest.kt']
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Verify immutable source, release and plan evidence
+      - name: Verify immutable source, release, plan and Kitsu 1762 evidence
         run: |
           set -euo pipefail
           while read -r dir run head artifact name digest; do
@@ -36,7 +36,9 @@ jobs:
           editorial 46892695895 4d7c36caefe38bf83bcc742e9fc002b4142649e8 15610686098 log-horizon-editorial-preflight a0d119ef2cbe4f8ffdcacef672d5cbccd50cf6fff00a5fbc7a91adc97bdeb03d
           plan 46145136795 6f5bd6d82929a679ac88b64feafa711cf9c98d54 15262429484 fv30-canonical-plans 9f3d1aaa04ce192f1ae423e275cf35c0b372dfd5fbd1b69858a5e726cd0fe2d5
           package 46851082111 96358f49d50a369aaf84a59cb33af6de2c378c05 15589302149 native-host-air-gear-package af1849d59830c28074d32c158266f13208f7c90ec258a75526b41df0636841b4
+          kitsu 47320915550 ae86030a020a893276032fe1df8cbcd031bd991d 15833981508 kitsu-1762-autonomous-creator-receipt 0ea54d21d68fcd3eb150ffa6cdf81cae67645ce970a8188676a027e030147834
           EOF
+          gh api repos/$GH_REPO/actions/runs/47320915550 | jq -e '.head_sha=="ae86030a020a893276032fe1df8cbcd031bd991d" and .status=="completed" and .conclusion=="success"'
           python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --selftest
           python3 .github/scripts/run_canonical_v2_log_horizon_en_persistence.py --stage
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
