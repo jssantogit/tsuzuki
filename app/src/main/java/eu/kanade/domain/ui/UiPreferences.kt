@@ -39,6 +39,8 @@ class UiPreferences(
 
     val collectionsGrid: Preference<Boolean> = preferenceStore.getBoolean("tsuzuki_collections_grid", true)
 
+    val collectionPosterWidth: Preference<Int> = preferenceStore.getInt("tsuzuki_collection_poster_width", 126)
+
     companion object {
         fun dateFormat(format: String): DateTimeFormatter = when (format) {
             "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)

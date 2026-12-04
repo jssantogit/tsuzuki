@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -81,6 +82,7 @@ import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
 fun TsuzukiHomeScreen(
@@ -475,6 +477,8 @@ private fun CollectionHomeSection(
     onFolder: (folderId: String) -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val context = LocalContext.current
+    val posterWidth by context.appGraph.uiPreferences.collectionPosterWidth.collectAsState()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -511,42 +515,43 @@ private fun CollectionHomeSection(
                         }
                     }
                 }
-                // The tile is the editorial surface, not an icon nested in a second card.
-                Box(
+                Column(
                     modifier = Modifier
-                        .width(homeFolderTileWidth(folder.tileFormat))
-                        .height(HOME_FOLDER_TILE_HEIGHT)
+                        .width(homeFolderTileWidth(folder.tileFormat, posterWidth))
                         .clip(DefaultSkinShape.Card)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(colors.surfaceMuted, colors.surface),
-                            ),
-                        )
                         .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })
                         .semantics { if (!showTitle) contentDescription = folder.title },
-                    contentAlignment = Alignment.Center,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (coverFile != null) {
-                        CollectionArtworkImage(coverFile, Modifier.fillMaxSize(), onLoadEvent = onCoverLoad)
-                        if (showTitle && coverLoaded) {
-                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.36f)))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(homeFolderTileAspectRatio(folder.tileFormat))
+                            .clip(DefaultSkinShape.Card)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(colors.surfaceMuted, colors.surface),
+                                ),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!coverLoaded) {
+                            Text(
+                                text = folder.title.take(2).uppercase(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = colors.secondary,
+                            )
+                        }
+                        if (coverFile != null) {
+                            CollectionArtworkImage(coverFile, Modifier.fillMaxSize(), onLoadEvent = onCoverLoad)
                         }
                     }
                     if (showTitle) {
                         Text(
                             text = folder.title,
-                            modifier = Modifier.padding(
-                                if (folder.tileFormat == CollectionTileFormat.POSTER) 6.dp else 12.dp,
-                            ),
-                            style = if (folder.tileFormat == CollectionTileFormat.WIDE) {
-                                MaterialTheme.typography.titleMedium
-                            } else {
-                                MaterialTheme.typography.bodyMedium
-                            },
-                            color = if (coverLoaded) Color.White else colors.foreground,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 3,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.foreground,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -556,13 +561,19 @@ private fun CollectionHomeSection(
     }
 }
 
-internal fun homeFolderTileWidth(format: CollectionTileFormat): Dp = when (format) {
-    CollectionTileFormat.WIDE -> 280.dp
-    CollectionTileFormat.SQUARE -> 168.dp
-    CollectionTileFormat.POSTER -> 112.dp
+internal fun homeFolderTileWidth(format: CollectionTileFormat, posterWidth: Int): Dp {
+    val width = posterWidth.coerceIn(126, 168)
+    return when (format) {
+        CollectionTileFormat.WIDE -> (width * 180f / 110f).dp
+        CollectionTileFormat.SQUARE, CollectionTileFormat.POSTER -> width.dp
+    }
 }
 
-internal val HOME_FOLDER_TILE_HEIGHT = 168.dp
+internal fun homeFolderTileAspectRatio(format: CollectionTileFormat): Float = when (format) {
+    CollectionTileFormat.WIDE -> 1.77f
+    CollectionTileFormat.SQUARE -> 1f
+    CollectionTileFormat.POSTER -> 0.675f
+}
 
 internal fun homeModuleTopSpacing(previousModuleExists: Boolean, heroPrecedesModule: Boolean): Dp = when {
     previousModuleExists -> DefaultSkinSpacing.Section

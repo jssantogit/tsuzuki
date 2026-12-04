@@ -2,4 +2,5 @@
 <resources>
     <string name="tsuzuki_home_read">Read</string>
     <string name="tsuzuki_home_details">Details</string>
+    <string name="tsuzuki_home_folder_card_size">Home folder card size</string>
 </resources>
