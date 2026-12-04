@@ -42,6 +42,3 @@ SELECT canonical_title_id, provider, chapter_count, updated_at
 FROM tsuzuki_reported_chapter_counts
 ORDER BY canonical_title_id ASC, provider ASC;
 
-deleteAniListTsuzukiReportedChapterCounts:
-DELETE FROM tsuzuki_reported_chapter_counts
-WHERE lower(provider) = 'anilist';
