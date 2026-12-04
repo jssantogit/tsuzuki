@@ -434,6 +434,79 @@ class ResolveMangaAllIndependentCatalogIdentityTest {
     }
 
     @Test
+    fun `new detail crosswalk cannot join contradictory observed identities`() = runTest {
+        val row = item("mal", "42", "Work")
+        val rival = item("mal", "43", "Another edition", externalIds = mapOf("mangaupdates" to "71"))
+        val mal = source(
+            "mal",
+            search = { CatalogPage(listOf(row, rival), false) },
+            detail = {
+                row.copy(
+                    authors = listOf("Author"),
+                    externalIds = mapOf("mangaupdates" to "71"),
+                )
+            },
+        )
+        val result = ResolveMangaAllIndependentCatalogIdentity(registry(mal)).execute(
+            "Work",
+            requiredCreatorNames = listOf("Author"),
+        )
+        result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+        result.identity shouldBe null
+        result.detailRejections shouldBe mapOf(MangaAllCatalogDetailRejection.CROSSWALK_CONFLICT to 1)
+    }
+
+    @Test
+    fun `detail graph conflict blocks creator disambiguation across candidate owners`() = runTest {
+        val malRow = item("mal", "42", "Work")
+        val muRow = item("mangaupdates", "71", "Work")
+        val mal = source(
+            "mal",
+            search = { CatalogPage(listOf(malRow), false) },
+            detail = {
+                malRow.copy(
+                    authors = listOf("Author"),
+                    externalIds = mapOf("mangaupdates" to "71", "kitsu" to "81"),
+                )
+            },
+        )
+        val mu = source(
+            "mangaupdates",
+            search = { CatalogPage(listOf(muRow), false) },
+            detail = {
+                muRow.copy(
+                    authors = listOf("Other Author"),
+                    externalIds = mapOf("kitsu" to "82"),
+                )
+            },
+        )
+        val result = ResolveMangaAllIndependentCatalogIdentity(registry(mal, mu)).execute(
+            "Work",
+            requiredCreatorNames = listOf("Author"),
+        )
+        result.status shouldBe MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED
+        result.identity shouldBe null
+        result.detailRejections shouldBe mapOf(MangaAllCatalogDetailRejection.CROSSWALK_CONFLICT to 2)
+    }
+
+    @Test
+    fun `new consistent detail crosswalk preserves exact identity`() = runTest {
+        val row = item("mal", "42", "Work")
+        val mal = source(
+            "mal",
+            search = { CatalogPage(listOf(row), false) },
+            detail = { row.copy(authors = listOf("Author"), externalIds = mapOf("kitsu" to "81")) },
+        )
+        val result = ResolveMangaAllIndependentCatalogIdentity(registry(mal)).execute(
+            "Work",
+            requiredCreatorNames = listOf("Author"),
+        )
+        result.status shouldBe MangaAllCatalogIdentityStatus.RESOLVED
+        result.identity?.externalIds shouldBe mapOf("kitsu" to "81")
+        result.detailRejections shouldBe emptyMap()
+    }
+
+    @Test
     fun `detail endpoint must confirm the same provider and exact external id`() = runTest {
         val mal = source("mal", search = {
             CatalogPage(listOf(item("mal", "42", "Work")), false)

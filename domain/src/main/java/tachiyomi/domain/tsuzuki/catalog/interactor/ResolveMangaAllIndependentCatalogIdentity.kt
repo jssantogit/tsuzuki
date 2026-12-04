@@ -246,6 +246,16 @@ class ResolveMangaAllIndependentCatalogIdentity(
             )
         }
         val details = verified.map { requireNotNull(it.item) }
+        // Details can reveal new crosswalk edges. Recheck the complete observed
+        // graph before using any creator or extent evidence to select a work.
+        val detailGraph = observed + details
+        val conflictingDetails = details.count { hasConflictingIdentity(it, detailGraph) }
+        if (conflictingDetails > 0) {
+            return@coroutineScope fields.copy(
+                status = MangaAllCatalogIdentityStatus.CATALOG_UNVERIFIED,
+                detailRejections = mapOf(MangaAllCatalogDetailRejection.CROSSWALK_CONFLICT to conflictingDetails),
+            )
+        }
         val creditDetailRejections = details.mapNotNull { item ->
             if (requiredCreators.isEmpty() || item.provider != "kitsu") return@mapNotNull null
             when (item.publishedCreditStatus) {
