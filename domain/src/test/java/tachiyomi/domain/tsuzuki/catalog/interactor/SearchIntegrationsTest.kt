@@ -961,6 +961,89 @@ class SearchIntegrationsTest {
             listOf(contradicted, sparse)
     }
 
+    @Test
+    fun `rating resolver cannot replace an existing crosswalk`() = runTest {
+        val item = CatalogItem(
+            "kitsu",
+            "fixture-k",
+            "Fixture",
+            externalIds = mapOf("mal" to "101"),
+        )
+        var ratingCalls = 0
+        val resolver = object : RatingsProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to "202", "bangumi" to "fixture-b"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> {
+                ratingCalls++
+                return Result.success(emptyList())
+            }
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(resolver)))
+        val result = search.enrichRatings(listOf(item)).single()
+        result.hasIdentityConflict shouldBe true
+        result.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        ratingCalls shouldBe 0
+    }
+
+    @Test
+    fun `disagreeing rating resolvers quarantine identity regardless of provider order`() = runTest {
+        fun resolver(id: String, malId: String) = object : RatingsProvider {
+            override val integrationId = IntegrationId(id)
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to malId, id to "fixture-$id"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val item = CatalogItem("kitsu", "fixture-k", "Fixture")
+        val providers = listOf(resolver("bangumi", "101"), resolver("shikimori", "202"))
+        listOf(providers, providers.reversed()).forEach { order ->
+            val search = SearchIntegrations(registry(ratingProviders = order))
+            val result = search.enrichRatings(listOf(item)).single()
+            result.hasIdentityConflict shouldBe true
+            result.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        }
+    }
+
+    @Test
+    fun `verified rating match cannot replace the identity used to request it`() = runTest {
+        val item = CatalogItem("kitsu", "fixture-k", "Fixture", externalIds = mapOf("mal" to "101"))
+        val resolver = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                Result.success(
+                    CatalogRatingMatch(
+                        externalId = "202",
+                        rating = ExternalRating("mal", "MAL", 8.0, 10.0),
+                    ),
+                )
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(resolver)))
+        val result = search.enrichRatings(listOf(item)).single()
+        result.hasIdentityConflict shouldBe true
+        result.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        result.scores shouldBe emptyList()
+    }
+
+    @Test
+    fun `agreeing rating resolver extends existing crosswalk without quarantine`() = runTest {
+        val item = CatalogItem("kitsu", "fixture-k", "Fixture", externalIds = mapOf("mal" to "101"))
+        val resolver = object : RatingsProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to "101", "bangumi" to "fixture-b"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(resolver)))
+        val result = search.enrichRatings(listOf(item)).single()
+        result.hasIdentityConflict shouldBe false
+        result.externalIds shouldBe mapOf("mal" to "101", "bangumi" to "fixture-b")
+    }
+
     private fun page(vararg items: CatalogItem) = CatalogPage(
         items = items.toList(),
         hasNextPage = false,
