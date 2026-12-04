@@ -419,7 +419,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
-    fun `AniList identity still requires independent canonical reading identity while mixed metadata persists`() = runTest {
+    fun `AniList identity needs independent reading mapping; mixed metadata persists`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val names = FakeTitleNameObservationRepository()
         val formats = FakeTitleFormatObservationRepository()
