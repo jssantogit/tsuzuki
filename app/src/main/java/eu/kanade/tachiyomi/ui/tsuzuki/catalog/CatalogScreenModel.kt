@@ -9,7 +9,12 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.tsuzuki.catalog.interactor.GetDiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchCatalog
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -125,6 +131,7 @@ class CatalogScreenModel(
     private val addCatalogItemToLibrary: AddCatalogItemToLibrary,
     private val canonicalTitleRepository: CanonicalTitleRepository,
     private val canonicalLibraryRepository: CanonicalLibraryRepository,
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val searchQueryFlow = MutableStateFlow("")
@@ -236,21 +243,45 @@ class CatalogScreenModel(
                         searchStateFlow.value = SearchState.Empty
                     } else {
                         val rawItems = page.items.toMutableList()
-                        searchStateFlow.value = SearchState.Success(collapseFastCatalogPresentation(rawItems))
+                        val initialPresentation = withContext(computationDispatcher) {
+                            collapseFastCatalogPresentation(rawItems.toList())
+                        }
+                        searchStateFlow.value = SearchState.Success(initialPresentation)
                         try {
-                            val enriched = searchCatalog.enrichProgressively(page) { index, item ->
-                                if (!isCurrentSearch(query, generation)) return@enrichProgressively
-                                if (index in rawItems.indices) {
-                                    rawItems[index] = item
-                                    searchStateFlow.value = SearchState.Success(
-                                        collapseFastCatalogPresentation(rawItems),
-                                    )
+                            val enriched = coroutineScope {
+                                val projectionSignals = Channel<Unit>(Channel.CONFLATED)
+                                val projectionPublisher = launch {
+                                    for (signal in projectionSignals) {
+                                        delay(CATALOG_PROJECTION_WINDOW_MS)
+                                        if (isCurrentSearch(query, generation)) {
+                                            val snapshot = rawItems.toList()
+                                            val presentation = withContext(computationDispatcher) {
+                                                collapseFastCatalogPresentation(snapshot)
+                                            }
+                                            if (isCurrentSearch(query, generation)) {
+                                                searchStateFlow.value = SearchState.Success(presentation)
+                                            }
+                                        }
+                                    }
+                                }
+                                try {
+                                    searchCatalog.enrichProgressively(page) { index, item ->
+                                        if (!isCurrentSearch(query, generation)) return@enrichProgressively
+                                        if (index in rawItems.indices) {
+                                            rawItems[index] = item
+                                            projectionSignals.trySend(Unit)
+                                        }
+                                    }
+                                } finally {
+                                    projectionSignals.close()
+                                    projectionPublisher.cancelAndJoin()
                                 }
                             }
                             if (isCurrentSearch(query, generation)) {
-                                searchStateFlow.value = SearchState.Success(
-                                    collapseFastCatalogPresentation(enriched.items),
-                                )
+                                val presentation = withContext(computationDispatcher) {
+                                    collapseFastCatalogPresentation(enriched.items)
+                                }
+                                searchStateFlow.value = SearchState.Success(presentation)
                             }
                         } catch (e: CancellationException) {
                             throw e
@@ -333,8 +364,12 @@ class CatalogScreenModel(
         }
     }
 
-    private fun publishDiscover(feed: DiscoverFeed) {
-        val presentedFeed = if (feed.isCompleteFailure) feed else collapseDiscoverFeedForPresentation(feed)
+    private suspend fun publishDiscover(feed: DiscoverFeed) {
+        val presentedFeed = if (feed.isCompleteFailure) {
+            feed
+        } else {
+            withContext(computationDispatcher) { collapseDiscoverFeedForPresentation(feed) }
+        }
         if (presentedFeed.isCompleteFailure) {
             val error = presentedFeed.trending.exceptionOrNull()
                 ?: presentedFeed.popular.exceptionOrNull()
@@ -373,6 +408,7 @@ class CatalogScreenModel(
 
     private companion object {
         const val SEARCH_DEBOUNCE_MILLIS = 400L
+        const val CATALOG_PROJECTION_WINDOW_MS = 80L
     }
 
     private fun computeState(

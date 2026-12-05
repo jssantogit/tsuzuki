@@ -150,7 +150,8 @@ private val DISTINCTIVE_SEARCH_SUFFIX_MARKERS = setOf(
     "0", "1", "2", "3", "4", "5", "another", "arc", "before", "black", "blue", "chapter", "code",
     "diary", "episode", "film", "gaiden", "gold", "ii", "iii", "iv", "movie", "novel", "part",
     "re", "red", "season", "side", "smash", "special", "spin", "spinoff", "story", "super",
-    "v", "vigilantes", "volume", "white", "after",
+    "v", "vigilantes", "volume", "white", "after", "z", "gt", "kai", "shippuden", "brotherhood",
+    "next", "generation", "zero", "final", "reboot", "remake",
 )
 
 private fun searchSimilarityTokens(name: String): Set<String> =
@@ -201,13 +202,13 @@ private fun areSimilarSearchNames(left: String, right: String): Boolean {
     val longestLength = maxOf(leftCompact.length, rightCompact.length)
     if (longestLength == 0) return false
     val similarity = 1.0 - searchTitleEditDistance(leftCompact, rightCompact).toDouble() / longestLength
-    if (similarity >= 0.88) return true
+    if (similarity >= 0.85) return true
     val leftSignificant = searchSimilarityTokens(left)
     val rightSignificant = searchSimilarityTokens(right)
     val shared = leftSignificant.intersect(rightSignificant)
     val shorterTokenCount = minOf(leftSignificant.size, rightSignificant.size)
     val tokenCoverage = if (shorterTokenCount == 0) 0.0 else shared.size.toDouble() / shorterTokenCount
-    return shared.size >= 2 && tokenCoverage >= 0.65 && similarity >= 0.65
+    return shared.size >= 2 && tokenCoverage >= 0.65 && similarity >= 0.60
 }
 
 /**
@@ -416,9 +417,9 @@ private fun acceptsNativeSearchEvidence(
 }
 
 /**
- * Immediate visual grouping, never a persisted identity decision. Exact names across providers
- * do not need a detail request; aliases need an agreeing year or creator. Keep explicit
- * identity conflicts, different formats/years, and competing same-provider records separate.
+ * Immediate visual grouping, never a persisted identity decision. A close title match is enough
+ * when known metadata does not contradict it. Keep explicit identity conflicts, different
+ * formats/years, conflicting credited creators and competing same-provider records separate.
  * Compare every member so an ambiguous alias cannot transitively join unrelated works.
  */
 fun collapseFastCatalogPresentation(
@@ -427,7 +428,6 @@ fun collapseFastCatalogPresentation(
 ): List<CatalogItem> {
     val suppressed = mutableSetOf<Int>()
     val names = items.map { it.searchNameKeys() }
-    val primaryNames = items.map { searchTitleKey(it.title) }
     val years = items.map { it.searchYear() }
     val creators = items.map { it.searchCreators() }
 
@@ -442,7 +442,6 @@ fun collapseFastCatalogPresentation(
         val leftYear = years[leftIndex]
         val rightYear = years[rightIndex]
         if (leftYear != null && rightYear != null && leftYear != rightYear) return false
-        val sameYear = leftYear != null && leftYear == rightYear
         val leftCreators = creators[leftIndex]
         val rightCreators = creators[rightIndex]
         val sharedCreator = leftCreators.intersect(rightCreators).isNotEmpty()
@@ -452,13 +451,9 @@ fun collapseFastCatalogPresentation(
         ) {
             return false
         }
-        val primary = primaryNames[leftIndex]
-        val exactPrimary = primary.isNotEmpty() && primary == primaryNames[rightIndex]
-        if (exactPrimary) return sameYear || sharedCreator || primary.length >= 8
-        val similarName = names[leftIndex].any { leftName ->
+        return names[leftIndex].any { leftName ->
             names[rightIndex].any { rightName -> areSimilarSearchNames(leftName, rightName) }
         }
-        return (sameYear || sharedCreator) && similarName
     }
 
     searchDuplicateCandidateGroups(items).forEach { candidates ->

@@ -36,7 +36,6 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
-import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
@@ -174,7 +173,7 @@ class TsuzukiSearchScreenModel(
                         query = CatalogQuery(query = normalized, sort = CatalogSort.RELEVANCE),
                     ) { partialItems ->
                         if (partialItems.isNotEmpty()) {
-                            publishResults(collapseCorroboratedSearchDuplicates(partialItems))
+                            publishResults(partialItems)
                         }
                     }
                     if (baseItems.isEmpty()) {
@@ -215,7 +214,7 @@ class TsuzukiSearchScreenModel(
                             val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems) { partial ->
                                 publicationGate.withLock {
                                     details = partial
-                                    publish()
+                                    ratingSignals.trySend(Unit)
                                 }
                             }
                             publicationGate.withLock {
@@ -226,15 +225,9 @@ class TsuzukiSearchScreenModel(
                         val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
                             if (index !in candidates.indices) return@enrichRatingsProgressively
                             publicationGate.withLock {
-                                val identityChanged = candidates[index].externalIds != item.externalIds ||
-                                    candidates[index].hasIdentityConflict != item.hasIdentityConflict
                                 candidates[index] = item
                                 ratingsStarted = true
-                                if (identityChanged) {
-                                    publish()
-                                } else {
-                                    ratingSignals.trySend(Unit)
-                                }
+                                ratingSignals.trySend(Unit)
                             }
                         }
                         // The final immutable snapshot always contains all ratings, including
@@ -339,7 +332,7 @@ class TsuzukiSearchScreenModel(
                 // Keep raw provider rows for stable enrichment indices; the published snapshot is deduplicated.
                 val rawBlocks = mutableMapOf<DiscoverKind, DiscoverBlock>()
                 var snapshot = SearchState.Discover(recentSearches, emptyList())
-                val ratingSignals = Channel<Unit>(Channel.CONFLATED)
+                val snapshotSignals = Channel<Unit>(Channel.CONFLATED)
 
                 suspend fun publishSnapshot() {
                     val published = snapshot
@@ -376,7 +369,7 @@ class TsuzukiSearchScreenModel(
                     } else {
                         rawBlocks[block.kind] = block
                     }
-                    publishVisibleSnapshot()
+                    snapshotSignals.trySend(Unit)
                 }
 
                 suspend fun publishItem(kind: DiscoverKind, index: Int, item: CatalogItem) =
@@ -390,29 +383,14 @@ class TsuzukiSearchScreenModel(
                                 this[index] = updated
                             },
                         )
-                        val identityChanged = previous.externalIds != updated.externalIds ||
-                            previous.hasIdentityConflict != updated.hasIdentityConflict ||
-                            previous.title != updated.title ||
-                            previous.titles != updated.titles ||
-                            previous.format != updated.format ||
-                            previous.startDate != updated.startDate ||
-                            previous.authors != updated.authors ||
-                            previous.artists != updated.artists ||
-                            previous.coverUrl != updated.coverUrl ||
-                            previous.chapterCount != updated.chapterCount ||
-                            previous.volumeCount != updated.volumeCount
-                        if (identityChanged) {
-                            publishVisibleSnapshot()
-                        } else {
-                            // Even a hidden row may contribute ratings to a visible verified group.
-                            // Reproject the raw shelves, never replace a merged card with one raw row.
-                            ratingSignals.trySend(Unit)
-                        }
+                        // Hidden rows can still contribute identity and ratings to a visible group.
+                        // Reproject raw shelves in one coalesced batch instead of regrouping per row.
+                        snapshotSignals.trySend(Unit)
                     }
 
                 coroutineScope {
-                    val ratingPublisher = launch {
-                        for (signal in ratingSignals) {
+                    val snapshotPublisher = launch {
+                        for (signal in snapshotSignals) {
                             delay(RATING_PUBLICATION_WINDOW_MS)
                             publicationGate.withLock { publishVisibleSnapshot() }
                         }
@@ -514,8 +492,9 @@ class TsuzukiSearchScreenModel(
                     baseJobs.forEach { it.join() }
                     enrichmentJobs.forEach { it.join() }
                     // Each completed block has published its final full projection.
-                    ratingSignals.close()
-                    ratingPublisher.cancelAndJoin()
+                    snapshotSignals.close()
+                    snapshotPublisher.cancelAndJoin()
+                    publicationGate.withLock { publishVisibleSnapshot() }
                 }
             }
         } catch (error: CancellationException) {

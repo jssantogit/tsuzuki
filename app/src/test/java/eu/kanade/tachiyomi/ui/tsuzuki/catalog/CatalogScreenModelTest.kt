@@ -88,6 +88,7 @@ class CatalogScreenModelTest {
             addCatalogItemToLibrary = addCatalogItemToLibrary,
             canonicalTitleRepository = titleRepository,
             canonicalLibraryRepository = libraryRepository,
+            computationDispatcher = testDispatcher,
         )
     }
 
@@ -129,13 +130,12 @@ class CatalogScreenModelTest {
     }
 
     @Test
-    fun `discover collapses compatible works across shelves before publishing`() = runTest(testDispatcher) {
+    fun `discover collapses close title variants across shelves before publishing`() = runTest(testDispatcher) {
         val trending = CatalogItem(
             provider = "mal", providerId = "one-piece", title = "One Piece",
             format = tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA,
-            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"),
         )
-        val duplicate = trending.copy(provider = "kitsu", providerId = "one-piece-alt", title = "ONE PIECE")
+        val duplicate = trending.copy(provider = "kitsu", providerId = "one-piece-alt", title = "One Pice")
         val episode = trending.copy(
             provider = "bangumi", providerId = "episode-a", title = "One Piece: Episode A", startDate = "2020-01-01",
         )

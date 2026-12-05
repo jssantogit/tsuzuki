@@ -45,7 +45,6 @@ checkpoint C
 adb shell wm dismiss-keyguard >/dev/null || emulator_ready=0
 checkpoint D
 checkpoint E
-adb shell input keyevent KEYCODE_MENU >/dev/null || emulator_ready=0
 checkpoint F
 sleep 1
 power_state="$(adb shell dumpsys power 2>&1 | tr -d '\r')"
@@ -146,6 +145,18 @@ if [[ "$airplane_mode" != '1' ]]; then
   exit 1
 fi
 
+# The offline Pixel AVD can leave a launcher ANR dialog above the host activity and steal window focus.
+# Dismiss any stale dialog and stop only the disposable emulator's stock launcher before instrumentation.
+home_package='com.google.android.apps.nexuslauncher'
+if adb shell pm path "$home_package" 2>/dev/null | grep -q '^package:'; then
+  adb shell input keyevent KEYCODE_BACK >/dev/null || true
+  if ! adb shell am force-stop "$home_package" >/dev/null; then
+    printf 'RESULT=INFRASTRUCTURE_FAILURE\nREASON=HOME_LAUNCHER_FORCE_STOP_FAILED\n' > "$results_dir/run-info.txt"
+    echo '::error::Could not clear the unresponsive Pixel Launcher from the disposable emulator'
+    exit 1
+  fi
+  printf 'HOME_LAUNCHER_FORCE_STOPPED=%s\n' "$home_package" >> "$results_dir/emulator-state.txt"
+fi
 # Run only this deterministic, local-fixture instrumentation suite on the disposable emulator.
 # Capture status and continue to retrieve any diagnostics/renders emitted before a test failure.
 gradle_status=0

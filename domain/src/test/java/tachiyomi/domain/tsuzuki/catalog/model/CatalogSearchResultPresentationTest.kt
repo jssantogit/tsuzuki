@@ -547,7 +547,7 @@ class CatalogSearchResultPresentationTest {
         collapseFastCatalogPresentation(listOf(myHero, bokuHero)) shouldBe listOf(myHero)
 
         val uncorroborated = bokuHero.copy(startDate = null, authors = emptyList())
-        collapseFastCatalogPresentation(listOf(myHero, uncorroborated)) shouldBe listOf(myHero, uncorroborated)
+        collapseFastCatalogPresentation(listOf(myHero, uncorroborated)) shouldBe listOf(myHero)
 
         val blackClover = CatalogItem(
             "mal", "clover", "Black Clover",
@@ -583,6 +583,33 @@ class CatalogSearchResultPresentationTest {
         collapseFastCatalogPresentation(rows).single().externalIds shouldBe emptyMap()
     }
 
+    @Test
+    fun closeTitleTyposCollapseWithoutDateOrCreatorEvidence() {
+        val onePiece = CatalogItem(
+            "mal",
+            "one-piece",
+            "One Piece",
+            format = CatalogItemFormat.MANGA,
+        )
+        val typo = onePiece.copy(
+            provider = "kitsu",
+            providerId = "one-pice",
+            title = "One Pice",
+        )
+
+        collapseFastCatalogPresentation(listOf(onePiece, typo)) shouldBe listOf(onePiece)
+
+        val mangaLabel = onePiece.copy(
+            provider = "bangumi",
+            providerId = "one-piece-manga",
+            title = "One Piece Manga",
+        )
+        collapseFastCatalogPresentation(listOf(onePiece, mangaLabel)) shouldBe listOf(onePiece)
+
+        val dragonBall = CatalogItem("mal", "dragon-ball", "Dragon Ball", format = CatalogItemFormat.MANGA)
+        val dragonBallZ = dragonBall.copy(provider = "kitsu", providerId = "dragon-ball-z", title = "Dragon Ball Z")
+        collapseFastCatalogPresentation(listOf(dragonBall, dragonBallZ)) shouldBe listOf(dragonBall, dragonBallZ)
+    }
     @Test
     fun `fast grouping leaves explicit conflicts and separate works visible`() {
         val original = naruto.copy(startDate = "1999", authors = listOf("Creator A"))
