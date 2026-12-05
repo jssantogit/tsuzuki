@@ -1216,9 +1216,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 "Hero title must expose its text in merged accessible semantics for ${fixture.name}",
                 accessibleTitle,
             )
+            val accessibleText = requireNotNull(accessibleTitle).text
             assertTrue(
-                "Hero title must expose its current text to accessibility for ${fixture.name}",
-                fixture.title in requireNotNull(accessibleTitle).text,
+                "Hero title must expose its current text to accessibility for ${fixture.name}. " +
+                    "Expected '${fixture.title}', got '$accessibleText'",
+                fixture.title in accessibleText,
             )
             val hero = nodes.singleNode("canonical_details_hero_content")
             val title = nodes.singleNode("canonical_details_hero_title")
