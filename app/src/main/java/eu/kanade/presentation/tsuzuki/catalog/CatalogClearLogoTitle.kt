@@ -68,7 +68,7 @@ internal fun CatalogClearLogoTitle(
     var loaded by remember(logo) { mutableStateOf(false) }
     val colors = defaultSkinColors()
     Column(
-        modifier = modifier.fillMaxWidth().semantics { heading() }.testTag(testTag),
+        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() }.testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
