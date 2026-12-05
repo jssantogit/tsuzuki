@@ -736,7 +736,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 }
                 assertTrue("Custom titles remain a real preference switch", customTitlesSwitch.hasClickAction)
 
-                assertTrue("Landscape mode belongs to each collection", nodes.none { it.tag == "appearance_catalog_landscape_mode" })
+                assertTrue(
+                    "Landscape mode belongs to each collection",
+                    nodes.none { it.tag == "appearance_catalog_landscape_mode" },
+                )
                 assertTrue(
                     "Theme Mode and Catalog controls remain separate",
                     !rectsOverlap(themeModeTag.layoutBounds, customTitlesTag.layoutBounds),
@@ -759,7 +762,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                             snapshot.any { it.tag == "appearance_work_card_radius_$radius" }
                         }
                 }
-                assertTrue("Global landscape control must be absent", catalogNodes.none { it.tag == "appearance_catalog_landscape_mode" })
+                assertTrue(
+                    "Global landscape control must be absent",
+                    catalogNodes.none { it.tag == "appearance_catalog_landscape_mode" },
+                )
                 val radiusNode = catalogNodes.singleNode("appearance_work_card_radius")
                 val radiusPreview = catalogNodes.singleNode("appearance_work_card_radius_preview")
                 val radiusOptions = listOf(0, 4, 8, 12, 16).map { radius ->
