@@ -62,7 +62,7 @@ class CollectionSchemaUpgradeInstrumentedTest {
         val legacySchema = object : SqlSchema<QueryResult.AsyncValue<Unit>> by Database.Schema {
             override val version = oldVersion
 
-            override fun create(driver: SqlDriver) = QueryResult.AsyncValue {
+            override fun create(driver: SqlDriver): QueryResult.AsyncValue<Unit> = QueryResult.AsyncValue {
                 Database.Schema.create(driver).await()
                 driver.execute(
                     null,
@@ -86,6 +86,8 @@ class CollectionSchemaUpgradeInstrumentedTest {
                 } else {
                     driver.execute(null, "DROP TABLE tsuzuki_clear_logo_cache", 0).await()
                 }
+                driver.execute(null, "PRAGMA user_version = $oldVersion", 0).await()
+                Unit
             }
         }
         fun open(schema: SqlSchema<QueryResult.AsyncValue<Unit>>): SqlDriver = AndroidxSqliteDriver(

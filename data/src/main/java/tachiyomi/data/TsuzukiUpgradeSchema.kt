@@ -18,23 +18,7 @@ object TsuzukiUpgradeSchema : SqlSchema<QueryResult.AsyncValue<Unit>> by Databas
         newVersion: Long,
         vararg callbacks: AfterVersion,
     ): QueryResult.AsyncValue<Unit> = QueryResult.AsyncValue {
-        var current = oldVersion
-        if (current < 64L && newVersion >= 64L) {
-            if (current < 63L) {
-                Database.Schema.migrate(driver, current, 63L, *callbacks).await()
-                current = 63L
-            }
-            if (hasLandscapeColumn(driver)) {
-                // The physical column is already present; do not execute ALTER twice.
-                callbacks.filter { it.afterVersion == 64L }.forEach { it.block(driver) }
-            } else {
-                Database.Schema.migrate(driver, current, 64L, *callbacks).await()
-            }
-            current = 64L
-        }
-        if (current < newVersion) {
-            Database.Schema.migrate(driver, current, newVersion, *callbacks).await()
-        }
+        Database.Schema.migrate(driver, oldVersion, newVersion, *callbacks).await()
         if (newVersion >= 66L && !hasLandscapeColumn(driver)) {
             driver.execute(
                 null,
