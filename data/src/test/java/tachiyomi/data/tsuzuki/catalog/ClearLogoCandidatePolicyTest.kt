@@ -41,7 +41,7 @@ class ClearLogoCandidatePolicyTest {
 
         val selected = ClearLogoCandidatePolicy.preferReadableVariants(
             candidates = listOf(
-                Candidate("Chainsaw Man (Japanese) logo.svg", score = 500),
+                Candidate("Chainsaw Man チェンソーマン logo.svg", score = 500),
                 Candidate("Chainsaw Man logo.png", score = 100),
             ),
             fileTitle = Candidate::fileTitle,
