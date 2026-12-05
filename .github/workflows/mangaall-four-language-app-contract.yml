@@ -9,6 +9,8 @@ on:
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderReadingModels.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentityTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolioTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceEligibilityTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/chapter/evidence/ReconcileChapterEvidenceTest.kt'
       - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshot.kt'
       - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshotTest.kt'
@@ -44,6 +46,8 @@ jobs:
             :domain:testDebugUnitTest \
             --tests '*MangaAllReadingIdentityTest' \
             --tests '*ProviderWorkSourcePortfolioTest' \
+            --tests '*CollectProviderReadingEvidenceTest' \
+            --tests '*CollectProviderReadingEvidenceEligibilityTest' \
             --tests '*ReconcileChapterEvidenceTest' \
             --stacktrace
       - name: Validate native chapter snapshots preserve unnumbered rows
