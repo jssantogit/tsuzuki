@@ -11,38 +11,29 @@ internal object ClearLogoCandidatePolicy {
         RegexOption.IGNORE_CASE,
     )
     private val englishVariant = Regex(
-        "\\b(english|international|international anglophone|anglophone|romanized|romanised|latin)\\b",
+        "\\b(english|international|international anglophone|anglophone|romanized|romanised|romaji|latin)\\b",
         RegexOption.IGNORE_CASE,
     )
     private val portugueseVariant = Regex(
         "\\b(portuguese|português|brazilian|brasileiro)\\b",
         RegexOption.IGNORE_CASE,
     )
-    private val nativeVariant = Regex(
-        "\\b(japanese|jpn|katakana|kanji|chinese|korean|native language|original language)\\b",
+    private val forbiddenJapaneseScriptMarker = Regex(
+        "\\b(kanji|katakana|hiragana|furigana)\\b",
         RegexOption.IGNORE_CASE,
     )
     private val datedTitleSuffix = Regex("[\\s_-]+(?:19|20)\\d{2}(?:\\d{2}(?:\\d{2})?)?$")
     private val trailingLocationSuffix = Regex("[\\s_-]+in[\\s_-]+japan$", RegexOption.IGNORE_CASE)
     private val trailingParenthesizedVariantSuffix = Regex(
-        "\\s*\\((manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|international anglophone|anglophone|romanized|romanised|white|black|jpn)\\)$",
+        "\\s*\\((manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|international anglophone|anglophone|romanized|romanised|romaji|white|black|jpn)\\)$",
         RegexOption.IGNORE_CASE,
     )
     private val trailingVariantSuffix = Regex(
-        "[\\s_-]+(manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|international anglophone|anglophone|romanized|romanised|white|black|jpn)$",
+        "[\\s_-]+(manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|international anglophone|anglophone|romanized|romanised|romaji|white|black|jpn)$",
         RegexOption.IGNORE_CASE,
     )
     private val trailingLogoSuffix = Regex("[\\s_-]+logo$", RegexOption.IGNORE_CASE)
     private val leadingLogoPrefix = Regex("^logo(?:\\s+of)?[\\s_-]+", RegexOption.IGNORE_CASE)
-
-    private val nativeLogoDescription = Regex(
-        """(?i)\b(?:japanese|chinese|korean|kanji|katakana|hiragana)\s+(?:language\s+)?(?:logo|version|variant)\b""" +
-            """|\blogo\s+in\s+(?:japanese|chinese|korean)\b""",
-    )
-    private val nativeLogoCategory = Regex(
-        """(?i)\b(?:japanese|chinese|korean)[ -]language\b|\b(?:japanese|chinese|korean) logos with\b""" +
-            """|\b(?:kanji|katakana|hiragana)\b""",
-    )
 
     fun isReadableVariant(
         fileTitle: String,
@@ -54,19 +45,21 @@ internal object ClearLogoCandidatePolicy {
             character.isLetter() &&
                 Character.UnicodeScript.of(character.code) == Character.UnicodeScript.LATIN
         }
-        val hasNativeScript = title.any { character ->
-            when (Character.UnicodeScript.of(character.code)) {
-                Character.UnicodeScript.HAN,
-                Character.UnicodeScript.HIRAGANA,
-                Character.UnicodeScript.KATAKANA,
-                Character.UnicodeScript.HANGUL,
-                -> true
-                else -> false
-            }
-        }
-        return hasLatinLetters && !nativeVariant.containsMatchIn(title) && !hasNativeScript &&
-            !nativeLogoDescription.containsMatchIn(description) && categories.none(nativeLogoCategory::containsMatchIn)
+        val searchableMetadata = "$fileTitle $description ${categories.joinToString(" ")}"
+        return hasLatinLetters && !containsForbiddenJapaneseScript(searchableMetadata)
     }
+
+    private fun containsForbiddenJapaneseScript(value: String): Boolean =
+        forbiddenJapaneseScriptMarker.containsMatchIn(value) ||
+            value.any { character ->
+                when (Character.UnicodeScript.of(character.code)) {
+                    Character.UnicodeScript.HAN,
+                    Character.UnicodeScript.HIRAGANA,
+                    Character.UnicodeScript.KATAKANA,
+                    -> true
+                    else -> false
+                }
+            }
 
     fun <T> preferReadableVariants(
         candidates: List<T>,
@@ -106,20 +99,11 @@ internal object ClearLogoCandidatePolicy {
             character.isLetter() &&
                 Character.UnicodeScript.of(character.code) == Character.UnicodeScript.LATIN
         }
-        val hasNativeScript = titleAndDescription.any { character ->
-            when (Character.UnicodeScript.of(character.code)) {
-                Character.UnicodeScript.HAN,
-                Character.UnicodeScript.HIRAGANA,
-                Character.UnicodeScript.KATAKANA,
-                Character.UnicodeScript.HANGUL,
-                -> true
-                else -> false
-            }
-        }
+        val hasForbiddenJapaneseScript = containsForbiddenJapaneseScript(titleAndDescription)
         if (englishVariant.containsMatchIn(titleAndDescription)) score += 80
         if (portugueseVariant.containsMatchIn(titleAndDescription)) score += 75
         if (hasLatinLetters) score += 35
-        if (nativeVariant.containsMatchIn(titleAndDescription) || hasNativeScript) score -= 80
+        if (hasForbiddenJapaneseScript) score -= 80
         return score
     }
 

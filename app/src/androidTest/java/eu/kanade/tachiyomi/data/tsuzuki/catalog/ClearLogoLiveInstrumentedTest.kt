@@ -158,7 +158,6 @@ class ClearLogoLiveInstrumentedTest {
                             Character.UnicodeScript.HAN,
                             Character.UnicodeScript.HIRAGANA,
                             Character.UnicodeScript.KATAKANA,
-                            Character.UnicodeScript.HANGUL,
                         )
                     },
                 )
@@ -199,7 +198,6 @@ class ClearLogoLiveInstrumentedTest {
                             Character.UnicodeScript.HAN,
                             Character.UnicodeScript.HIRAGANA,
                             Character.UnicodeScript.KATAKANA,
-                            Character.UnicodeScript.HANGUL,
                         )
                     },
                 )

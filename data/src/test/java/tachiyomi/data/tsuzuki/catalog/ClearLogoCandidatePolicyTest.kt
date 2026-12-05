@@ -6,30 +6,33 @@ import org.junit.jupiter.api.Test
 class ClearLogoCandidatePolicyTest {
 
     @Test
-    fun readableEnglishLogoOutranksNativeJapaneseVariant() {
-        val english = ClearLogoCandidatePolicy.score(
+    fun romanizedLogoIsAcceptedEvenWhenMetadataCallsItJapanese() {
+        val romanized = ClearLogoCandidatePolicy.score(
             fileTitle = "Chainsaw Man logo.png",
-            description = "Chainsaw Man logo.png | English: English logo of Chainsaw Man",
-            categories = listOf(
-                "Category:Chainsaw Man",
-                "Category:PD textlogo",
-                "Category:Text logos",
-                "Category:With trademark",
-            ),
+            description = "Japanese manga series logo, romanized in Latin letters",
+            categories = listOf("Category:Chainsaw Man"),
             workLabels = listOf("Chainsaw Man"),
         )
-        val japanese = ClearLogoCandidatePolicy.score(
-            fileTitle = "Chainsaw Man (Japanese) logo.svg",
-            description = "Japanese logo of Chainsaw Man",
+        val scriptVariant = ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man logo.svg",
+            description = "Japanese logo with katakana and furigana",
             categories = listOf("Category:Chainsaw Man"),
             workLabels = listOf("Chainsaw Man"),
         )
 
-        (english != null) shouldBe true
-        (japanese != null) shouldBe true
-        (requireNotNull(english) > requireNotNull(japanese)) shouldBe true
-        ClearLogoCandidatePolicy.isReadableVariant("Chainsaw Man logo.png") shouldBe true
-        ClearLogoCandidatePolicy.isReadableVariant("Chainsaw Man (Japanese) logo.svg") shouldBe false
+        (romanized != null) shouldBe true
+        (scriptVariant != null) shouldBe true
+        (requireNotNull(romanized) > requireNotNull(scriptVariant)) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant(
+            "Chainsaw Man (Japanese) logo.svg",
+            "Japanese manga logo",
+            listOf("Category:Japanese manga logos"),
+        ) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant(
+            "Chainsaw Man logo.svg",
+            "Japanese logo with katakana furigana",
+            listOf("Category:Chainsaw Man"),
+        ) shouldBe false
     }
 
     @Test
@@ -220,6 +223,15 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun hangulIsNotPartOfTheJapaneseScriptExclusion() {
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "나루토 Naruto logo.svg",
+            description = "Romanized Naruto logo",
+            categories = listOf("Category:Naruto"),
+        ) shouldBe true
+    }
+
+    @Test
     fun logoCategoriesAndInternationalSuffixesAreRecognized() {
         val attackOnTitan = ClearLogoCandidatePolicy.score(
             fileTitle = "Attack on Titan (international anglophone) logo.svg",
@@ -246,6 +258,21 @@ class ClearLogoCandidatePolicyTest {
         ClearLogoCandidatePolicy.isReadableVariant(
             fileTitle = "Demon Slayer logo.svg",
             description = "Japanese logo of Demon Slayer",
+        ) shouldBe true
+
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Demon Slayer logo.svg",
+            description = "Logo containing kanji",
+        ) shouldBe false
+
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Demon Slayer logo.svg",
+            description = "Logo containing hiragana",
+        ) shouldBe false
+
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Demon Slayer logo.svg",
+            categories = listOf("Category:Katakana logos"),
         ) shouldBe false
     }
 }
