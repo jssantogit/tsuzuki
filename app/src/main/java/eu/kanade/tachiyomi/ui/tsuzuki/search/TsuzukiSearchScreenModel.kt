@@ -195,7 +195,12 @@ class TsuzukiSearchScreenModel(
                             } else {
                                 candidates.toList()
                             }
-                            publishResults(searchIntegrations.projectSearchResults(rows, details))
+                            val projected = if (details.details.isEmpty() && details.creatorAliases.isEmpty()) {
+                                rows
+                            } else {
+                                searchIntegrations.projectSearchResults(rows, details)
+                            }
+                            publishResults(projected)
                         }
                         publish()
                         // Native identity changes must be reflected immediately. Rating-only
@@ -213,7 +218,10 @@ class TsuzukiSearchScreenModel(
                             }
                         }
                         launch {
-                            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems) { partial ->
+                            // Already grouped title variants need no additional native-detail or creator-alias lookup.
+                            // Only independently visible candidates can benefit from optional corroboration.
+                            val unresolvedRows = collapseFastCatalogPresentation(baseItems)
+                            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(unresolvedRows) { partial ->
                                 publicationGate.withLock {
                                     details = partial
                                     ratingSignals.trySend(Unit)
