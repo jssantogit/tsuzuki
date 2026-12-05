@@ -59,8 +59,9 @@ class ClearLogoWikidataResultParserTest {
                   "query": {
                     "categorymembers": [
                       {"ns": 6, "title": "File:Death Note logo v2.svg"},
-                      {"ns": 6, "title": "File:Jujutsu Kaisen logo.svg"},
-                      {"ns": 14, "title": "Category:Death Note logos"}
+                      {"ns": 6, "title": "Jujutsu Kaisen logo.svg"},
+                      {"ns": 14, "title": "Category:Death Note logos"},
+                      {"ns": 0, "title": "Death Note"}
                     ]
                   }
                 }

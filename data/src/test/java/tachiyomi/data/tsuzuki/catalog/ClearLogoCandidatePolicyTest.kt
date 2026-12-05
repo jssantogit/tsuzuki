@@ -165,10 +165,13 @@ class ClearLogoCandidatePolicyTest {
 
     @Test
     fun deathNoteVersionedInternationalWordmarkMatchesExactWork() {
-        val description = "English wordmark for the Japanese manga series Death Note"
+        val description = "Death Note logo"
         val categories = listOf(
             "Category:Death Note logos",
-            "Category:Logos of manga by name",
+            "Category:SVG logos of anime",
+            "Category:English-language SVG logos",
+            "Category:SVG black text logos",
+            "Category:Black logos with transparent background",
         )
 
         ClearLogoCandidatePolicy.isReadableVariant(

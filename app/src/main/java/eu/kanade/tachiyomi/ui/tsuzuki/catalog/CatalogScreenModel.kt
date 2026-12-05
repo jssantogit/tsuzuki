@@ -251,8 +251,13 @@ class CatalogScreenModel(
                             val enriched = coroutineScope {
                                 val projectionSignals = Channel<Unit>(Channel.CONFLATED)
                                 val projectionPublisher = launch {
+                                    var publishedFirstProjection = false
                                     for (signal in projectionSignals) {
-                                        delay(CATALOG_PROJECTION_WINDOW_MS)
+                                        if (publishedFirstProjection) {
+                                            delay(CATALOG_PROJECTION_WINDOW_MS)
+                                        } else {
+                                            publishedFirstProjection = true
+                                        }
                                         if (isCurrentSearch(query, generation)) {
                                             val snapshot = rawItems.toList()
                                             val presentation = withContext(computationDispatcher) {

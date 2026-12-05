@@ -538,7 +538,9 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `fast grouping tolerates alternate wording but keeps sequels and side stories separate`() {
         val myHero = CatalogItem(
-            "mal", "hero", "My Hero Academia",
+            "mal",
+            "hero",
+            "My Hero Academia",
             format = CatalogItemFormat.MANGA,
             startDate = "2014-07-07",
             authors = listOf("Kohei Horikoshi"),
@@ -550,16 +552,21 @@ class CatalogSearchResultPresentationTest {
         collapseFastCatalogPresentation(listOf(myHero, uncorroborated)) shouldBe listOf(myHero)
 
         val blackClover = CatalogItem(
-            "mal", "clover", "Black Clover",
+            "mal",
+            "clover",
+            "Black Clover",
             format = CatalogItemFormat.MANGA,
             startDate = "2015",
             authors = listOf("Yuki Tabata"),
         )
         val blackCloverTwo = blackClover.copy(provider = "kitsu", providerId = "clover-two", title = "Black Clover II")
-        collapseFastCatalogPresentation(listOf(blackClover, blackCloverTwo)) shouldBe listOf(blackClover, blackCloverTwo)
+        collapseFastCatalogPresentation(listOf(blackClover, blackCloverTwo)) shouldBe
+            listOf(blackClover, blackCloverTwo)
 
         val onePiece = CatalogItem(
-            "mal", "one-piece", "One Piece",
+            "mal",
+            "one-piece",
+            "One Piece",
             format = CatalogItemFormat.MANGA,
             startDate = "1997",
             authors = listOf("Eiichiro Oda"),

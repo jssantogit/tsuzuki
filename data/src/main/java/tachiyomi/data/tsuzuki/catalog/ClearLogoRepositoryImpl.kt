@@ -334,11 +334,15 @@ class ClearLogoRepositoryImpl(
             .addQueryParameter("list", "categorymembers")
             .addQueryParameter("cmtitle", "Category:$category")
             .addQueryParameter("cmnamespace", "6")
-            .addQueryParameter("cmtype", "file")
             .addQueryParameter("cmlimit", limit.toString())
             .build()
         val root = executeJson(url, accept = "application/json")
-        return root.commonsCategoryFileTitles()
+        val fileTitles = root.commonsCategoryFileTitles()
+        if (fileTitles.isEmpty()) {
+            val apiError = root["error"]?.jsonObject?.get("info")?.jsonPrimitive?.contentOrNull
+            Log.w(TAG, "Commons category '$category' returned no file members (error=$apiError)")
+        }
+        return fileTitles
             .filter { title ->
                 title.contains("logo", ignoreCase = true) ||
                     title.contains("wordmark", ignoreCase = true)

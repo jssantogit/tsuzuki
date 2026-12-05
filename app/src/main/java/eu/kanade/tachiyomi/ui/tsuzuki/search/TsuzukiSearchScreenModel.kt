@@ -205,8 +205,13 @@ class TsuzukiSearchScreenModel(
                         // updates can arrive in bursts; coalesce their expensive full projection.
                         val ratingSignals = Channel<Unit>(Channel.CONFLATED)
                         val ratingPublisher = launch {
+                            var publishedFirstUpdate = false
                             for (signal in ratingSignals) {
-                                delay(RATING_PUBLICATION_WINDOW_MS)
+                                if (publishedFirstUpdate) {
+                                    delay(RATING_PUBLICATION_WINDOW_MS)
+                                } else {
+                                    publishedFirstUpdate = true
+                                }
                                 publicationGate.withLock { publish() }
                             }
                         }
@@ -392,8 +397,13 @@ class TsuzukiSearchScreenModel(
 
                 coroutineScope {
                     val snapshotPublisher = launch {
+                        var publishedFirstSnapshot = false
                         for (signal in snapshotSignals) {
-                            delay(RATING_PUBLICATION_WINDOW_MS)
+                            if (publishedFirstSnapshot) {
+                                delay(RATING_PUBLICATION_WINDOW_MS)
+                            } else {
+                                publishedFirstSnapshot = true
+                            }
                             publicationGate.withLock { publishVisibleSnapshot() }
                         }
                     }
