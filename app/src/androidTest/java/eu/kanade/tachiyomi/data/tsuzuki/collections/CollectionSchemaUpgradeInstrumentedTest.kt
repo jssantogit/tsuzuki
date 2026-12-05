@@ -67,7 +67,8 @@ class CollectionSchemaUpgradeInstrumentedTest {
                 driver.execute(
                     null,
                     "INSERT INTO tsuzuki_collections " +
-                        "(id, title, origin, sort_order, schema_version, revision, created_at, updated_at, landscape_mode) " +
+                        "(id, title, origin, sort_order, schema_version, revision, " +
+                        "created_at, updated_at, landscape_mode) " +
                         "VALUES ('saved', 'Saved collection', 'LOCAL', 0, 1, 1, 10, 20, 1)",
                     0,
                 ).await()
@@ -117,7 +118,10 @@ class CollectionSchemaUpgradeInstrumentedTest {
                         )
                         assertEquals(
                             if (hasCache) 1L else 0L,
-                            scalar(driver, "SELECT COUNT(*) FROM tsuzuki_clear_logo_cache WHERE attribution = 'Saved author'"),
+                            scalar(
+                                driver,
+                                "SELECT COUNT(*) FROM tsuzuki_clear_logo_cache WHERE attribution = 'Saved author'",
+                            ),
                         )
                         assertEquals(
                             1L,
