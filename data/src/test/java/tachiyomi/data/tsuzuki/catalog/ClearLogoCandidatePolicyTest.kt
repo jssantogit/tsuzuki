@@ -55,16 +55,24 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
-    fun exactWorkLogoCanIgnoreItsCommonsLocationAndDateSuffix() {
+    fun exactWorkLogoIdentityDoesNotMakeItsJapaneseVariantReadable() {
+        val fileTitle = "My Hero Academia logo in Japan 20150106.png"
+        val description = "My Hero Academia logo"
+        val categories = listOf(
+            "Category:My Hero Academia",
+            "Category:2014 manga logos",
+            "Category:Alphabet, Hiragana, Kanji, Katakana logos",
+            "Category:Logos with furigana (hiragana)",
+        )
         val score = ClearLogoCandidatePolicy.score(
-            fileTitle = "My Hero Academia logo in Japan 20150106.png",
-            description = "My Hero Academia logo",
-            categories = listOf("Category:My Hero Academia", "Category:2014 manga logos"),
+            fileTitle = fileTitle,
+            description = description,
+            categories = categories,
             workLabels = listOf("My Hero Academia"),
         )
 
         (score != null) shouldBe true
-        ClearLogoCandidatePolicy.isReadableVariant("My Hero Academia logo in Japan 20150106.png") shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant(fileTitle, description, categories) shouldBe false
     }
 
     @Test

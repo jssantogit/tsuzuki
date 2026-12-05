@@ -81,7 +81,11 @@ if ! grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Spy x Family result
     echo "Spy x Family has neither a readable manga logo nor an explicit text-only fallback"
     exit 1
 fi
-grep -q 'CLEARLOGO_LIVE resolved Q18047903 My Hero Academia logo in Japan 20150106.png' "$OUT_DIR/first-logcat.txt"
+if ! grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=My Hero Academia result=no-readable-variant' "$OUT_DIR/first-logcat.txt" &&
+    ! grep -q 'CLEARLOGO_LIVE resolved Q18047903 ' "$OUT_DIR/first-logcat.txt"; then
+    echo "My Hero Academia has neither a readable manga logo nor an explicit text-only fallback"
+    exit 1
+fi
 grep -q 'CLEARLOGO_PREFERENCE_WRITE.*value=false' "$OUT_DIR/first-logcat.txt"
 FIRST_CACHE_HITS="$(grep -c 'ClearLogo positive cache hit' "$OUT_DIR/first-logcat.txt" || true)"
 printf 'CLEARLOGO_FIRST_PHASE_CACHE_HITS=%s\n' "$FIRST_CACHE_HITS" | tee "$OUT_DIR/first-phase-cache-count.txt"
