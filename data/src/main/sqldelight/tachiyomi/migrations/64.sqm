@@ -1,5 +1,5 @@
 -- Persistent cache for verified logo metadata and private local image assets.
-CREATE TABLE tsuzuki_clear_logo_cache(
+CREATE TABLE IF NOT EXISTS tsuzuki_clear_logo_cache(
     identity_key TEXT NOT NULL PRIMARY KEY,
     status TEXT NOT NULL,
     wikidata_id TEXT,
@@ -15,5 +15,5 @@ CREATE TABLE tsuzuki_clear_logo_cache(
     expires_at INTEGER NOT NULL
 );
 
-CREATE INDEX tsuzuki_clear_logo_cache_expiry_index
+CREATE INDEX IF NOT EXISTS tsuzuki_clear_logo_cache_expiry_index
 ON tsuzuki_clear_logo_cache(expires_at);

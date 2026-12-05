@@ -43,7 +43,7 @@ jobs:
           disable-animations: true
           script: >-
             ./gradlew :app:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionArtworkStoreInstrumentedTest
+            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionArtworkStoreInstrumentedTest,eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionSchemaUpgradeInstrumentedTest
             --stacktrace
       - name: Print test outcomes
         if: always()
