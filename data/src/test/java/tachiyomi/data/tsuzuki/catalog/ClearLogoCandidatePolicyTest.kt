@@ -165,6 +165,28 @@ class ClearLogoCandidatePolicyTest {
 
 
     @Test
+    fun deathNoteVersionedInternationalWordmarkMatchesExactWork() {
+        val description = "English wordmark for the Japanese manga series Death Note"
+        val categories = listOf(
+            "Category:Death Note logos",
+            "Category:Logos of manga by name",
+        )
+
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Death Note logo v2.svg",
+            description = description,
+            categories = categories,
+        ) shouldBe true
+
+        val score = ClearLogoCandidatePolicy.score(
+            fileTitle = "Death Note logo v2.svg",
+            description = description,
+            categories = categories,
+            workLabels = listOf("Death Note"),
+        )
+        (score != null) shouldBe true
+    }
+    @Test
     fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {
         val score = ClearLogoCandidatePolicy.score(
             fileTitle = "Bleach (manga) Logo.png",

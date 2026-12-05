@@ -12,3 +12,15 @@ internal fun JsonObject.sparqlBindings(): JsonArray = this["results"]?.jsonObjec
 
 internal fun JsonObject.sparqlValue(key: String): String? = this[key]?.jsonObject
     ?.get("value")?.jsonPrimitive?.contentOrNull
+
+internal fun JsonObject.commonsCategoryFileTitles(): List<String> = this["query"]?.jsonObject
+    ?.get("categorymembers")?.jsonArray.orEmpty()
+    .mapNotNull { member ->
+        val title = member.jsonObject["title"]?.jsonPrimitive?.contentOrNull
+            ?: return@mapNotNull null
+        title.takeIf { it.startsWith("File:") }
+            ?.removePrefix("File:")
+            ?.trim()
+            ?.takeIf(String::isNotBlank)
+    }
+    .distinct()

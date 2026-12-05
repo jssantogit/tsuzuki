@@ -41,7 +41,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
-internal const val CLEAR_LOGO_CACHE_VERSION = 7
+internal const val CLEAR_LOGO_CACHE_VERSION = 8
 
 internal fun clearLogoCacheKey(identityKey: String): String =
     "clear-logo-v$CLEAR_LOGO_CACHE_VERSION:$identityKey"
@@ -163,7 +163,7 @@ class ClearLogoRepositoryImpl(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.w(TAG, "ClearLogo exact-category Commons search failed; retaining primary candidates", error)
+                Log.w(TAG, "ClearLogo Commons category-member discovery failed; retaining primary candidates", error)
                 emptyList()
             }
             val additionalFileTitles = readableFallbacks
@@ -312,12 +312,12 @@ class ClearLogoRepositoryImpl(
             label.length in 2..80 && label.any(Char::isLetter)
         }.take(2)
         for (label in searchLabels) {
-            val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
+            val safeLabel = label.replace('\\', ' ').replace('"', ' ').trim()
             if (safeLabel.isBlank()) continue
             for (category in listOf("$safeLabel logos", "Logos of $safeLabel", safeLabel)) {
-                candidates += searchCommonsFiles(
-                    "incategory:\"$category\"",
-                    limit = 8,
+                candidates += searchCommonsCategoryFiles(
+                    category = category,
+                    limit = MAX_CATEGORY_MEMBERS_PER_QUERY,
                 )
                 if (candidates.distinct().size >= MAX_READABLE_FALLBACK_CANDIDATES) break
             }
@@ -326,26 +326,22 @@ class ClearLogoRepositoryImpl(
         return candidates.distinct().take(MAX_READABLE_FALLBACK_CANDIDATES)
     }
 
-    private suspend fun searchCommonsFiles(search: String, limit: Int): List<String> {
+    private suspend fun searchCommonsCategoryFiles(category: String, limit: Int): List<String> {
         val url = commonsApi.newBuilder()
             .addQueryParameter("action", "query")
             .addQueryParameter("format", "json")
             .addQueryParameter("formatversion", "2")
-            .addQueryParameter("list", "search")
-            .addQueryParameter("srsearch", search)
-            .addQueryParameter("srnamespace", "6")
-            .addQueryParameter("srlimit", limit.toString())
-            .addQueryParameter("srprop", "size|timestamp")
+            .addQueryParameter("list", "categorymembers")
+            .addQueryParameter("cmtitle", "Category:$category")
+            .addQueryParameter("cmnamespace", "6")
+            .addQueryParameter("cmtype", "file")
+            .addQueryParameter("cmlimit", limit.toString())
             .build()
         val root = executeJson(url, accept = "application/json")
-        return root["query"]?.jsonObject?.get("search")?.jsonArray.orEmpty()
-            .mapNotNull { result ->
-                val title = result.jsonObject["title"]?.jsonPrimitive?.contentOrNull
-                    ?: return@mapNotNull null
-                title.removePrefix("File:").trim().takeIf(String::isNotBlank)
-            }
+        return root.commonsCategoryFileTitles()
+            .filter { it.contains("logo", ignoreCase = true) || it.contains("wordmark", ignoreCase = true) }
+            .take(limit)
     }
-
     private suspend fun fetchCommonsLogo(
         wikidataId: String,
         fileTitle: String,
@@ -794,7 +790,8 @@ class ClearLogoRepositoryImpl(
         const val MAX_LOGO_CANDIDATES = 10
         const val MAX_DIRECT_LOGO_CANDIDATES = 4
         const val MAX_SEARCH_LOGO_CANDIDATES = 8
-        const val MAX_READABLE_FALLBACK_CANDIDATES = 12
+        const val MAX_READABLE_FALLBACK_CANDIDATES = 24
+        const val MAX_CATEGORY_MEMBERS_PER_QUERY = 50
         const val ALPHA_CROP_THRESHOLD = 8
         const val MIN_LOGO_WIDTH = 120
         const val MIN_LOGO_HEIGHT = 30

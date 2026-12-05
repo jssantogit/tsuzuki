@@ -50,4 +50,26 @@ class ClearLogoWikidataResultParserTest {
         logoResult.sparqlBindings().single().jsonObject.sparqlValue("logo") shouldBe
             "http://commons.wikimedia.org/wiki/Special:FilePath/Naruto_logo.svg"
     }
+    @Test
+    fun commonsCategoryMembersReturnFileTitlesOnly() {
+        val result = Json.parseToJsonElement(
+            """
+                {
+                  "query": {
+                    "categorymembers": [
+                      {"ns": 6, "title": "File:Death Note logo v2.svg"},
+                      {"ns": 6, "title": "File:Jujutsu Kaisen logo.svg"},
+                      {"ns": 14, "title": "Category:Death Note logos"}
+                    ]
+                  }
+                }
+            """.trimIndent(),
+        ).jsonObject
+
+        result.commonsCategoryFileTitles() shouldBe listOf(
+            "Death Note logo v2.svg",
+            "Jujutsu Kaisen logo.svg",
+        )
+    }
+
 }

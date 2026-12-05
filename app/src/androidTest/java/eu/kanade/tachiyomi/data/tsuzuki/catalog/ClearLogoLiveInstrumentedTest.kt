@@ -116,7 +116,8 @@ class ClearLogoLiveInstrumentedTest {
         }
         println("CLEARLOGO_LIVE resolved " + deathNoteLogo?.wikidataId + " " + deathNoteLogo?.fileTitle)
         assertNotNull("Death Note has a clean international wordmark", deathNoteLogo)
-        assertFalse("The katakana revision must not be selected", deathNoteLogo?.fileTitle == "Death Note logo.svg")
+        assertEquals("Death Note logo v2.svg", deathNoteLogo?.fileTitle)
+        assertEquals("Public domain", deathNoteLogo?.licenseName)
         println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Death Note file=" + deathNoteLogo?.fileTitle)
 
         val jujutsuLogo = withTimeout(60_000L) {
