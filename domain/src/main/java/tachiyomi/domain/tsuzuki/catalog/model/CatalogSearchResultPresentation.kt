@@ -529,8 +529,8 @@ fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem>
                 if (group.all { compatible(it, peer) }) group += peer
             }
             if (group.size > 1) {
-                // Keep the richest native row as the visible representative; never union its IDs
-                // or scores with the suppressed peers.
+                // Keep the richest native row as the visible representative; this is display-only
+                // and never unions IDs, scores, or canonical identity across suppressed peers.
                 val representative = group.maxByOrNull { items[it].externalIds.size } ?: anchor
                 suppressed += group.filter { it != representative }
                 remaining.removeAll(group.toSet())
