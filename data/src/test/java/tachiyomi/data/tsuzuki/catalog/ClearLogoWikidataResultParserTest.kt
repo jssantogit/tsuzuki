@@ -72,5 +72,4 @@ class ClearLogoWikidataResultParserTest {
             "Jujutsu Kaisen logo.svg",
         )
     }
-
 }

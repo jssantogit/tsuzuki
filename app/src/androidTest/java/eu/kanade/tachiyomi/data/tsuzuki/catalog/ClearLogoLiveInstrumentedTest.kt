@@ -132,6 +132,16 @@ class ClearLogoLiveInstrumentedTest {
         println("CLEARLOGO_LIVE resolved " + jujutsuLogo?.wikidataId + " " + jujutsuLogo?.fileTitle)
         assertNotNull("Jujutsu Kaisen has a clean international wordmark", jujutsuLogo)
         assertFalse("The Japanese wordmark must not be selected", jujutsuLogo?.fileTitle?.contains("(Japanese)") == true)
+        assertFalse(
+            "The selected title must not contain Japanese scripts",
+            jujutsuLogo?.fileTitle.orEmpty().any { character ->
+                Character.UnicodeScript.of(character.code) in setOf(
+                    Character.UnicodeScript.HAN,
+                    Character.UnicodeScript.HIRAGANA,
+                    Character.UnicodeScript.KATAKANA,
+                )
+            },
+        )
         println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Jujutsu Kaisen file=" + jujutsuLogo?.fileTitle)
 
         val onePieceLogo = withTimeout(60_000L) {

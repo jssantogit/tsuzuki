@@ -346,6 +346,25 @@ class ClearLogoRepositoryImpl(
             .take(limit)
     }
 
+    private suspend fun searchCommonsFiles(search: String, limit: Int): List<String> {
+        val url = commonsApi.newBuilder()
+            .addQueryParameter("action", "query")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("formatversion", "2")
+            .addQueryParameter("list", "search")
+            .addQueryParameter("srsearch", search)
+            .addQueryParameter("srnamespace", "6")
+            .addQueryParameter("srlimit", limit.toString())
+            .addQueryParameter("srprop", "size|timestamp")
+            .build()
+        val root = executeJson(url, accept = "application/json")
+        return root["query"]?.jsonObject?.get("search")?.jsonArray.orEmpty()
+            .mapNotNull { result ->
+                val title = result.jsonObject["title"]?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                title.removePrefix("File:").trim().takeIf(String::isNotBlank)
+            }
+    }
     private suspend fun fetchCommonsLogo(
         wikidataId: String,
         fileTitle: String,
