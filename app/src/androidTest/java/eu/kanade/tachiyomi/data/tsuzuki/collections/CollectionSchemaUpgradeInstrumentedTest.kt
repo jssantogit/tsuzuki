@@ -56,6 +56,21 @@ class CollectionSchemaUpgradeInstrumentedTest {
         verifyUpgrade(63L, hasLandscape = true, hasCache = true)
     }
 
+    @Test
+    fun upgradeFromVersion66MissingOrientation() = runBlocking {
+        verifyUpgrade(66L, hasLandscape = false, hasCache = true)
+    }
+
+    @Test
+    fun upgradeFromVersion66MissingCache() = runBlocking {
+        verifyUpgrade(66L, hasLandscape = true, hasCache = false)
+    }
+
+    @Test
+    fun upgradeFromVersion66MissingBoth() = runBlocking {
+        verifyUpgrade(66L, hasLandscape = false, hasCache = false)
+    }
+
     private suspend fun verifyUpgrade(oldVersion: Long, hasLandscape: Boolean, hasCache: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "schema-upgrade-${UUID.randomUUID()}.db"
@@ -109,7 +124,7 @@ class CollectionSchemaUpgradeInstrumentedTest {
             repeat(2) {
                 open(TsuzukiUpgradeSchema).let { driver ->
                     try {
-                        assertEquals(66L, scalar(driver, "PRAGMA user_version"))
+                        assertEquals(Database.Schema.version, scalar(driver, "PRAGMA user_version"))
                         assertEquals(
                             if (hasLandscape) 1L else 0L,
                             scalar(driver, "SELECT landscape_mode FROM tsuzuki_collections WHERE id = 'saved'"),
