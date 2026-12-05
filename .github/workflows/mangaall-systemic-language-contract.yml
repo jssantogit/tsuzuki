@@ -15,6 +15,8 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentityTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolioTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceTest.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGatewayTest.kt'
   workflow_dispatch:
 
 permissions:
@@ -93,4 +95,46 @@ jobs:
           ):
               assert any(name in observed for observed in names), 'Missing executed regression: ' + name
           print('MANGAALL_SYSTEMIC_LANGUAGES|host=PASS|live=NOT_STARTED|promotion=false')
+          PY
+  app-gateway:
+    needs: host-domain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+          cache-cleanup: never
+      - name: Installed package language gate and Android gateway regressions
+        run: |
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck \\
+            :app:testDebugUnitTest --tests '*ScriptProviderReadingGatewayTest' \\
+            --tests '*MangaAllFutureGatewaySnapshotGateTest' \\
+            :app:compileDebugKotlin --stacktrace
+      - name: Verify exact gateway regressions ran
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          assert reports, 'No app JUnit reports'
+          names = set()
+          for path in reports:
+              root = ET.parse(path).getroot()
+              assert int(root.get('failures', '0')) == 0 and int(root.get('errors', '0')) == 0
+              names.update(case.get('name', '') for case in root.findall('testcase') if case.find('skipped') is None)
+          for expected in (
+              'lookup rejects an unsupported requested facet before invoking the package',
+              'chapter and page requests reject facets absent from the installed package',
+              'manifest language drift invalidates the installed provider registration',
+          ):
+              assert any(expected in name for name in names), 'Missing executed regression: ' + expected
+          print('MANGAALL_SYSTEMIC_APP_GATEWAY|tests=PASS|compile=PASS|live=NOT_STARTED|promotion=false')
           PY
