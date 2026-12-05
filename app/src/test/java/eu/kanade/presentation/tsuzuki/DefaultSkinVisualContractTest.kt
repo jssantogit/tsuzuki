@@ -1582,6 +1582,7 @@ class DefaultSkinVisualContractTest {
         card.substringAfter("MangaCover.Book(").substringBefore("Column(") shouldContain
             "shape = DefaultSkinShape.WorkCard"
         home shouldContain "homeFolderTileWidth(CollectionTileFormat.WIDE, posterWidth)"
+        home shouldContain ".aspectRatio(homeFolderTileAspectRatio(CollectionTileFormat.WIDE))"
         home shouldNotContain "editorial = true"
         card shouldContain "if (editorial && banner != null && !bannerFailed)"
         card shouldContain "bannerFailed = true"
