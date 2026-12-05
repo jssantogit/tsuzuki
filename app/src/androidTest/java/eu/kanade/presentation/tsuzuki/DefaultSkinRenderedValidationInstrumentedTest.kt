@@ -1194,8 +1194,12 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             } else if (data != null) {
                 assertTrue(loadEvents.any { it is MangaCoverLoadEvent.Succeeded })
             }
+            fun hasTitleText(snapshot: List<NodeSnapshot>): Boolean {
+                val titleNode = snapshot.singleOrNull { it.tag == "canonical_details_hero_title" } ?: return false
+                return fixture.title in titleNode.text || fixture.title in snapshot.textWithin(titleNode)
+            }
             var nodes = awaitSemantics(activity) { snapshot ->
-                snapshot.any { it.tag == "canonical_details_hero_title" && fixture.title in it.text } &&
+                hasTitleText(snapshot) &&
                     (
                         fixture.artwork == null || fixture.artwork == "failed" ||
                             snapshot.any { it.tag == "canonical_details_hero_frame" }
@@ -1203,10 +1207,16 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             if (fixture.artwork == "failed") {
                 nodes = awaitSemantics(activity) { snapshot ->
-                    snapshot.any { it.tag == "canonical_details_hero_title" && fixture.title in it.text } &&
-                        snapshot.none { it.tag == "canonical_details_hero_frame" }
+                    hasTitleText(snapshot) && snapshot.none { it.tag == "canonical_details_hero_frame" }
                 }
             }
+            val accessibleTitle = semanticsNodes(activity, mergingEnabled = true)
+                .singleOrNull { it.tag == "canonical_details_hero_title" }
+            assertNotNull("Hero title must expose its text in merged accessible semantics for ${fixture.name}", accessibleTitle)
+            assertTrue(
+                "Hero title must expose its current text to accessibility for ${fixture.name}",
+                fixture.title in requireNotNull(accessibleTitle).text,
+            )
             val hero = nodes.singleNode("canonical_details_hero_content")
             val title = nodes.singleNode("canonical_details_hero_title")
             val metadata = nodes.singleNode("canonical_details_editorial_metadata")
@@ -1300,7 +1310,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         }
     }
 
-    private fun semanticsNodes(activity: DefaultSkinValidationActivity): List<NodeSnapshot> {
+    private fun semanticsNodes(
+        activity: DefaultSkinValidationActivity,
+        mergingEnabled: Boolean = false,
+    ): List<NodeSnapshot> {
         var result = emptyList<NodeSnapshot>()
         instrumentation.runOnMainSync {
             if (
@@ -1312,7 +1325,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             val root = activity.findViewRootForTest()
             root.measureAndLayoutForTest()
-            result = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).map { node ->
+            result = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = mergingEnabled).map { node ->
                 val position = node.positionInRoot
                 val size = node.size
                 NodeSnapshot(
