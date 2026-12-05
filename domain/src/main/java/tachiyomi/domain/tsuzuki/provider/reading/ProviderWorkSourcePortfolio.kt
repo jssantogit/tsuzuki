@@ -33,10 +33,10 @@ object ProviderWorkSourcePortfolio {
             when {
                 facetId == "en" && candidate.externalWorkId.startsWith(MANGAALL_MANGAFIRE_PREFIX) ->
                     MANGAFIRE_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGAFIRE_PREFIX))
-                facetId in MANGAALL_MANGADEX_LANGUAGES &&
+                MangaAllReadingIdentity.supportsSourceLanguage("mangadex", facetId) &&
                     candidate.externalWorkId.startsWith(MANGAALL_MANGADEX_PREFIX) -> {
-                    // Exact detail + expanded authors + observed numeric chapters
-                    // from the requested facet; title-only matches never qualify.
+                    // Exact detail + expanded authors + observed source rows from the requested
+                    // facet; unnumbered rows remain provisional, never fabricated as C1.
                     MANGADEX_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGADEX_PREFIX)) &&
                         candidate.detailOutcome in VERIFIED_SOURCE_DETAILS &&
                         candidate.authors.isNotEmpty() &&
