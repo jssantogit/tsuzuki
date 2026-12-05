@@ -1212,7 +1212,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             val accessibleTitle = semanticsNodes(activity, mergingEnabled = true)
                 .singleOrNull { it.tag == "canonical_details_hero_title" }
-            assertNotNull("Hero title must expose its text in merged accessible semantics for ${fixture.name}", accessibleTitle)
+            assertNotNull(
+                "Hero title must expose its text in merged accessible semantics for ${fixture.name}",
+                accessibleTitle,
+            )
             assertTrue(
                 "Hero title must expose its current text to accessibility for ${fixture.name}",
                 fixture.title in requireNotNull(accessibleTitle).text,
