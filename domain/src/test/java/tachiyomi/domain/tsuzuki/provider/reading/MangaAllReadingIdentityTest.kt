@@ -87,6 +87,21 @@ class MangaAllReadingIdentityTest {
     }
 
     @Test
+    fun `source language capability is shared and remains source scoped`() {
+        for (language in listOf("en", "pt-br", "pt", "es")) {
+            MangaAllReadingIdentity.supportsSourceLanguage("mangadex", language) shouldBe true
+        }
+        for (language in listOf("en", "pt-br")) {
+            MangaAllReadingIdentity.supportsSourceLanguage("mangadot", language) shouldBe true
+        }
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "en") shouldBe true
+        MangaAllReadingIdentity.supportsSourceLanguage("mangadot", "pt") shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "es") shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("unknown", "en") shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("mangadex", null) shouldBe false
+    }
+
+    @Test
     fun `MangaDex supports four explicit facets without widening other sources`() {
         val workId = "11111111-2222-4333-8444-555555555555"
         val chapterId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
