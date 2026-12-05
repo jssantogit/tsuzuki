@@ -395,9 +395,10 @@ class CatalogScreenModelTest {
         advanceUntilIdle()
 
         oldSearch.isCompleted shouldBe true
-        screenModel.state.value.searchQuery shouldBe ""
-        screenModel.state.value.searchState.shouldBeInstanceOf<SearchState.Idle>()
-        screenModel.state.value.searchResults shouldBe emptyList()
+        val finalState = screenModel.state.value
+        finalState.searchQuery shouldBe ""
+        finalState.searchState.shouldBeInstanceOf<SearchState.Idle>()
+        (finalState as? CatalogScreenState.Success)?.searchResults.orEmpty() shouldBe emptyList()
     }
 
     @Test
