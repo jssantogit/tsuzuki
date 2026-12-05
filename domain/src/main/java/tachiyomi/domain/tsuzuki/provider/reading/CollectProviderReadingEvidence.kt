@@ -194,7 +194,16 @@ class CollectProviderReadingEvidence private constructor(
             } else {
                 canonicalMetadataSnapshotRepository?.get(canonicalTitleId)?.metadata
             }
-            val metadata = if (cached != null) {
+            // A negative cache entry is not permanent evidence that creators
+            // are unavailable. Re-enter the normal TTL-aware resolver when
+            // neither role has usable, work-correlated credits. Do not force
+            // refresh: a fresh negative snapshot still prevents request storms.
+            val useCached = cached != null && (
+                canonicalMetadataResolver == null ||
+                    verifiedCreatorNames(cached, cached.authors).isNotEmpty() ||
+                    verifiedCreatorNames(cached, cached.artists).isNotEmpty()
+                )
+            val metadata = if (useCached) {
                 canonicalAuthorState = DiagnosticProviderCanonicalAuthorState.UNVERIFIED_CACHED
                 cached
             } else if (canonicalMetadataResolver != null) {
@@ -216,18 +225,8 @@ class CollectProviderReadingEvidence private constructor(
                 // when that staff role's own Provider/external-ID provenance
                 // matches the active canonical metadata identity. Neither role
                 // alone proves a preferred translation or chapter edition.
-                val verifiedAuthors = resolved.authors
-                    ?.takeIf { credit ->
-                        credit.externalId != null &&
-                            resolved.externalIds[credit.providerId] == credit.externalId
-                    }
-                    ?.value.orEmpty().mapNotNull(::normalizedCreator).toSet()
-                val verifiedArtists = resolved.artists
-                    ?.takeIf { credit ->
-                        credit.externalId != null &&
-                            resolved.externalIds[credit.providerId] == credit.externalId
-                    }
-                    ?.value.orEmpty().mapNotNull(::normalizedCreator).toSet()
+                val verifiedAuthors = verifiedCreatorNames(resolved, resolved.authors)
+                val verifiedArtists = verifiedCreatorNames(resolved, resolved.artists)
                 canonicalCreditBasis = when {
                     verifiedAuthors.isNotEmpty() && verifiedArtists.isNotEmpty() ->
                         DiagnosticProviderCanonicalCreditBasis.AUTHOR_AND_ARTIST
@@ -1844,6 +1843,13 @@ class CollectProviderReadingEvidence private constructor(
             )
         }
     }
+
+    private fun verifiedCreatorNames(
+        metadata: ResolvedMetadata,
+        credit: ProvenancedMetadata<List<String>>?,
+    ): Set<String> = credit
+        ?.takeIf { it.externalId != null && metadata.externalIds[it.providerId] == it.externalId }
+        ?.value.orEmpty().filter { normalizedCreator(it) != null }.toSet()
 
     private fun normalizedCreator(value: String): String? {
         // Author order can differ across sources (e.g. ARAKAWA Hiromu).
