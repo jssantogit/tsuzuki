@@ -710,8 +710,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val nodes = awaitSemantics(activity) { snapshot ->
                     snapshot.any { it.tag == "appearance_theme_mode" } &&
                         snapshot.any { it.tag == "appearance_amoled" } &&
-                        snapshot.any { it.tag == "appearance_custom_titles" } &&
-                        snapshot.any { it.tag == "appearance_catalog_landscape_mode" }
+                        snapshot.any { it.tag == "appearance_custom_titles" }
                 }
                 val themeModeTag = nodes.singleNode("appearance_theme_mode")
                 val themeModeOptions = nodes.filter {
@@ -737,13 +736,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 }
                 assertTrue("Custom titles remain a real preference switch", customTitlesSwitch.hasClickAction)
 
-                val landscapeTag = nodes.singleNode("appearance_catalog_landscape_mode")
-                val landscapeSwitch = nodes.singleOrNull {
-                    it.tag == "appearance_catalog_landscape_mode" && it.role == Role.Switch
-                } ?: nodes.single {
-                    it.role == Role.Switch && rectsOverlap(it.layoutBounds, landscapeTag.layoutBounds)
-                }
-                assertTrue("Landscape mode remains a real preference switch", landscapeSwitch.hasClickAction)
+                assertTrue("Landscape mode belongs to each collection", nodes.none { it.tag == "appearance_catalog_landscape_mode" })
                 assertTrue(
                     "Theme Mode and Catalog controls remain separate",
                     !rectsOverlap(themeModeTag.layoutBounds, customTitlesTag.layoutBounds),
@@ -759,14 +752,14 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     16,
                 )
                 val catalogNodes = awaitSemantics(activity) { snapshot ->
-                    snapshot.any { it.tag == "appearance_catalog_landscape_mode" } &&
-                        snapshot.any { it.tag == "appearance_work_card_radius" } &&
+                    snapshot.any { it.tag == "appearance_work_card_radius" } &&
                         snapshot.any { it.tag == "appearance_work_card_radius_preview" } &&
                         snapshot.any { radiusLabel in it.text } &&
                         listOf(0, 4, 8, 12, 16).all { radius ->
                             snapshot.any { it.tag == "appearance_work_card_radius_$radius" }
                         }
                 }
+                assertTrue("Global landscape control must be absent", catalogNodes.none { it.tag == "appearance_catalog_landscape_mode" })
                 val radiusNode = catalogNodes.singleNode("appearance_work_card_radius")
                 val radiusPreview = catalogNodes.singleNode("appearance_work_card_radius_preview")
                 val radiusOptions = listOf(0, 4, 8, 12, 16).map { radius ->
@@ -807,7 +800,6 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     expectedSceneId = sceneId,
                     targetTag = "appearance_work_card_radius",
                     identityTags = listOf(
-                        "appearance_catalog_landscape_mode",
                         "appearance_work_card_radius",
                         "appearance_work_card_radius_preview",
                         "appearance_work_card_radius_0",

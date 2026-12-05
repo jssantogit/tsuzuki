@@ -119,7 +119,7 @@ class DefaultSkinPreferenceControlsContractTest {
         appearance shouldContain "uiPreferences.workCardCornerRadius.set(it)"
         appearance shouldContain "appearance_work_card_radius_preview"
         appearance shouldNotContain "Preference.PreferenceItem.SliderPreference("
-        appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
+        appearance shouldNotContain "preference = uiPreferences.catalogLandscapeMode"
         appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
     }
 
