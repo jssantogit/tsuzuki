@@ -143,7 +143,7 @@ class TsuzukiSearchScreenModelTest {
 
     // A hidden duplicate must not shift the distinct neighbor's index during progressive rating enrichment.
     @Test
-    fun `discover suppresses a corroborated work from later shelves and keeps a distinct work`() = runTest(dispatcher) {
+    fun `discover immediately groups equal names with sparse metadata across shelves`() = runTest(dispatcher) {
         val trending = CatalogItem(
             provider = "kitsu",
             providerId = "38",
@@ -157,8 +157,7 @@ class TsuzukiSearchScreenModelTest {
             providerId = "3510",
             title = "ONE PIECE",
             format = CatalogItemFormat.MANGA,
-            startDate = "1997-07-22",
-            authors = listOf("ODA Eiichiro"),
+            startDate = "1997",
         )
         val distinct = CatalogItem(
             provider = "bangumi",
@@ -804,10 +803,11 @@ class TsuzukiSearchScreenModelTest {
         }
 
     @Test
-    fun `native details collapse rows before ratings finish and late contradictions restore rows`() = runTest(
+    fun `exact names group before remote details and late contradictions restore rows`() = runTest(
         dispatcher,
     ) {
         val releaseRatings = CompletableDeferred<Unit>()
+        val releaseDetails = CompletableDeferred<Unit>()
         val original = CatalogItem(
             "kitsu",
             "35",
@@ -831,13 +831,15 @@ class TsuzukiSearchScreenModelTest {
         val metadata = object : MetadataProvider {
             override val integrationId = IntegrationId(sparse.provider)
 
-            override suspend fun getDetails(externalId: String): Result<CatalogItem> =
-                Result.success(
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                releaseDetails.await()
+                return Result.success(
                     sparse.copy(
                         authors = listOf("Kishimoto Masashi"),
                         externalIds = mapOf("mal" to "11"),
                     ),
                 )
+            }
         }
         val mapper = object : RatingsProvider {
             override val integrationId = IntegrationId("mal")
@@ -877,6 +879,8 @@ class TsuzukiSearchScreenModelTest {
         before.map(CatalogItem::providerId) shouldBe listOf("35")
         before.single().externalIds["mal"] shouldBe null
 
+        releaseDetails.complete(Unit)
+        dispatcher.scheduler.runCurrent()
         releaseRatings.complete(Unit)
         advanceUntilIdle()
         operation.isCompleted shouldBe true

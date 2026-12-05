@@ -72,8 +72,7 @@ internal object ClearLogoCandidatePolicy {
         candidates: List<T>,
         fileTitle: (T) -> String,
     ): List<T> {
-        val readable = candidates.filter { isReadableVariant(fileTitle(it)) }
-        return readable
+        return candidates.filter { isReadableVariant(fileTitle(it)) }
     }
 
     fun score(

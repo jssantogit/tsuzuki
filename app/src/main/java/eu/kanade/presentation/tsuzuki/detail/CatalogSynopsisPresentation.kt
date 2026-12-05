@@ -1,7 +1,7 @@
 package eu.kanade.presentation.tsuzuki.detail
 
 private val synopsisSourcePrefix = Regex(
-    """(?i)^\s*(?:source|fonte)\s*:\s*[^\r\n]{1,100}\s*$|^\s*from\s+[^:\r\n]{1,60}:\s*""",
+    """(?i)^\s*(?:source|fonte)\s*:\s*[^\r\n]{1,100}\s*$|^\s*from\s+[^:\r\n]{1,60}:\s*$""",
 )
 private val synopsisSourceSuffix = Regex("""(?i)\s*\((?:source|fonte)\s*:\s*[^()\r\n]+\)\s*$""")
 private val synopsisOfficialLinks = Regex(
@@ -23,9 +23,6 @@ internal fun cleanCatalogSynopsis(raw: String?): String? {
         if (result.isEmpty()) {
             while (lines.isNotEmpty() && synopsisSourcePrefix.matches(lines.first())) {
                 lines.removeAt(0)
-            }
-            if (lines.isNotEmpty()) {
-                lines[0] = lines.first().replaceFirst(synopsisSourcePrefix, "")
             }
         }
         val kept = mutableListOf<String>()

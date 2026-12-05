@@ -337,7 +337,10 @@ private fun acceptsNativeSearchEvidence(
  * identity conflicts, different formats/years, and competing same-provider records separate.
  * Compare every member so an ambiguous alias cannot transitively join unrelated works.
  */
-fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> {
+fun collapseFastCatalogPresentation(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem> = emptyMap(),
+): List<CatalogItem> {
     val suppressed = mutableSetOf<Int>()
     val names = items.map { it.searchNameKeys() }
     val primaryNames = items.map { searchTitleKey(it.title) }
@@ -372,17 +375,22 @@ fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem>
     }
 
     searchDuplicateCandidateGroups(items).forEach { candidates ->
+        val rows = candidates.map { items[it] }
+        if (rows.groupBy { it.provider }.values.any { group -> group.map { it.providerId }.distinct().size > 1 }) {
+            return@forEach
+        }
+        val conflictingDetail = rows.any { row ->
+            val detail = details[row.provider to row.providerId] ?: return@any false
+            !acceptsNativeSearchEvidence(row, detail, rows.filter { it != row })
+        }
+        if (conflictingDetail) return@forEach
         val remaining = candidates.toMutableList()
         while (remaining.isNotEmpty()) {
             val anchor = remaining.removeAt(0)
             val group = mutableListOf(anchor)
             val peers = remaining.filter { compatible(anchor, it) }
             for (peer in peers) {
-                if (group.all { compatible(it, peer) } &&
-                    remaining.none { other ->
-                        other != peer && items[other].provider == items[peer].provider && compatible(anchor, other)
-                    }
-                ) {
+                if (group.all { compatible(it, peer) }) {
                     group += peer
                 }
             }

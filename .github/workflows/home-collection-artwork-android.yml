@@ -41,24 +41,41 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: >-
-            ./gradlew :app:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionArtworkStoreInstrumentedTest,eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionSchemaUpgradeInstrumentedTest
-            --stacktrace
+          script: |
+            set -eu
+            mkdir -p .github/results/artwork-and-migrations/artwork .github/results/artwork-and-migrations/migration
+            ./gradlew :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionArtworkStoreInstrumentedTest \
+              --stacktrace
+            cp -a app/build/outputs/androidTest-results/connected/. .github/results/artwork-and-migrations/artwork/
+            rm -rf app/build/outputs/androidTest-results/connected
+            ./gradlew :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionSchemaUpgradeInstrumentedTest \
+              --stacktrace
+            cp -a app/build/outputs/androidTest-results/connected/. .github/results/artwork-and-migrations/migration/
       - name: Print test outcomes
         if: always()
         run: |
           python - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
-          files = list(pathlib.Path("app/build/outputs/androidTest-results/connected").rglob("TEST-*.xml"))
+          base = pathlib.Path(".github/results/artwork-and-migrations")
+          files = list(base.rglob("TEST-*.xml"))
+          expected = {"CollectionArtworkStoreInstrumentedTest": 5, "CollectionSchemaUpgradeInstrumentedTest": 10}
+          passed = {name: set() for name in expected}
           for file in files:
               root = ET.parse(file).getroot()
               print("ANDROID_TEST_RESULT", root.attrib)
               for case in root.iter("testcase"):
                   errors = list(case.findall("failure")) + list(case.findall("error"))
-                  print("FAIL" if errors else "PASS", case.get("classname"), case.get("name"))
+                  skipped = case.find("skipped") is not None
+                  print("FAIL" if errors else "SKIP" if skipped else "PASS", case.get("classname"), case.get("name"))
+                  name = case.get("classname", "").rsplit(".", 1)[-1]
+                  if name in passed and not errors and not skipped:
+                      passed[name].add(case.get("name"))
                   for error in errors:
                       print((error.text or "")[:1800])
+          for name, count in expected.items():
+              assert len(passed[name]) >= count, f"{name}: expected {count} passing cases, got {len(passed[name])}"
           PY
       - name: Preserve instrumentation reports
         if: always()
@@ -66,6 +83,7 @@ jobs:
         with:
           name: home-collection-artwork-android
           path: |
+            .github/results/artwork-and-migrations/**
             app/build/outputs/androidTest-results/connected/**
             app/build/reports/androidTests/connected/**
           if-no-files-found: ignore
