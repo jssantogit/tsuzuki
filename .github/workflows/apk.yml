@@ -74,7 +74,29 @@ jobs:
         run: |
           task="${{ steps.apk.outputs.task }}"
           flags="${{ steps.apk.outputs.flags }}"
-          ./gradlew "$task" $flags
+          set -euo pipefail
+          build_log="$(mktemp "$RUNNER_TEMP/tsuzuki-apk-build.XXXXXX")"
+          trap 'rm -f "$build_log"' EXIT
+          delays=(60 120 240)
+          for attempt in 0 1 2 3; do
+            if ./gradlew "$task" $flags 2>&1 | tee "$build_log"; then
+              exit 0
+            else
+              status=$?
+            fi
+
+            # Retry only a transient Maven Central rate limit, not a compiler,
+            # signing, verification or unrelated dependency failure.
+            if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+              exit "$status"
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Maven Central still rate-limited the APK build after four attempts"
+              exit "$status"
+            fi
+            echo "::warning::Maven Central HTTP 429; retrying after ${delays[$attempt]} seconds"
+            sleep "${delays[$attempt]}"
+          done
 
       - name: Verify APK signature, package metadata, ABI and signing continuity
         env:
