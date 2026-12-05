@@ -190,6 +190,27 @@ class ClearLogoCandidatePolicyTest {
         ) shouldBe null
     }
     @Test
+    fun spyFamilyFuriganaLogoIsRejectedEvenWhenItsFilenameIsLatin() {
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Spy × Family logo.svg",
+            description = "The logo of Spy × Family – Japanese manga series",
+            categories = listOf(
+                "Category:Spy × Family",
+                "Category:Logos with furigana (katakana)",
+            ),
+        ) shouldBe false
+    }
+
+    @Test
+    fun readableInternationalVariantIsNotRejectedByJapaneseWorkContext() {
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Spy × Family logo (international).svg",
+            description = "English logo of Spy × Family",
+            categories = listOf("Category:Spy × Family"),
+        ) shouldBe true
+    }
+
+    @Test
     fun logoCategoriesAndInternationalSuffixesAreRecognized() {
         val attackOnTitan = ClearLogoCandidatePolicy.score(
             fileTitle = "Attack on Titan (international anglophone) logo.svg",

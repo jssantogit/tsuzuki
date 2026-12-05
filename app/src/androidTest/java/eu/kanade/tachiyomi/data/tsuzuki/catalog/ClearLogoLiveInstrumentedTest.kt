@@ -144,19 +144,27 @@ class ClearLogoLiveInstrumentedTest {
             )
         }
         println("CLEARLOGO_LIVE resolved " + spyFamilyLogo?.wikidataId + " " + spyFamilyLogo?.fileTitle)
-        assertNotNull("Spy x Family manga should resolve through its exact MAL identity", spyFamilyLogo)
-        requireNotNull(spyFamilyLogo).let {
-            assertEquals("Q65231576", it.wikidataId)
-            assertEquals("Spy × Family logo.svg", it.fileTitle)
-            assertEquals("Public domain", it.licenseName)
-            assertTrue(it.trademarkNotice)
-            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
-            assertTrue(it.attribution.orEmpty().isNotBlank())
-            val bitmap = BitmapFactory.decodeFile(it.imagePath)
-            assertNotNull(bitmap)
-            requireNotNull(bitmap).let { decoded ->
-                assertTrue(decoded.hasAlpha())
-                decoded.recycle()
+        if (spyFamilyLogo == null) {
+            // The only exact manga logo currently indexed by Commons contains katakana furigana.
+            // Keep the title text visible instead of accepting the Japanese-script artwork.
+            println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Spy x Family result=no-readable-variant")
+        } else {
+            requireNotNull(spyFamilyLogo).let {
+                assertEquals("Q65231576", it.wikidataId)
+                assertTrue(
+                    "Spy x Family must not select a Japanese-script logo",
+                    ClearLogoCandidatePolicy.isReadableVariant(it.fileTitle),
+                )
+                assertEquals("Public domain", it.licenseName)
+                assertTrue(it.trademarkNotice)
+                assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+                assertTrue(it.attribution.orEmpty().isNotBlank())
+                val bitmap = BitmapFactory.decodeFile(it.imagePath)
+                assertNotNull(bitmap)
+                requireNotNull(bitmap).let { decoded ->
+                    assertTrue(decoded.hasAlpha())
+                    decoded.recycle()
+                }
             }
         }
 

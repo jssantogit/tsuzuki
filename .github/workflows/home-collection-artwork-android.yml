@@ -44,14 +44,10 @@ jobs:
           script: |
             set -eu
             mkdir -p .github/results/artwork-and-migrations/artwork .github/results/artwork-and-migrations/migration
-            ./gradlew :app:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionArtworkStoreInstrumentedTest \
-              --stacktrace
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionArtworkStoreInstrumentedTest --stacktrace
             cp -a app/build/outputs/androidTest-results/connected/. .github/results/artwork-and-migrations/artwork/
             rm -rf app/build/outputs/androidTest-results/connected
-            ./gradlew :app:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionSchemaUpgradeInstrumentedTest \
-              --stacktrace
+            ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.tachiyomi.data.tsuzuki.collections.CollectionSchemaUpgradeInstrumentedTest --stacktrace
             cp -a app/build/outputs/androidTest-results/connected/. .github/results/artwork-and-migrations/migration/
       - name: Print test outcomes
         if: always()
