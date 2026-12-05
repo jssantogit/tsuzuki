@@ -634,6 +634,17 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun fast_title_grouping_recovers_compact_and_accent_variants_without_network() {
+        val original = CatalogItem("mal", "21", "One Piece", format = CatalogItemFormat.MANGA)
+        val compact = original.copy(provider = "kitsu", providerId = "38", title = "OnePiece")
+        val accented = CatalogItem("mal", "2", "Pokémon", format = CatalogItemFormat.MANGA)
+        val plain = accented.copy(provider = "kitsu", providerId = "3", title = "Pokemon")
+
+        collapseFastCatalogPresentation(listOf(original, compact, accented, plain)) shouldBe
+            listOf(original, accented)
+    }
+
+    @Test
     fun fast_title_grouping_ignores_crosswalk_conflicts_without_merging_source_identities() {
         val original = CatalogItem(
             provider = "mal",
