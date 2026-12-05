@@ -84,23 +84,24 @@ internal fun CatalogClearLogoTitle(
                         model = File(resolvedLogo.imagePath),
                         contentDescription = null,
                         modifier = imageModifier.graphicsLayer {
-                            scaleX = 1.045f
-                            scaleY = 1.045f
+                            translationY = 1.5.dp.toPx()
                         },
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.16f)),
+                        colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.55f)),
                     )
-                    AsyncImage(
-                        model = File(resolvedLogo.imagePath),
-                        contentDescription = null,
-                        modifier = imageModifier.graphicsLayer {
-                            scaleX = 1.02f
-                            scaleY = 1.02f
-                            translationY = 1.dp.toPx()
-                        },
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.32f)),
-                    )
+                    // A narrow neutral contour around the actual alpha silhouette, not a scaled duplicate.
+                    for ((x, y) in listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f)) {
+                        AsyncImage(
+                            model = File(resolvedLogo.imagePath),
+                            contentDescription = null,
+                            modifier = imageModifier.graphicsLayer {
+                                translationX = (x * 0.85f).dp.toPx()
+                                translationY = (y * 0.85f).dp.toPx()
+                            },
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.46f)),
+                        )
+                    }
                 }
                 AsyncImage(
                     model = File(resolvedLogo.imagePath),

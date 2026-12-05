@@ -226,9 +226,9 @@ class DefaultSkinVisualContractTest {
         clearLogoTitle shouldContain "ContentScale.Fit"
         clearLogoTitle shouldContain "shouldShowCatalogTitleTextFallback(resolvedLogo != null, loaded)"
         clearLogoTitle shouldContain "onError = { loaded = false }"
-        clearLogoTitle shouldContain "ColorFilter.tint(Color.White.copy(alpha = 0.16f))"
-        clearLogoTitle shouldContain "ColorFilter.tint(Color.Black.copy(alpha = 0.32f))"
-        clearLogoTitle shouldContain "scaleX = 1.045f"
+        clearLogoTitle shouldContain "ColorFilter.tint(Color.White.copy(alpha = 0.46f))"
+        clearLogoTitle shouldContain "ColorFilter.tint(Color.Black.copy(alpha = 0.55f))"
+        clearLogoTitle shouldContain "translationX = (x * 0.85f).dp.toPx()"
         clearLogoTitle shouldContain "contentDescription = title"
         clearLogoTitle shouldContain "imageModifier.alpha(if (loaded) 1f else 0f)"
         val originalArtwork = clearLogoTitle.substringAfter("contentDescription = title")

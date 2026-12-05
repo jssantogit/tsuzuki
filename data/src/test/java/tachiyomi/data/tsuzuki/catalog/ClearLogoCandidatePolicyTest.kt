@@ -48,10 +48,10 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
-    fun nativeVariantRemainsAvailableWhenNoReadableCandidateExists() {
+    fun nativeVariantFallsBackToOrdinaryTitleWhenNoReadableCandidateExists() {
         val candidates = listOf("チェンソーマン ロゴ.svg")
 
-        ClearLogoCandidatePolicy.preferReadableVariants(candidates) { it } shouldBe candidates
+        ClearLogoCandidatePolicy.preferReadableVariants(candidates) { it } shouldBe emptyList()
     }
 
     @Test
@@ -189,4 +189,34 @@ class ClearLogoCandidatePolicyTest {
             workLabels = listOf("Bleach"),
         ) shouldBe null
     }
+    @Test
+    fun logoCategoriesAndInternationalSuffixesAreRecognized() {
+        val attackOnTitan = ClearLogoCandidatePolicy.score(
+            fileTitle = "Attack on Titan (international anglophone) logo.svg",
+            description = "Logo of Attack on Titan used in North America",
+            categories = listOf("Category:Logos of Attack on Titan"),
+            workLabels = listOf("Attack on Titan"),
+        )
+        val hunter = ClearLogoCandidatePolicy.score(
+            fileTitle = "Hunter × Hunter logo.png",
+            description = "Hunter × Hunter logo",
+            categories = listOf("Category:Hunter × Hunter logos"),
+            workLabels = listOf("Hunter x Hunter"),
+        )
+        (attackOnTitan != null) shouldBe true
+        (hunter != null) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Attack on Titan logo.svg",
+            categories = listOf("Category:Japanese logos with の"),
+        ) shouldBe false
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Demon Slayer logo.svg",
+            description = "Logo of a Japanese manga series",
+        ) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Demon Slayer logo.svg",
+            description = "Japanese logo of Demon Slayer",
+        ) shouldBe false
+    }
+
 }

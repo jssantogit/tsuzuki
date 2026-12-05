@@ -11,7 +11,7 @@ internal object ClearLogoCandidatePolicy {
         RegexOption.IGNORE_CASE,
     )
     private val englishVariant = Regex(
-        "\\b(english|international|romanized|romanised|latin)\\b",
+        "\\b(english|international|international anglophone|anglophone|romanized|romanised|latin)\\b",
         RegexOption.IGNORE_CASE,
     )
     private val portugueseVariant = Regex(
@@ -25,17 +25,30 @@ internal object ClearLogoCandidatePolicy {
     private val datedTitleSuffix = Regex("[\\s_-]+(?:19|20)\\d{2}(?:\\d{2}(?:\\d{2})?)?$")
     private val trailingLocationSuffix = Regex("[\\s_-]+in[\\s_-]+japan$", RegexOption.IGNORE_CASE)
     private val trailingParenthesizedVariantSuffix = Regex(
-        "\\s*\\((manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|romanized|romanised|white|black|jpn)\\)$",
+        "\\s*\\((manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|international anglophone|anglophone|romanized|romanised|white|black|jpn)\\)$",
         RegexOption.IGNORE_CASE,
     )
     private val trailingVariantSuffix = Regex(
-        "[\\s_-]+(manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|romanized|romanised|white|black|jpn)$",
+        "[\\s_-]+(manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|international anglophone|anglophone|romanized|romanised|white|black|jpn)$",
         RegexOption.IGNORE_CASE,
     )
     private val trailingLogoSuffix = Regex("[\\s_-]+logo$", RegexOption.IGNORE_CASE)
     private val leadingLogoPrefix = Regex("^logo(?:\\s+of)?[\\s_-]+", RegexOption.IGNORE_CASE)
 
-    fun isReadableVariant(fileTitle: String): Boolean {
+    private val nativeLogoDescription = Regex(
+        """(?i)\b(?:japanese|chinese|korean|kanji|katakana|hiragana)\s+(?:language\s+)?(?:logo|version|variant)\b""" +
+            """|\blogo\s+in\s+(?:japanese|chinese|korean)\b""",
+    )
+    private val nativeLogoCategory = Regex(
+        """(?i)\b(?:japanese|chinese|korean)[ -]language\b|\b(?:japanese|chinese|korean) logos with\b""" +
+            """|\b(?:kanji|katakana|hiragana)\b""",
+    )
+
+    fun isReadableVariant(
+        fileTitle: String,
+        description: String = "",
+        categories: List<String> = emptyList(),
+    ): Boolean {
         val title = fileTitle.substringBeforeLast('.')
         val hasLatinLetters = title.any { character ->
             character.isLetter() &&
@@ -51,7 +64,8 @@ internal object ClearLogoCandidatePolicy {
                 else -> false
             }
         }
-        return hasLatinLetters && !nativeVariant.containsMatchIn(title) && !hasNativeScript
+        return hasLatinLetters && !nativeVariant.containsMatchIn(title) && !hasNativeScript &&
+            !nativeLogoDescription.containsMatchIn(description) && categories.none(nativeLogoCategory::containsMatchIn)
     }
 
     fun <T> preferReadableVariants(
@@ -59,7 +73,7 @@ internal object ClearLogoCandidatePolicy {
         fileTitle: (T) -> String,
     ): List<T> {
         val readable = candidates.filter { isReadableVariant(fileTitle(it)) }
-        return readable.ifEmpty { candidates }
+        return readable
     }
 
     fun score(
@@ -75,7 +89,9 @@ internal object ClearLogoCandidatePolicy {
         val explicitMangaEvidence = ClearLogoMetadataPolicy.hasMangaEvidence(cleanDescription, categories)
         val normalizedLabels = workLabels.map(::normalize).filter(String::isNotBlank).toSet()
         val exactWorkCategory = categories.any { category ->
-            normalize(category.removePrefix("Category:")) in normalizedLabels
+            val name = category.removePrefix("Category:").trim()
+            normalize(name) in normalizedLabels ||
+                normalize(name.replace(Regex("(?i)^logos? of | logos?$"), "")) in normalizedLabels
         }
         val exactWorkTitle = normalizedFileTitleCandidates(fileTitle).any(normalizedLabels::contains)
         if (!exactWorkTitle) return null
@@ -158,5 +174,5 @@ internal object ClearLogoCandidatePolicy {
     private fun normalize(value: String): String = Normalizer.normalize(
         value.trim(),
         Normalizer.Form.NFKC,
-    ).lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+    ).lowercase(Locale.ROOT).replace('×', 'x').replace(Regex("[^\\p{L}\\p{N}]"), "")
 }

@@ -8,7 +8,8 @@ private val synopsisOfficialLinks = Regex(
     """(?i)^(?:official\s+(?:english|portuguese|spanish|translation|release|links?)|links?\s+oficiais?)\s*:""",
 )
 private val synopsisEditorialNote = Regex(
-    """(?i)^(?:notes?|notas?)\s*:\s*(?:won|winner|nominated|awards?|published|licensed|serialization|vencedor|premiado|indicado)\b""",
+    """(?i)^(?:notes?|notas?)\s*:\s*""" +
+        """(?:won|winner|nominated|awards?|published|licensed|serialization|vencedor|premiado|indicado)\b""",
 )
 
 /** Display prose only. Raw provider metadata and attribution are retained outside this projection. */

@@ -41,7 +41,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
-internal const val CLEAR_LOGO_CACHE_VERSION = 3
+internal const val CLEAR_LOGO_CACHE_VERSION = 4
 
 internal fun clearLogoCacheKey(identityKey: String): String =
     "clear-logo-v$CLEAR_LOGO_CACHE_VERSION:$identityKey"
@@ -296,7 +296,7 @@ class ClearLogoRepositoryImpl(
         val candidates = mutableListOf<String>()
         val searchLabels = labels.filter { label ->
             label.length in 2..80 && label.any(Char::isLetter)
-        }.take(3)
+        }.take(4)
         for (label in searchLabels) {
             val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
             if (safeLabel.isBlank()) continue
@@ -314,11 +314,14 @@ class ClearLogoRepositoryImpl(
         for (label in searchLabels) {
             val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
             if (safeLabel.isBlank()) continue
-            candidates += searchCommonsFiles(
-                "incategory:\"$safeLabel\" intitle:logo",
-                limit = MAX_READABLE_FALLBACK_CANDIDATES,
-            )
-            if (candidates.size >= MAX_READABLE_FALLBACK_CANDIDATES) break
+            for (category in listOf(safeLabel, "Logos of $safeLabel", "$safeLabel logos")) {
+                candidates += searchCommonsFiles(
+                    "incategory:\"$category\" intitle:logo",
+                    limit = 4,
+                )
+                if (candidates.distinct().size >= MAX_READABLE_FALLBACK_CANDIDATES) break
+            }
+            if (candidates.distinct().size >= MAX_READABLE_FALLBACK_CANDIDATES) break
         }
         return candidates.distinct().take(MAX_READABLE_FALLBACK_CANDIDATES)
     }
@@ -416,6 +419,9 @@ class ClearLogoRepositoryImpl(
         val description = metadata.extValue("ImageDescription")?.let(ClearLogoMetadataPolicy::plainText).orEmpty()
         val categories = page["categories"]?.jsonArray.orEmpty().mapNotNull { category ->
             category.jsonObject["title"]?.jsonPrimitive?.contentOrNull
+        }
+        if (!ClearLogoCandidatePolicy.isReadableVariant(fileTitle, description, categories)) {
+            return rejectCommons(fileTitle, "logo is marked as a native-script variant")
         }
         val candidateScore = ClearLogoCandidatePolicy.score(
             fileTitle = fileTitle,
@@ -784,9 +790,9 @@ class ClearLogoRepositoryImpl(
         const val MIN_METADATA_REQUEST_INTERVAL_MILLIS = 1_000L
         const val REQUEST_TIMEOUT_MILLIS = 12_000L
         const val THUMBNAIL_WIDTH = 1280
-        const val MAX_LOGO_CANDIDATES = 8
+        const val MAX_LOGO_CANDIDATES = 10
         const val MAX_DIRECT_LOGO_CANDIDATES = 4
-        const val MAX_SEARCH_LOGO_CANDIDATES = 6
+        const val MAX_SEARCH_LOGO_CANDIDATES = 8
         const val MAX_READABLE_FALLBACK_CANDIDATES = 12
         const val ALPHA_CROP_THRESHOLD = 8
         const val MIN_LOGO_WIDTH = 120
