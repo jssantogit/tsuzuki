@@ -170,7 +170,7 @@ internal fun CanonicalDetailsHero(
                         identity = state.titleLogoIdentity,
                         enabled = customTitlesEnabled,
                         modifier = Modifier.fillMaxWidth(),
-                        imageHeight = 104.dp,
+                        imageHeight = 112.dp,
                         textStyle = MaterialTheme.typography.headlineLarge,
                         testTag = "canonical_details_hero_title",
                     )

@@ -110,14 +110,15 @@ class ClearLogoLiveInstrumentedTest {
                 CatalogTitleIdentity(
                     format = CatalogItemFormat.MANGA,
                     provider = "mal",
-                    providerId = "1535",
+                    providerId = "21",
                 ),
             )
         }
         println("CLEARLOGO_LIVE resolved " + deathNoteLogo?.wikidataId + " " + deathNoteLogo?.fileTitle)
         assertNotNull("Death Note has a clean international wordmark", deathNoteLogo)
+        assertEquals("Q1834", deathNoteLogo?.wikidataId)
         assertEquals("Death Note logo v2.svg", deathNoteLogo?.fileTitle)
-        assertEquals("CC0", deathNoteLogo?.licenseName)
+        assertEquals("Public domain", deathNoteLogo?.licenseName)
         println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Death Note file=" + deathNoteLogo?.fileTitle)
 
         val jujutsuLogo = withTimeout(60_000L) {

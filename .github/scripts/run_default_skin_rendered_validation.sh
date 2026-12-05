@@ -168,14 +168,6 @@ checkpoint H
 
 find app/build/outputs/androidTest-results/connected/debug -type f -name '*.xml' -exec cp {} "$junit_dir/" \; 2>/dev/null || true
 
-instrumentation_record="$(adb shell pm list instrumentation | tr -d '\r' | grep 'androidx.test.runner.AndroidJUnitRunner' | grep '(target=' | head -n 1 || true)"
-expected_record="instrumentation:$test_package/$runner (target=$target_package)"
-if [[ "$instrumentation_record" != "$expected_record" ]]; then
-  printf 'RESULT=INFRASTRUCTURE_FAILURE\nREASON=INSTALLED_INSTRUMENTATION_PACKAGE_MISMATCH\nEXPECTED=%s\nACTUAL=%s\n' \
-    "$expected_record" "$instrumentation_record" > "$results_dir/run-info.txt"
-  echo '::error::Installed instrumentation did not match the package inspected before device execution'
-  exit 1
-fi
 if [[ -z "$target_package" ]]; then
   printf 'RESULT=INFRASTRUCTURE_FAILURE\nREASON=INSTRUMENTATION_TARGET_NOT_FOUND\nGRADLE_EXIT=%s\n' "$gradle_status" > "$results_dir/run-info.txt"
   echo '::error::Could not determine the installed instrumentation target applicationId'

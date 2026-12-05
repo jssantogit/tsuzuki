@@ -78,7 +78,7 @@ internal fun CatalogClearLogoTitle(
             contentAlignment = Alignment.Center,
         ) {
             if (resolvedLogo != null) {
-                val imageModifier = Modifier.fillMaxWidth(0.85f).height(imageHeight)
+                val imageModifier = Modifier.fillMaxWidth(0.92f).height(imageHeight)
                 if (loaded) {
                     AsyncImage(
                         model = File(resolvedLogo.imagePath),

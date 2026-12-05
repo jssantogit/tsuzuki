@@ -395,7 +395,7 @@ private fun HomeHeroTitle(
         title = item.title,
         identity = item.toCatalogTitleIdentity(),
         enabled = customTitlesEnabled,
-        imageHeight = 88.dp,
+        imageHeight = 96.dp,
         textStyle = MaterialTheme.typography.headlineSmall,
         testTag = "home_hero_title",
     )
