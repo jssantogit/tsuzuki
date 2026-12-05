@@ -335,7 +335,9 @@ internal class MangaAllFutureHostChapterSnapshot(
     private fun expand(tuple: JsonArray, language: String): JsonObject {
         if (tuple.size != 7) fail("CORRUPT_SNAPSHOT_TUPLE")
         val id = tuple[0].primitiveText() ?: fail("CORRUPT_SNAPSHOT_TUPLE")
-        val number = if (tuple[1] == JsonNull) null else {
+        val number = if (tuple[1] == JsonNull) {
+            null
+        } else {
             tuple[1].primitiveLongOrDouble() ?: fail("CORRUPT_SNAPSHOT_TUPLE")
         }
         val source = tuple[2].primitiveLong() ?: fail("CORRUPT_SNAPSHOT_TUPLE")
