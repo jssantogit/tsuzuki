@@ -238,7 +238,7 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 (verifiedAuthors + verifiedArtists).takeIf { it.isNotEmpty() }
             }?.also {
-                canonicalAuthorState = if (cached != null) {
+                canonicalAuthorState = if (useCached) {
                     DiagnosticProviderCanonicalAuthorState.VERIFIED_CACHED
                 } else {
                     DiagnosticProviderCanonicalAuthorState.VERIFIED_FETCHED
