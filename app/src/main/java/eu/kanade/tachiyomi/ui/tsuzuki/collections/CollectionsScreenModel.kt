@@ -91,12 +91,14 @@ sealed interface CollectionsAction {
         val folders: List<CollectionFolderDraft> = emptyList(),
         val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
         val showAllTab: Boolean = true,
+        val landscapeMode: Boolean = false,
     ) : CollectionsAction
     data class RenameCollection(
         val collection: TsuzukiCollection,
         val title: String,
         val displayMode: CollectionDisplayMode = collection.displayMode,
         val showAllTab: Boolean = collection.showAllTab,
+        val landscapeMode: Boolean = collection.landscapeMode,
     ) : CollectionsAction
     data class SetCollectionPinnedOnHome(
         val collectionId: String,
@@ -333,12 +335,14 @@ class CollectionsScreenModel(
                 action.folders,
                 action.displayMode,
                 action.showAllTab,
+                action.landscapeMode,
             )
             is CollectionsAction.RenameCollection -> renameCollection(
                 action.collection,
                 action.title,
                 action.displayMode,
                 action.showAllTab,
+                action.landscapeMode,
             )
             is CollectionsAction.SetCollectionPinnedOnHome -> setCollectionPinnedOnHome(
                 action.collectionId,
@@ -519,6 +523,7 @@ class CollectionsScreenModel(
         folders: List<CollectionFolderDraft>,
         displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
         showAllTab: Boolean = true,
+        landscapeMode: Boolean = false,
     ) = launchAction {
         val nextOrder = currentCollections()
             .maxOfOrNull { it.collection.sortOrder }
@@ -529,6 +534,7 @@ class CollectionsScreenModel(
             sortOrder = nextOrder,
             displayMode = displayMode,
             showAllTab = showAllTab,
+            landscapeMode = landscapeMode,
         )
         folders.forEachIndexed { folderIndex, folderDraft ->
             val folder = manager.createUserFolder(
@@ -559,6 +565,7 @@ class CollectionsScreenModel(
         title: String,
         displayMode: CollectionDisplayMode = collection.displayMode,
         showAllTab: Boolean = collection.showAllTab,
+        landscapeMode: Boolean = collection.landscapeMode,
     ) = launchAction {
         val current = requireNotNull(store.getCollection(collection.id))
         require(current.deletedAt == null)
@@ -568,6 +575,7 @@ class CollectionsScreenModel(
                 coverAssetId = null,
                 displayMode = displayMode,
                 showAllTab = showAllTab,
+                landscapeMode = landscapeMode,
             ),
         )
     }

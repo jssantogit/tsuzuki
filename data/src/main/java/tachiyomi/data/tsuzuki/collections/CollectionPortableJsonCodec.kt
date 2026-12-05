@@ -109,6 +109,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
         put("pinnedOnHome", collection.pinnedOnHome)
         put("displayMode", collection.displayMode.name)
         put("showAllTab", collection.showAllTab)
+        put("landscapeMode", collection.landscapeMode)
         put("schemaVersion", collection.schemaVersion)
         put("revision", collection.revision)
         put("createdAt", collection.createdAt)
@@ -131,6 +132,7 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
             displayMode = jsonObject.stringOrNull("displayMode")?.let(CollectionDisplayMode::valueOf)
                 ?: CollectionDisplayMode.ROWS,
             showAllTab = jsonObject["showAllTab"]?.jsonPrimitive?.booleanOrNull ?: true,
+            landscapeMode = jsonObject["landscapeMode"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
 

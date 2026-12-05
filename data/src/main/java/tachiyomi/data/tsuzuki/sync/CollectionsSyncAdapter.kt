@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -122,6 +123,7 @@ class CollectionsSyncAdapter(
                 pinnedOnHome = existing?.pinnedOnHome ?: false,
                 displayMode = existing?.displayMode ?: CollectionDisplayMode.ROWS,
                 showAllTab = existing?.showAllTab ?: true,
+                landscapeMode = record.landscapeMode ?: existing?.landscapeMode ?: false,
             ),
         )
     }
@@ -224,6 +226,7 @@ class CollectionsSyncAdapter(
             put("sortOrder", sortOrder)
             put("schemaVersion", schemaVersion)
             put("createdAt", createdAt)
+            put("landscapeMode", landscapeMode)
         },
     )
 
@@ -280,6 +283,7 @@ class CollectionsSyncAdapter(
                 schemaVersion = fields.requiredLong("schemaVersion").toInt(),
                 createdAt = fields.requiredLong("createdAt"),
                 updatedAt = record.updatedAtEpochMillis,
+                landscapeMode = fields["landscapeMode"]?.jsonPrimitive?.booleanOrNull,
             )
 
             RECORD_TYPE_FOLDER -> ParsedCollectionRecord.Folder(
@@ -373,6 +377,7 @@ class CollectionsSyncAdapter(
             val schemaVersion: Int,
             val createdAt: Long,
             override val updatedAt: Long,
+            val landscapeMode: Boolean?,
         ) : ParsedCollectionRecord
 
         data class Folder(

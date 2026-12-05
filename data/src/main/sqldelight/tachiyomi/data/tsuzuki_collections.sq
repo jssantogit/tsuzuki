@@ -13,7 +13,8 @@ CREATE TABLE tsuzuki_collections(
     cover_asset_id TEXT,
     pinned_on_home INTEGER AS Boolean NOT NULL DEFAULT 0,
     display_mode TEXT NOT NULL DEFAULT 'ROWS',
-    show_all_tab INTEGER AS Boolean NOT NULL DEFAULT 1
+    show_all_tab INTEGER AS Boolean NOT NULL DEFAULT 1,
+    landscape_mode INTEGER AS Boolean NOT NULL DEFAULT 0
 );
 
 CREATE INDEX tsuzuki_collection_order_index
@@ -107,7 +108,8 @@ INSERT INTO tsuzuki_collections(
     cover_asset_id,
     pinned_on_home,
     display_mode,
-    show_all_tab
+    show_all_tab,
+    landscape_mode
 )
 VALUES (
     :id,
@@ -122,7 +124,8 @@ VALUES (
     :coverAssetId,
     :pinnedOnHome,
     :displayMode,
-    :showAllTab
+    :showAllTab,
+    :landscapeMode
 )
 ON CONFLICT(id) DO UPDATE SET
     title = excluded.title,
@@ -135,7 +138,8 @@ ON CONFLICT(id) DO UPDATE SET
     cover_asset_id = excluded.cover_asset_id,
     pinned_on_home = excluded.pinned_on_home,
     display_mode = excluded.display_mode,
-    show_all_tab = excluded.show_all_tab;
+    show_all_tab = excluded.show_all_tab,
+    landscape_mode = excluded.landscape_mode;
 
 getTsuzukiFolderById:
 SELECT *

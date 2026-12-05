@@ -94,6 +94,7 @@ class ManageCollectionDefinitions internal constructor(
         pinnedOnHome: Boolean = false,
         displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
         showAllTab: Boolean = true,
+        landscapeMode: Boolean = false,
     ): TsuzukiCollection {
         val now = clock()
         return TsuzukiCollection(
@@ -107,6 +108,7 @@ class ManageCollectionDefinitions internal constructor(
             pinnedOnHome = pinnedOnHome,
             displayMode = displayMode,
             showAllTab = showAllTab,
+            landscapeMode = landscapeMode,
         ).also { store.upsertCollection(it) }
     }
 
