@@ -417,15 +417,72 @@ private fun acceptsNativeSearchEvidence(
 }
 
 /**
- * Immediate visual grouping, never a persisted identity decision. A close title match is enough
- * when known metadata does not contradict it. Keep explicit identity conflicts, different
- * formats/years, conflicting credited creators and competing same-provider records separate.
- * Compare every member so an ambiguous alias cannot transitively join unrelated works.
+ * Token-indexed candidate discovery for title-first presentation grouping.
+ * It deliberately does not require a provider crosswalk or native-detail corroboration.
  */
-fun collapseFastCatalogPresentation(
+private fun titleSimilarityCandidateGroups(
     items: List<CatalogItem>,
-    details: Map<Pair<String, String>, CatalogItem> = emptyMap(),
-): List<CatalogItem> {
+    names: List<Set<String>>,
+    years: List<Int?>,
+): List<List<Int>> {
+    if (items.size < 2) return emptyList()
+
+    val parents = IntArray(items.size) { it }
+    fun root(index: Int): Int {
+        if (parents[index] != index) parents[index] = root(parents[index])
+        return parents[index]
+    }
+    fun join(left: Int, right: Int) {
+        val leftRoot = root(left)
+        val rightRoot = root(right)
+        if (leftRoot != rightRoot) parents[rightRoot] = leftRoot
+    }
+
+    val exactBuckets = mutableMapOf<String, MutableList<Int>>()
+    val tokenBuckets = mutableMapOf<String, MutableList<Int>>()
+    items.forEachIndexed { index, item ->
+        val candidatePeers = mutableSetOf<Int>()
+        names[index].forEach { name ->
+            exactBuckets[name]?.let(candidatePeers::addAll)
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets[token]?.let(candidatePeers::addAll)
+            }
+        }
+        candidatePeers.forEach { peer ->
+            val other = items[peer]
+            val leftYear = years[index]
+            val rightYear = years[peer]
+            val yearCompatible = leftYear == null || rightYear == null || leftYear == rightYear
+            val formatCompatible = item.format == CatalogItemFormat.UNKNOWN ||
+                other.format == CatalogItemFormat.UNKNOWN ||
+                item.format == other.format
+            val similarName = names[index].any { leftName ->
+                names[peer].any { rightName -> areSimilarSearchNames(leftName, rightName) }
+            }
+            if (yearCompatible && formatCompatible && similarName) join(index, peer)
+        }
+
+        names[index].forEach { name ->
+            exactBuckets.getOrPut(name) { mutableListOf() } += index
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets.getOrPut(token) { mutableListOf() } += index
+            }
+        }
+    }
+
+    return items.indices.groupBy(::root).values.filter { it.size > 1 }
+}
+
+/**
+ * Title-first visual grouping for Search and catalog surfaces.
+ *
+ * Provider IDs, crosswalks, identity-conflict flags, ratings and metadata are never merged or
+ * rewritten. A close title can still be displayed once when provider identity evidence differs;
+ * canonical identity remains governed by the verified reconciliation path. Known format/year
+ * conflicts, incompatible creator credits and distinctive sequel/side-story suffixes stay separate.
+ */
+fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> {
+    if (items.size < 2) return items
     val suppressed = mutableSetOf<Int>()
     val names = items.map { it.searchNameKeys() }
     val years = items.map { it.searchYear() }
@@ -434,55 +491,52 @@ fun collapseFastCatalogPresentation(
     fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
         val left = items[leftIndex]
         val right = items[rightIndex]
-        if (left.hasIdentityConflict || right.hasIdentityConflict || left.provider == right.provider) return false
-        if (left.format != right.format || left.format == CatalogItemFormat.UNKNOWN) return false
-        val leftIds = left.externalIds + (left.provider to left.providerId)
-        val rightIds = right.externalIds + (right.provider to right.providerId)
-        if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return false
+        if (
+            left.format != CatalogItemFormat.UNKNOWN &&
+            right.format != CatalogItemFormat.UNKNOWN &&
+            left.format != right.format
+        ) {
+            return false
+        }
         val leftYear = years[leftIndex]
         val rightYear = years[rightIndex]
         if (leftYear != null && rightYear != null && leftYear != rightYear) return false
+
         val leftCreators = creators[leftIndex]
         val rightCreators = creators[rightIndex]
-        val sharedCreator = leftCreators.intersect(rightCreators).isNotEmpty()
-        if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() && !sharedCreator &&
+        if (
+            leftCreators.isNotEmpty() &&
+            rightCreators.isNotEmpty() &&
+            leftCreators.intersect(rightCreators).isEmpty() &&
             leftCreators.all { it.all { char -> char.code < 128 } } &&
             rightCreators.all { it.all { char -> char.code < 128 } }
         ) {
             return false
         }
+
         return names[leftIndex].any { leftName ->
             names[rightIndex].any { rightName -> areSimilarSearchNames(leftName, rightName) }
         }
     }
 
-    searchDuplicateCandidateGroups(items).forEach { candidates ->
-        val rows = candidates.map { items[it] }
-        if (rows.groupBy { it.provider }.values.any { group -> group.map { it.providerId }.distinct().size > 1 }) {
-            return@forEach
-        }
-        val conflictingDetail = rows.any { row ->
-            val detail = details[row.provider to row.providerId] ?: return@any false
-            !acceptsNativeSearchEvidence(row, detail, rows.filter { it != row })
-        }
-        if (conflictingDetail) return@forEach
+    titleSimilarityCandidateGroups(items, names, years).forEach { candidates ->
         val remaining = candidates.toMutableList()
         while (remaining.isNotEmpty()) {
             val anchor = remaining.removeAt(0)
             val group = mutableListOf(anchor)
             val peers = remaining.filter { compatible(anchor, it) }
-            for (peer in peers) {
-                if (group.all { compatible(it, peer) }) {
-                    group += peer
-                }
+            peers.forEach { peer ->
+                if (group.all { compatible(it, peer) }) group += peer
             }
             if (group.size > 1) {
+                // Keep the richest native row as the visible representative; never union its IDs
+                // or scores with the suppressed peers.
                 val representative = group.maxByOrNull { items[it].externalIds.size } ?: anchor
-                // Preserve the representative's verified IDs/ratings exactly; don't copy inferred mappings.
-                suppressed.addAll(group.filter { it != representative })
+                suppressed += group.filter { it != representative }
                 remaining.removeAll(group.toSet())
             }
         }
     }
+
     return items.filterIndexed { index, _ -> index !in suppressed }
 }
