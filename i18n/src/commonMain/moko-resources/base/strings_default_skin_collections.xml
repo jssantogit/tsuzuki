@@ -39,4 +39,7 @@
     <string name="tsuzuki_collection_home_pin">Pin to Home</string>
     <string name="tsuzuki_collection_home_unpin">Unpin from Home</string>
     <string name="tsuzuki_collection_show_all_tab">Show All tab</string>
+    <string name="tsuzuki_collection_home_layout">HOME LAYOUT</string>
+    <string name="tsuzuki_collection_home_landscape_mode">Horizontal folder cards</string>
+    <string name="tsuzuki_collection_home_landscape_mode_summary">Use horizontal folder cards for this collection on Home. When off, each folder keeps its own format.</string>
 </resources>

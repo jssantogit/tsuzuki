@@ -53,5 +53,6 @@ sealed interface HomeSection {
         val title: String,
         val folders: List<HomeFolderTile>,
         val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+        val landscapeMode: Boolean = false,
     ) : HomeSection
 }

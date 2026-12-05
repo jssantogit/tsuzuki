@@ -485,7 +485,7 @@ private fun CollectionHomeSection(
     val colors = defaultSkinColors()
     val context = LocalContext.current
     val posterWidth by context.appGraph.uiPreferences.collectionPosterWidth.collectAsState()
-    val landscapeMode by context.appGraph.uiPreferences.catalogLandscapeMode.collectAsState()
+    val landscapeMode = section.landscapeMode
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -510,7 +510,7 @@ private fun CollectionHomeSection(
                 items = section.folders,
                 key = { folder -> folder.folderId },
             ) { folder ->
-                val displayFormat = effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)
+                val displayFormat = effectiveHomeFolderTileFormat(folder.tileFormat, section.landscapeMode)
                 val coverFile = rememberCollectionArtworkFile(folder.coverAssetId)
                 var coverLoaded by remember(coverFile) { mutableStateOf(false) }
                 val showTitle = !folder.hideTitle || !coverLoaded
@@ -526,7 +526,6 @@ private fun CollectionHomeSection(
                 Column(
                     modifier = Modifier
                         .width(homeFolderTileWidth(displayFormat, posterWidth))
-                        .clip(DefaultSkinShape.Card)
                         .clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })
                         .semantics { if (!showTitle) contentDescription = folder.title },
                     verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -29,6 +29,7 @@ class GetConfiguredHomeSections(
                     collectionId = collection.id,
                     title = collection.title,
                     displayMode = collection.displayMode,
+                    landscapeMode = collection.landscapeMode,
                     folders = store.getFolders(collection.id)
                         .rootFolders()
                         .map { it.asHomeTile() },

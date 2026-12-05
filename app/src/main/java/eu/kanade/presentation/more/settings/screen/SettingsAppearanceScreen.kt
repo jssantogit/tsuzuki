@@ -196,12 +196,6 @@ object SettingsAppearanceScreen : SearchableSettings {
                         )
                     },
                 ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.catalogLandscapeMode,
-                    title = stringResource(MR.strings.tsuzuki_appearance_catalog_landscape_mode),
-                    subtitle = stringResource(MR.strings.tsuzuki_appearance_catalog_landscape_mode_summary),
-                    testTag = "appearance_catalog_landscape_mode",
-                ),
             ),
         )
     }

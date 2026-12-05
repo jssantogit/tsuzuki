@@ -85,6 +85,7 @@ internal fun CollectionEditorScreen(
         mutableStateOf(collection?.displayMode ?: CollectionDisplayMode.ROWS)
     }
     var showAllTab by rememberSaveable(collection?.id) { mutableStateOf(collection?.showAllTab ?: true) }
+    var landscapeMode by rememberSaveable(collection?.id) { mutableStateOf(collection?.landscapeMode ?: false) }
     var title by remember(collection?.id) { mutableStateOf(collection?.title.orEmpty()) }
     var draftFolders by remember(collection?.id) { mutableStateOf(emptyList<DraftFolderEntry>()) }
     var folderEditor by remember(collection?.id) { mutableStateOf<CollectionFolderEditorRoute?>(null) }
@@ -238,7 +239,8 @@ internal fun CollectionEditorScreen(
         onFooterClick = {
             if (persistentMode) {
                 if (title.trim() != collection.title || collection.coverAssetId != null ||
-                    displayMode != collection.displayMode || showAllTab != collection.showAllTab
+                    displayMode != collection.displayMode || showAllTab != collection.showAllTab ||
+                    landscapeMode != collection.landscapeMode
                 ) {
                     onAction(
                         CollectionsAction.RenameCollection(
@@ -246,6 +248,7 @@ internal fun CollectionEditorScreen(
                             title = title.trim(),
                             displayMode = displayMode,
                             showAllTab = showAllTab,
+                            landscapeMode = landscapeMode,
                         ),
                     )
                 }
@@ -256,6 +259,7 @@ internal fun CollectionEditorScreen(
                         folders = draftFolders.map(DraftFolderEntry::draft),
                         displayMode = displayMode,
                         showAllTab = showAllTab,
+                        landscapeMode = landscapeMode,
                     ),
                 )
             }
@@ -298,6 +302,17 @@ internal fun CollectionEditorScreen(
                             onCheckedChange = { showAllTab = it },
                         )
                     }
+                    EditorSectionLabel(stringResource(MR.strings.tsuzuki_collection_home_layout))
+                    CollectionSettingSwitchPill(
+                        startLabel = stringResource(MR.strings.tsuzuki_collection_home_landscape_mode),
+                        checked = landscapeMode,
+                        onCheckedChange = { landscapeMode = it },
+                    )
+                    Text(
+                        text = stringResource(MR.strings.tsuzuki_collection_home_landscape_mode_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = defaultSkinColors().secondary,
+                    )
                 }
             }
 

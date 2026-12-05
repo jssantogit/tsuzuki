@@ -39,4 +39,7 @@
     <string name="tsuzuki_collection_home_pin">Fixar na Home</string>
     <string name="tsuzuki_collection_home_unpin">Desafixar da Home</string>
     <string name="tsuzuki_collection_show_all_tab">Mostrar aba Todos</string>
+    <string name="tsuzuki_collection_home_layout">LAYOUT NA HOME</string>
+    <string name="tsuzuki_collection_home_landscape_mode">Cards horizontais</string>
+    <string name="tsuzuki_collection_home_landscape_mode_summary">Usa cards horizontais para as pastas desta coleção na Home. Desativado, cada pasta mantém seu próprio formato.</string>
 </resources>
