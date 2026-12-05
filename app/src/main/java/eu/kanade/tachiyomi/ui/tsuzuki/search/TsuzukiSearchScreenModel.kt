@@ -37,6 +37,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
@@ -157,7 +158,7 @@ class TsuzukiSearchScreenModel(
                 // projection off the UI thread. Only immutable snapshots cross back to Main.
                 withContext(computationDispatcher) {
                     suspend fun publishResults(items: List<CatalogItem>) {
-                        val ordered = prioritizeCatalogSearchResults(normalized, items)
+                        val ordered = prioritizeCatalogSearchResults(normalized, collapseFastCatalogPresentation(items))
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration) {
                                 _state.value = SearchState.Results(normalized, ordered)
@@ -348,7 +349,12 @@ class TsuzukiSearchScreenModel(
                     val harmonized = harmonizeCatalogTitlesAcrossSections(
                         ordered.map(DiscoverBlock::items),
                     )
-                    val deduplicated = deduplicateCatalogItemsAcrossSections(harmonized)
+                    val verifiedSections = deduplicateCatalogItemsAcrossSections(harmonized)
+                    val visibleIds = collapseFastCatalogPresentation(verifiedSections.flatten())
+                        .map { it.provider to it.providerId }.toSet()
+                    val deduplicated = verifiedSections.map { rows ->
+                        rows.filter { (it.provider to it.providerId) in visibleIds }
+                    }
                     snapshot = SearchState.Discover(
                         recentSearches = recentSearches,
                         blocks = ordered.mapIndexedNotNull { index, block ->

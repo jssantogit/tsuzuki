@@ -330,3 +330,69 @@ private fun acceptsNativeSearchEvidence(
     return originalCreators.isEmpty() || responseCreators.isEmpty() ||
         originalCreators.intersect(responseCreators.toSet()).isNotEmpty()
 }
+
+/**
+ * Immediate visual grouping, never a persisted identity decision. Exact names across providers
+ * do not need a detail request; aliases need an agreeing year or creator. Keep explicit
+ * identity conflicts, different formats/years, and competing same-provider records separate.
+ * Compare every member so an ambiguous alias cannot transitively join unrelated works.
+ */
+fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> {
+    val suppressed = mutableSetOf<Int>()
+    val names = items.map { it.searchNameKeys() }
+    val primaryNames = items.map { searchTitleKey(it.title) }
+    val years = items.map { it.searchYear() }
+    val creators = items.map { it.searchCreators() }
+
+    fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
+        val left = items[leftIndex]
+        val right = items[rightIndex]
+        if (left.hasIdentityConflict || right.hasIdentityConflict || left.provider == right.provider) return false
+        if (left.format != right.format || left.format == CatalogItemFormat.UNKNOWN) return false
+        val leftIds = left.externalIds + (left.provider to left.providerId)
+        val rightIds = right.externalIds + (right.provider to right.providerId)
+        if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return false
+        val leftYear = years[leftIndex]
+        val rightYear = years[rightIndex]
+        if (leftYear != null && rightYear != null && leftYear != rightYear) return false
+        val sameYear = leftYear != null && leftYear == rightYear
+        val leftCreators = creators[leftIndex]
+        val rightCreators = creators[rightIndex]
+        val sharedCreator = leftCreators.intersect(rightCreators).isNotEmpty()
+        if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() && !sharedCreator &&
+            leftCreators.all { it.all { char -> char.code < 128 } } &&
+            rightCreators.all { it.all { char -> char.code < 128 } }
+        ) {
+            return false
+        }
+        val primary = primaryNames[leftIndex]
+        val exactPrimary = primary.isNotEmpty() && primary == primaryNames[rightIndex]
+        if (exactPrimary) return sameYear || sharedCreator || primary.length >= 8
+        return (sameYear || sharedCreator) && names[leftIndex].intersect(names[rightIndex]).isNotEmpty()
+    }
+
+    searchDuplicateCandidateGroups(items).forEach { candidates ->
+        val remaining = candidates.toMutableList()
+        while (remaining.isNotEmpty()) {
+            val anchor = remaining.removeAt(0)
+            val group = mutableListOf(anchor)
+            val peers = remaining.filter { compatible(anchor, it) }
+            for (peer in peers) {
+                if (group.all { compatible(it, peer) } &&
+                    remaining.none { other ->
+                        other != peer && items[other].provider == items[peer].provider && compatible(anchor, other)
+                    }
+                ) {
+                    group += peer
+                }
+            }
+            if (group.size > 1) {
+                val representative = group.maxByOrNull { items[it].externalIds.size } ?: anchor
+                // Preserve the representative's verified IDs/ratings exactly; don't copy inferred mappings.
+                suppressed.addAll(group.filter { it != representative })
+                remaining.removeAll(group.toSet())
+            }
+        }
+    }
+    return items.filterIndexed { index, _ -> index !in suppressed }
+}

@@ -534,4 +534,38 @@ class CatalogSearchResultPresentationTest {
         visible.scores.map { it.provider } shouldBe listOf("mal")
         visible.scores.single().value shouldBe 9.2
     }
+    @Test
+    fun `fast grouping works without remote details and preserves native identity`() {
+        val onePiece = CatalogItem("mal", "1", "One Piece", format = CatalogItemFormat.MANGA, startDate = "1997")
+        val other = onePiece.copy(provider = "mangaupdates", providerId = "other", startDate = "1997-07-22")
+        val translated = onePiece.copy(
+            provider = "bangumi",
+            providerId = "translated",
+            title = "航海王",
+            titles = mapOf("en" to "One Piece"),
+        )
+        val rows = listOf(onePiece, other, translated)
+        collapseFastCatalogPresentation(rows) shouldBe listOf(onePiece)
+        collapseFastCatalogPresentation(rows).single().externalIds shouldBe emptyMap()
+    }
+
+    @Test
+    fun `fast grouping leaves explicit conflicts and separate works visible`() {
+        val original = naruto.copy(startDate = "1999", authors = listOf("Creator A"))
+        val other = original.copy(provider = "kitsu", providerId = "other")
+        val conflicts = listOf(
+            other.copy(startDate = "2000"),
+            other.copy(format = CatalogItemFormat.NOVEL),
+            other.copy(authors = listOf("Creator B")),
+            other.copy(externalIds = mapOf("mal" to "different")),
+            other.copy(hasIdentityConflict = true),
+            other.copy(title = "Naruto Gaiden"),
+        )
+        conflicts.forEach { conflict ->
+            collapseFastCatalogPresentation(listOf(original, conflict)) shouldBe listOf(original, conflict)
+        }
+        collapseFastCatalogPresentation(listOf(original, other, other.copy(providerId = "third"))) shouldBe
+            listOf(original, other, other.copy(providerId = "third"))
+    }
+
 }
