@@ -290,10 +290,12 @@ internal class MangaAllFutureHostChapterSnapshot(
                 continue
             }
             val id = row["id"].sourceId() ?: continue
-            // A valid source ID is evidence even when the provider has no
-            // parseable chapter number. Preserve that row with JsonNull below;
-            // never synthesize a numeric chapter from its title or position.
-            val number = row["chapter_number"].sourceNumber()
+            // An explicitly absent/null source number is still source evidence.
+            // Malformed or out-of-range non-null numbers remain rejected; never
+            // synthesize a numeric chapter from a title or list position.
+            val rawNumber = row["chapter_number"]
+            val number = rawNumber.sourceNumber()
+            if (rawNumber != null && rawNumber != JsonNull && number == null) continue
             val kind = if (row["source"] == null || row["source"] == JsonNull ||
                 row["source"]?.primitiveText() == "user"
             ) {
