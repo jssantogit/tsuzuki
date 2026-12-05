@@ -327,6 +327,7 @@ class CanonicalCoreBackupImporter(
                     pinnedOnHome = false,
                     displayMode = "ROWS",
                     showAllTab = true,
+                    landscapeMode = false,
                 )
             }
             // Folder parents have foreign keys. Insert them before descendants

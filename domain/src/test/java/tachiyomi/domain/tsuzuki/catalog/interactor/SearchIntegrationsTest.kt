@@ -962,7 +962,8 @@ class SearchIntegrationsTest {
         val evidence = search.fetchSearchDuplicateEvidence(rows) { partial ->
             intermediate += partial
             partial.creatorAliases shouldBe emptyMap()
-            partial.details.keys shouldBe setOf(updates.provider to updates.providerId, bangumi.provider to bangumi.providerId)
+            partial.details.keys shouldBe
+                setOf(updates.provider to updates.providerId, bangumi.provider to bangumi.providerId)
         }
         intermediate.size shouldBe 1
         search.projectSearchResults(rows, evidence) shouldBe listOf(kitsu)
