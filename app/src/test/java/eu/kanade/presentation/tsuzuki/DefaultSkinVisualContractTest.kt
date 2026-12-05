@@ -1401,6 +1401,10 @@ class DefaultSkinVisualContractTest {
         home shouldContain "onClick = { onFolder(folder.folderId) }"
         val tile = sourceBlockStartingAt(home, "private fun CollectionHomeSection(")
         tile shouldContain "Brush.linearGradient("
+        val outerTile = tile.substringAfter("Column(").substringBefore("Box(")
+        outerTile shouldNotContain ".clip("
+        val artwork = tile.substringAfter("Box(").substringBefore("if (showTitle)")
+        artwork shouldContain ".clip(DefaultSkinShape.Card)"
         tile shouldContain ".clickable(role = Role.Button, onClick = { onFolder(folder.folderId) })"
         tile shouldNotContain "MaterialSymbols.Rounded.Folder"
         tile shouldNotContain "DefaultSkinCard("
