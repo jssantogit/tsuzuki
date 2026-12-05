@@ -370,6 +370,7 @@ class TsuzukiSearchScreenModel(
                         rawBlocks[block.kind] = block
                     }
                     snapshotSignals.trySend(Unit)
+                    Unit
                 }
 
                 suspend fun publishItem(kind: DiscoverKind, index: Int, item: CatalogItem) =
@@ -386,6 +387,7 @@ class TsuzukiSearchScreenModel(
                         // Hidden rows can still contribute identity and ratings to a visible group.
                         // Reproject raw shelves in one coalesced batch instead of regrouping per row.
                         snapshotSignals.trySend(Unit)
+                        Unit
                     }
 
                 coroutineScope {
@@ -491,7 +493,7 @@ class TsuzukiSearchScreenModel(
                     }
                     baseJobs.forEach { it.join() }
                     enrichmentJobs.forEach { it.join() }
-                    // Each completed block has published its final full projection.
+                    // Publish one final full projection after all base and enrichment jobs have settled.
                     snapshotSignals.close()
                     snapshotPublisher.cancelAndJoin()
                     publicationGate.withLock { publishVisibleSnapshot() }

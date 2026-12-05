@@ -610,6 +610,7 @@ class CatalogSearchResultPresentationTest {
         val dragonBallZ = dragonBall.copy(provider = "kitsu", providerId = "dragon-ball-z", title = "Dragon Ball Z")
         collapseFastCatalogPresentation(listOf(dragonBall, dragonBallZ)) shouldBe listOf(dragonBall, dragonBallZ)
     }
+
     @Test
     fun `fast grouping leaves explicit conflicts and separate works visible`() {
         val original = naruto.copy(startDate = "1999", authors = listOf("Creator A"))
