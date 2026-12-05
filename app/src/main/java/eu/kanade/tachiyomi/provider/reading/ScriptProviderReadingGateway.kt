@@ -210,6 +210,7 @@ class ScriptProviderReadingGateway internal constructor(
                     catalogEvidenceVersion = request.catalogEvidenceVersion,
                 ),
             ),
+            requestedFacet = request.requestedLanguage,
         ) { value, active ->
             val decoded = json.decodeFromString<LookupPageDto>(value)
             if (decoded.lookupFailureCode != null) {
@@ -291,6 +292,7 @@ class ScriptProviderReadingGateway internal constructor(
             ),
             packageGate = { active -> mangaAllV2HostProvenance(active) != null },
             recheckPackageAfterInvocation = true,
+            requestedFacet = request.requestedLanguage,
         ) { value, active ->
             val provenance = mangaAllV2HostProvenance(active)
                 ?: error("MangaAll signed-version provenance lost before decoding")
@@ -450,6 +452,7 @@ class ScriptProviderReadingGateway internal constructor(
             ),
             packageGate = { !inventoryEvidence || isPinnedMangaFireInventoryFixture(it) },
             recheckPackageAfterInvocation = inventoryEvidence,
+            requestedFacet = request.binding.facetId,
             nativeChapterStart = !inventoryEvidence && request.cursor == null &&
                 request.binding.facetId in setOf("en", "pt-br") &&
                 request.binding.externalWorkId.matches(Regex("mangadot:[1-9][0-9]{0,15}")),
@@ -491,6 +494,7 @@ class ScriptProviderReadingGateway internal constructor(
                     diagnosticsVersion = 2,
                 ),
             ),
+            requestedFacet = request.binding.facetId,
         ) { value, active ->
             val decoded = json.decodeFromString<PagesResultDto>(value)
             when (decoded.type) {
@@ -565,6 +569,7 @@ class ScriptProviderReadingGateway internal constructor(
         inputJson: String,
         packageGate: (ActiveProviderScriptPackage) -> Boolean = { true },
         recheckPackageAfterInvocation: Boolean = false,
+        requestedFacet: String? = null,
         nativeChapterStart: Boolean = false,
         decode: (String, ActiveProviderScriptPackage) -> T,
     ): ProviderCallResult<T> {
@@ -588,7 +593,11 @@ class ScriptProviderReadingGateway internal constructor(
             return unavailable(retryable = true)
         } ?: return unavailable()
 
-        if (!matchesRegistration(registration, active, capability) || !packageGate(active)) {
+        if (
+            !matchesRegistration(registration, active, capability) ||
+            !packageGate(active) ||
+            (requestedFacet != null && requestedFacet !in active.parsed.manifest.contentLanguages)
+        ) {
             return unavailable()
         }
 
@@ -737,6 +746,7 @@ class ScriptProviderReadingGateway internal constructor(
             descriptor.version.code == active.versionCode &&
             descriptor.version.code == manifest.version.code &&
             descriptor.version.name == manifest.version.name &&
+            descriptor.contentLanguages == manifest.contentLanguages &&
             manifest.capabilities.any {
                 it.id == capability.id && it.version == capability.version
             }
