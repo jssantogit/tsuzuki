@@ -78,7 +78,10 @@ class SearchIntegrations(
     suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> =
         applySearchDuplicateEvidence(items, fetchSearchDuplicateEvidence(items).details, collapse = false)
 
-    suspend fun fetchSearchDuplicateEvidence(items: List<CatalogItem>): SearchDuplicateEvidence =
+    suspend fun fetchSearchDuplicateEvidence(
+        items: List<CatalogItem>,
+        onDetailsReady: suspend (SearchDuplicateEvidence) -> Unit = {},
+    ): SearchDuplicateEvidence =
         coroutineScope {
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
             val groups = searchDuplicateCandidateGroups(items).filter { indices ->
@@ -119,6 +122,10 @@ class SearchIntegrations(
                 if (detail.authors.isEmpty() && detail.artists.isEmpty()) return@mapNotNull null
                 detail to provider
             }.distinctBy { (item, _) -> item.provider to item.providerId }.take(4)
+            // Native details can settle duplicates without waiting for the separate alias phase.
+            if (details.isNotEmpty() && aliasCandidates.isNotEmpty()) {
+                onDetailsReady(SearchDuplicateEvidence(details = details))
+            }
             val aliases = aliasCandidates.map { (item, provider) ->
                 async {
                     val names = gate.withPermit {

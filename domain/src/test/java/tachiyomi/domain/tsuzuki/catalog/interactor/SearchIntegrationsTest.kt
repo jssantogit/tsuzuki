@@ -958,7 +958,13 @@ class SearchIntegrationsTest {
         val mu = provider(updates, listOf("ODA Eiichirou"))
         val bgm = provider(bangumi, listOf("Oda Eiichirou"))
         val search = SearchIntegrations(registry(metadataProviders = listOf(mu, bgm)))
-        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        val intermediate = mutableListOf<SearchDuplicateEvidence>()
+        val evidence = search.fetchSearchDuplicateEvidence(rows) { partial ->
+            intermediate += partial
+            partial.creatorAliases shouldBe emptyMap()
+            partial.details.keys shouldBe setOf(updates.provider to updates.providerId, bangumi.provider to bangumi.providerId)
+        }
+        intermediate.size shouldBe 1
         search.projectSearchResults(rows, evidence) shouldBe listOf(kitsu)
 
         val wrong = provider(bangumi, listOf("Oda Eiichirou"), workId = "other")

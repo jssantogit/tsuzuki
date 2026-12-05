@@ -207,7 +207,12 @@ class TsuzukiSearchScreenModel(
                             }
                         }
                         launch {
-                            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems)
+                            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems) { partial ->
+                                publicationGate.withLock {
+                                    details = partial
+                                    publish()
+                                }
+                            }
                             publicationGate.withLock {
                                 details = fetched
                                 publish()
