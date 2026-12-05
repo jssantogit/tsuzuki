@@ -619,21 +619,65 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
-    fun `fast grouping leaves explicit conflicts and separate works visible`() {
+    fun fast_title_grouping_ignores_crosswalk_conflicts_without_merging_source_identities() {
+        val original = CatalogItem(
+            provider = "mal",
+            providerId = "21",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+            externalIds = mapOf("kitsu" to "38", "mangaupdates" to "55099564912"),
+        )
+        val conflicting = CatalogItem(
+            provider = "kitsu",
+            providerId = "99",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+            externalIds = mapOf("mal" to "99"),
+            hasIdentityConflict = true,
+        )
+
+        collapseFastCatalogPresentation(listOf(original, conflicting)) shouldBe listOf(original)
+        collapseFastCatalogPresentation(listOf(original, conflicting)).single().externalIds shouldBe
+            original.externalIds
+    }
+
+    @Test
+    fun fast_title_grouping_accepts_unknown_formats_and_duplicate_provider_records() {
+        val original = CatalogItem(
+            "mal",
+            "21",
+            "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997",
+        )
+        val unknownFormat = original.copy(
+            provider = "kitsu",
+            providerId = "38",
+            format = CatalogItemFormat.UNKNOWN,
+        )
+        val sameProviderDuplicate = original.copy(providerId = "21-edition")
+
+        collapseFastCatalogPresentation(listOf(original, unknownFormat, sameProviderDuplicate)) shouldBe
+            listOf(original)
+    }
+
+    @Test
+    fun fast_grouping_preserves_clear_year_format_creator_and_sequel_distinctions() {
         val original = naruto.copy(startDate = "1999", authors = listOf("Creator A"))
         val other = original.copy(provider = "kitsu", providerId = "other")
         val conflicts = listOf(
             other.copy(startDate = "2000"),
             other.copy(format = CatalogItemFormat.NOVEL),
             other.copy(authors = listOf("Creator B")),
-            other.copy(externalIds = mapOf("mal" to "different")),
-            other.copy(hasIdentityConflict = true),
             other.copy(title = "Naruto Gaiden"),
         )
         conflicts.forEach { conflict ->
             collapseFastCatalogPresentation(listOf(original, conflict)) shouldBe listOf(original, conflict)
         }
-        collapseFastCatalogPresentation(listOf(original, other, other.copy(providerId = "third"))) shouldBe
-            listOf(original, other, other.copy(providerId = "third"))
     }
+
 }
