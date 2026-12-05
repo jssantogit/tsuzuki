@@ -114,9 +114,9 @@ jobs:
           cache-cleanup: never
       - name: Installed package language gate and Android gateway regressions
         run: |
-          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck \\
-            :app:testDebugUnitTest --tests '*ScriptProviderReadingGatewayTest' \\
-            --tests '*MangaAllFutureGatewaySnapshotGateTest' \\
+          bash .github/scripts/mangaall_gradle_retry.sh :app:spotlessKotlinCheck \
+            :app:testDebugUnitTest --tests '*ScriptProviderReadingGatewayTest' \
+            --tests '*MangaAllFutureGatewaySnapshotGateTest' \
             :app:compileDebugKotlin --stacktrace
       - name: Verify exact gateway regressions ran
         run: |
