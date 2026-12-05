@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,9 +53,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.collections.CollectionArtworkImage
 import eu.kanade.presentation.tsuzuki.collections.rememberCollectionArtworkFile
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContinueReadingCard
@@ -67,17 +66,18 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.ui.tsuzuki.home.TsuzukiHomeScreenState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import mihon.app.di.appGraph
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.toCatalogTitleIdentity
 import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.home.model.HomeContinueReadingItem
 import tachiyomi.domain.tsuzuki.home.model.HomeSection
-import tachiyomi.domain.tsuzuki.home.model.resolveHeroTitleLogo
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -94,6 +94,8 @@ fun TsuzukiHomeScreen(
     onDiscover: (() -> Unit)? = null,
     onCreateCollection: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()
     val colors = defaultSkinColors()
     Scaffold(
         modifier = modifier,
@@ -113,6 +115,7 @@ fun TsuzukiHomeScreen(
                 item(key = "home_hero") {
                     HomeHeroCarousel(
                         items = heroes,
+                        customTitlesEnabled = customTitlesEnabled,
                         onDetails = onHeroDetails,
                     )
                 }
@@ -214,8 +217,25 @@ fun TsuzukiHomeScreen(
 @Composable
 private fun HomeHeroCarousel(
     items: List<CatalogItem>,
+    customTitlesEnabled: Boolean,
     onDetails: (CatalogItem) -> Unit,
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(items, customTitlesEnabled) {
+        if (!customTitlesEnabled) return@LaunchedEffect
+        items.forEach { item ->
+            val identity = item.toCatalogTitleIdentity()
+            if (identity.clearLogoLookupKey() != null) {
+                try {
+                    context.appGraph.resolveClearLogo.execute(identity)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // A title without a verified logo keeps its textual title.
+                }
+            }
+        }
+    }
     var activeIndex by remember(items) { mutableIntStateOf(0) }
 
     LaunchedEffect(items) {
@@ -251,6 +271,7 @@ private fun HomeHeroCarousel(
         ) { item ->
             HomeHero(
                 item = item,
+                customTitlesEnabled = customTitlesEnabled,
                 activeIndex = activeIndex,
                 itemCount = items.size,
                 onDetails = { onDetails(item) },
@@ -262,6 +283,7 @@ private fun HomeHeroCarousel(
 @Composable
 private fun HomeHero(
     item: CatalogItem,
+    customTitlesEnabled: Boolean,
     activeIndex: Int,
     itemCount: Int,
     onDetails: () -> Unit,
@@ -317,7 +339,7 @@ private fun HomeHero(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            HomeHeroTitle(item)
+            HomeHeroTitle(item, customTitlesEnabled)
             if (metadata.isNotBlank()) {
                 Text(
                     text = metadata,
@@ -365,43 +387,18 @@ private fun HomeHero(
 }
 
 @Composable
-private fun HomeHeroTitle(item: CatalogItem) {
-    val colors = defaultSkinColors()
-    val context = LocalContext.current
-    val customTitlesEnabled by remember(context) {
-        context.appGraph.uiPreferences.customCatalogTitles
-    }.collectAsState()
-    val logo = remember(item, customTitlesEnabled) {
-        if (customTitlesEnabled) resolveHeroTitleLogo(item) else null
-    }
-    var loaded by remember(logo) { mutableStateOf(false) }
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (logo != null) {
-            AsyncImage(
-                model = logo.imageUrl,
-                contentDescription = if (loaded) item.title else null,
-                modifier = Modifier.fillMaxWidth(0.85f).height(88.dp).alpha(if (loaded) 1f else 0f),
-                contentScale = ContentScale.Fit,
-                onLoading = { loaded = false },
-                onSuccess = { loaded = true },
-                onError = { loaded = false },
-            )
-        }
-        if (!loaded) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = colors.foreground,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+private fun HomeHeroTitle(
+    item: CatalogItem,
+    customTitlesEnabled: Boolean,
+) {
+    CatalogClearLogoTitle(
+        title = item.title,
+        identity = item.toCatalogTitleIdentity(),
+        enabled = customTitlesEnabled,
+        imageHeight = 88.dp,
+        textStyle = MaterialTheme.typography.headlineSmall,
+        testTag = "home_hero_title",
+    )
 }
 
 @Composable
@@ -510,7 +507,7 @@ private fun CollectionHomeSection(
                 items = section.folders,
                 key = { folder -> folder.folderId },
             ) { folder ->
-                val displayFormat = effectiveHomeFolderTileFormat(folder.tileFormat, section.landscapeMode)
+                val displayFormat = effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)
                 val coverFile = rememberCollectionArtworkFile(folder.coverAssetId)
                 var coverLoaded by remember(coverFile) { mutableStateOf(false) }
                 val showTitle = !folder.hideTitle || !coverLoaded

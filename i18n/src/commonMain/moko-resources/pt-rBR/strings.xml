@@ -1434,4 +1434,5 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_collection_display_mode">Exibição da coleção</string>
     <string name="tsuzuki_collection_display_rows">Linhas</string>
     <string name="tsuzuki_collection_display_tabs">Abas</string>
+    <string name="tsuzuki_collection_all_tab">Aba Todos</string>
 </resources>

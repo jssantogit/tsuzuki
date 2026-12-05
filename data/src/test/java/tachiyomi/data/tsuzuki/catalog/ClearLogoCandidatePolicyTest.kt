@@ -1,0 +1,192 @@
+package tachiyomi.data.tsuzuki.catalog
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+class ClearLogoCandidatePolicyTest {
+
+    @Test
+    fun readableEnglishLogoOutranksNativeJapaneseVariant() {
+        val english = ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man logo.png",
+            description = "Chainsaw Man logo.png | English: English logo of Chainsaw Man",
+            categories = listOf(
+                "Category:Chainsaw Man",
+                "Category:PD textlogo",
+                "Category:Text logos",
+                "Category:With trademark",
+            ),
+            workLabels = listOf("Chainsaw Man"),
+        )
+        val japanese = ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man (Japanese) logo.svg",
+            description = "Japanese logo of Chainsaw Man",
+            categories = listOf("Category:Chainsaw Man"),
+            workLabels = listOf("Chainsaw Man"),
+        )
+
+        (english != null) shouldBe true
+        (japanese != null) shouldBe true
+        (requireNotNull(english) > requireNotNull(japanese)) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant("Chainsaw Man logo.png") shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant("Chainsaw Man (Japanese) logo.svg") shouldBe false
+    }
+
+    @Test
+    fun readableVariantsArePreferredBeforeCandidateScoresAreCompared() {
+        data class Candidate(val fileTitle: String, val score: Int)
+
+        val selected = ClearLogoCandidatePolicy.preferReadableVariants(
+            candidates = listOf(
+                Candidate("Chainsaw Man (Japanese) logo.svg", score = 500),
+                Candidate("Chainsaw Man logo.png", score = 100),
+            ),
+            fileTitle = Candidate::fileTitle,
+        ).maxByOrNull { it.score }
+
+        selected?.fileTitle shouldBe "Chainsaw Man logo.png"
+    }
+
+    @Test
+    fun nativeVariantRemainsAvailableWhenNoReadableCandidateExists() {
+        val candidates = listOf("チェンソーマン ロゴ.svg")
+
+        ClearLogoCandidatePolicy.preferReadableVariants(candidates) { it } shouldBe candidates
+    }
+
+    @Test
+    fun exactWorkLogoCanIgnoreItsCommonsLocationAndDateSuffix() {
+        val score = ClearLogoCandidatePolicy.score(
+            fileTitle = "My Hero Academia logo in Japan 20150106.png",
+            description = "My Hero Academia logo",
+            categories = listOf("Category:My Hero Academia", "Category:2014 manga logos"),
+            workLabels = listOf("My Hero Academia"),
+        )
+
+        (score != null) shouldBe true
+        ClearLogoCandidatePolicy.isReadableVariant("My Hero Academia logo in Japan 20150106.png") shouldBe true
+    }
+
+    @Test
+    fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {
+        val score = ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach (manga) Logo.png",
+            description = "Bleach manga logo",
+            categories = listOf("Category:Bleach (manga)", "Category:Logos of anime by name"),
+            workLabels = listOf("Bleach"),
+        )
+
+        (score != null) shouldBe true
+    }
+
+    @Test
+    fun workTitleWordsBlackAndWhiteArePreservedDuringExactMatching() {
+        val blackClover = ClearLogoCandidatePolicy.score(
+            fileTitle = "Black Clover logo.svg",
+            description = "Black Clover manga logo",
+            categories = listOf("Category:Black Clover", "Category:2020 manga logos"),
+            workLabels = listOf("Black Clover"),
+        )
+        val whiteAlbum = ClearLogoCandidatePolicy.score(
+            fileTitle = "White Album logo.svg",
+            description = "White Album manga logo",
+            categories = listOf("Category:White Album", "Category:2009 manga logos"),
+            workLabels = listOf("White Album"),
+        )
+
+        (blackClover != null) shouldBe true
+        (whiteAlbum != null) shouldBe true
+    }
+
+    @Test
+    fun terminalVariantMarkersAreRemovedWithoutChangingTheWorkTitle() {
+        val datedLocationVariant = ClearLogoCandidatePolicy.score(
+            fileTitle = "Black Clover logo in Japan 20150106.png",
+            description = "Black Clover manga logo",
+            categories = listOf("Category:Black Clover"),
+            workLabels = listOf("Black Clover"),
+        )
+        val colorVariant = ClearLogoCandidatePolicy.score(
+            fileTitle = "White Album black logo.png",
+            description = "White Album manga logo",
+            categories = listOf("Category:White Album"),
+            workLabels = listOf("White Album"),
+        )
+
+        (datedLocationVariant != null) shouldBe true
+        (colorVariant != null) shouldBe true
+    }
+
+    @Test
+    fun additionalWorkTitleWordsAreNotStrippedIntoAFalseExactMatch() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Black Clover II logo.svg",
+            description = "Black Clover II manga logo",
+            categories = listOf("Category:Black Clover"),
+            workLabels = listOf("Black Clover"),
+        ) shouldBe null
+    }
+
+    @Test
+    fun adaptationSpecificLogoWithoutMangaEvidenceIsRejected() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach Thousand-Year Blood War Logo.svg",
+            description = "Logo of Bleach: Thousand-Year Blood War Japanese anime television series",
+            categories = listOf("Category:2022 anime television series logos"),
+            workLabels = listOf("Bleach"),
+        ) shouldBe null
+    }
+
+    @Test
+    fun exactTitleAndCategoryKeepColonInWorkName() {
+        val score = ClearLogoCandidatePolicy.score(
+            fileTitle = "Fruits Basket: Another logo.png",
+            description = "English logo of Fruits Basket: Another",
+            categories = listOf("Category:Fruits Basket: Another"),
+            workLabels = listOf("Fruits Basket: Another"),
+        )
+
+        (score != null) shouldBe true
+    }
+
+    @Test
+    fun mangaLogoForAnotherWorkIsRejectedEvenWhenCategoryEvidenceIsBroad() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach vs Naruto manga logo.png",
+            description = "Bleach and Naruto manga logo",
+            categories = listOf("Category:Bleach (manga)"),
+            workLabels = listOf("Bleach"),
+        ) shouldBe null
+    }
+
+    @Test
+    fun genericLogoRequiresExactWorkCategoryMatch() {
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man logo.png",
+            description = "English logo of Chainsaw Man",
+            categories = listOf("Category:Chainsaw Man"),
+            workLabels = listOf("Chainsaw Man"),
+        )?.let { true } shouldBe true
+
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Chainsaw Man logo.png",
+            description = "English logo of Chainsaw Man",
+            categories = listOf("Category:Anime logos"),
+            workLabels = listOf("Chainsaw Man"),
+        ) shouldBe null
+
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach anime logo.png",
+            description = "Bleach logo",
+            categories = listOf("Category:Bleach"),
+            workLabels = listOf("Bleach"),
+        ) shouldBe null
+
+        ClearLogoCandidatePolicy.score(
+            fileTitle = "Bleach manga and anime logo.png",
+            description = "Logo of the Bleach manga and anime",
+            categories = listOf("Category:Bleach (manga)"),
+            workLabels = listOf("Bleach"),
+        ) shouldBe null
+    }
+}

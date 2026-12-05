@@ -67,6 +67,7 @@
     <string name="tsuzuki_appearance_card_radius">Arredondamento dos cards de obras</string>
     <string name="tsuzuki_appearance_card_radius_summary">Aplica-se somente aos cards que representam obras em coleções, biblioteca, busca e catálogos. Menus, cards expansíveis, diálogos e controles mantêm seus próprios formatos.</string>
     <string name="tsuzuki_appearance_card_radius_value">%1$d dp</string>
-    <string name="tsuzuki_appearance_catalog_landscape_mode">Modo paisagem do catálogo</string>
-    <string name="tsuzuki_appearance_catalog_landscape_mode_summary">Usar cards horizontais de pastas nas seções de catálogo da Home.</string>
+    <string name="tsuzuki_clearlogo_public_domain">Domínio público</string>
+    <string name="tsuzuki_clearlogo_wikimedia_commons">Wikimedia Commons</string>
+    <string name="tsuzuki_clearlogo_trademark_notice">Aviso de marca registrada</string>
 </resources>

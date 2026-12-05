@@ -1,0 +1,71 @@
+import kotlin.Boolean;
+
+CREATE TABLE tsuzuki_clear_logo_cache(
+    identity_key TEXT NOT NULL PRIMARY KEY,
+    status TEXT NOT NULL,
+    wikidata_id TEXT,
+    file_title TEXT,
+    image_path TEXT,
+    source_image_url TEXT,
+    source_page TEXT,
+    license_name TEXT,
+    license_url TEXT,
+    attribution TEXT,
+    trademark_notice INTEGER AS Boolean NOT NULL DEFAULT 0,
+    checked_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX tsuzuki_clear_logo_cache_expiry_index
+ON tsuzuki_clear_logo_cache(expires_at);
+
+getTsuzukiClearLogoCache:
+SELECT *
+FROM tsuzuki_clear_logo_cache
+WHERE identity_key = :identityKey
+LIMIT 1;
+
+upsertTsuzukiClearLogoCache:
+INSERT INTO tsuzuki_clear_logo_cache(
+    identity_key,
+    status,
+    wikidata_id,
+    file_title,
+    image_path,
+    source_image_url,
+    source_page,
+    license_name,
+    license_url,
+    attribution,
+    trademark_notice,
+    checked_at,
+    expires_at
+)
+VALUES (
+    :identityKey,
+    :status,
+    :wikidataId,
+    :fileTitle,
+    :imagePath,
+    :sourceImageUrl,
+    :sourcePage,
+    :licenseName,
+    :licenseUrl,
+    :attribution,
+    :trademarkNotice,
+    :checkedAt,
+    :expiresAt
+)
+ON CONFLICT(identity_key) DO UPDATE SET
+    status = excluded.status,
+    wikidata_id = excluded.wikidata_id,
+    file_title = excluded.file_title,
+    image_path = excluded.image_path,
+    source_image_url = excluded.source_image_url,
+    source_page = excluded.source_page,
+    license_name = excluded.license_name,
+    license_url = excluded.license_url,
+    attribution = excluded.attribution,
+    trademark_notice = excluded.trademark_notice,
+    checked_at = excluded.checked_at,
+    expires_at = excluded.expires_at;

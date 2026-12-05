@@ -67,6 +67,7 @@
     <string name="tsuzuki_appearance_card_radius">Work card corner radius</string>
     <string name="tsuzuki_appearance_card_radius_summary">Applies only to cards representing works in collections, the library, search and catalogs. Menus, expandable cards, dialogs and controls keep their own shapes.</string>
     <string name="tsuzuki_appearance_card_radius_value">%1$d dp</string>
-    <string name="tsuzuki_appearance_catalog_landscape_mode">Catalog landscape mode</string>
-    <string name="tsuzuki_appearance_catalog_landscape_mode_summary">Use horizontal folder cards across the catalog Home sections.</string>
+    <string name="tsuzuki_clearlogo_public_domain">Public domain</string>
+    <string name="tsuzuki_clearlogo_wikimedia_commons">Wikimedia Commons</string>
+    <string name="tsuzuki_clearlogo_trademark_notice">Trademark notice</string>
 </resources>

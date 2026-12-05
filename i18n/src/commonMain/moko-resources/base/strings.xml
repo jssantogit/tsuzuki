@@ -1699,4 +1699,5 @@
     <string name="tsuzuki_collection_display_mode">Collection view</string>
     <string name="tsuzuki_collection_display_rows">Rows</string>
     <string name="tsuzuki_collection_display_tabs">Tabs</string>
+    <string name="tsuzuki_collection_all_tab">All tab</string>
 </resources>

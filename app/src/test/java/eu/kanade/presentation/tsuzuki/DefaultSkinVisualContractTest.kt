@@ -5,6 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.tsuzuki.catalog.shouldShowCatalogTitleTextFallback
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinPalette
@@ -216,12 +217,30 @@ class DefaultSkinVisualContractTest {
         homeHero shouldContain "MR.strings.tsuzuki_home_view_work"
         homeHero shouldContain "catalogFormatLabel(item.format)"
         homeHero shouldContain "metadataStartYear(item.startDate)"
-        homeHero shouldContain "HomeHeroTitle(item)"
+        homeHero shouldContain "HomeHeroTitle(item, customTitlesEnabled)"
         val heroTitle = sourceBlockStartingAt(home, "private fun HomeHeroTitle(")
-        heroTitle shouldContain "resolveHeroTitleLogo(item)"
-        heroTitle shouldContain "ContentScale.Fit"
-        heroTitle shouldContain "if (!loaded)"
-        heroTitle shouldContain "onError = { loaded = false }"
+        heroTitle shouldContain "CatalogClearLogoTitle("
+        heroTitle shouldContain "identity = item.toCatalogTitleIdentity()"
+        heroTitle shouldContain "enabled = customTitlesEnabled"
+        val clearLogoTitle = readSource("catalog/CatalogClearLogoTitle.kt")
+        clearLogoTitle shouldContain "ContentScale.Fit"
+        clearLogoTitle shouldContain "shouldShowCatalogTitleTextFallback(resolvedLogo != null, loaded)"
+        clearLogoTitle shouldContain "onError = { loaded = false }"
+        clearLogoTitle shouldContain "ColorFilter.tint(Color.White.copy(alpha = 0.16f))"
+        clearLogoTitle shouldContain "ColorFilter.tint(Color.Black.copy(alpha = 0.32f))"
+        clearLogoTitle shouldContain "scaleX = 1.045f"
+        clearLogoTitle shouldContain "contentDescription = title"
+        clearLogoTitle shouldContain "imageModifier.alpha(if (loaded) 1f else 0f)"
+        val originalArtwork = clearLogoTitle.substringAfter("contentDescription = title")
+            .substringBefore("if (shouldShowCatalogTitleTextFallback")
+        originalArtwork shouldNotContain "ColorFilter.tint"
+        clearLogoTitle shouldNotContain "resolvedLogo.attribution"
+        clearLogoTitle shouldNotContain "resolvedLogo.licenseName"
+        clearLogoTitle shouldNotContain "LinkAnnotation.Url"
+        clearLogoTitle shouldNotContain ":credits"
+        shouldShowCatalogTitleTextFallback(logoAvailable = false, imageLoaded = false) shouldBe true
+        shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = false) shouldBe true
+        shouldShowCatalogTitleTextFallback(logoAvailable = true, imageLoaded = true) shouldBe false
         homeHero shouldContain "onDetails"
         homeHero shouldContain "TextAlign.Center"
         homeHero shouldNotContain "onRead"
@@ -232,6 +251,32 @@ class DefaultSkinVisualContractTest {
         home shouldNotContain "DefaultSkinHomeHeroAction"
         button shouldContain "minimumHeight: Dp = 48.dp"
         homeHero shouldContain "minimumHeight = 48.dp"
+    }
+
+    @Test
+    fun `custom catalog titles are a dedicated appearance preference and gate ClearLogo requests`() {
+        val appearance = readSettingsSource("SettingsAppearanceScreen.kt")
+        val preferences = readFirst(
+            Path.of("../app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
+            Path.of("src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
+            Path.of("app/src/main/java/eu/kanade/domain/ui/UiPreferences.kt"),
+        )
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        val carousel = sourceBlockStartingAt(home, "private fun HomeHeroCarousel(")
+        val baseSettings = readSettingsResource("base/strings_default_skin_settings.xml")
+        val portugueseSettings = readSettingsResource("pt-rBR/strings_default_skin_settings.xml")
+
+        appearance shouldContain "getCatalogGroup(uiPreferences = uiPreferences)"
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_catalog)"
+        appearance shouldContain "preference = uiPreferences.customCatalogTitles"
+        appearance shouldContain "MR.strings.tsuzuki_appearance_custom_titles"
+        preferences shouldContain "getBoolean(\"tsuzuki_custom_catalog_titles\", true)"
+        carousel shouldContain "if (!customTitlesEnabled) return@LaunchedEffect"
+        carousel shouldContain "context.appGraph.resolveClearLogo.execute(identity)"
+        baseSettings shouldContain "name=\"tsuzuki_appearance_catalog\""
+        baseSettings shouldContain "name=\"tsuzuki_appearance_custom_titles\""
+        portugueseSettings shouldContain ">Catálogo</string>"
+        portugueseSettings shouldContain ">Títulos personalizados</string>"
     }
 
     @Test
@@ -1235,7 +1280,7 @@ class DefaultSkinVisualContractTest {
         appearance shouldContain "workCardRadiusPresets = listOf(0, 4, 8, 12, 16)"
         appearance shouldContain "DefaultSkinChoiceChip("
         appearance shouldNotContain "Preference.PreferenceItem.SliderPreference("
-        appearance shouldContain "preference = uiPreferences.catalogLandscapeMode"
+        appearance shouldNotContain "preference = uiPreferences.catalogLandscapeMode"
         appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
         theme shouldContain "workCardCornerRadius = workCardCornerRadius"
         theme shouldContain "workCardCornerRadius: Int = 12"
@@ -1264,7 +1309,7 @@ class DefaultSkinVisualContractTest {
             "shape: Shape = DefaultSkinShape.WorkCard"
         mangaCover.substringAfter("internal fun MangaCoverFrame(") shouldContain
             "shape: Shape = MaterialTheme.shapes.extraSmall"
-        home shouldContain "if (customTitlesEnabled) resolveHeroTitleLogo(item) else null"
+        home shouldContain "enabled = customTitlesEnabled"
         home shouldContain "effectiveHomeFolderTileFormat(folder.tileFormat, landscapeMode)"
         home shouldContain "internal fun effectiveHomeFolderTileFormat("
     }
