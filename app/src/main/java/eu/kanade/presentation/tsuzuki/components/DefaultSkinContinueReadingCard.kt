@@ -102,8 +102,8 @@ internal fun DefaultSkinContinueReadingCard(
         shape = DefaultSkinShape.WorkCard,
     ) {
         Row(
-            modifier = Modifier.padding(if (compact) 10.dp else 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
+            modifier = Modifier.padding(if (compact) 10.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MangaCover.Book(
@@ -111,6 +111,7 @@ internal fun DefaultSkinContinueReadingCard(
                 fallbackData = listOf(item.sourceCover, item.sourceCover?.url),
                 contentDescription = item.title,
                 contentScale = ContentScale.Fit,
+                shape = DefaultSkinShape.WorkCard,
                 modifier = Modifier.width(if (compact) 52.dp else 64.dp),
                 onLoadEvent = onLoadEvent,
             )
