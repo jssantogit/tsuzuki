@@ -246,6 +246,7 @@ class CatalogScreenModel(
                         val initialPresentation = withContext(computationDispatcher) {
                             collapseFastCatalogPresentation(rawItems.toList())
                         }
+                        if (!isCurrentSearch(query, generation)) return@fold
                         searchStateFlow.value = SearchState.Success(initialPresentation)
                         try {
                             val enriched = coroutineScope {
@@ -286,7 +287,9 @@ class CatalogScreenModel(
                                 val presentation = withContext(computationDispatcher) {
                                     collapseFastCatalogPresentation(enriched.items)
                                 }
-                                searchStateFlow.value = SearchState.Success(presentation)
+                                if (isCurrentSearch(query, generation)) {
+                                    searchStateFlow.value = SearchState.Success(presentation)
+                                }
                             }
                         } catch (e: CancellationException) {
                             throw e
