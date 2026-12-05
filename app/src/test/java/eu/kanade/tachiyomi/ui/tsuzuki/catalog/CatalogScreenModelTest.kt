@@ -132,12 +132,17 @@ class CatalogScreenModelTest {
     @Test
     fun `discover collapses close title variants across shelves before publishing`() = runTest(testDispatcher) {
         val trending = CatalogItem(
-            provider = "mal", providerId = "one-piece", title = "One Piece",
+            provider = "mal",
+            providerId = "one-piece",
+            title = "One Piece",
             format = tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA,
         )
         val duplicate = trending.copy(provider = "kitsu", providerId = "one-piece-alt", title = "One Pice")
         val episode = trending.copy(
-            provider = "bangumi", providerId = "episode-a", title = "One Piece: Episode A", startDate = "2020-01-01",
+            provider = "bangumi",
+            providerId = "episode-a",
+            title = "One Piece: Episode A",
+            startDate = "2020-01-01",
         )
         val fakeProvider = FakeCatalogProvider(
             trendingResult = Result.success(CatalogPage(listOf(trending), false)),
@@ -172,16 +177,30 @@ class CatalogScreenModelTest {
     }
 
     @Test
-    fun `search collapses compatible works before rating enrichment and keeps distinct titles`() = runTest(testDispatcher) {
+    fun `search collapses compatible works before rating enrichment and keeps distinct titles`() = runTest(
+        testDispatcher,
+    ) {
         val enrichmentGate = CompletableDeferred<Unit>()
         val onePiece = CatalogItem(
-            provider = "kitsu", providerId = "38", title = "One Piece",
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
             format = tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA,
-            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"), externalIds = mapOf("mal" to "21"),
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+            externalIds = mapOf("mal" to "21"),
         )
-        val duplicate = onePiece.copy(provider = "mal", providerId = "21", title = "ONE PIECE", externalIds = emptyMap())
+        val duplicate = onePiece.copy(
+            provider = "mal",
+            providerId = "21",
+            title = "ONE PIECE",
+            externalIds = emptyMap(),
+        )
         val episode = onePiece.copy(
-            provider = "bangumi", providerId = "episode-a", title = "One Piece: Episode A", startDate = "2020-01-01",
+            provider = "bangumi",
+            providerId = "episode-a",
+            title = "One Piece: Episode A",
+            startDate = "2020-01-01",
         )
         val fakeProvider = FakeCatalogProvider(
             searchResult = Result.success(CatalogPage(listOf(onePiece, duplicate, episode), false)),
