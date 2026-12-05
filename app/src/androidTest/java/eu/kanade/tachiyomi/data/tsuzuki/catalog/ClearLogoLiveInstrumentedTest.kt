@@ -153,7 +153,14 @@ class ClearLogoLiveInstrumentedTest {
                 assertEquals("Q65231576", it.wikidataId)
                 assertTrue(
                     "Spy x Family must not select a Japanese-script logo",
-                    ClearLogoCandidatePolicy.isReadableVariant(it.fileTitle),
+                    it.fileTitle.none { character ->
+                        Character.UnicodeScript.of(character.code) in setOf(
+                            Character.UnicodeScript.HAN,
+                            Character.UnicodeScript.HIRAGANA,
+                            Character.UnicodeScript.KATAKANA,
+                            Character.UnicodeScript.HANGUL,
+                        )
+                    },
                 )
                 assertEquals("Public domain", it.licenseName)
                 assertTrue(it.trademarkNotice)

@@ -189,6 +189,7 @@ class ClearLogoCandidatePolicyTest {
             workLabels = listOf("Bleach"),
         ) shouldBe null
     }
+
     @Test
     fun spyFamilyFuriganaLogoIsRejectedEvenWhenItsFilenameIsLatin() {
         ClearLogoCandidatePolicy.isReadableVariant(
@@ -239,5 +240,4 @@ class ClearLogoCandidatePolicyTest {
             description = "Japanese logo of Demon Slayer",
         ) shouldBe false
     }
-
 }
