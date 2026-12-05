@@ -430,7 +430,8 @@ class TsuzukiSearchScreenModelTest {
         dispatcher.scheduler.runCurrent()
         val operation = model.search("Naruto")
         dispatcher.scheduler.runCurrent()
-        model.state.value.shouldBeInstanceOf<SearchState.Results>().items.size shouldBe 4
+        model.state.value.shouldBeInstanceOf<SearchState.Results>().items.map(CatalogItem::title) shouldBe
+            listOf("Naruto", "Naruto Gaiden")
 
         mappingRelease.complete(Unit)
         advanceUntilIdle()
@@ -444,7 +445,7 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
-    fun `search restores native rows when ratings contradict an exact cached crosswalk`() = runTest(
+    fun `search keeps the title group visible when ratings contradict an exact cached crosswalk`() = runTest(
         dispatcher,
     ) {
         val original = CatalogItem(
@@ -505,13 +506,9 @@ class TsuzukiSearchScreenModelTest {
 
         operation.isCompleted shouldBe true
         val items = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
-        items.map { it.provider to it.providerId } shouldBe listOf(
-            "kitsu" to "fixture-k",
-            "mal" to "101",
-        )
+        items.map { it.provider to it.providerId } shouldBe listOf("kitsu" to "fixture-k")
         items.first().hasIdentityConflict shouldBe true
         items.first().externalIds shouldBe mapOf("kitsu" to "fixture-k")
-        items.last().externalIds shouldBe mapOf("mal" to "101")
     }
 
     @Test
@@ -803,7 +800,7 @@ class TsuzukiSearchScreenModelTest {
         }
 
     @Test
-    fun `exact names group before remote details and late contradictions restore rows`() = runTest(
+    fun `exact names stay grouped after remote details and late contradictions`() = runTest(
         dispatcher,
     ) {
         val releaseRatings = CompletableDeferred<Unit>()
@@ -885,9 +882,9 @@ class TsuzukiSearchScreenModelTest {
         advanceUntilIdle()
         operation.isCompleted shouldBe true
         val after = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
-        after.map(CatalogItem::providerId) shouldBe listOf("35", "17360452316")
-        after.first().externalIds["mal"] shouldBe "99"
-        after.last().externalIds["mal"] shouldBe null
+        after.map(CatalogItem::providerId) shouldBe listOf("35")
+        after.single().externalIds["mal"] shouldBe "99"
+        after.single().externalIds["mangaupdates"] shouldBe null
     }
 
     @Test

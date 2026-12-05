@@ -27,6 +27,21 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun primary_title_prefix_outranks_an_exact_alias_from_another_work() {
+        val main = CatalogItem("mal", "hero", "Boku no Hero Academia", format = CatalogItemFormat.MANGA)
+        val aliasOnly = CatalogItem(
+            "kitsu",
+            "wrong-work",
+            "Oumagadoki Doubutsuen",
+            format = CatalogItemFormat.MANGA,
+            titles = mapOf("alt" to "Boku no Hero"),
+        )
+
+        prioritizeCatalogSearchResults("Boku no Hero", listOf(aliasOnly, main)) shouldBe
+            listOf(main, aliasOnly)
+    }
+
+    @Test
     fun `shared Japanese alias must not suppress the distinct Hero volume zero`() {
         val main = CatalogItem(
             "kitsu",
@@ -679,5 +694,4 @@ class CatalogSearchResultPresentationTest {
             collapseFastCatalogPresentation(listOf(original, conflict)) shouldBe listOf(original, conflict)
         }
     }
-
 }

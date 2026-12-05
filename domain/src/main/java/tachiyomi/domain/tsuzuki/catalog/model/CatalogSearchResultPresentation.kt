@@ -22,8 +22,8 @@ private fun searchRelevance(key: String, item: CatalogItem): Int {
     val primary = setOf(searchTitleKey(item.title), searchTitleKey(item.preferredDisplayTitle()))
     val aliases = item.searchNameKeys() - primary
     if (key in primary) return 0
-    if (key in aliases) return 1
-    if (primary.any { it.startsWith("$key ") }) return 2
+    if (primary.any { it.startsWith("$key ") }) return 1
+    if (key in aliases) return 2
     if (aliases.any { it.startsWith("$key ") }) return 3
     val words = key.split(' ').filter(String::isNotBlank)
     fun matchesWords(name: String): Boolean {
