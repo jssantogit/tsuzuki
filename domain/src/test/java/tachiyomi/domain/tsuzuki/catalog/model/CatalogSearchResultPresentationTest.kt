@@ -534,6 +534,7 @@ class CatalogSearchResultPresentationTest {
         visible.scores.map { it.provider } shouldBe listOf("mal")
         visible.scores.single().value shouldBe 9.2
     }
+
     @Test
     fun `fast grouping works without remote details and preserves native identity`() {
         val onePiece = CatalogItem("mal", "1", "One Piece", format = CatalogItemFormat.MANGA, startDate = "1997")
@@ -567,5 +568,4 @@ class CatalogSearchResultPresentationTest {
         collapseFastCatalogPresentation(listOf(original, other, other.copy(providerId = "third"))) shouldBe
             listOf(original, other, other.copy(providerId = "third"))
     }
-
 }

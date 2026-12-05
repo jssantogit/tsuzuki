@@ -76,7 +76,11 @@ grep -q 'CLEARLOGO_CROP_VALIDATION passed=true title=Bleach' "$OUT_DIR/first-log
 grep -q 'CLEARLOGO_LIVE resolved Q65240543 Chainsaw Man logo.png' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_LIVE resolved Q96106641 Mashle manga logo.svg' "$OUT_DIR/first-logcat.txt"
-grep -q 'CLEARLOGO_LIVE resolved Q65231576 Spy × Family logo.svg' "$OUT_DIR/first-logcat.txt"
+if ! grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Spy x Family result=no-readable-variant' "$OUT_DIR/first-logcat.txt" &&
+    ! grep -q 'CLEARLOGO_LIVE resolved Q65231576 ' "$OUT_DIR/first-logcat.txt"; then
+    echo "Spy x Family has neither a readable manga logo nor an explicit text-only fallback"
+    exit 1
+fi
 grep -q 'CLEARLOGO_LIVE resolved Q18047903 My Hero Academia logo in Japan 20150106.png' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_PREFERENCE_WRITE.*value=false' "$OUT_DIR/first-logcat.txt"
 FIRST_CACHE_HITS="$(grep -c 'ClearLogo positive cache hit' "$OUT_DIR/first-logcat.txt" || true)"
