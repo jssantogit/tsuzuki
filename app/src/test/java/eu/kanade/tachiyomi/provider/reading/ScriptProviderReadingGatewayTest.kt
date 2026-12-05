@@ -166,6 +166,80 @@ class ScriptProviderReadingGatewayTest {
     }
 
     @Test
+    fun `lookup rejects an unsupported requested facet before invoking the package`() = runBlocking {
+        var invoked = false
+        val reader = gateway { _, _, _, _ ->
+            invoked = true
+            ProviderRuntimeInvocationResponse.success("""{"items":[],"nextCursor":null}""")
+        }
+
+        reader.lookup(
+            providerId,
+            ProviderReadingLookupRequest(listOf("Title"), requestedLanguage = "pt"),
+        ) shouldBe ProviderCallResult.Failure(
+            tachiyomi.domain.tsuzuki.provider.reading.ProviderError(
+                ProviderErrorCode.UNAVAILABLE,
+                retryable = false,
+            ),
+        )
+        invoked shouldBe false
+    }
+
+    @Test
+    fun `chapter and page requests reject facets absent from the installed package`() = runBlocking {
+        var invocations = 0
+        val reader = gateway { _, _, _, _ ->
+            invocations += 1
+            ProviderRuntimeInvocationResponse.success("""{"items":[],"nextCursor":null}""")
+        }
+        val binding = ProviderBindingRef(providerId, "es", "work-42")
+
+        reader.chapters(
+            providerId,
+            ProviderReadingChaptersRequest(binding),
+        ) shouldBe ProviderCallResult.Failure(
+            tachiyomi.domain.tsuzuki.provider.reading.ProviderError(
+                ProviderErrorCode.UNAVAILABLE,
+                retryable = false,
+            ),
+        )
+        reader.pages(
+            providerId,
+            ProviderReadingPagesRequest(binding, "chapter-1"),
+        ) shouldBe ProviderCallResult.Failure(
+            tachiyomi.domain.tsuzuki.provider.reading.ProviderError(
+                ProviderErrorCode.UNAVAILABLE,
+                retryable = false,
+            ),
+        )
+        invocations shouldBe 0
+    }
+
+    @Test
+    fun `manifest language drift invalidates the installed provider registration`() = runBlocking {
+        var invoked = false
+        val driftedManifest = manifest.copy(contentLanguages = setOf("en", "pt"))
+        val driftedPackage = activePackage.copy(
+            parsed = activePackage.parsed.copy(manifest = driftedManifest),
+        )
+        val reader = gateway(packageOverride = driftedPackage) { _, _, _, _ ->
+            invoked = true
+            ProviderRuntimeInvocationResponse.success("""{"items":[],"nextCursor":null}""")
+        }
+
+        reader.lookup(
+            providerId,
+            ProviderReadingLookupRequest(listOf("Title"), requestedLanguage = "en"),
+        ) shouldBe ProviderCallResult.Failure(
+            tachiyomi.domain.tsuzuki.provider.reading.ProviderError(
+                ProviderErrorCode.UNAVAILABLE,
+                retryable = false,
+            ),
+        )
+        invoked shouldBe false
+    }
+
+    @Test
     fun `lookup source failure stays failure with a classified HTTP challenge`() = runBlocking {
         val gateway = gateway { _, _, _, _ ->
             ProviderRuntimeInvocationResponse.success(
