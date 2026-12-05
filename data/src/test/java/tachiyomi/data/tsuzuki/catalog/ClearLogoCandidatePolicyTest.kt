@@ -104,6 +104,16 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun knownJapaneseScriptArtworkIsRejectedEvenWhenItsFilenameIsRomanized() {
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Hunter x hunter.png",
+            description = "Hunter x Hunter",
+            categories = listOf("Category:Hunter × Hunter logos"),
+            imageSha1 = "8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce",
+        ) shouldBe false
+    }
+
+    @Test
     fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {
         val score = ClearLogoCandidatePolicy.score(
             fileTitle = "Bleach (manga) Logo.png",

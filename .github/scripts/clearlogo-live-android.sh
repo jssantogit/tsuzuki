@@ -75,7 +75,7 @@ grep -q 'CLEARLOGO_LIVE resolved Q12685666 Bleach (manga) Logo.png' "$OUT_DIR/fi
 grep -q 'CLEARLOGO_CROP_VALIDATION passed=true title=Bleach' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_LIVE resolved Q65240543 ' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=One Piece' "$OUT_DIR/first-logcat.txt"
-grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Hunter x Hunter' "$OUT_DIR/first-logcat.txt"
+grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Hunter x Hunter result=no-readable-variant' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Attack on Titan' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_LIVE resolved Q96106641 Mashle manga logo.svg' "$OUT_DIR/first-logcat.txt"

@@ -357,7 +357,7 @@ class ClearLogoRepositoryImpl(
             .addQueryParameter("formatversion", "2")
             .addQueryParameter("prop", "imageinfo|categories")
             .addQueryParameter("titles", "File:$fileTitle")
-            .addQueryParameter("iiprop", "url|size|mime|thumbmime|extmetadata")
+            .addQueryParameter("iiprop", "url|size|sha1|mime|thumbmime|extmetadata")
             .addQueryParameter("iiurlwidth", THUMBNAIL_WIDTH.toString())
             .addQueryParameter(
                 "iiextmetadatafilter",
@@ -420,8 +420,9 @@ class ClearLogoRepositoryImpl(
         val categories = page["categories"]?.jsonArray.orEmpty().mapNotNull { category ->
             category.jsonObject["title"]?.jsonPrimitive?.contentOrNull
         }
-        if (!ClearLogoCandidatePolicy.isReadableVariant(fileTitle, description, categories)) {
-            return rejectCommons(fileTitle, "logo is marked as a native-script variant")
+        val imageSha1 = imageInfo["sha1"]?.jsonPrimitive?.contentOrNull
+        if (!ClearLogoCandidatePolicy.isReadableVariant(fileTitle, description, categories, imageSha1)) {
+            return rejectCommons(fileTitle, "logo metadata or artwork hash indicates Japanese script")
         }
         val candidateScore = ClearLogoCandidatePolicy.score(
             fileTitle = fileTitle,

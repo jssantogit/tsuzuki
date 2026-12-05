@@ -35,11 +35,16 @@ internal object ClearLogoCandidatePolicy {
     private val trailingLogoSuffix = Regex("[\\s_-]+logo$", RegexOption.IGNORE_CASE)
     private val leadingLogoPrefix = Regex("^logo(?:\\s+of)?[\\s_-]+", RegexOption.IGNORE_CASE)
 
+    // Hunter x hunter.png has a romanized filename but its artwork visibly contains katakana.
+    private val knownJapaneseScriptArtworkSha1 = setOf("8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce")
+
     fun isReadableVariant(
         fileTitle: String,
         description: String = "",
         categories: List<String> = emptyList(),
+        imageSha1: String? = null,
     ): Boolean {
+        if (imageSha1?.lowercase(Locale.ROOT) in knownJapaneseScriptArtworkSha1) return false
         val searchableMetadata = "$fileTitle $description ${categories.joinToString(" ")}"
         // Latin variants receive a ranking bonus in score(); only Japanese scripts are disqualifying.
         return !containsForbiddenJapaneseScript(searchableMetadata)

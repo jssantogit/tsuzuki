@@ -169,29 +169,11 @@ class ClearLogoLiveInstrumentedTest {
             )
         }
         println("CLEARLOGO_LIVE resolved " + hunterLogo?.wikidataId + " " + hunterLogo?.fileTitle)
-        assertNotNull("Hunter x Hunter manga should resolve through its exact Commons logo category", hunterLogo)
-        requireNotNull(hunterLogo).let {
-            assertTrue(it.fileTitle.contains("Hunter", ignoreCase = true))
-            assertFalse(
-                "Hunter x Hunter must not select a Japanese-script logo",
-                it.fileTitle.any { character ->
-                    Character.UnicodeScript.of(character.code) in setOf(
-                        Character.UnicodeScript.HAN,
-                        Character.UnicodeScript.HIRAGANA,
-                        Character.UnicodeScript.KATAKANA,
-                    )
-                },
-            )
-            assertEquals("Public domain", it.licenseName)
-            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
-            val bitmap = BitmapFactory.decodeFile(it.imagePath)
-            assertNotNull(bitmap)
-            requireNotNull(bitmap).let { decoded ->
-                assertTrue(decoded.hasAlpha())
-                decoded.recycle()
-            }
-            println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Hunter x Hunter file=" + it.fileTitle)
-        }
+        assertNull(
+            "Hunter x Hunter must fall back to text while Commons only offers logos containing Japanese script or an anime-specific variant",
+            hunterLogo,
+        )
+        println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Hunter x Hunter result=no-readable-variant")
 
         val attackOnTitanLogo = withTimeout(60_000L) {
             context.appGraph.resolveClearLogo.execute(
