@@ -220,7 +220,7 @@ internal fun CanonicalDetailsHero(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                InlineSynopsis(state.title.id, state.description)
+                InlineSynopsis(state.title.id, cleanCatalogSynopsis(state.description))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

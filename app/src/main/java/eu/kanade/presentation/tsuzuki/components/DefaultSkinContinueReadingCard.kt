@@ -41,6 +41,7 @@ internal fun DefaultSkinContinueReadingCard(
     modifier: Modifier = Modifier,
     onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
     editorial: Boolean = false,
+    compact: Boolean = false,
 ) {
     val colors = defaultSkinColors()
     val banner = item.bannerUrl?.takeIf { it.isNotBlank() }
@@ -97,12 +98,12 @@ internal fun DefaultSkinContinueReadingCard(
     }
     DefaultSkinCard(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 112.dp),
+        modifier = modifier.heightIn(min = if (compact) 100.dp else 112.dp),
         shape = DefaultSkinShape.WorkCard,
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(if (compact) 10.dp else 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MangaCover.Book(
@@ -110,16 +111,16 @@ internal fun DefaultSkinContinueReadingCard(
                 fallbackData = listOf(item.sourceCover, item.sourceCover?.url),
                 contentDescription = item.title,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.width(64.dp),
+                modifier = Modifier.width(if (compact) 52.dp else 64.dp),
                 onLoadEvent = onLoadEvent,
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
             ) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.foreground,
                     maxLines = 2,
@@ -127,7 +128,7 @@ internal fun DefaultSkinContinueReadingCard(
                 )
                 Text(
                     text = chapterLabel,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = colors.secondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

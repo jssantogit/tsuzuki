@@ -431,6 +431,8 @@ private fun ContinueReadingSection(
     onContinueReading: (HomeContinueReadingItem) -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val posterWidth by LocalContext.current.appGraph.uiPreferences.collectionPosterWidth.collectAsState()
+    val cardWidth = homeFolderTileWidth(CollectionTileFormat.WIDE, posterWidth)
     Column(verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group)) {
         Text(
             text = stringResource(MR.strings.tsuzuki_home_continue_reading),
@@ -444,7 +446,7 @@ private fun ContinueReadingSection(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items, key = HomeContinueReadingItem::canonicalTitleId) { item ->
-                ContinueReadingCard(item) { onContinueReading(item) }
+                ContinueReadingCard(item, cardWidth) { onContinueReading(item) }
             }
         }
     }
@@ -453,6 +455,7 @@ private fun ContinueReadingSection(
 @Composable
 private fun ContinueReadingCard(
     item: HomeContinueReadingItem,
+    cardWidth: Dp,
     onClick: () -> Unit,
 ) {
     val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
@@ -467,9 +470,9 @@ private fun ContinueReadingCard(
     DefaultSkinContinueReadingCard(
         item = item,
         chapterLabel = stringResource(MR.strings.tsuzuki_details_chapter_label, item.chapterDisplayNumber),
-        modifier = Modifier.width(268.dp),
+        modifier = Modifier.width(cardWidth),
         onClick = onClick,
-        editorial = true,
+        compact = true,
         onLoadEvent = { trace.recordArtworkLoad(it) },
     )
 }
