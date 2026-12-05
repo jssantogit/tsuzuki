@@ -36,6 +36,16 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun internationalRomanizedWordmarkRemainsReadable() {
+        ClearLogoCandidatePolicy.isReadableVariant(
+            fileTitle = "Chainsaw Man logo.png",
+            description = "English logo of Chainsaw Man",
+            categories = listOf("Category:Chainsaw Man"),
+            imageSha1 = "847657cdc347071e89ef6d18c674191662a0c706",
+        ) shouldBe true
+    }
+
+    @Test
     fun japaneseScriptArtworkIsFilteredBeforeCandidateScoresAreCompared() {
         data class Candidate(val fileTitle: String, val score: Int)
 
@@ -106,10 +116,43 @@ class ClearLogoCandidatePolicyTest {
     @Test
     fun knownJapaneseScriptArtworkIsRejectedEvenWhenItsFilenameIsRomanized() {
         val visuallyConfirmedJapaneseWordmarks = listOf(
-            Triple("Hunter x hunter.png", "Category:Hunter × Hunter logos", "8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce"),
-            Triple("Chainsaw Man (Japanese) logo.svg", "Category:Chainsaw Man", "bdd144b107bdf078373c51f61806895c5f34044e"),
-            Triple("Chainsaw Man Japanese logo with red outline.png", "Category:Chainsaw Man", "5d030878e1a19fbc0a46bb02ab112f64a796e3ab"),
+            Triple(
+                "Hunter x hunter.png",
+                "Category:Hunter × Hunter logos",
+                "8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce",
+            ),
+            Triple(
+                "Chainsaw Man (Japanese) logo.svg",
+                "Category:Chainsaw Man",
+                "bdd144b107bdf078373c51f61806895c5f34044e",
+            ),
+            Triple(
+                "Chainsaw Man Japanese logo with red outline.png",
+                "Category:Chainsaw Man",
+                "5d030878e1a19fbc0a46bb02ab112f64a796e3ab",
+            ),
+            Triple(
+                "Death Note logo.svg",
+                "Category:Death Note logos",
+                "4c8bad0a9a7f8e387b12bad04ee1f28e122c017a",
+            ),
+            Triple(
+                "Jujutsu Kaisen (Japanese) logo.svg",
+                "Category:Jujutsu Kaisen",
+                "eba506aca58ee700ac9cb43ba1cbc606bd8dd785",
+            ),
+            Triple(
+                "Demon Slayer logo.svg",
+                "Category:Demon Slayer: Kimetsu no Yaiba logos",
+                "63f4a434d9f137bbfdc0c530b541ab16c096ac6b",
+            ),
+            Triple(
+                "Dragon Ball manga 1st Japanese edition logo.svg",
+                "Category:Logos associated with Dragon Ball",
+                "6d2830c9c1cd624b1a9052534dae9970ca799c88",
+            ),
         )
+
         visuallyConfirmedJapaneseWordmarks.forEach { (fileTitle, category, sha1) ->
             ClearLogoCandidatePolicy.isReadableVariant(
                 fileTitle = fileTitle,
@@ -119,6 +162,7 @@ class ClearLogoCandidatePolicyTest {
             ) shouldBe false
         }
     }
+
 
     @Test
     fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {

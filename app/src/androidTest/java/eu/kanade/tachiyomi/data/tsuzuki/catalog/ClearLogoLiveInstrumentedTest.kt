@@ -101,11 +101,37 @@ class ClearLogoLiveInstrumentedTest {
             )
         }
         println("CLEARLOGO_LIVE resolved " + chainsawLogo?.wikidataId + " " + chainsawLogo?.fileTitle)
-        assertNull(
-            "The available Chainsaw Man manga wordmarks contain katakana; keep the title text-only",
-            chainsawLogo,
-        )
-        println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man result=no-readable-variant")
+        assertNotNull("Chainsaw Man has a clean international Latin wordmark", chainsawLogo)
+        assertEquals("Chainsaw Man logo.png", chainsawLogo?.fileTitle)
+        println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man file=Chainsaw Man logo.png")
+
+        val deathNoteLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "1535",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + deathNoteLogo?.wikidataId + " " + deathNoteLogo?.fileTitle)
+        assertNotNull("Death Note has a clean international wordmark", deathNoteLogo)
+        assertFalse("The katakana revision must not be selected", deathNoteLogo?.fileTitle == "Death Note logo.svg")
+        println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Death Note file=" + deathNoteLogo?.fileTitle)
+
+        val jujutsuLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "113138",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + jujutsuLogo?.wikidataId + " " + jujutsuLogo?.fileTitle)
+        assertNotNull("Jujutsu Kaisen has a clean international wordmark", jujutsuLogo)
+        assertFalse("The Japanese wordmark must not be selected", jujutsuLogo?.fileTitle?.contains("(Japanese)") == true)
+        println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Jujutsu Kaisen file=" + jujutsuLogo?.fileTitle)
 
         val onePieceLogo = withTimeout(60_000L) {
             context.appGraph.resolveClearLogo.execute(

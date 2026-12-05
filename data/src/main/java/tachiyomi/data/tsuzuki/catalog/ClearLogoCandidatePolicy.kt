@@ -40,6 +40,10 @@ internal object ClearLogoCandidatePolicy {
         "8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce", // Hunter x hunter.png
         "bdd144b107bdf078373c51f61806895c5f34044e", // Chainsaw Man (Japanese) logo.svg
         "5d030878e1a19fbc0a46bb02ab112f64a796e3ab", // Chainsaw Man Japanese logo with red outline.png
+        "4c8bad0a9a7f8e387b12bad04ee1f28e122c017a", // Death Note logo.svg (katakana revision)
+        "eba506aca58ee700ac9cb43ba1cbc606bd8dd785", // Jujutsu Kaisen (Japanese) logo.svg
+        "63f4a434d9f137bbfdc0c530b541ab16c096ac6b", // Demon Slayer logo.svg
+        "6d2830c9c1cd624b1a9052534dae9970ca799c88", // Dragon Ball manga 1st Japanese edition logo.svg
     )
 
     fun isReadableVariant(

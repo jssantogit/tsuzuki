@@ -74,9 +74,11 @@ grep -q 'CLEARLOGO_LIVE resolved Q26971382 Naruto logo.svg' "$OUT_DIR/first-logc
 grep -q 'CLEARLOGO_LIVE resolved Q12685666 Bleach (manga) Logo.png' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_CROP_VALIDATION passed=true title=Bleach' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=One Piece' "$OUT_DIR/first-logcat.txt"
+grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Death Note' "$OUT_DIR/first-logcat.txt"
+grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Jujutsu Kaisen' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Hunter x Hunter result=no-readable-variant' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Attack on Titan' "$OUT_DIR/first-logcat.txt"
-grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man result=no-readable-variant' "$OUT_DIR/first-logcat.txt"
+grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man file=Chainsaw Man logo.png' "$OUT_DIR/first-logcat.txt"
 grep -q 'CLEARLOGO_LIVE resolved Q96106641 Mashle manga logo.svg' "$OUT_DIR/first-logcat.txt"
 if ! grep -q 'CLEARLOGO_VARIANT_VALIDATION passed=true title=Spy x Family result=no-readable-variant' "$OUT_DIR/first-logcat.txt" &&
     ! grep -q 'CLEARLOGO_LIVE resolved Q65231576 ' "$OUT_DIR/first-logcat.txt"; then
