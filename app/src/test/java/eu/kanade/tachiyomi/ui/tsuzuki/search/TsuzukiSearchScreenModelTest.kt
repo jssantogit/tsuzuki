@@ -800,11 +800,11 @@ class TsuzukiSearchScreenModelTest {
         }
 
     @Test
-    fun `exact names stay grouped after remote details and late contradictions`() = runTest(
+    fun `exact names stay grouped without redundant details and after late contradictions`() = runTest(
         dispatcher,
     ) {
         val releaseRatings = CompletableDeferred<Unit>()
-        val releaseDetails = CompletableDeferred<Unit>()
+        var detailCalls = 0
         val original = CatalogItem(
             "kitsu",
             "35",
@@ -829,7 +829,7 @@ class TsuzukiSearchScreenModelTest {
             override val integrationId = IntegrationId(sparse.provider)
 
             override suspend fun getDetails(externalId: String): Result<CatalogItem> {
-                releaseDetails.await()
+                detailCalls++
                 return Result.success(
                     sparse.copy(
                         authors = listOf("Kishimoto Masashi"),
@@ -876,11 +876,11 @@ class TsuzukiSearchScreenModelTest {
         before.map(CatalogItem::providerId) shouldBe listOf("35")
         before.single().externalIds["mal"] shouldBe null
 
-        releaseDetails.complete(Unit)
-        dispatcher.scheduler.runCurrent()
+        detailCalls shouldBe 0
         releaseRatings.complete(Unit)
         advanceUntilIdle()
         operation.isCompleted shouldBe true
+        detailCalls shouldBe 0
         val after = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
         after.map(CatalogItem::providerId) shouldBe listOf("35")
         after.single().externalIds["mal"] shouldBe "99"
