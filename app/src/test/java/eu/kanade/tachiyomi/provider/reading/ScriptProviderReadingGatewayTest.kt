@@ -17,7 +17,6 @@ import tachiyomi.core.provider.packageformat.ProviderManifestVersion
 import tachiyomi.core.provider.packageformat.ProviderScriptManifest
 import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
-import tachiyomi.core.provider.runtime.ProviderRuntimeLimitsDto
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderMalformedResultStage
