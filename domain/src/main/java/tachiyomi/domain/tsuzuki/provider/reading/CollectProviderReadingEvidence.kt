@@ -31,6 +31,8 @@ import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
+import tachiyomi.domain.tsuzuki.integration.model.ProvenancedMetadata
+import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.interactor.ResolveCanonicalMetadata
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilities
@@ -1849,7 +1851,7 @@ class CollectProviderReadingEvidence private constructor(
         credit: ProvenancedMetadata<List<String>>?,
     ): Set<String> = credit
         ?.takeIf { it.externalId != null && metadata.externalIds[it.providerId] == it.externalId }
-        ?.value.orEmpty().filter { normalizedCreator(it) != null }.toSet()
+        ?.value.orEmpty().mapNotNull(::normalizedCreator).toSet()
 
     private fun normalizedCreator(value: String): String? {
         // Author order can differ across sources (e.g. ARAKAWA Hiromu).
