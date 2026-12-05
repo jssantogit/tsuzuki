@@ -163,7 +163,6 @@ class ClearLogoCandidatePolicyTest {
         }
     }
 
-
     @Test
     fun deathNoteVersionedInternationalWordmarkMatchesExactWork() {
         val description = "English wordmark for the Japanese manga series Death Note"
@@ -186,6 +185,7 @@ class ClearLogoCandidatePolicyTest {
         )
         (score != null) shouldBe true
     }
+
     @Test
     fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {
         val score = ClearLogoCandidatePolicy.score(

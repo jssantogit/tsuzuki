@@ -32,7 +32,10 @@ internal object ClearLogoCandidatePolicy {
         "[\\s_-]+(manga|manhwa|manhua|webtoon|english|latin|portuguese|português|brazilian|brasileiro|japanese|international|international anglophone|anglophone|romanized|romanised|romaji|white|black|jpn)$",
         RegexOption.IGNORE_CASE,
     )
-    private val trailingLogoVersionSuffix = Regex("([\\s_-]+logo)[\\s_-]+v(?:ersion)?\\s*[0-9]{1,2}$", RegexOption.IGNORE_CASE)
+    private val trailingLogoVersionSuffix = Regex(
+        "([\\s_-]+logo)[\\s_-]+v(?:ersion)?\\s*[0-9]{1,2}$",
+        RegexOption.IGNORE_CASE,
+    )
     private val trailingLogoSuffix = Regex("[\\s_-]+logo$", RegexOption.IGNORE_CASE)
     private val leadingLogoPrefix = Regex("^logo(?:\\s+of)?[\\s_-]+", RegexOption.IGNORE_CASE)
 

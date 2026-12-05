@@ -50,6 +50,7 @@ class ClearLogoWikidataResultParserTest {
         logoResult.sparqlBindings().single().jsonObject.sparqlValue("logo") shouldBe
             "http://commons.wikimedia.org/wiki/Special:FilePath/Naruto_logo.svg"
     }
+
     @Test
     fun commonsCategoryMembersReturnFileTitlesOnly() {
         val result = Json.parseToJsonElement(

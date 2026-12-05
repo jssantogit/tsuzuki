@@ -339,9 +339,13 @@ class ClearLogoRepositoryImpl(
             .build()
         val root = executeJson(url, accept = "application/json")
         return root.commonsCategoryFileTitles()
-            .filter { it.contains("logo", ignoreCase = true) || it.contains("wordmark", ignoreCase = true) }
+            .filter { title ->
+                title.contains("logo", ignoreCase = true) ||
+                    title.contains("wordmark", ignoreCase = true)
+            }
             .take(limit)
     }
+
     private suspend fun fetchCommonsLogo(
         wikidataId: String,
         fileTitle: String,
