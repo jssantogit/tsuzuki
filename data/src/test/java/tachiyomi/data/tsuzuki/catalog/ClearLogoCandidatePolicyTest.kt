@@ -105,12 +105,19 @@ class ClearLogoCandidatePolicyTest {
 
     @Test
     fun knownJapaneseScriptArtworkIsRejectedEvenWhenItsFilenameIsRomanized() {
-        ClearLogoCandidatePolicy.isReadableVariant(
-            fileTitle = "Hunter x hunter.png",
-            description = "Hunter x Hunter",
-            categories = listOf("Category:Hunter × Hunter logos"),
-            imageSha1 = "8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce",
-        ) shouldBe false
+        val visuallyConfirmedJapaneseWordmarks = listOf(
+            Triple("Hunter x hunter.png", "Category:Hunter × Hunter logos", "8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce"),
+            Triple("Chainsaw Man (Japanese) logo.svg", "Category:Chainsaw Man", "bdd144b107bdf078373c51f61806895c5f34044e"),
+            Triple("Chainsaw Man Japanese logo with red outline.png", "Category:Chainsaw Man", "5d030878e1a19fbc0a46bb02ab112f64a796e3ab"),
+        )
+        visuallyConfirmedJapaneseWordmarks.forEach { (fileTitle, category, sha1) ->
+            ClearLogoCandidatePolicy.isReadableVariant(
+                fileTitle = fileTitle,
+                description = "Romanized metadata does not prove the artwork uses Latin letters",
+                categories = listOf(category),
+                imageSha1 = sha1,
+            ) shouldBe false
+        }
     }
 
     @Test

@@ -536,6 +536,39 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `fast grouping tolerates alternate wording but keeps sequels and side stories separate`() {
+        val myHero = CatalogItem(
+            "mal", "hero", "My Hero Academia",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-07-07",
+            authors = listOf("Kohei Horikoshi"),
+        )
+        val bokuHero = myHero.copy(provider = "kitsu", providerId = "hero-alt", title = "Boku no Hero Academia")
+        collapseFastCatalogPresentation(listOf(myHero, bokuHero)) shouldBe listOf(myHero)
+
+        val uncorroborated = bokuHero.copy(startDate = null, authors = emptyList())
+        collapseFastCatalogPresentation(listOf(myHero, uncorroborated)) shouldBe listOf(myHero, uncorroborated)
+
+        val blackClover = CatalogItem(
+            "mal", "clover", "Black Clover",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2015",
+            authors = listOf("Yuki Tabata"),
+        )
+        val blackCloverTwo = blackClover.copy(provider = "kitsu", providerId = "clover-two", title = "Black Clover II")
+        collapseFastCatalogPresentation(listOf(blackClover, blackCloverTwo)) shouldBe listOf(blackClover, blackCloverTwo)
+
+        val onePiece = CatalogItem(
+            "mal", "one-piece", "One Piece",
+            format = CatalogItemFormat.MANGA,
+            startDate = "1997",
+            authors = listOf("Eiichiro Oda"),
+        )
+        val episode = onePiece.copy(provider = "kitsu", providerId = "episode-a", title = "One Piece: Episode A")
+        collapseFastCatalogPresentation(listOf(onePiece, episode)) shouldBe listOf(onePiece, episode)
+    }
+
+    @Test
     fun `fast grouping works without remote details and preserves native identity`() {
         val onePiece = CatalogItem("mal", "1", "One Piece", format = CatalogItemFormat.MANGA, startDate = "1997")
         val other = onePiece.copy(provider = "mangaupdates", providerId = "other", startDate = "1997-07-22")

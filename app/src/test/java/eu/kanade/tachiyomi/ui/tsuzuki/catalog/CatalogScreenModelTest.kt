@@ -129,6 +129,31 @@ class CatalogScreenModelTest {
     }
 
     @Test
+    fun `discover collapses compatible works across shelves before publishing`() = runTest(testDispatcher) {
+        val trending = CatalogItem(
+            provider = "mal", providerId = "one-piece", title = "One Piece",
+            format = tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA,
+            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"),
+        )
+        val duplicate = trending.copy(provider = "kitsu", providerId = "one-piece-alt", title = "ONE PIECE")
+        val episode = trending.copy(
+            provider = "bangumi", providerId = "episode-a", title = "One Piece: Episode A", startDate = "2020-01-01",
+        )
+        val fakeProvider = FakeCatalogProvider(
+            trendingResult = Result.success(CatalogPage(listOf(trending), false)),
+            popularResult = Result.success(CatalogPage(listOf(duplicate, episode), false)),
+        )
+        val screenModel = createScreenModel(fakeProvider)
+        advanceUntilIdle()
+
+        val state = screenModel.state.value
+        state.shouldBeInstanceOf<CatalogScreenState.Success>()
+        val feed = requireNotNull(state.discoverFeed)
+        feed.trending.getOrThrow().items.map { it.providerId } shouldBe listOf("one-piece")
+        feed.popular.getOrThrow().items.map { it.providerId } shouldBe listOf("episode-a")
+    }
+
+    @Test
     fun `successful Search transitions to Success with results`() = runTest(testDispatcher) {
         val fakeProvider = FakeCatalogProvider(
             searchResult = Result.success(CatalogPage(listOf(CatalogItem("fake", "10", "Chainsaw Man")), false)),
@@ -144,6 +169,46 @@ class CatalogScreenModelTest {
         state.searchState.shouldBeInstanceOf<SearchState.Success>()
         state.searchResults.size shouldBe 1
         state.searchResults.first().title shouldBe "Chainsaw Man"
+    }
+
+    @Test
+    fun `search collapses compatible works before rating enrichment and keeps distinct titles`() = runTest(testDispatcher) {
+        val enrichmentGate = CompletableDeferred<Unit>()
+        val onePiece = CatalogItem(
+            provider = "kitsu", providerId = "38", title = "One Piece",
+            format = tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA,
+            startDate = "1997-07-22", authors = listOf("Eiichiro Oda"), externalIds = mapOf("mal" to "21"),
+        )
+        val duplicate = onePiece.copy(provider = "mal", providerId = "21", title = "ONE PIECE", externalIds = emptyMap())
+        val episode = onePiece.copy(
+            provider = "bangumi", providerId = "episode-a", title = "One Piece: Episode A", startDate = "2020-01-01",
+        )
+        val fakeProvider = FakeCatalogProvider(
+            searchResult = Result.success(CatalogPage(listOf(onePiece, duplicate, episode), false)),
+        )
+        val blockingRatings = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> = Result.success(emptyList())
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+                enrichmentGate.await()
+                return Result.success(null)
+            }
+        }
+        val screenModel = createScreenModel(fakeProvider, ratingProviders = listOf(blockingRatings))
+        advanceUntilIdle()
+
+        val searchJob = screenModel.search("One Piece")
+        runCurrent()
+        val immediate = screenModel.state.value
+        immediate.shouldBeInstanceOf<CatalogScreenState.Success>()
+        immediate.searchResults.map { it.providerId } shouldBe listOf("38", "episode-a")
+        searchJob.isCompleted shouldBe false
+
+        enrichmentGate.complete(Unit)
+        advanceUntilIdle()
+        val complete = screenModel.state.value
+        complete.shouldBeInstanceOf<CatalogScreenState.Success>()
+        complete.searchResults.map { it.providerId } shouldBe listOf("38", "episode-a")
     }
 
     @Test

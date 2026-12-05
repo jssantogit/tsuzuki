@@ -41,7 +41,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
-internal const val CLEAR_LOGO_CACHE_VERSION = 5
+internal const val CLEAR_LOGO_CACHE_VERSION = 6
 
 internal fun clearLogoCacheKey(identityKey: String): String =
     "clear-logo-v$CLEAR_LOGO_CACHE_VERSION:$identityKey"

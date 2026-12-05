@@ -21,6 +21,8 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.GetDiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchCatalog
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.DiscoverFeed
+import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
+import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.domain.tsuzuki.repository.CanonicalLibraryRepository
@@ -233,20 +235,22 @@ class CatalogScreenModel(
                     if (page.items.isEmpty()) {
                         searchStateFlow.value = SearchState.Empty
                     } else {
-                        searchStateFlow.value = SearchState.Success(page.items)
+                        val rawItems = page.items.toMutableList()
+                        searchStateFlow.value = SearchState.Success(collapseFastCatalogPresentation(rawItems))
                         try {
                             val enriched = searchCatalog.enrichProgressively(page) { index, item ->
                                 if (!isCurrentSearch(query, generation)) return@enrichProgressively
-                                val currentItems = (searchStateFlow.value as? SearchState.Success)?.items
-                                    ?: page.items
-                                if (index in currentItems.indices) {
+                                if (index in rawItems.indices) {
+                                    rawItems[index] = item
                                     searchStateFlow.value = SearchState.Success(
-                                        currentItems.toMutableList().apply { this[index] = item },
+                                        collapseFastCatalogPresentation(rawItems),
                                     )
                                 }
                             }
                             if (isCurrentSearch(query, generation)) {
-                                searchStateFlow.value = SearchState.Success(enriched.items)
+                                searchStateFlow.value = SearchState.Success(
+                                    collapseFastCatalogPresentation(enriched.items),
+                                )
                             }
                         } catch (e: CancellationException) {
                             throw e
@@ -330,16 +334,41 @@ class CatalogScreenModel(
     }
 
     private fun publishDiscover(feed: DiscoverFeed) {
-        if (feed.isCompleteFailure) {
-            val error = feed.trending.exceptionOrNull()
-                ?: feed.popular.exceptionOrNull()
+        val presentedFeed = if (feed.isCompleteFailure) feed else collapseDiscoverFeedForPresentation(feed)
+        if (presentedFeed.isCompleteFailure) {
+            val error = presentedFeed.trending.exceptionOrNull()
+                ?: presentedFeed.popular.exceptionOrNull()
                 ?: IllegalStateException("Complete feed failure")
             discoverStateFlow.value = DiscoverState.Error(error)
-        } else if (feed.isDegraded) {
-            discoverStateFlow.value = DiscoverState.Degraded(feed)
+        } else if (presentedFeed.isDegraded) {
+            discoverStateFlow.value = DiscoverState.Degraded(presentedFeed)
         } else {
-            discoverStateFlow.value = DiscoverState.Success(feed)
+            discoverStateFlow.value = DiscoverState.Success(presentedFeed)
         }
+    }
+
+    /**
+     * Deduplicate across visible shelves without changing provider IDs or canonical identity.
+     * Verified crosswalks are applied first; close title variants are a presentation-only collapse.
+     */
+    private fun collapseDiscoverFeedForPresentation(feed: DiscoverFeed): DiscoverFeed {
+        val sections = deduplicateCatalogItemsAcrossSections(
+            listOf(
+                feed.trending.getOrNull()?.items.orEmpty(),
+                feed.popular.getOrNull()?.items.orEmpty(),
+            ),
+        )
+        val visibleIdentities = collapseFastCatalogPresentation(sections.flatten())
+            .mapTo(mutableSetOf()) { it.provider to it.providerId }
+
+        return feed.copy(
+            trending = feed.trending.map { page ->
+                page.copy(items = sections[0].filter { (it.provider to it.providerId) in visibleIdentities })
+            },
+            popular = feed.popular.map { page ->
+                page.copy(items = sections[1].filter { (it.provider to it.providerId) in visibleIdentities })
+            },
+        )
     }
 
     private companion object {

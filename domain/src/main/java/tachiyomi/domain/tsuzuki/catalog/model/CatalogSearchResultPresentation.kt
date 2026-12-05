@@ -140,9 +140,80 @@ private fun CatalogItem.searchYear(): Int? =
 private fun sharesSearchName(left: CatalogItem, right: CatalogItem): Boolean =
     left.searchNameKeys().intersect(right.searchNameKeys()).isNotEmpty()
 
+private val SEARCH_TITLE_STOP_WORDS = setOf(
+    "a", "an", "and", "as", "at", "by", "da", "das", "de", "del", "der", "des", "di", "do", "dos",
+    "du", "el", "en", "for", "from", "in", "la", "las", "le", "les", "los", "my", "no", "of", "on",
+    "or", "our", "the", "to", "un", "una", "une", "wa", "with", "your",
+)
+
+private val DISTINCTIVE_SEARCH_SUFFIX_MARKERS = setOf(
+    "0", "1", "2", "3", "4", "5", "another", "arc", "before", "black", "blue", "chapter", "code",
+    "diary", "episode", "film", "gaiden", "gold", "ii", "iii", "iv", "movie", "novel", "part",
+    "re", "red", "season", "side", "smash", "special", "spin", "spinoff", "story", "super",
+    "v", "vigilantes", "volume", "white", "after",
+)
+
+private fun searchSimilarityTokens(name: String): Set<String> =
+    name.split(' ').filter { it.length >= 3 && it !in SEARCH_TITLE_STOP_WORDS }.toSet()
+
+private fun hasDistinctiveSearchSuffix(shorter: List<String>, longer: List<String>): Boolean {
+    if (longer.size <= shorter.size || longer.take(shorter.size) != shorter) return false
+    return longer.drop(shorter.size).any { token ->
+        token in DISTINCTIVE_SEARCH_SUFFIX_MARKERS ||
+            (token.length == 4 && token.take(2) in setOf("19", "20") && token.all(Char::isDigit))
+    }
+}
+
+private fun searchTitleEditDistance(left: String, right: String): Int {
+    if (left == right) return 0
+    if (left.isEmpty()) return right.length
+    if (right.isEmpty()) return left.length
+    var previous = IntArray(right.length + 1) { it }
+    for (leftIndex in 1..left.length) {
+        val current = IntArray(right.length + 1)
+        current[0] = leftIndex
+        for (rightIndex in 1..right.length) {
+            val substitutionCost = if (left[leftIndex - 1] == right[rightIndex - 1]) 0 else 1
+            current[rightIndex] = minOf(
+                current[rightIndex - 1] + 1,
+                previous[rightIndex] + 1,
+                previous[rightIndex - 1] + substitutionCost,
+            )
+        }
+        previous = current
+    }
+    return previous[right.length]
+}
+
 /**
- * Group exact aliases, not just the display title. Sparse years are allowed for detail lookup,
- * but a known year/format conflict can never be used to suppress a different work.
+ * Accept spelling/wording variations only when they are genuinely close. A title extended by a
+ * sequel, side-story, episode, volume or adaptation marker is deliberately not treated as an alias.
+ */
+private fun areSimilarSearchNames(left: String, right: String): Boolean {
+    if (left == right) return true
+    val leftTokens = left.split(' ').filter(String::isNotBlank)
+    val rightTokens = right.split(' ').filter(String::isNotBlank)
+    if (hasDistinctiveSearchSuffix(leftTokens, rightTokens) || hasDistinctiveSearchSuffix(rightTokens, leftTokens)) {
+        return false
+    }
+    val leftCompact = left.filterNot(Char::isWhitespace)
+    val rightCompact = right.filterNot(Char::isWhitespace)
+    val longestLength = maxOf(leftCompact.length, rightCompact.length)
+    if (longestLength == 0) return false
+    val similarity = 1.0 - searchTitleEditDistance(leftCompact, rightCompact).toDouble() / longestLength
+    if (similarity >= 0.88) return true
+    val leftSignificant = searchSimilarityTokens(left)
+    val rightSignificant = searchSimilarityTokens(right)
+    val shared = leftSignificant.intersect(rightSignificant)
+    val shorterTokenCount = minOf(leftSignificant.size, rightSignificant.size)
+    val tokenCoverage = if (shorterTokenCount == 0) 0.0 else shared.size.toDouble() / shorterTokenCount
+    return shared.size >= 2 && tokenCoverage >= 0.65 && similarity >= 0.65
+}
+
+/**
+ * Exact aliases and close title variants form a candidate graph, not an identity decision.
+ * Token buckets avoid comparing every catalog row with every other row; final suppression still
+ * requires compatible work evidence and a pairwise-compatible cluster.
  */
 internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List<Int>> {
     val parents = IntArray(items.size) { it }
@@ -160,20 +231,33 @@ internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List
         if (a != b) parents[maxOf(a, b)] = minOf(a, b)
     }
 
-    // Exact aliases form a candidate graph, not an identity decision. Cache
-    // normalized names once and compare only rows that share an actual alias.
     val years = items.map { it.searchYear() }
-    val buckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
+    val names = items.map { it.searchNameKeys() }
+    val exactBuckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
+    val tokenBuckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
     items.forEachIndexed { index, item ->
         if (item.format == CatalogItemFormat.UNKNOWN) return@forEachIndexed
-        item.searchNameKeys().forEach { name ->
-            val peers = buckets.getOrPut(item.format to name) { mutableListOf() }
-            val year = years[index]
-            peers.forEach { peer ->
-                val peerYear = years[peer]
-                if (year == null || peerYear == null || year == peerYear) join(index, peer)
+        val candidatePeers = mutableSetOf<Int>()
+        names[index].forEach { name ->
+            exactBuckets[item.format to name]?.let(candidatePeers::addAll)
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets[item.format to token]?.let(candidatePeers::addAll)
             }
-            peers += index
+        }
+        candidatePeers.forEach { peer ->
+            val year = years[index]
+            val peerYear = years[peer]
+            val yearCompatible = year == null || peerYear == null || year == peerYear
+            val similarName = names[index].any { leftName ->
+                names[peer].any { rightName -> areSimilarSearchNames(leftName, rightName) }
+            }
+            if (yearCompatible && similarName) join(index, peer)
+        }
+        names[index].forEach { name ->
+            exactBuckets.getOrPut(item.format to name) { mutableListOf() } += index
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets.getOrPut(item.format to token) { mutableListOf() } += index
+            }
         }
     }
     return items.indices.groupBy(::root).values.filter { indices ->
@@ -371,7 +455,10 @@ fun collapseFastCatalogPresentation(
         val primary = primaryNames[leftIndex]
         val exactPrimary = primary.isNotEmpty() && primary == primaryNames[rightIndex]
         if (exactPrimary) return sameYear || sharedCreator || primary.length >= 8
-        return (sameYear || sharedCreator) && names[leftIndex].intersect(names[rightIndex]).isNotEmpty()
+        val similarName = names[leftIndex].any { leftName ->
+            names[rightIndex].any { rightName -> areSimilarSearchNames(leftName, rightName) }
+        }
+        return (sameYear || sharedCreator) && similarName
     }
 
     searchDuplicateCandidateGroups(items).forEach { candidates ->

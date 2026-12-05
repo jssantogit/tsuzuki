@@ -35,8 +35,12 @@ internal object ClearLogoCandidatePolicy {
     private val trailingLogoSuffix = Regex("[\\s_-]+logo$", RegexOption.IGNORE_CASE)
     private val leadingLogoPrefix = Regex("^logo(?:\\s+of)?[\\s_-]+", RegexOption.IGNORE_CASE)
 
-    // Hunter x hunter.png has a romanized filename but its artwork visibly contains katakana.
-    private val knownJapaneseScriptArtworkSha1 = setOf("8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce")
+    // These files have romanized filenames, but their artwork visibly contains Japanese scripts.
+    private val knownJapaneseScriptArtworkSha1 = setOf(
+        "8e3a06eb08ce6da4dbefed6335ec9260cbafa9ce", // Hunter x hunter.png
+        "bdd144b107bdf078373c51f61806895c5f34044e", // Chainsaw Man (Japanese) logo.svg
+        "5d030878e1a19fbc0a46bb02ab112f64a796e3ab", // Chainsaw Man Japanese logo with red outline.png
+    )
 
     fun isReadableVariant(
         fileTitle: String,

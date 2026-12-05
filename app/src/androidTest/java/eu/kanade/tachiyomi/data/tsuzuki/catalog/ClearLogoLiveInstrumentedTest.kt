@@ -91,40 +91,21 @@ class ClearLogoLiveInstrumentedTest {
             assertTrue(it.sourcePage.contains("Bleach"))
         }
 
-        val chainsawIdentity = CatalogTitleIdentity(
-            format = CatalogItemFormat.MANGA,
-            provider = "mal",
-            providerId = "116778",
-        )
         val chainsawLogo = withTimeout(60_000L) {
-            context.appGraph.resolveClearLogo.execute(chainsawIdentity)
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "116778",
+                ),
+            )
         }
         println("CLEARLOGO_LIVE resolved " + chainsawLogo?.wikidataId + " " + chainsawLogo?.fileTitle)
-        assertNotNull("Chainsaw Man should resolve a readable Latin-script Commons logo", chainsawLogo)
-        requireNotNull(chainsawLogo).let {
-            assertEquals("Q65240543", it.wikidataId)
-            assertTrue(
-                "The selected Chainsaw Man wordmark must use Latin letters",
-                it.fileTitle.any { character ->
-                    character.isLetter() &&
-                        Character.UnicodeScript.of(character.code) == Character.UnicodeScript.LATIN
-                },
-            )
-            assertFalse(
-                "The selected Chainsaw Man wordmark must not contain kanji, hiragana or katakana",
-                it.fileTitle.any { character ->
-                    Character.UnicodeScript.of(character.code) in setOf(
-                        Character.UnicodeScript.HAN,
-                        Character.UnicodeScript.HIRAGANA,
-                        Character.UnicodeScript.KATAKANA,
-                    )
-                },
-            )
-            assertTrue(it.fileTitle.contains("Chainsaw Man", ignoreCase = true))
-            assertEquals("Public domain", it.licenseName)
-            assertTrue("The Commons trademark signal must remain stored as metadata", it.trademarkNotice)
-            println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man file=" + it.fileTitle)
-        }
+        assertNull(
+            "The available Chainsaw Man manga wordmarks contain katakana; keep the title text-only",
+            chainsawLogo,
+        )
+        println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man result=no-readable-variant")
 
         val onePieceLogo = withTimeout(60_000L) {
             context.appGraph.resolveClearLogo.execute(
