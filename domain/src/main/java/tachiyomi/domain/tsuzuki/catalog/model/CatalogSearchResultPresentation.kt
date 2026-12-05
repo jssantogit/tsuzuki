@@ -11,6 +11,13 @@ private fun searchTitleKey(value: String): String =
         .replace(SEARCH_TITLE_SEPARATORS, " ")
         .trim()
 
+private val LATIN_TITLE_MARKS = Regex("(?<=\\p{IsLatin})\\p{M}+")
+
+private fun compactSearchTitleKey(value: String): String =
+    Normalizer.normalize(value, Normalizer.Form.NFD)
+        .replace(LATIN_TITLE_MARKS, "")
+        .filterNot(Char::isWhitespace)
+
 private fun CatalogItem.searchNames(): List<String> = listOf(title) + titles.values
 
 private fun CatalogItem.searchNameKeys(): Set<String> =
@@ -197,8 +204,8 @@ private fun areSimilarSearchNames(left: String, right: String): Boolean {
     if (hasDistinctiveSearchSuffix(leftTokens, rightTokens) || hasDistinctiveSearchSuffix(rightTokens, leftTokens)) {
         return false
     }
-    val leftCompact = left.filterNot(Char::isWhitespace)
-    val rightCompact = right.filterNot(Char::isWhitespace)
+    val leftCompact = compactSearchTitleKey(left)
+    val rightCompact = compactSearchTitleKey(right)
     val longestLength = maxOf(leftCompact.length, rightCompact.length)
     if (longestLength == 0) return false
     val similarity = 1.0 - searchTitleEditDistance(leftCompact, rightCompact).toDouble() / longestLength
@@ -440,10 +447,12 @@ private fun titleSimilarityCandidateGroups(
 
     val exactBuckets = mutableMapOf<String, MutableList<Int>>()
     val tokenBuckets = mutableMapOf<String, MutableList<Int>>()
+    val compactBuckets = mutableMapOf<String, MutableList<Int>>()
     items.forEachIndexed { index, item ->
         val candidatePeers = mutableSetOf<Int>()
         names[index].forEach { name ->
             exactBuckets[name]?.let(candidatePeers::addAll)
+            compactBuckets[compactSearchTitleKey(name)]?.let(candidatePeers::addAll)
             searchSimilarityTokens(name).forEach { token ->
                 tokenBuckets[token]?.let(candidatePeers::addAll)
             }
@@ -464,6 +473,7 @@ private fun titleSimilarityCandidateGroups(
 
         names[index].forEach { name ->
             exactBuckets.getOrPut(name) { mutableListOf() } += index
+            compactBuckets.getOrPut(compactSearchTitleKey(name)) { mutableListOf() } += index
             searchSimilarityTokens(name).forEach { token ->
                 tokenBuckets.getOrPut(token) { mutableListOf() } += index
             }
