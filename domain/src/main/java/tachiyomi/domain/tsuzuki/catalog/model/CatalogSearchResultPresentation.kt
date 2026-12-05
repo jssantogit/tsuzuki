@@ -188,6 +188,7 @@ private fun CatalogItem.searchCreators(): Set<String> =
     (authors + artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
 
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+    if (left.hasIdentityConflict || right.hasIdentityConflict) return true
     if (left.provider == right.provider || left.format != right.format) return true
     if (conflictsSearchPublicationDate(left, right)) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)

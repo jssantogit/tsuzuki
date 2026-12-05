@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicat
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
+import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -51,13 +52,21 @@ class SearchIntegrations(
     private val itemEnrichmentGate = Semaphore(ITEM_ENRICHMENT_CONCURRENCY)
 
     suspend fun execute(query: CatalogQuery): List<CatalogItem> =
-        consolidateEnrichedResults(enrichRatings(executeBase(query)))
+        consolidateEnrichedResults(enrichRatings(executeBaseNative(query)))
 
     /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
-    fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> {
+    fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> =
+        refreshProjectedRatings(mergeCatalogItemsByVerifiedIdentity(items))
+
+    /**
+     * Refresh rating provenance after a projection has already decided which cards to display.
+     * Do not merge again: Discover may intentionally separate conflicting editions.
+     */
+    fun refreshProjectedRatings(items: List<CatalogItem>): List<CatalogItem> {
         val activeProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
-        return mergeCatalogItemsByVerifiedIdentity(items).map { item ->
-            item.withRatingScores(item.activeScores(activeProviderIds))
+        return items.map { item ->
+            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
     }
 
@@ -149,32 +158,53 @@ class SearchIntegrations(
         details: Map<Pair<String, String>, CatalogItem>,
     ): List<CatalogItem> = applySearchDuplicateEvidence(items, details, collapse = true)
 
-    suspend fun executeBase(query: CatalogQuery): List<CatalogItem> {
+    /** Returns the merged display projection while the cache retains every native provider row. */
+    suspend fun executeBase(query: CatalogQuery): List<CatalogItem> =
+        projectBaseItems(query, executeBaseNative(query))
+
+    /**
+     * Preserves the original progressive API: callbacks and the return value are merged display rows.
+     * Search UI that enriches identities must use [executeBaseProgressivelyWithNativeRows].
+     */
+    suspend fun executeBaseProgressively(
+        query: CatalogQuery,
+        onItems: suspend (List<CatalogItem>) -> Unit,
+    ): List<CatalogItem> {
+        val nativeItems = executeBaseProgressivelyWithNativeRows(query, onItems)
+        return projectBaseItems(query, nativeItems)
+    }
+
+    /**
+     * Returns source-native rows for enrichment and late conflict recovery.
+     * [onVisibleItems] receives the merged, ranked projection for immediate presentation.
+     * The cache stores the native rows, never the lossy merged projection.
+     */
+    suspend fun executeBaseProgressivelyWithNativeRows(
+        query: CatalogQuery,
+        onVisibleItems: suspend (List<CatalogItem>) -> Unit,
+    ): List<CatalogItem> {
+        val providers = registry.searchProviders()
+        if (providers.isEmpty()) return emptyList()
+        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
+        baseSearchCache.get(cacheKey)?.let { cachedNativeItems ->
+            onVisibleItems(projectBaseItems(query, cachedNativeItems))
+            return cachedNativeItems
+        }
+
+        val loaded = computeBase(query, providers, onVisibleItems)
+        if (loaded.cacheable) {
+            baseSearchCache.put(cacheKey, loaded.items)
+        }
+        return loaded.items
+    }
+
+    private suspend fun executeBaseNative(query: CatalogQuery): List<CatalogItem> {
         val providers = registry.searchProviders()
         if (providers.isEmpty()) return emptyList()
         val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
         return baseSearchCache.getOrFetch(cacheKey) {
             computeBase(query, providers) { }
         }
-    }
-
-    suspend fun executeBaseProgressively(
-        query: CatalogQuery,
-        onItems: suspend (List<CatalogItem>) -> Unit,
-    ): List<CatalogItem> {
-        val providers = registry.searchProviders()
-        if (providers.isEmpty()) return emptyList()
-        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
-        baseSearchCache.get(cacheKey)?.let { cached ->
-            onItems(cached)
-            return cached
-        }
-
-        val loaded = computeBase(query, providers, onItems)
-        if (loaded.cacheable) {
-            baseSearchCache.put(cacheKey, loaded.items)
-        }
-        return loaded.items
     }
 
     private suspend fun computeBase(
@@ -197,27 +227,29 @@ class SearchIntegrations(
             }
         }.toMutableList()
 
-        var merged = emptyList<CatalogItem>()
+        var nativeItems = emptyList<CatalogItem>()
         while (pending.isNotEmpty()) {
             val (completed, result) = awaitNext(pending)
             pending.remove(completed)
             val (index, items, succeeded) = result
             complete = complete && succeeded
             providerItems[index] = items
-            merged = providerItems
-                .filterNotNull()
-                .flatten()
-                // Exact provider ids and provider-published cross-provider mappings are safe.
-                // Title similarity alone remains intentionally insufficient.
-                .let(::mergeCatalogItemsByVerifiedIdentity)
-                .let { prioritizeCatalogSearchResults(query.query, it) }
-            onItems(merged)
+            nativeItems = providerItems.filterNotNull().flatten()
+            onItems(projectBaseItems(query, nativeItems))
         }
         BaseCatalogSearchCache.LoadResult(
-            items = merged,
+            items = nativeItems,
             cacheable = complete,
         )
     }
+
+    private fun projectBaseItems(
+        query: CatalogQuery,
+        nativeItems: List<CatalogItem>,
+    ): List<CatalogItem> = prioritizeCatalogSearchResults(
+        query.query,
+        mergeCatalogItemsByVerifiedIdentity(nativeItems),
+    )
 
     private fun baseSearchCacheKey(
         query: CatalogQuery,
@@ -246,7 +278,8 @@ class SearchIntegrations(
         val providers = registry.ratingsProviders()
         if (providers.isEmpty()) {
             val cleared = items.map { item ->
-                item.copy(
+                val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+                safeItem.copy(
                     score = null,
                     scores = emptyList(),
                     tsuzukiRating = null,
@@ -261,7 +294,8 @@ class SearchIntegrations(
         val publishMutex = Mutex()
 
         val preparedItems = items.map { item ->
-            item.withRatingScores(item.activeScores(activeProviderIds))
+            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
         preparedItems.forEachIndexed { index, prepared ->
             if (prepared != items[index]) {
@@ -306,6 +340,8 @@ class SearchIntegrations(
         configurationFingerprint: String,
         semaphore: Semaphore,
     ): CatalogItem = coroutineScope {
+        // A quarantined row must not acquire new crosswalks from rating enrichment.
+        if (item.hasIdentityConflict) return@coroutineScope item
         val existingScores = item.activeScores(activeProviderIds)
         val existingProviders = existingScores.map(CatalogScore::provider).toSet()
         val providersNeedingRating = providers.filterNot { provider ->
@@ -333,11 +369,10 @@ class SearchIntegrations(
                 }
             }
             .awaitAll()
-            .fold(item.externalIds.toMutableMap()) { accumulated, identities ->
-                accumulated.apply { putAll(identities) }
-            }
+            .flatMap { it.toList() }
 
-        val identifiedItem = item.copy(externalIds = resolvedIdentities)
+        val identifiedItem = item.reconcileRatingIdentities(resolvedIdentities)
+        if (identifiedItem.hasIdentityConflict) return@coroutineScope identifiedItem
 
         val matches = providersNeedingRating
             .map { provider ->
@@ -365,6 +400,12 @@ class SearchIntegrations(
             .awaitAll()
             .filterNotNull()
 
+        val verifiedClaims = matches.filter(CatalogRatingMatch::verifiedIdentity).map { match ->
+            match.rating.providerId to match.externalId
+        }
+        val reconciled = identifiedItem.reconcileRatingIdentities(verifiedClaims)
+        if (reconciled.hasIdentityConflict) return@coroutineScope reconciled
+
         val resolvedScores = matches.map { match ->
             CatalogScore(
                 provider = match.rating.providerId,
@@ -387,16 +428,22 @@ class SearchIntegrations(
                 ),
             )
 
-        identifiedItem.withRatingScores(scores).copy(
-            externalIds = buildMap {
-                putAll(identifiedItem.externalIds)
-                matches
-                    .filter(CatalogRatingMatch::verifiedIdentity)
-                    .forEach { match ->
-                        put(match.rating.providerId, match.externalId)
-                    }
-            },
-        )
+        reconciled.withRatingScores(scores)
+    }
+
+    // Retain all claims until conflict checking, rather than silently overwriting a namespace.
+    // The native ID is an independent anchor, even when it is absent from externalIds.
+    private fun CatalogItem.reconcileRatingIdentities(claims: List<Pair<String, String>>): CatalogItem {
+        if (hasIdentityConflict) return withQuarantinedIdentity()
+        val known = mutableMapOf(provider to providerId)
+        val resolved = linkedMapOf<String, String>()
+        for ((namespace, id) in externalIds.toList() + claims) {
+            if (namespace.isBlank() || id.isBlank()) continue
+            val previous = known.putIfAbsent(namespace, id)
+            if (previous != null && previous != id) return withQuarantinedIdentity()
+            resolved[namespace] = id
+        }
+        return copy(externalIds = resolved)
     }
 
     private fun CatalogItem.activeScores(activeProviderIds: Set<String>): List<CatalogScore> =

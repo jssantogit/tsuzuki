@@ -35,7 +35,9 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
@@ -163,8 +165,8 @@ class TsuzukiSearchScreenModel(
                         }
                     }
 
-                    val baseItems = searchIntegrations.executeBaseProgressively(
-                        query = CatalogQuery(query = normalized),
+                    val baseItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
+                        query = CatalogQuery(query = normalized, sort = CatalogSort.RELEVANCE),
                     ) { partialItems ->
                         if (partialItems.isNotEmpty()) {
                             publishResults(collapseCorroboratedSearchDuplicates(partialItems))
@@ -214,7 +216,8 @@ class TsuzukiSearchScreenModel(
                         val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
                             if (index !in candidates.indices) return@enrichRatingsProgressively
                             publicationGate.withLock {
-                                val identityChanged = candidates[index].externalIds != item.externalIds
+                                val identityChanged = candidates[index].externalIds != item.externalIds ||
+                                    candidates[index].hasIdentityConflict != item.hasIdentityConflict
                                 candidates[index] = item
                                 ratingsStarted = true
                                 if (identityChanged) {
@@ -323,7 +326,10 @@ class TsuzukiSearchScreenModel(
         try {
             withContext(computationDispatcher) {
                 val publicationGate = Mutex()
+                // Keep raw provider rows for stable enrichment indices; the published snapshot is deduplicated.
+                val rawBlocks = mutableMapOf<DiscoverKind, DiscoverBlock>()
                 var snapshot = SearchState.Discover(recentSearches, emptyList())
+                val ratingSignals = Channel<Unit>(Channel.CONFLATED)
 
                 suspend fun publishSnapshot() {
                     val published = snapshot
@@ -332,18 +338,70 @@ class TsuzukiSearchScreenModel(
                     }
                 }
 
-                suspend fun publishBlock(block: DiscoverBlock) = publicationGate.withLock {
-                    snapshot = mergeDiscoverBlock(snapshot, block)
+                suspend fun publishVisibleSnapshot() {
+                    val ordered = rawBlocks.values.sortedBy { it.kind.ordinal }
+                    val harmonized = harmonizeCatalogTitlesAcrossSections(
+                        ordered.map(DiscoverBlock::items),
+                    )
+                    val deduplicated = deduplicateCatalogItemsAcrossSections(harmonized)
+                    snapshot = SearchState.Discover(
+                        recentSearches = recentSearches,
+                        blocks = ordered.mapIndexedNotNull { index, block ->
+                            deduplicated[index].takeIf { it.isNotEmpty() }?.let { items ->
+                                block.copy(items = searchIntegrations.refreshProjectedRatings(items))
+                            }
+                        },
+                    )
                     publishSnapshot()
+                }
+
+                suspend fun publishBlock(block: DiscoverBlock) = publicationGate.withLock {
+                    if (block.items.isEmpty()) {
+                        rawBlocks.remove(block.kind)
+                    } else {
+                        rawBlocks[block.kind] = block
+                    }
+                    publishVisibleSnapshot()
                 }
 
                 suspend fun publishItem(kind: DiscoverKind, index: Int, item: CatalogItem) =
                     publicationGate.withLock {
-                        snapshot = updateDiscoverItem(snapshot, kind, index, item)
-                        publishSnapshot()
+                        val block = rawBlocks[kind] ?: return@withLock
+                        if (index !in block.items.indices) return@withLock
+                        val previous = block.items[index]
+                        val updated = item.copy(titles = item.titles + previous.titles)
+                        rawBlocks[kind] = block.copy(
+                            items = block.items.toMutableList().apply {
+                                this[index] = updated
+                            },
+                        )
+                        val identityChanged = previous.externalIds != updated.externalIds ||
+                            previous.hasIdentityConflict != updated.hasIdentityConflict ||
+                            previous.title != updated.title ||
+                            previous.titles != updated.titles ||
+                            previous.format != updated.format ||
+                            previous.startDate != updated.startDate ||
+                            previous.authors != updated.authors ||
+                            previous.artists != updated.artists ||
+                            previous.coverUrl != updated.coverUrl ||
+                            previous.chapterCount != updated.chapterCount ||
+                            previous.volumeCount != updated.volumeCount
+                        if (identityChanged) {
+                            publishVisibleSnapshot()
+                        } else {
+                            // Even a hidden row may contribute ratings to a visible verified group.
+                            // Reproject the raw shelves, never replace a merged card with one raw row.
+                            ratingSignals.trySend(Unit)
+                        }
                     }
 
                 coroutineScope {
+                    val ratingPublisher = launch {
+                        for (signal in ratingSignals) {
+                            delay(RATING_PUBLICATION_WINDOW_MS)
+                            publicationGate.withLock { publishVisibleSnapshot() }
+                        }
+                    }
                     val completedBlocks = Channel<DiscoverBlock>(DISCOVER_REQUEST_COUNT)
                     val baseJobs = listOf(
                         launch {
@@ -440,6 +498,9 @@ class TsuzukiSearchScreenModel(
                     }
                     baseJobs.forEach { it.join() }
                     enrichmentJobs.forEach { it.join() }
+                    // Each completed block has published its final full projection.
+                    ratingSignals.close()
+                    ratingPublisher.cancelAndJoin()
                 }
             }
         } catch (error: CancellationException) {
@@ -452,46 +513,6 @@ class TsuzukiSearchScreenModel(
                 )
             }
         }
-    }
-
-    private fun mergeDiscoverBlock(
-        discover: SearchState.Discover,
-        block: DiscoverBlock,
-    ): SearchState.Discover {
-        val blocks = discover.blocks.associateBy(DiscoverBlock::kind).toMutableMap()
-        if (block.items.isEmpty()) {
-            blocks.remove(block.kind)
-        } else {
-            blocks[block.kind] = block
-        }
-        val ordered = blocks.values.sortedBy { it.kind.ordinal }
-        val harmonized = harmonizeCatalogTitlesAcrossSections(ordered.map(DiscoverBlock::items))
-        return discover.copy(
-            blocks = ordered.mapIndexed { index, current ->
-                current.copy(items = harmonized[index])
-            },
-        )
-    }
-
-    private fun updateDiscoverItem(
-        discover: SearchState.Discover,
-        kind: DiscoverKind,
-        index: Int,
-        item: CatalogItem,
-    ): SearchState.Discover {
-        val blockIndex = discover.blocks.indexOfFirst { it.kind == kind }
-        if (blockIndex < 0) return discover
-        val block = discover.blocks[blockIndex]
-        if (index !in block.items.indices) return discover
-        return discover.copy(
-            blocks = discover.blocks.toMutableList().apply {
-                this[blockIndex] = block.copy(
-                    items = block.items.toMutableList().apply {
-                        this[index] = item.copy(titles = item.titles + block.items[index].titles)
-                    },
-                )
-            },
-        )
     }
 
     private suspend fun discoverBlock(

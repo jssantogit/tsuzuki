@@ -144,36 +144,32 @@ class KitsuIntegrationProviderTest {
 
     @Test
     fun `kitsu resolves MAL catalog work only through exact published mapping`() = runTest {
-        val provider = KitsuIntegrationProvider(
-            KitsuCatalogProvider(
-                FakeKitsuClient(
-                    searchResult = Result.success(
-                        KitsuMangaResponse(
-                            data = listOf(
-                                KitsuMangaResource(
-                                    id = "kitsu-one-piece",
-                                    type = "manga",
-                                    attributes = KitsuMangaAttributes(
-                                        canonicalTitle = "One Piece",
-                                        averageRating = "85.08",
-                                    ),
-                                ),
+        val fakeClient = FakeKitsuClient(
+            searchResult = Result.success(
+                KitsuMangaResponse(
+                    data = listOf(
+                        KitsuMangaResource(
+                            id = "kitsu-one-piece",
+                            type = "manga",
+                            attributes = KitsuMangaAttributes(
+                                canonicalTitle = "One Piece",
+                                averageRating = "85.08",
                             ),
-                            included = listOf(
-                                KitsuMappingResource(
-                                    id = "mapping-one-piece",
-                                    type = "mappings",
-                                    attributes = KitsuMappingAttributes(
-                                        externalSite = "myanimelist/manga",
-                                        externalId = "13",
-                                    ),
-                                    relationships = KitsuMappingRelationships(
-                                        item = KitsuMappingItemRelationship(
-                                            data = KitsuResourceIdentifier(
-                                                type = "manga",
-                                                id = "kitsu-one-piece",
-                                            ),
-                                        ),
+                        ),
+                    ),
+                    included = listOf(
+                        KitsuMappingResource(
+                            id = "mapping-one-piece",
+                            type = "mappings",
+                            attributes = KitsuMappingAttributes(
+                                externalSite = "myanimelist/manga",
+                                externalId = "13",
+                            ),
+                            relationships = KitsuMappingRelationships(
+                                item = KitsuMappingItemRelationship(
+                                    data = KitsuResourceIdentifier(
+                                        type = "manga",
+                                        id = "kitsu-one-piece",
                                     ),
                                 ),
                             ),
@@ -182,6 +178,7 @@ class KitsuIntegrationProviderTest {
                 ),
             ),
         )
+        val provider = KitsuIntegrationProvider(KitsuCatalogProvider(fakeClient))
 
         val identities = (provider as RatingsProvider).resolveExternalIds(
             CatalogItem(
@@ -195,6 +192,7 @@ class KitsuIntegrationProviderTest {
             "kitsu" to "kitsu-one-piece",
             "mal" to "13",
         )
+        fakeClient.lastSearchSort shouldBe null
     }
 
     @Test
@@ -253,27 +251,24 @@ class KitsuIntegrationProviderTest {
 
     @Test
     fun `kitsu recovers missing MAL bridge only as an ephemeral rating match`() = runTest {
-        val provider = KitsuIntegrationProvider(
-            KitsuCatalogProvider(
-                FakeKitsuClient(
-                    searchResult = Result.success(
-                        KitsuMangaResponse(
-                            data = listOf(
-                                KitsuMangaResource(
-                                    id = "kitsu-star",
-                                    type = "manga",
-                                    attributes = KitsuMangaAttributes(
-                                        canonicalTitle = "Star Embracing Swordmaster",
-                                        averageRating = "79.88",
-                                        startDate = "2023-09-19",
-                                    ),
-                                ),
+        val fakeClient = FakeKitsuClient(
+            searchResult = Result.success(
+                KitsuMangaResponse(
+                    data = listOf(
+                        KitsuMangaResource(
+                            id = "kitsu-star",
+                            type = "manga",
+                            attributes = KitsuMangaAttributes(
+                                canonicalTitle = "Star Embracing Swordmaster",
+                                averageRating = "79.88",
+                                startDate = "2023-09-19",
                             ),
                         ),
                     ),
                 ),
             ),
         )
+        val provider = KitsuIntegrationProvider(KitsuCatalogProvider(fakeClient))
 
         val match = (provider as RatingsProvider).ratingFor(
             CatalogItem(
@@ -286,6 +281,7 @@ class KitsuIntegrationProviderTest {
 
         match?.rating?.value shouldBe 79.88
         match?.verifiedIdentity shouldBe false
+        fakeClient.lastSearchSort shouldBe null
     }
 
     @Test
@@ -459,6 +455,8 @@ class KitsuIntegrationProviderTest {
             Result.failure(CatalogError.ItemNotFound("missing")),
     ) : KitsuClient {
 
+        var lastSearchSort: String? = null
+
         override suspend fun searchManga(
             query: String?,
             offset: Int,
@@ -467,7 +465,10 @@ class KitsuIntegrationProviderTest {
             status: String?,
             genres: List<String>,
             subtype: String?,
-        ): Result<KitsuMangaResponse> = searchResult
+        ): Result<KitsuMangaResponse> {
+            lastSearchSort = sort
+            return searchResult
+        }
 
         override suspend fun getGenres(query: String?): Result<KitsuGenreResponse> =
             Result.success(KitsuGenreResponse())

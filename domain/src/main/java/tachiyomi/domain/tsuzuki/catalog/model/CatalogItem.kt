@@ -37,6 +37,8 @@ data class CatalogItem(
     val endDate: String? = null,
     val chapterCount: Int? = null,
     val volumeCount: Int? = null,
+    /** In-memory quarantine after contradictory verified mappings; never a canonical crosswalk. */
+    val hasIdentityConflict: Boolean = false,
 )
 
 /**
@@ -111,14 +113,25 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
         val conflicting = group.flatMap { it.identityKeys() }
             .groupBy({ it.first }, { it.second })
             .any { (_, ids) -> ids.distinct().size > 1 }
-        if (conflicting) {
+        if (conflicting || group.any { it.hasIdentityConflict }) {
             group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
-                mergeVerifiedCatalogGroup(nativeRows.map { it.copy(externalIds = emptyMap()) })
+                mergeVerifiedCatalogGroup(nativeRows.map { it.withQuarantinedIdentity() })
             }
         } else {
             listOf(mergeVerifiedCatalogGroup(group))
         }
     }
+}
+
+internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
+    val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
+    return copy(
+        externalIds = mapOf(provider to providerId),
+        score = nativeScores.firstOrNull(),
+        scores = nativeScores,
+        tsuzukiRating = null,
+        hasIdentityConflict = true,
+    )
 }
 
 private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
@@ -202,11 +215,98 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
     }
 }
 
+/**
+ * Removes repeated appearances of a corroborated work from later Discover shelves.
+ *
+ * Sections are processed in display order, so the first occurrence wins. This is a
+ * presentation-only projection: provider IDs are never inferred, and known format/date
+ * conflicts or contradictory external IDs keep their candidates separate.
+ */
+fun deduplicateCatalogItemsAcrossSections(
+    sections: List<List<CatalogItem>>,
+): List<List<CatalogItem>> {
+    val allItems = sections.flatten()
+    if (allItems.isEmpty()) return sections
+
+    // Inspect every raw row before presentation-only suppression can remove a conflicting bridge.
+    val initialMerged = mergeCatalogItemsByVerifiedIdentity(allItems)
+    val quarantinedIds = initialMerged.filter { it.hasIdentityConflict }
+        .map { it.provider to it.providerId }.toSet()
+    val safeSections = sections.map { section ->
+        section.map { item ->
+            if ((item.provider to item.providerId) in quarantinedIds) item.withQuarantinedIdentity() else item
+        }
+    }
+
+    // Repeated snapshots of the same native row are not independent competing works.
+    // Ignore rating-only differences, but keep any difference in bibliographic or identity evidence.
+    val evidenceRows = safeSections.flatten().distinctBy { item ->
+        item.copy(score = null, scores = emptyList(), tsuzukiRating = null)
+    }
+    val corroboratedItems = collapseCorroboratedSearchDuplicates(evidenceRows)
+    val retainedSourceIds = corroboratedItems.map { it.provider to it.providerId }.toSet()
+    // Suppression selects visible groups, not the evidence that belongs to them.
+    // A hidden row with an exact published crosswalk must still contribute to its verified group.
+    // An unrelated corroborated row must never contribute IDs or scores to that group.
+    val merged = initialMerged
+    val eligibleItems = safeSections.flatten()
+    val groupByIdentity = buildMap<Pair<String, String>, Int> {
+        merged.forEachIndexed { groupId, item ->
+            item.identityKeys().forEach { key -> put(key, groupId) }
+        }
+    }
+    val groupBySourceId = mutableMapOf<Pair<String, String>, Int>()
+    var nextGroupId = merged.size
+    eligibleItems
+        .groupBy { item -> groupByIdentity[item.provider to item.providerId] }
+        .forEach { (verifiedGroupId, items) ->
+            val sourceIds = items.map { it.provider to it.providerId }.distinct()
+            val knownFormats = items.map { it.format }
+                .filter { it != CatalogItemFormat.UNKNOWN }
+                .distinct()
+            val knownYears = items.mapNotNull { item ->
+                item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
+            }.distinct()
+            val knownFullDates = items.mapNotNull { item ->
+                item.startDate?.takeIf(DISCOVER_FULL_DATE::matches)
+            }.distinct()
+            val publicationConflict = knownYears.size > 1 || knownFullDates.size > 1
+            if (verifiedGroupId == null || knownFormats.size > 1 || publicationConflict) {
+                // A verified crosswalk cannot erase known format or publication-date conflicts.
+                sourceIds.forEach { sourceId -> groupBySourceId[sourceId] = nextGroupId++ }
+            } else {
+                sourceIds.forEach { sourceId -> groupBySourceId[sourceId] = verifiedGroupId }
+            }
+        }
+
+    val retainedGroupIds = retainedSourceIds.mapNotNull(groupBySourceId::get).toSet()
+    val seenGroups = mutableSetOf<Int>()
+    return safeSections.map { section ->
+        section.mapNotNull { item ->
+            val sourceId = item.provider to item.providerId
+            if (sourceId.first.isBlank() || sourceId.second.isBlank()) {
+                return@mapNotNull item
+            }
+            val groupId = groupBySourceId[sourceId] ?: return@mapNotNull item
+            if (groupId in retainedGroupIds && seenGroups.add(groupId)) {
+                // Exact verified groups retain their combined rating evidence on the first card.
+                merged.getOrNull(groupId) ?: item
+            } else {
+                null
+            }
+        }
+    }
+}
+
+private val DISCOVER_FULL_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
 private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
-    externalIds.forEach { (providerId, externalId) ->
-        if (providerId.isNotBlank() && externalId.isNotBlank()) {
-            add(providerId to externalId)
+    if (!hasIdentityConflict) {
+        externalIds.forEach { (providerId, externalId) ->
+            if (providerId.isNotBlank() && externalId.isNotBlank()) {
+                add(providerId to externalId)
+            }
         }
     }
 }

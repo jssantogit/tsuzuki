@@ -518,6 +518,60 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `progressive base search keeps native rows while publishing merged cache projections`() = runTest {
+        var kitsuCalls = 0
+        var malCalls = 0
+        val first = CatalogItem(
+            "kitsu",
+            "fixture-k",
+            "Fixture",
+            externalIds = mapOf("mal" to "101"),
+        )
+        val peer = CatalogItem("mal", "101", "Fixture")
+        val kitsu = object : SearchProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                kitsuCalls++
+                return Result.success(page(first))
+            }
+        }
+        val mal = object : SearchProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                malCalls++
+                return Result.success(page(peer))
+            }
+        }
+        val search = SearchIntegrations(registry(kitsu, mal))
+        val query = CatalogQuery(query = "Fixture")
+        val published = mutableListOf<List<CatalogItem>>()
+
+        val native = search.executeBaseProgressivelyWithNativeRows(query) { items ->
+            published += items
+        }
+
+        native.map { it.provider to it.providerId } shouldContainExactly listOf(
+            "kitsu" to "fixture-k",
+            "mal" to "101",
+        )
+        published.last().size shouldBe 1
+        published.last().single().externalIds shouldBe mapOf(
+            "kitsu" to "fixture-k",
+            "mal" to "101",
+        )
+
+        val cachedPublication = mutableListOf<List<CatalogItem>>()
+        val cachedNative = search.executeBaseProgressivelyWithNativeRows(query) { items ->
+            cachedPublication += items
+        }
+        cachedNative shouldBe native
+        cachedPublication.single().map { it.provider to it.providerId } shouldBe
+            published.last().map { it.provider to it.providerId }
+        kitsuCalls shouldBe 1
+        malCalls shouldBe 1
+    }
+
+    @Test
     fun `base search publishes a fast provider before a slow sibling finishes`() = runTest {
         val slowRelease = CompletableDeferred<Unit>()
         val fast = object : SearchProvider {
@@ -959,6 +1013,174 @@ class SearchIntegrationsTest {
         val contradicted = original.copy(externalIds = mapOf("mal" to "99"))
         search.projectSearchResults(listOf(contradicted, sparse), evidence) shouldBe
             listOf(contradicted, sparse)
+    }
+
+    @Test
+    fun `rating resolver cannot replace an existing crosswalk`() = runTest {
+        val item = CatalogItem(
+            "kitsu",
+            "fixture-k",
+            "Fixture",
+            externalIds = mapOf("mal" to "101"),
+        )
+        var ratingCalls = 0
+        val resolver = object : RatingsProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to "202", "bangumi" to "fixture-b"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> {
+                ratingCalls++
+                return Result.success(emptyList())
+            }
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(resolver)))
+        val result = search.enrichRatings(listOf(item)).single()
+        result.hasIdentityConflict shouldBe true
+        result.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        ratingCalls shouldBe 0
+    }
+
+    @Test
+    fun `disagreeing rating resolvers quarantine identity regardless of provider order`() = runTest {
+        fun resolver(id: String, malId: String) = object : RatingsProvider {
+            override val integrationId = IntegrationId(id)
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to malId, id to "fixture-$id"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val item = CatalogItem("kitsu", "fixture-k", "Fixture")
+        val providers = listOf(resolver("bangumi", "101"), resolver("shikimori", "202"))
+        listOf(providers, providers.reversed()).forEach { order ->
+            val search = SearchIntegrations(registry(ratingProviders = order))
+            val result = search.enrichRatings(listOf(item)).single()
+            result.hasIdentityConflict shouldBe true
+            result.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        }
+    }
+
+    @Test
+    fun `verified rating match cannot replace the identity used to request it`() = runTest {
+        val item = CatalogItem("kitsu", "fixture-k", "Fixture", externalIds = mapOf("mal" to "101"))
+        val resolver = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                Result.success(
+                    CatalogRatingMatch(
+                        externalId = "202",
+                        rating = ExternalRating("mal", "MAL", 8.0, 10.0),
+                    ),
+                )
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(resolver)))
+        val result = search.enrichRatings(listOf(item)).single()
+        result.hasIdentityConflict shouldBe true
+        result.externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        result.scores shouldBe emptyList()
+    }
+
+    @Test
+    fun `agreeing rating resolver extends existing crosswalk without quarantine`() = runTest {
+        val item = CatalogItem("kitsu", "fixture-k", "Fixture", externalIds = mapOf("mal" to "101"))
+        val resolver = object : RatingsProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to "101", "bangumi" to "fixture-b"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(resolver)))
+        val result = search.enrichRatings(listOf(item)).single()
+        result.hasIdentityConflict shouldBe false
+        result.externalIds shouldBe mapOf("mal" to "101", "bangumi" to "fixture-b")
+    }
+
+    @Test
+    fun `late rating conflict retains native rows previously merged by a verified crosswalk`() = runTest {
+        val first = CatalogItem(
+            "kitsu",
+            "fixture-k",
+            "Fixture",
+            externalIds = mapOf("mal" to "101"),
+            score = CatalogScore("kitsu", 80.0, 100.0),
+        )
+        val peer = CatalogItem(
+            "mal",
+            "101",
+            "Fixture",
+            score = CatalogScore("mal", 8.0, 10.0),
+        )
+        val kitsu = FakeSearchProvider("kitsu", Result.success(page(first)))
+        val mal = FakeSearchProvider("mal", Result.success(page(peer)))
+        val contradictory = object : RatingsProvider {
+            override val integrationId = IntegrationId("bangumi")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                Result.success(mapOf("mal" to "202", "bangumi" to "fixture-b"))
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Contradictory identity must not reach ratings lookup")
+        }
+        val ratingProviders = listOf(
+            FakeRatingsProvider("kitsu", emptyMap()),
+            FakeRatingsProvider("mal", emptyMap()),
+            contradictory,
+        )
+        listOf(listOf(kitsu, mal), listOf(mal, kitsu)).forEach { order ->
+            val search = SearchIntegrations(registry(*order.toTypedArray(), ratingProviders = ratingProviders))
+            val query = CatalogQuery(query = "Fixture")
+            val base = search.executeBase(query)
+            base.size shouldBe 1
+            base.single().externalIds shouldBe mapOf("kitsu" to "fixture-k", "mal" to "101")
+
+            val final = search.execute(query)
+            final.map { it.provider to it.providerId }.toSet() shouldBe
+                setOf("kitsu" to "fixture-k", "mal" to "101")
+            final.all { it.hasIdentityConflict } shouldBe true
+            final.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+            final.all { item -> item.scores.map(CatalogScore::provider) == listOf(item.provider) } shouldBe true
+
+            val repeated = search.execute(query)
+            repeated shouldBe final
+        }
+    }
+
+    @Test
+    fun `projected rating refresh recomputes aggregate without changing card identity or order`() {
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            externalIds = mapOf("bangumi" to "fixture-b"),
+            scores = listOf(CatalogScore("kitsu", 80.0, 100.0), CatalogScore("bangumi", 6.0, 10.0)),
+        )
+        val peer = CatalogItem("bangumi", "fixture-b", "Different edition")
+        val providers = listOf(FakeRatingsProvider("kitsu", emptyMap()), FakeRatingsProvider("bangumi", emptyMap()))
+        val search = SearchIntegrations(registry(ratingProviders = providers))
+        val result = search.refreshProjectedRatings(listOf(item, peer))
+        result.map { it.provider to it.providerId } shouldBe listOf("kitsu" to "fixture-k", "bangumi" to "fixture-b")
+        result.first().externalIds shouldBe item.externalIds
+        result.first().tsuzukiRating?.sourceCount shouldBe 2
+        result.first().tsuzukiRating?.value shouldBe 7.0
+        result.last().tsuzukiRating shouldBe null
+
+        val disabled = SearchIntegrations(registry(ratingProviders = providers, tsuzukiRatingsEnabled = false))
+        val disabledItem = disabled.refreshProjectedRatings(listOf(result.first())).single()
+        disabledItem.tsuzukiRating shouldBe null
+        disabledItem.scores.size shouldBe 2
+
+        val revoked = SearchIntegrations(registry(ratingProviders = providers.take(1)))
+        val revokedItem = revoked.refreshProjectedRatings(listOf(result.first())).single()
+        revokedItem.tsuzukiRating shouldBe null
+        revokedItem.scores.map(CatalogScore::provider) shouldBe listOf("kitsu")
+
+        val quarantined = search.refreshProjectedRatings(
+            listOf(result.first().copy(hasIdentityConflict = true)),
+        ).single()
+        quarantined.tsuzukiRating shouldBe null
+        quarantined.scores.map(CatalogScore::provider) shouldBe listOf("kitsu")
+        quarantined.externalIds shouldBe mapOf("kitsu" to "fixture-k")
     }
 
     private fun page(vararg items: CatalogItem) = CatalogPage(
