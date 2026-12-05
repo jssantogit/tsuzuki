@@ -35,11 +35,14 @@ object MangaAllReadingIdentity {
         return source.takeIf { it in supportedLanguages && localId.isNotBlank() }
     }
 
+    /** Adapter capability only; the active package and registered facet still govern use. */
+    fun supportsSourceLanguage(source: String, language: String?): Boolean =
+        language?.lowercase() in supportedLanguages[source].orEmpty()
+
     /** A language facet is requested, not evidence that translated pages exist. */
     fun supportsRequestedLanguage(ref: ProviderBindingRef): Boolean {
         val source = sourceId(ref) ?: return false
-        val language = ref.facetId?.lowercase() ?: return false
-        return language in supportedLanguages[source].orEmpty()
+        return supportsSourceLanguage(source, ref.facetId)
     }
 
     fun accepts(
