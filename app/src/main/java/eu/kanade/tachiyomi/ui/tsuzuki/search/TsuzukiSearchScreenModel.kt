@@ -156,11 +156,8 @@ class TsuzukiSearchScreenModel(
                 // Keep provider decoding, normalization, identity reconciliation and ratings
                 // projection off the UI thread. Only immutable snapshots cross back to Main.
                 withContext(computationDispatcher) {
-                    suspend fun publishResults(
-                        items: List<CatalogItem>,
-                        evidence: SearchDuplicateEvidence = SearchDuplicateEvidence(),
-                    ) {
-                        val grouped = collapseFastCatalogPresentation(items, evidence.details)
+                    suspend fun publishResults(items: List<CatalogItem>) {
+                        val grouped = collapseFastCatalogPresentation(items)
                         val ordered = prioritizeCatalogSearchResults(normalized, grouped)
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration) {
@@ -198,7 +195,7 @@ class TsuzukiSearchScreenModel(
                             } else {
                                 candidates.toList()
                             }
-                            publishResults(searchIntegrations.projectSearchResults(rows, details), details)
+                            publishResults(searchIntegrations.projectSearchResults(rows, details))
                         }
                         publish()
                         // Native identity changes must be reflected immediately. Rating-only
