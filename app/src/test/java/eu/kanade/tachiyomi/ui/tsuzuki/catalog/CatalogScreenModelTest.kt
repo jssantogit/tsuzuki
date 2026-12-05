@@ -7,12 +7,14 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -51,6 +53,7 @@ import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.domain.tsuzuki.repository.CanonicalLibraryRepository
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogScreenModelTest {
@@ -76,6 +79,7 @@ class CatalogScreenModelTest {
             titleRepository = titleRepository,
             libraryRepository = libraryRepository,
         ),
+        computationDispatcher: CoroutineDispatcher = testDispatcher,
     ): CatalogScreenModel {
         val integrationRegistry = registry(provider, ratingProviders)
         val searchIntegrations = SearchIntegrations(
@@ -88,7 +92,7 @@ class CatalogScreenModelTest {
             addCatalogItemToLibrary = addCatalogItemToLibrary,
             canonicalTitleRepository = titleRepository,
             canonicalLibraryRepository = libraryRepository,
-            computationDispatcher = testDispatcher,
+            computationDispatcher = computationDispatcher,
         )
     }
 
@@ -354,6 +358,46 @@ class CatalogScreenModelTest {
         finalState.searchQuery shouldBe "Beta"
         finalState.searchResults.map { it.title } shouldBe listOf("Beta")
         oldSearch.isCompleted shouldBe true
+    }
+
+    @Test
+    fun `clearing search while initial presentation is queued never restores stale results`() = runTest(
+        testDispatcher,
+    ) {
+        var holdProjection = false
+        val pending = ArrayDeque<Runnable>()
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (holdProjection) {
+                    pending.addLast(block)
+                } else {
+                    testDispatcher.dispatch(context, block)
+                }
+            }
+        }
+        val provider = FakeCatalogProvider(
+            searchResult = Result.success(
+                CatalogPage(listOf(CatalogItem("fake", "a", "Alpha")), false),
+            ),
+        )
+        val screenModel = createScreenModel(provider, computationDispatcher = dispatcher)
+        advanceUntilIdle()
+
+        holdProjection = true
+        val oldSearch = launch { screenModel.executeSearch("Alpha") }
+        runCurrent()
+        pending.size shouldBe 1
+        oldSearch.isCompleted shouldBe false
+
+        screenModel.clearSearch()
+        holdProjection = false
+        pending.removeFirst().run()
+        advanceUntilIdle()
+
+        oldSearch.isCompleted shouldBe true
+        screenModel.state.value.searchQuery shouldBe ""
+        screenModel.state.value.searchState.shouldBeInstanceOf<SearchState.Idle>()
+        screenModel.state.value.searchResults shouldBe emptyList()
     }
 
     @Test
