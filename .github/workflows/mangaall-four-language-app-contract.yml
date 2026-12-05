@@ -12,6 +12,8 @@ on:
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/chapter/evidence/ReconcileChapterEvidenceTest.kt'
       - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshot.kt'
       - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshotTest.kt'
+      - 'app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGatewayTest.kt'
       - '.github/workflows/mangaall-four-language-app-contract.yml'
 
 permissions:
@@ -50,6 +52,8 @@ jobs:
             :core:common:testDebugUnitTest \
             --tests '*MangaAllFutureHostChapterSnapshotTest' \
             --stacktrace
+      - name: Validate code11 native MangaDot start budget
+        run: ./gradlew :app:testDebugUnitTest --tests '*ScriptProviderReadingGatewayTest' --stacktrace
       - name: Compile Android app against updated domain policy
         run: ./gradlew :app:compileDebugKotlin --stacktrace
       - name: State exact nonshipping boundary
