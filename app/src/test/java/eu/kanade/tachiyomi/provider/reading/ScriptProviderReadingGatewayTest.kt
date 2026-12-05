@@ -10,11 +10,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderManifestCapability
+import tachiyomi.core.provider.packageformat.ProviderManifestMangaAllChapterSnapshotPermission
 import tachiyomi.core.provider.packageformat.ProviderManifestNetworkPermission
 import tachiyomi.core.provider.packageformat.ProviderManifestPermissions
 import tachiyomi.core.provider.packageformat.ProviderManifestVersion
 import tachiyomi.core.provider.packageformat.ProviderScriptManifest
+import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
+import tachiyomi.core.provider.runtime.ProviderRuntimeLimitsDto
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderMalformedResultStage
@@ -72,6 +75,72 @@ class ScriptProviderReadingGatewayTest {
             entries = mapOf("main.js" to "export default {}".encodeToByteArray()),
         ),
     )
+
+    @Test
+    fun `code11 initial MangaDot chapter page receives bounded native snapshot timeout grace`() = runBlocking {
+        val mangaAllId = ProviderId("app.tsuzuki.mangaall")
+        val mangaAllManifest = ProviderScriptManifest(
+            manifestVersion = 1,
+            id = mangaAllId.value,
+            name = "MangaALL",
+            version = ProviderManifestVersion("1.0.0", 11),
+            minHostApi = 2,
+            entrypoint = "main.js",
+            capabilities = listOf(ProviderManifestCapability("reading.chapters", 1)),
+            permissions = ProviderManifestPermissions(
+                network = ProviderManifestNetworkPermission(
+                    origins = setOf("https://mangadot.net"),
+                    localNetwork = false,
+                ),
+                mangaAllChapterSnapshot = ProviderManifestMangaAllChapterSnapshotPermission(enabled = true),
+            ),
+            contentLanguages = setOf("en", "pt-br"),
+        )
+        val package11 = ActiveProviderScriptPackage(
+            repositoryId = "repo.example",
+            versionCode = 11,
+            bytes = "package11".encodeToByteArray(),
+            parsed = ParsedProviderPackage(
+                manifest = mangaAllManifest,
+                entries = mapOf("main.js" to "export default {}".encodeToByteArray()),
+            ),
+        )
+        val descriptor = ProviderDescriptor(
+            id = mangaAllId,
+            name = "MangaALL",
+            version = ProviderVersion("1.0.0", 11),
+            origin = ProviderOrigin.Repository("repo.example"),
+            runtime = ProviderRuntimeKind.SCRIPT,
+            capabilities = setOf(ProviderCapabilities.ReadingChaptersV1),
+            permissions = ProviderPermissionSet(),
+            settings = emptyList(),
+            contentLanguages = setOf("en", "pt-br"),
+        )
+        var captured: ProviderRuntimeInvocationRequest? = null
+        var capturedPolicy: ProviderHostInvocationPolicy? = null
+        val gateway = gateway(
+            providerIdOverride = mangaAllId,
+            packageOverride = package11,
+            descriptorOverride = descriptor,
+        ) { request, _, _, policy ->
+            captured = request
+            capturedPolicy = policy
+            ProviderRuntimeInvocationResponse.success("""{"items":[],"nextCursor":null}""")
+        }
+
+        val result = gateway.chapters(
+            mangaAllId,
+            ProviderReadingChaptersRequest(
+                binding = ProviderBindingRef(mangaAllId, "en", "mangadot:131"),
+            ),
+        )
+
+        (result is ProviderCallResult.Success) shouldBe true
+        captured!!.limits.wallClockTimeoutMs shouldBe 6_500L
+        captured!!.limits.jsExecutionTimeoutMs shouldBe 6_000L
+        (ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in captured!!.hostModules) shouldBe true
+        (ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in capturedPolicy!!.allowedHostModules()) shouldBe true
+    }
 
     @Test
     fun `lookup invokes exact capability with manifest-derived authority and decodes bounded result`() = runBlocking {
@@ -643,7 +712,9 @@ class ScriptProviderReadingGatewayTest {
 
     private fun gateway(
         lifecycle: ProviderLifecycleStatus = ProviderLifecycleStatus.ENABLED,
+        providerIdOverride: ProviderId = providerId,
         packageOverride: ActiveProviderScriptPackage = activePackage,
+        descriptorOverride: ProviderDescriptor? = null,
         managedResources: ProviderManagedResourceResolver = ProviderManagedResourceResolver.DenyAll,
         enabledCapabilities: Set<ProviderCapabilityRef>? = null,
         enabledCapabilitiesProvider: (() -> Set<ProviderCapabilityRef>)? = null,
@@ -654,8 +725,8 @@ class ScriptProviderReadingGatewayTest {
             ProviderHostInvocationPolicy,
         ) -> ProviderRuntimeInvocationResponse,
     ): ScriptProviderReadingGateway {
-        val descriptor = ProviderDescriptor(
-            id = providerId,
+        val descriptor = descriptorOverride ?: ProviderDescriptor(
+            id = providerIdOverride,
             name = "Example Reader",
             version = ProviderVersion("1.0.0", 1),
             origin = ProviderOrigin.Repository("repo.example"),
@@ -685,7 +756,7 @@ class ScriptProviderReadingGatewayTest {
         return ScriptProviderReadingGateway(
             registry = registry,
             packageSource = ActiveProviderScriptPackageSource { requested ->
-                if (requested == providerId) packageOverride else null
+                if (requested == providerIdOverride) packageOverride else null
             },
             invokePackage = ProviderPackageCapabilityInvoker { request, bytes, input, policy ->
                 invoke(request, bytes, input, policy)
