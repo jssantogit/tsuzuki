@@ -85,6 +85,25 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
+    fun exactWorkLogoCategoryCanSupplyLogoEvidenceWhenFilenameDoesNotSayLogo() {
+        val exactCategory = ClearLogoCandidatePolicy.score(
+            fileTitle = "Hunter x hunter.png",
+            description = "Hunter x Hunter",
+            categories = listOf("Category:Hunter × Hunter logos"),
+            workLabels = listOf("Hunter × Hunter"),
+        )
+        val genericCategory = ClearLogoCandidatePolicy.score(
+            fileTitle = "Hunter x hunter.png",
+            description = "Hunter x Hunter",
+            categories = listOf("Category:Logos associated with anime and manga"),
+            workLabels = listOf("Hunter × Hunter"),
+        )
+
+        (exactCategory != null) shouldBe true
+        (genericCategory == null) shouldBe true
+    }
+
+    @Test
     fun explicitMangaLogoCanBeDiscoveredWithoutDirectWikidataLogoStatement() {
         val score = ClearLogoCandidatePolicy.score(
             fileTitle = "Bleach (manga) Logo.png",
@@ -231,8 +250,8 @@ class ClearLogoCandidatePolicyTest {
     @Test
     fun hangulIsNotPartOfTheJapaneseScriptExclusion() {
         ClearLogoCandidatePolicy.isReadableVariant(
-            fileTitle = "나루토 Naruto logo.svg",
-            description = "Romanized Naruto logo",
+            fileTitle = "나루토 로고.svg",
+            description = "한국어 로고",
             categories = listOf("Category:Naruto"),
         ) shouldBe true
     }

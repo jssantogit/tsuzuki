@@ -125,6 +125,112 @@ class ClearLogoLiveInstrumentedTest {
             println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Chainsaw Man file=" + it.fileTitle)
         }
 
+        val onePieceLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "13",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + onePieceLogo?.wikidataId + " " + onePieceLogo?.fileTitle)
+        assertNotNull("One Piece manga should resolve a readable Commons logo", onePieceLogo)
+        requireNotNull(onePieceLogo).let {
+            assertTrue(it.fileTitle.contains("One Piece", ignoreCase = true))
+            assertFalse(
+                "One Piece must not select a Japanese-script logo",
+                it.fileTitle.any { character ->
+                    Character.UnicodeScript.of(character.code) in setOf(
+                        Character.UnicodeScript.HAN,
+                        Character.UnicodeScript.HIRAGANA,
+                        Character.UnicodeScript.KATAKANA,
+                    )
+                },
+            )
+            assertEquals("Public domain", it.licenseName)
+            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            requireNotNull(bitmap).let { decoded ->
+                assertTrue(decoded.hasAlpha())
+                decoded.recycle()
+            }
+            println("CLEARLOGO_VARIANT_VALIDATION passed=true title=One Piece file=" + it.fileTitle)
+        }
+
+        val hunterLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "26",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + hunterLogo?.wikidataId + " " + hunterLogo?.fileTitle)
+        assertNotNull("Hunter x Hunter manga should resolve through its exact Commons logo category", hunterLogo)
+        requireNotNull(hunterLogo).let {
+            assertTrue(it.fileTitle.contains("Hunter", ignoreCase = true))
+            assertFalse(
+                "Hunter x Hunter must not select a Japanese-script logo",
+                it.fileTitle.any { character ->
+                    Character.UnicodeScript.of(character.code) in setOf(
+                        Character.UnicodeScript.HAN,
+                        Character.UnicodeScript.HIRAGANA,
+                        Character.UnicodeScript.KATAKANA,
+                    )
+                },
+            )
+            assertEquals("Public domain", it.licenseName)
+            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            requireNotNull(bitmap).let { decoded ->
+                assertTrue(decoded.hasAlpha())
+                decoded.recycle()
+            }
+            println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Hunter x Hunter file=" + it.fileTitle)
+        }
+
+        val attackOnTitanLogo = withTimeout(60_000L) {
+            context.appGraph.resolveClearLogo.execute(
+                CatalogTitleIdentity(
+                    format = CatalogItemFormat.MANGA,
+                    provider = "mal",
+                    providerId = "23390",
+                ),
+            )
+        }
+        println("CLEARLOGO_LIVE resolved " + attackOnTitanLogo?.wikidataId + " " + attackOnTitanLogo?.fileTitle)
+        assertNotNull("Attack on Titan manga should resolve its international readable logo", attackOnTitanLogo)
+        requireNotNull(attackOnTitanLogo).let {
+            assertTrue(it.fileTitle.contains("Attack on Titan", ignoreCase = true))
+            assertTrue(
+                "Attack on Titan should prefer the international anglophone logo",
+                it.fileTitle.contains("international anglophone", ignoreCase = true),
+            )
+            assertFalse(
+                "Attack on Titan must not select a Japanese-script logo",
+                it.fileTitle.any { character ->
+                    Character.UnicodeScript.of(character.code) in setOf(
+                        Character.UnicodeScript.HAN,
+                        Character.UnicodeScript.HIRAGANA,
+                        Character.UnicodeScript.KATAKANA,
+                    )
+                },
+            )
+            assertEquals("Public domain", it.licenseName)
+            assertTrue(it.sourcePage.startsWith("https://commons.wikimedia.org/wiki/"))
+            val bitmap = BitmapFactory.decodeFile(it.imagePath)
+            assertNotNull(bitmap)
+            requireNotNull(bitmap).let { decoded ->
+                assertTrue(decoded.hasAlpha())
+                decoded.recycle()
+            }
+            println("CLEARLOGO_VARIANT_VALIDATION passed=true title=Attack on Titan file=" + it.fileTitle)
+        }
+
         val mashleLogo = withTimeout(60_000L) {
             context.appGraph.resolveClearLogo.execute(
                 CatalogTitleIdentity(

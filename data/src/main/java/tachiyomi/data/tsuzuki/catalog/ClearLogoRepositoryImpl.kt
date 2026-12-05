@@ -314,10 +314,10 @@ class ClearLogoRepositoryImpl(
         for (label in searchLabels) {
             val safeLabel = label.replace("\\", " ").replace("\"", " ").trim()
             if (safeLabel.isBlank()) continue
-            for (category in listOf(safeLabel, "Logos of $safeLabel", "$safeLabel logos")) {
+            for (category in listOf("$safeLabel logos", "Logos of $safeLabel", safeLabel)) {
                 candidates += searchCommonsFiles(
-                    "incategory:\"$category\" intitle:logo",
-                    limit = 4,
+                    "incategory:\"$category\"",
+                    limit = 8,
                 )
                 if (candidates.distinct().size >= MAX_READABLE_FALLBACK_CANDIDATES) break
             }

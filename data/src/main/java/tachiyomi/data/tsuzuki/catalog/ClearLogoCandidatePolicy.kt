@@ -5,7 +5,7 @@ import java.util.Locale
 
 internal object ClearLogoCandidatePolicy {
 
-    private val logoMarker = Regex("\\blogo\\b", RegexOption.IGNORE_CASE)
+    private val logoMarker = Regex("\\blogos?\\b", RegexOption.IGNORE_CASE)
     private val adaptationMarker = Regex(
         "\\b(anime|television series|tv series|movie|film|season [0-9])\\b",
         RegexOption.IGNORE_CASE,
@@ -40,13 +40,9 @@ internal object ClearLogoCandidatePolicy {
         description: String = "",
         categories: List<String> = emptyList(),
     ): Boolean {
-        val title = fileTitle.substringBeforeLast('.')
-        val hasLatinLetters = title.any { character ->
-            character.isLetter() &&
-                Character.UnicodeScript.of(character.code) == Character.UnicodeScript.LATIN
-        }
         val searchableMetadata = "$fileTitle $description ${categories.joinToString(" ")}"
-        return hasLatinLetters && !containsForbiddenJapaneseScript(searchableMetadata)
+        // Latin variants receive a ranking bonus in score(); only Japanese scripts are disqualifying.
+        return !containsForbiddenJapaneseScript(searchableMetadata)
     }
 
     private fun containsForbiddenJapaneseScript(value: String): Boolean =
@@ -76,7 +72,6 @@ internal object ClearLogoCandidatePolicy {
     ): Int? {
         val cleanDescription = ClearLogoMetadataPolicy.plainText(description)
         val titleAndDescription = "$fileTitle $cleanDescription"
-        if (!logoMarker.containsMatchIn(fileTitle) && !logoMarker.containsMatchIn(cleanDescription)) return null
 
         val explicitMangaEvidence = ClearLogoMetadataPolicy.hasMangaEvidence(cleanDescription, categories)
         val normalizedLabels = workLabels.map(::normalize).filter(String::isNotBlank).toSet()
@@ -88,6 +83,11 @@ internal object ClearLogoCandidatePolicy {
         val exactWorkTitle = normalizedFileTitleCandidates(fileTitle).any(normalizedLabels::contains)
         if (!exactWorkTitle) return null
         if (!explicitMangaEvidence && !exactWorkCategory) return null
+
+        val hasLogoEvidence = logoMarker.containsMatchIn(fileTitle) ||
+            logoMarker.containsMatchIn(cleanDescription) ||
+            (exactWorkCategory && categories.any { category -> logoMarker.containsMatchIn(category) })
+        if (!hasLogoEvidence) return null
         if (adaptationMarker.containsMatchIn(titleAndDescription)) return null
 
         var score = 0
