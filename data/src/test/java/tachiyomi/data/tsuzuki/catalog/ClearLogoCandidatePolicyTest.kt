@@ -36,8 +36,14 @@ class ClearLogoCandidatePolicyTest {
     }
 
     @Test
-    fun readableVariantsArePreferredBeforeCandidateScoresAreCompared() {
+    fun japaneseScriptArtworkIsFilteredBeforeCandidateScoresAreCompared() {
         data class Candidate(val fileTitle: String, val score: Int)
+
+        ClearLogoCandidatePolicy.isReadableVariant(
+            "Chainsaw Man (Japanese) logo.svg",
+            "Japanese manga logo",
+            listOf("Category:Chainsaw Man"),
+        ) shouldBe true
 
         val selected = ClearLogoCandidatePolicy.preferReadableVariants(
             candidates = listOf(
