@@ -472,7 +472,7 @@ private fun ContinueReadingCard(
         chapterLabel = stringResource(MR.strings.tsuzuki_details_chapter_label, item.chapterDisplayNumber),
         modifier = Modifier.width(cardWidth),
         onClick = onClick,
-        compact = true,
+        compact = false,
         onLoadEvent = { trace.recordArtworkLoad(it) },
     )
 }
