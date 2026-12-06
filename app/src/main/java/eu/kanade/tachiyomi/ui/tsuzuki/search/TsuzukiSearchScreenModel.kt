@@ -38,8 +38,8 @@ import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
@@ -465,7 +465,8 @@ class TsuzukiSearchScreenModel(
                     val preProjectionItems = verifiedSections.flatten()
                     val refreshedGroups = verifiedProjection.groups.map { group ->
                         val representative = preProjectionItems.firstOrNull {
-                            it.provider == group.representative.provider && it.providerId == group.representative.providerId
+                            it.provider == group.representative.provider &&
+                                    it.providerId == group.representative.providerId
                         } ?: group.representative
                         group.copy(representative = representative)
                     }
