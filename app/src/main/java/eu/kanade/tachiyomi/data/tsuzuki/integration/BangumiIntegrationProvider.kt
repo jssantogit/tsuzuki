@@ -60,6 +60,7 @@ class BangumiIntegrationProvider private constructor(
     override val integrationId = IntegrationId("bangumi")
 
     private val catalogGate = Semaphore(2)
+
     @Volatile
     private var catalogRetryAfterMillis: Long? = null
 
