@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,10 +28,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
@@ -45,6 +48,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import cafe.adriel.voyager.navigator.Navigator
 import eu.kanade.domain.ui.model.ThemeMode
+import eu.kanade.presentation.library.components.MangaGridCover
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.more.settings.components.SettingsCanvas
 import eu.kanade.presentation.more.settings.components.SettingsGroup
@@ -52,6 +56,7 @@ import eu.kanade.presentation.more.settings.screen.IntegrationSettingRow
 import eu.kanade.presentation.more.settings.screen.IntegrationToggleRow
 import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
+import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
@@ -260,6 +265,69 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 nodes.none { it.tag == "tsuzuki_rating_details" } && nodes.any { "8.2/10" in it.text }
             }
             assertEquals("Rating collapse must not open the work", 0, workClicks.get())
+        }
+    }
+
+    @Test
+    fun gridCoverClipsArtworkAndOverlayAtEveryCorner() = withHost { activity ->
+        val background = AndroidColor.rgb(240, 240, 240)
+        val artwork = AndroidColor.rgb(200, 30, 30)
+        val overlay = AndroidColor.rgb(30, 60, 200)
+        for (radius in listOf(0, 8, 16)) {
+            val scene = "grid-cover-radius-$radius"
+            instrumentation.runOnMainSync {
+                activity.setValidationContent(sceneId = scene) {
+                    CompositionLocalProvider(LocalWorkCardShape provides RoundedCornerShape(radius.dp)) {
+                        Box(
+                            Modifier.width(120.dp).background(Color(background)).testTag("grid_cover_fixture"),
+                        ) {
+                            MangaGridCover(
+                                cover = { Box(Modifier.fillMaxSize().background(Color(artwork))) },
+                                content = {
+                                    Box(
+                                        Modifier.align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(0.33f)
+                                            .background(Color(overlay)),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            val pixels = captureRenderedState(
+                activity = activity,
+                destination = File(artifactDirectory(), "$scene.png"),
+                expectedTheme = "light",
+                fixtureId = scene,
+                expectedSceneId = scene,
+                targetTag = "grid_cover_fixture",
+                identityTags = listOf("grid_cover_fixture"),
+            ) { bitmap, origin, bounds ->
+                val left = origin[0] + bounds.left.toInt()
+                val top = origin[1] + bounds.top.toInt()
+                val right = origin[0] + bounds.right.toInt() - 1
+                val bottom = origin[1] + bounds.bottom.toInt() - 1
+                val center = (left + right) / 2
+                fun probe(x: Int, y: Int) = PixelProbe(x, y, bitmap.getPixel(x, y))
+                mapOf(
+                    "top-left" to probe(left + 1, top + 1),
+                    "top-right" to probe(right - 1, top + 1),
+                    "bottom-left" to probe(left + 1, bottom - 1),
+                    "bottom-right" to probe(right - 1, bottom - 1),
+                    "top-center" to probe(center, top + 1),
+                    "bottom-center" to probe(center, bottom - 1),
+                )
+            }
+            val cornerArtwork = if (radius == 0) artwork else background
+            val cornerOverlay = if (radius == 0) overlay else background
+            assertEquals(cornerArtwork, pixels.getValue("top-left").color)
+            assertEquals(cornerArtwork, pixels.getValue("top-right").color)
+            assertEquals(cornerOverlay, pixels.getValue("bottom-left").color)
+            assertEquals(cornerOverlay, pixels.getValue("bottom-right").color)
+            assertEquals(artwork, pixels.getValue("top-center").color)
+            assertEquals(overlay, pixels.getValue("bottom-center").color)
         }
     }
 

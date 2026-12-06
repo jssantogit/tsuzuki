@@ -19,6 +19,7 @@ REQUIRED_TESTS = {
     "searchArtworkFixturesKeepTheForegroundInsideOneStableMeasuredFrame",
     "globalWorkCardRadiusPreferenceUpdatesOnlyWorkCardShape",
     "searchAndCatalogCardsRenderAndExpandTheSameAggregate",
+    "gridCoverClipsArtworkAndOverlayAtEveryCorner",
     "measuredLayerAssertionRejectsAnIntentionallyMisalignedFixture",
     "settingsRootRendersSixGroupedSurfacesWithCompactRowsAndSectionRhythm",
     "defaultSkinCanvasAndGroupSurfaceRenderSemanticLightAndDarkRoles",
