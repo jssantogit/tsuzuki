@@ -314,13 +314,17 @@ class DefaultSkinVisualContractTest {
         (hero.indexOf("if (state.tsuzukiRating") > hero.indexOf("state.title.displayTitle")) shouldBe true
         hero shouldContain "DefaultSkinPrimaryButton("
         hero shouldContain "state.refreshError"
-        hero shouldContain "CompactDetailsRatings(state)"
+        hero shouldContain "TsuzukiRatingSummary("
+        hero shouldContain "tsuzukiRating = state.tsuzukiRating"
+        hero shouldContain "providerRatings = state.ratings.map"
+        atmosphere shouldNotContain "TsuzukiRatingSummary("
         atmosphere shouldContain "bottom = 4.dp"
         atmosphere shouldContain "verticalArrangement = Arrangement.spacedBy(4.dp)"
         hero shouldContain "horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)"
-        hero shouldContain "val additional = entries.drop(1)"
-        hero shouldContain "expanded = !expanded"
-        hero shouldContain "if (expanded && additional.isNotEmpty())"
+        val ratingSummary = readSource("integration/TsuzukiRatingSummary.kt")
+        ratingSummary shouldContain "val additional = entries.drop(1)"
+        ratingSummary shouldContain "expanded = !expanded"
+        ratingSummary shouldContain "if (expanded && additional.isNotEmpty())"
         (
             hero.indexOf("editorialStatusLabel(state.editorialStatus)") >
                 hero.indexOf("if (state.tsuzukiRating")
@@ -333,7 +337,7 @@ class DefaultSkinVisualContractTest {
         editorial shouldContain "state.artists"
         editorial shouldContain "state.startDate"
         editorial shouldContain "localizedPublicationDate(it, locale)"
-        hero shouldContain "integrationDisplayName(provider)"
+        ratingSummary shouldContain "integrationDisplayName(entry.providerId)"
         editorial shouldContain "state.tags"
         editorial shouldNotContain "stringResource(MR.strings.tsuzuki_details_synopsis)"
         screen shouldContain "val colors = defaultSkinColors()"
@@ -1452,7 +1456,9 @@ class DefaultSkinVisualContractTest {
         results shouldContain "SearchResultRow("
         results shouldContain "item.preferredDisplayTitle()"
         results shouldContain "defaultSkinSearchHighlight(title, highlightQuery)"
-        results shouldContain "SearchCompactRatings("
+        results shouldContain "TsuzukiRatingSummary("
+        results shouldContain "tsuzukiRating = item.tsuzukiRating"
+        results shouldContain "providerRatings = item.ratingSummaryEntries()"
         results shouldNotContain "LazyRow("
         search.replace(Regex("\\s+"), " ") shouldContain
             "resultGroups.filter { effectiveFormat == null || it.first == effectiveFormat }"
@@ -1463,6 +1469,23 @@ class DefaultSkinVisualContractTest {
         search shouldContain "onClick = { onResultClick(item) }"
         search shouldContain ".searchWorkActions(onClick, onSave)"
         search shouldContain "filters.matches(it)"
+    }
+
+    @Test
+    fun `all rating surfaces use the shared summary and preserve provider provenance`() {
+        val catalog = readSource("catalog/CatalogItemCard.kt")
+        val sheet = readSource("catalog/CatalogItemDetailSheet.kt")
+        val search = readSource("search/TsuzukiSearchScreen.kt")
+        val summary = readSource("integration/TsuzukiRatingSummary.kt")
+        listOf(catalog, sheet, search).forEach { surface ->
+            surface shouldContain "TsuzukiRatingSummary("
+            surface shouldContain "tsuzukiRating = item.tsuzukiRating"
+            surface shouldContain "providerRatings = item.ratingSummaryEntries()"
+        }
+        summary shouldContain "scores.ifEmpty { listOfNotNull(score) }"
+        summary shouldContain "ratingScaleLabel(primary.providerId, primary.value, primary.maxValue)"
+        summary shouldContain "ratingScaleLabel(entry.providerId, entry.value, entry.maxValue)"
+        summary shouldContain "val rowHeight = 48.dp"
     }
 
     @Test
