@@ -1,6 +1,7 @@
 package eu.kanade.presentation.theme.ambient
 
 import androidx.compose.foundation.background
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -19,6 +20,21 @@ internal data class AmbientPalette(
 
 /** Only paint roles may vary. Text, accents, geometry, and interaction remain shared. */
 internal object AmbientColorPolicy {
+    /** Keep Material 3 containers on the exact same toned roles as the Default Skin surfaces. */
+    fun applyToMaterial(base: ColorScheme, palette: AmbientPalette): ColorScheme {
+        val surface = tone(base.surfaceContainerLow, palette.primary, 0.06f, base.onSurfaceVariant)
+        val muted = tone(base.surfaceContainerHigh, palette.secondary, 0.045f, base.onSurfaceVariant)
+        val elevated = tone(base.surfaceContainerHighest, palette.primary, 0.035f, base.onSurfaceVariant)
+        return base.copy(
+            surfaceBright = elevated,
+            surfaceVariant = surface,
+            surfaceContainerLow = surface,
+            surfaceContainer = surface,
+            surfaceContainerHigh = muted,
+            surfaceContainerHighest = elevated,
+        )
+    }
+
     fun applyTo(base: DefaultSkinColors, palette: AmbientPalette, light: Boolean): DefaultSkinColors {
         val isAmoledDark = base.isAmoledDark
         val neutralTop = if (isAmoledDark) base.canvas else lerp(base.canvas, base.surface, 0.35f)

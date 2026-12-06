@@ -142,5 +142,18 @@ class AmbientAppearanceTest {
         }
         (toned.surface.luminance() < toned.surfaceMuted.luminance()) shouldBe true
         (toned.surfaceMuted.luminance() < toned.surfaceElevated.luminance()) shouldBe true
+
+        val materialBase = DefaultAmoledPalette.applyTo(darkColorScheme())
+        val materialToned = AmbientColorPolicy.applyToMaterial(materialBase, palette)
+        materialToned.surfaceContainerLow shouldBe toned.surface
+        materialToned.surfaceContainer shouldBe toned.surface
+        materialToned.surfaceContainerHigh shouldBe toned.surfaceMuted
+        materialToned.surfaceContainerHighest shouldBe toned.surfaceElevated
+        materialToned.background shouldBe materialBase.background
+        materialToned.surface shouldBe materialBase.surface
+        materialToned.primary shouldBe materialBase.primary
+        materialToned.error shouldBe materialBase.error
+        materialToned.onSurface shouldBe materialBase.onSurface
+        materialToned.onSurfaceVariant shouldBe materialBase.onSurfaceVariant
     }
 }

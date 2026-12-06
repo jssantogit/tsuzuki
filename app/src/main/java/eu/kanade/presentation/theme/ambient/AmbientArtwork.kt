@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -14,8 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.theme.LocalVisualAmoled
 import eu.kanade.presentation.theme.LocalVisualPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,12 +173,30 @@ internal fun AmbientArtworkScope(contextKey: Any?, content: @Composable () -> Un
     } else {
         AmbientPalette()
     }
+    val context = LocalContext.current
+    val uiPreferences = remember(context) { context.appGraph.uiPreferences }
+    val baseScheme = MaterialTheme.colorScheme
+    val isAmoledDark = (LocalVisualAmoled.current ?: uiPreferences.themeDarkAmoled.get()) &&
+        baseScheme.surface.luminance() <= 0.5f
+    val materialScheme = remember(baseScheme, palette, isAmoledDark) {
+        if (enabled && isAmoledDark) AmbientColorPolicy.applyToMaterial(baseScheme, palette) else baseScheme
+    }
     SideEffect { if (enabled) sink?.invoke(palette) }
     CompositionLocalProvider(
         LocalAmbientArtworkState provides state,
         LocalAmbientPalette provides palette,
-        content = content,
-    )
+    ) {
+        if (enabled && isAmoledDark) {
+            MaterialTheme(
+                colorScheme = materialScheme,
+                typography = MaterialTheme.typography,
+                shapes = MaterialTheme.shapes,
+                content = content,
+            )
+        } else {
+            content()
+        }
+    }
 }
 
 /** Keep only the active semantic context per tab, including when its content leaves composition. */
