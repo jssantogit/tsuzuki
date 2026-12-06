@@ -98,11 +98,16 @@ private fun getThemeColorScheme(
     } else {
         colorSchemes.getOrDefault(appTheme, TachiyomiColorScheme)
     }
-    return colorScheme.getColorScheme(
+    val scheme = colorScheme.getColorScheme(
         isDark = isDark,
         isAmoled = isAmoled,
         overrideDarkSurfaceContainers = appTheme != AppTheme.MONET,
     )
+    return if (appTheme == AppTheme.DEFAULT && isDark && isAmoled) {
+        DefaultAmoledPalette.applyTo(scheme)
+    } else {
+        scheme
+    }
 }
 
 private val colorSchemes: Map<AppTheme, BaseColorScheme> = mapOf(

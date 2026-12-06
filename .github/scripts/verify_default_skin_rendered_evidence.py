@@ -42,6 +42,7 @@ REQUIRED_PNGS = {
     "integrations-detail.png",
     "palette-light.png",
     "palette-dark.png",
+    "palette-amoled.png",
 }
 REQUIRED_CAPTURE_STATES = {
     **{
@@ -106,6 +107,7 @@ REQUIRED_CAPTURE_STATES = {
     ),
     "palette-light.png": ("semantic-palette-roles", "light", "palette_canvas", "palette-light"),
     "palette-dark.png": ("semantic-palette-roles", "dark", "palette_canvas", "palette-dark"),
+    "palette-amoled.png": ("semantic-palette-roles", "dark", "palette_canvas", "palette-amoled"),
 }
 REQUIRED_CSVS = {
     "search-measurements.csv",
@@ -478,6 +480,8 @@ def _verify_required_probe(name: str, probes: object) -> None:
         expected = {"canvas": "fff7f7f8", "surface": "ffffffff"}
     elif name == "palette-dark.png":
         expected = {"canvas": "ff0b0c0d", "surface": "ff1c1e1f"}
+    elif name == "palette-amoled.png":
+        expected = {"canvas": "ff000000", "surface": "ff101112"}
     if not expected:
         return
     if not isinstance(probes, dict):

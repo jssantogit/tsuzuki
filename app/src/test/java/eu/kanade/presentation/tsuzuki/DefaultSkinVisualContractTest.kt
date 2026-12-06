@@ -5,6 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.theme.DefaultAmoledPalette
 import eu.kanade.presentation.tsuzuki.catalog.shouldShowCatalogTitleTextFallback
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
@@ -110,6 +111,38 @@ class DefaultSkinVisualContractTest {
             dark.primary
         defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = dark, amoled = true)
             .canvas shouldBe Color.Black
+    }
+
+    @Test
+    fun `Default AMOLED harmonizes shared and Material roles without altering other palettes`() {
+        val scheme = darkColorScheme()
+        val material = DefaultAmoledPalette.applyTo(scheme)
+        val amoled = defaultSkinPalette(isLight = false, appTheme = AppTheme.DEFAULT, scheme = material, amoled = true)
+
+        amoled shouldBe defaultSkinPalette(isLight = false).copy(
+            canvas = Color.Black,
+            surface = Color(0xFF101112),
+            surfaceMuted = Color(0xFF1C1D1F),
+            outline = Color(0xFF252628),
+            isDefaultAmoled = true,
+        )
+        material.background shouldBe amoled.canvas
+        material.surface shouldBe amoled.canvas
+        material.surfaceContainerLow shouldBe amoled.surface
+        material.surfaceContainer shouldBe amoled.surface
+        material.surfaceContainerHigh shouldBe amoled.surfaceMuted
+        material.outlineVariant shouldBe amoled.outline
+        material.onSurface shouldBe amoled.foreground
+        material.onSurfaceVariant shouldBe amoled.secondary
+        material.primary shouldBe scheme.primary
+        material.error shouldBe scheme.error
+        defaultSkinPalette(isLight = true, appTheme = AppTheme.DEFAULT, scheme = lightColorScheme(), amoled = true) shouldBe
+            defaultSkinPalette(isLight = true)
+        defaultSkinPalette(isLight = false, appTheme = AppTheme.DEFAULT, scheme = scheme) shouldBe
+            defaultSkinPalette(isLight = false)
+        val legacy = defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = scheme)
+        defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = scheme, amoled = true) shouldBe
+            legacy.copy(canvas = Color.Black)
     }
 
     @Test

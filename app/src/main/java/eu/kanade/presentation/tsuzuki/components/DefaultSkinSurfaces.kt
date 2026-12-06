@@ -1,6 +1,7 @@
 package eu.kanade.presentation.tsuzuki.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -30,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.DefaultAmoledPalette
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
@@ -114,7 +117,16 @@ internal fun DefaultSkinListSurface(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(content = content)
+        Column(
+            modifier = if (colors.isDefaultAmoled) {
+                Modifier.background(
+                    Brush.verticalGradient(listOf(DefaultAmoledPalette.SurfaceGradientStart, colors.surface)),
+                )
+            } else {
+                Modifier
+            },
+            content = content,
+        )
     }
 }
 

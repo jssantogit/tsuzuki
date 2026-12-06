@@ -68,6 +68,13 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
                     "canvas": {"x": 0, "y": 0, "color": "ff0b0c0d"},
                     "surface": {"x": 1, "y": 1, "color": "ff1c1e1f"},
                 }
+            elif name == "palette-amoled.png":
+                pixel_values[(0, 0)] = (0, 0, 0, 255)
+                pixel_values[(1, 1)] = (16, 17, 18, 255)
+                probes = {
+                    "canvas": {"x": 0, "y": 0, "color": "ff000000"},
+                    "surface": {"x": 1, "y": 1, "color": "ff101112"},
+                }
             png = valid_png(pixel_values)
             png_path = self.renders / name
             png_path.write_bytes(png)

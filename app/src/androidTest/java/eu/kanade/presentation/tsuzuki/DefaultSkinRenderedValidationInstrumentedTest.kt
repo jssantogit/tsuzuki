@@ -47,6 +47,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import cafe.adriel.voyager.navigator.Navigator
+import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.library.components.MangaGridCover
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
@@ -669,58 +670,69 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     fun defaultSkinCanvasAndGroupSurfaceRenderSemanticLightAndDarkRoles() = withHost { activity ->
         val artifactDirectory = artifactDirectory()
         val paletteMeasurements = mutableListOf<String>()
-        listOf(
-            PaletteFixture("light", false, 0xFFF7F7F8.toInt(), 0xFFFFFFFF.toInt()),
-            PaletteFixture("dark", true, 0xFF0B0C0D.toInt(), 0xFF1C1E1F.toInt()),
-        ).forEach { fixture ->
-            instrumentation.runOnMainSync {
-                activity.setValidationContent(sceneId = "palette-${fixture.name}", dark = fixture.dark) {
-                    SettingsCanvas(modifier = Modifier.testTag("palette_canvas")) {
-                        SettingsGroup(surfaceTestTag = "palette_surface") {
-                            androidx.compose.foundation.layout.Box(
-                                Modifier.fillMaxWidth().height(140.dp).testTag("palette_surface_probe"),
-                            )
+        val preferences = activity.appGraph.uiPreferences
+        val previousAmoled = preferences.themeDarkAmoled.get()
+        val previousTheme = preferences.appTheme.get()
+        try {
+            preferences.appTheme.set(AppTheme.DEFAULT)
+            listOf(
+                PaletteFixture("light", false, 0xFFF7F7F8.toInt(), 0xFFFFFFFF.toInt()),
+                PaletteFixture("dark", true, 0xFF0B0C0D.toInt(), 0xFF1C1E1F.toInt()),
+                PaletteFixture("amoled", true, 0xFF000000.toInt(), 0xFF101112.toInt(), amoled = true),
+            ).forEach { fixture ->
+                instrumentation.runOnMainSync {
+                    preferences.themeDarkAmoled.set(fixture.amoled)
+                    activity.setValidationContent(sceneId = "palette-${fixture.name}", dark = fixture.dark) {
+                        SettingsCanvas(modifier = Modifier.testTag("palette_canvas")) {
+                            SettingsGroup(surfaceTestTag = "palette_surface") {
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.fillMaxWidth().height(140.dp).testTag("palette_surface_probe"),
+                                )
+                            }
                         }
                     }
                 }
+                val nodes = awaitSemantics(activity) { it.any { node -> node.tag == "palette_surface_probe" } }
+                val canvas = nodes.singleNode("palette_canvas").bounds
+                val surface = nodes.singleNode("palette_surface").bounds
+                val screenshot = File(artifactDirectory, "palette-${fixture.name}.png")
+                val pixels = captureRenderedState(
+                    activity = activity,
+                    destination = screenshot,
+                    expectedTheme = if (fixture.dark) "dark" else "light",
+                    fixtureId = "semantic-palette-roles",
+                    expectedSceneId = "palette-${fixture.name}",
+                    targetTag = "palette_canvas",
+                    identityTags = listOf("palette_canvas", "palette_surface", "palette_surface_probe"),
+                ) { bitmap, windowOrigin, _ ->
+                    val canvasX = windowOrigin[0] + canvas.left.toInt() + 2
+                    val canvasY = windowOrigin[1] + canvas.center.y.toInt()
+                    val surfaceX = windowOrigin[0] + surface.right.toInt() - 3
+                    val surfaceY = windowOrigin[1] + surface.center.y.toInt()
+                    mapOf(
+                        "canvas" to PixelProbe(canvasX, canvasY, bitmap.getPixel(canvasX, canvasY)),
+                        "surface" to PixelProbe(surfaceX, surfaceY, bitmap.getPixel(surfaceX, surfaceY)),
+                    )
+                }
+                val canvasProbe = pixels.getValue("canvas")
+                val surfaceProbe = pixels.getValue("surface")
+                val canvasPixel = canvasProbe.color
+                val surfacePixel = surfaceProbe.color
+                paletteMeasurements += listOf(
+                    fixture.name,
+                    Integer.toHexString(canvasPixel),
+                    Integer.toHexString(surfacePixel),
+                    canvas.toCsv(),
+                    surface.toCsv(),
+                    "${canvasProbe.x};${canvasProbe.y}",
+                    "${surfaceProbe.x};${surfaceProbe.y}",
+                ).joinToString(",")
+                assertEquals("${fixture.name} canvas sample", fixture.canvasColor, canvasPixel)
+                assertEquals("${fixture.name} surface sample", fixture.surfaceColor, surfacePixel)
             }
-            val nodes = awaitSemantics(activity) { it.any { node -> node.tag == "palette_surface_probe" } }
-            val canvas = nodes.singleNode("palette_canvas").bounds
-            val surface = nodes.singleNode("palette_surface").bounds
-            val screenshot = File(artifactDirectory, "palette-${fixture.name}.png")
-            val pixels = captureRenderedState(
-                activity = activity,
-                destination = screenshot,
-                expectedTheme = fixture.name,
-                fixtureId = "semantic-palette-roles",
-                expectedSceneId = "palette-${fixture.name}",
-                targetTag = "palette_canvas",
-                identityTags = listOf("palette_canvas", "palette_surface", "palette_surface_probe"),
-            ) { bitmap, windowOrigin, _ ->
-                val canvasX = windowOrigin[0] + canvas.left.toInt() + 2
-                val canvasY = windowOrigin[1] + canvas.center.y.toInt()
-                val surfaceX = windowOrigin[0] + surface.right.toInt() - 3
-                val surfaceY = windowOrigin[1] + surface.center.y.toInt()
-                mapOf(
-                    "canvas" to PixelProbe(canvasX, canvasY, bitmap.getPixel(canvasX, canvasY)),
-                    "surface" to PixelProbe(surfaceX, surfaceY, bitmap.getPixel(surfaceX, surfaceY)),
-                )
-            }
-            val canvasProbe = pixels.getValue("canvas")
-            val surfaceProbe = pixels.getValue("surface")
-            val canvasPixel = canvasProbe.color
-            val surfacePixel = surfaceProbe.color
-            paletteMeasurements += listOf(
-                fixture.name,
-                Integer.toHexString(canvasPixel),
-                Integer.toHexString(surfacePixel),
-                canvas.toCsv(),
-                surface.toCsv(),
-                "${canvasProbe.x};${canvasProbe.y}",
-                "${surfaceProbe.x};${surfaceProbe.y}",
-            ).joinToString(",")
-            assertEquals("${fixture.name} canvas sample", fixture.canvasColor, canvasPixel)
-            assertEquals("${fixture.name} surface sample", fixture.surfaceColor, surfacePixel)
+        } finally {
+            preferences.themeDarkAmoled.set(previousAmoled)
+            preferences.appTheme.set(previousTheme)
         }
         val paletteHeader = listOf(
             "theme",
@@ -2285,6 +2297,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val dark: Boolean,
         val canvasColor: Int,
         val surfaceColor: Int,
+        val amoled: Boolean = false,
     )
 
     private data class NodeSnapshot(

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.theme.DefaultAmoledPalette
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -74,6 +75,7 @@ data class DefaultSkinColors(
     val outline: Color,
     val accent: Color,
     val onAccent: Color,
+    val isDefaultAmoled: Boolean = false,
 )
 
 @Composable
@@ -139,7 +141,15 @@ internal fun defaultSkinPalette(
             onAccent = scheme.onPrimary,
         )
     }
-    return if (!isLight && amoled) palette.copy(canvas = Color.Black) else palette
+    if (isLight || !amoled) return palette
+    if (appTheme != AppTheme.DEFAULT) return palette.copy(canvas = Color.Black)
+    return palette.copy(
+        canvas = DefaultAmoledPalette.Canvas,
+        surface = DefaultAmoledPalette.Surface,
+        surfaceMuted = DefaultAmoledPalette.SurfaceMuted,
+        outline = DefaultAmoledPalette.Outline,
+        isDefaultAmoled = true,
+    )
 }
 
 object DefaultSkinSpacing {

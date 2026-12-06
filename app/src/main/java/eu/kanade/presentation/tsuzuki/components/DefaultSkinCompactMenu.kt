@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -183,13 +184,13 @@ internal fun DefaultSkinContextMenu(
                     modifier = Modifier.widthIn(min = 144.dp, max = if (compact) 280.dp else 320.dp)
                         .width(IntrinsicSize.Max)
                         .shadow(
-                            elevation = 24.dp,
+                            elevation = if (colors.isDefaultAmoled) 12.dp else 24.dp,
                             shape = shape,
                             clip = false,
-                            ambientColor = if (dark) {
-                                Color(0xFF51505B).copy(alpha = 0.27f)
-                            } else {
-                                Color.Black.copy(alpha = 0.15f)
+                            ambientColor = when {
+                                colors.isDefaultAmoled -> Color.Transparent
+                                dark -> Color(0xFF51505B).copy(alpha = 0.27f)
+                                else -> Color.Black.copy(alpha = 0.15f)
                             },
                             spotColor = Color.Black.copy(alpha = if (dark) 0.75f else 0.25f),
                         )
@@ -199,7 +200,7 @@ internal fun DefaultSkinContextMenu(
                     contentColor = colors.foreground,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
-                    border = null,
+                    border = if (colors.isDefaultAmoled) BorderStroke(1.dp, colors.outline) else null,
                 ) {
                     CompositionLocalProvider(
                         LocalNativeCompactMenuActionsEnabled provides expanded,
