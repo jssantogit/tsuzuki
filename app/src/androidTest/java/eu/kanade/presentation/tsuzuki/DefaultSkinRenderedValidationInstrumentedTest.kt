@@ -61,8 +61,10 @@ import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.AmbientNavigationState
 import eu.kanade.presentation.theme.ambient.AmbientTabScope
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -830,59 +832,62 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val artwork = navigation.contextStore("progressive-amoled").stateFor("screen")
         check(artwork.reserve("fixture-artwork"))
         artwork.complete("fixture-artwork", listOf(Color(0xFF8C2222), Color(0xFFAA70D0)))
+
         instrumentation.runOnMainSync {
             activity.setValidationContent(sceneId = "progressive-amoled-atmosphere", dark = true) {
                 TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = true) {
                     AmbientTabScope(navigation, "progressive-amoled") {
                         AmbientArtworkScope("screen") {
                             val colors = defaultSkinColors()
-                        SideEffect {
-                            observedPalette.set(
-                                listOf(
-                                    colors.canvasGradient.first().toArgb(),
-                                    colors.canvasGradient[1].toArgb(),
-                                    colors.canvasGradient.last().toArgb(),
-                                    colors.surface.toArgb(),
-                                    colors.groupedSurfaceGradient.first().toArgb(),
-                                    colors.groupedSurfaceGradient.last().toArgb(),
-                                    colors.surfaceMuted.toArgb(),
-                                    colors.surfaceElevated.toArgb(),
-                                    MaterialTheme.colorScheme.background.toArgb(),
-                                    MaterialTheme.colorScheme.surfaceContainerLow.toArgb(),
-                                    MaterialTheme.colorScheme.surfaceContainerHigh.toArgb(),
-                                    MaterialTheme.colorScheme.surfaceContainerHighest.toArgb(),
-                                ),
-                            )
-                        }
-                        SettingsCanvas(modifier = Modifier.testTag("progressive_amoled_canvas")) {
-                            Column(Modifier.fillMaxSize()) {
-                                Box(
-                                    Modifier.weight(1f).fillMaxWidth()
-                                        .testTag("progressive_amoled_canvas_top"),
+                            SideEffect {
+                                observedPalette.set(
+                                    listOf(
+                                        colors.canvasGradient.first().toArgb(),
+                                        colors.canvasGradient[1].toArgb(),
+                                        colors.canvasGradient.last().toArgb(),
+                                        colors.surface.toArgb(),
+                                        colors.groupedSurfaceGradient.first().toArgb(),
+                                        colors.groupedSurfaceGradient.last().toArgb(),
+                                        colors.surfaceMuted.toArgb(),
+                                        colors.surfaceElevated.toArgb(),
+                                        MaterialTheme.colorScheme.background.toArgb(),
+                                        MaterialTheme.colorScheme.surfaceContainerLow.toArgb(),
+                                        MaterialTheme.colorScheme.surfaceContainerHigh.toArgb(),
+                                        MaterialTheme.colorScheme.surfaceContainerHighest.toArgb(),
+                                    ),
                                 )
-                                Box(
-                                    Modifier.weight(1f).fillMaxWidth()
-                                        .testTag("progressive_amoled_canvas_middle"),
-                                )
-                                DefaultSkinListSurface(
-                                    modifier = Modifier.fillMaxWidth().height(144.dp)
-                                        .testTag("progressive_amoled_group"),
-                                ) {
+                            }
+                            SettingsCanvas(modifier = Modifier.testTag("progressive_amoled_canvas")) {
+                                Column(Modifier.fillMaxSize()) {
                                     Box(
-                                        Modifier.fillMaxSize()
-                                            .testTag("progressive_amoled_group_content"),
+                                        Modifier.weight(1f).fillMaxWidth()
+                                            .testTag("progressive_amoled_canvas_top"),
+                                    )
+                                    Box(
+                                        Modifier.weight(1f).fillMaxWidth()
+                                            .testTag("progressive_amoled_canvas_middle"),
+                                    )
+                                    DefaultSkinListSurface(
+                                        modifier = Modifier.fillMaxWidth().height(144.dp)
+                                            .testTag("progressive_amoled_group"),
+                                    ) {
+                                        Box(
+                                            Modifier.fillMaxSize()
+                                                .testTag("progressive_amoled_group_content"),
+                                        )
+                                    }
+                                    Box(
+                                        Modifier.weight(1f).fillMaxWidth()
+                                            .testTag("progressive_amoled_canvas_bottom"),
                                     )
                                 }
-                                Box(
-                                    Modifier.weight(1f).fillMaxWidth()
-                                        .testTag("progressive_amoled_canvas_bottom"),
-                                )
                             }
                         }
                     }
                 }
             }
         }
+
         val tags = listOf(
             "progressive_amoled_canvas",
             "progressive_amoled_canvas_top",
@@ -891,14 +896,15 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             "progressive_amoled_group",
             "progressive_amoled_group_content",
         )
-        val nodes = awaitSemantics(activity) {
-            observed -> tags.all { tag -> observed.any { it.tag == tag } } &&
+        val nodes = awaitSemantics(activity) { observed ->
+            tags.all { tag -> observed.any { it.tag == tag } } &&
                 observedPalette.get().size == 12 &&
                 observedPalette.get()[0] != Color.Black.toArgb() &&
                 observedPalette.get()[1] != Color.Black.toArgb()
         }
         SystemClock.sleep(450)
         instrumentation.waitForIdleSync()
+
         val canvas = nodes.singleNode("progressive_amoled_canvas").bounds
         val top = nodes.singleNode("progressive_amoled_canvas_top").bounds
         val middle = nodes.singleNode("progressive_amoled_canvas_middle").bounds
@@ -931,8 +937,14 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val bottomPixel = pixels.getValue("canvas-bottom").color
         val groupTopPixel = pixels.getValue("group-top").color
         val groupBottomPixel = pixels.getValue("group-bottom").color
-        assertTrue("Upper atmosphere must retain the artwork's primary hue", AndroidColor.red(topPixel) > AndroidColor.blue(topPixel))
-        assertTrue("Middle atmosphere must retain the secondary hue", AndroidColor.blue(middlePixel) > AndroidColor.red(middlePixel))
+        assertTrue(
+            "Upper atmosphere must retain the artwork's primary hue",
+            AndroidColor.red(topPixel) > AndroidColor.blue(topPixel),
+        )
+        assertTrue(
+            "Middle atmosphere must retain the secondary hue",
+            AndroidColor.blue(middlePixel) > AndroidColor.red(middlePixel),
+        )
         assertTrue(
             "Atmosphere must return to absolute black at the bottom",
             maxOf(AndroidColor.red(bottomPixel), AndroidColor.green(bottomPixel), AndroidColor.blue(bottomPixel)) <= 2,
@@ -944,6 +956,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             },
         )
         assertTrue("Grouped surface gradient must remain visible", groupTopPixel != groupBottomPixel)
+
         val expected = observedPalette.get()
         assertEquals("AMOLED canvas stop must remain black", Color.Black.toArgb(), expected[2])
         assertEquals("Grouped gradient must terminate at the tonal surface", expected[3], expected[5])
@@ -951,12 +964,17 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertEquals("Material 3 background must preserve absolute black", Color.Black.toArgb(), expected[8])
         assertEquals("Material 3 low container must match the Default Skin surface", expected[3], expected[9])
         assertEquals("Material 3 high container must match the Default Skin muted surface", expected[6], expected[10])
-        assertEquals("Material 3 highest container must match the Default Skin elevated surface", expected[7], expected[11])
+        assertEquals(
+            "Material 3 highest container must match the Default Skin elevated surface",
+            expected[7],
+            expected[11],
+        )
         fun colorDistance(first: Int, second: Int): Int =
             kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
                 kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
                 kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
         assertTrue("Grouped gradient end must match the shared surface role", colorDistance(groupBottomPixel, expected[3]) <= 24)
+        assertTrue("Grouped gradient start must match its tonal role", colorDistance(groupTopPixel, expected[4]) <= 24)
         assertTrue("Canvas top must visibly carry the primary hue", colorDistance(topPixel, expected[0]) <= 32)
         assertTrue("Canvas bottom pixel must be black", colorDistance(bottomPixel, expected[2]) <= 4)
         assertTrue("Canvas bounds must contain all sampled regions", top.top >= canvas.top && bottom.bottom <= canvas.bottom)
