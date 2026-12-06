@@ -47,8 +47,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWit
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSectionsWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
-import tachiyomi.domain.tsuzuki.catalog.model.retainCorroboratedPresentationScores
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
+import tachiyomi.domain.tsuzuki.catalog.model.retainCorroboratedPresentationScores
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
