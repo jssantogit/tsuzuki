@@ -711,6 +711,55 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `fast anchored rating publishes before a slow supplemental provider fails`() = runTest {
+        val slowStarted = CompletableDeferred<Unit>()
+        val slowRelease = CompletableDeferred<Unit>()
+        val slow = object : RatingsProvider {
+            override val integrationId = IntegrationId("hikka")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+                slowStarted.complete(Unit)
+                slowRelease.await()
+                return Result.failure(IllegalStateException("fixture failure"))
+            }
+        }
+        val search = SearchIntegrations(
+            registry(
+                ratingProviders = listOf(
+                    FakeRatingsProvider("kitsu", emptyMap()),
+                    FakeRatingsProvider("mal", mapOf("m1" to ExternalRating("mal", "MAL", 8.4, 10.0))),
+                    slow,
+                ),
+            ),
+            ratingEnrichmentCache = RatingEnrichmentCache(scope = this),
+        )
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "Work",
+            score = CatalogScore("kitsu", 80.0, 100.0),
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val published = mutableListOf<CatalogItem>()
+        val operation = async {
+            search.enrichRatingsProgressively(listOf(item)) { _, updated -> published += updated }
+        }
+        slowStarted.await()
+        runCurrent()
+        operation.isCompleted shouldBe false
+        published.last().tsuzukiRating?.sourceCount shouldBe 2
+        published.last().externalIds shouldBe item.externalIds
+
+        slowRelease.complete(Unit)
+        val final = operation.await().single()
+        final.tsuzukiRating?.sourceCount shouldBe 2
+        final.scores.map(CatalogScore::provider) shouldContainExactly listOf("mal", "kitsu")
+    }
+
+    @Test
     fun `rating enrichment fills a freed item slot without waiting for a slow sibling`() = runTest {
         val slowRelease = CompletableDeferred<Unit>()
         val started = mutableListOf<String>()

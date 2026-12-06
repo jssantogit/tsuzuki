@@ -105,7 +105,8 @@ internal fun TsuzukiRatingSummary(
                         Modifier
                     },
                 )
-                .heightIn(min = if (additional.isNotEmpty()) 48.dp else if (compact) 20.dp else 28.dp),
+                .heightIn(min = if (additional.isNotEmpty()) 48.dp else if (compact) 20.dp else 28.dp)
+                .testTag("tsuzuki_rating_summary"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
         ) {
@@ -133,33 +134,33 @@ internal fun TsuzukiRatingSummary(
                 modifier = Modifier.fillMaxWidth().testTag("tsuzuki_rating_details"),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-            additional.forEach { entry ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 28.dp else 36.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-                ) {
-                    RatingProviderIcon(entry.providerId, iconSize)
-                    Text(
-                        text = integrationDisplayName(entry.providerId),
-                        modifier = Modifier.weight(1f),
-                        color = colors.secondary,
-                        style = if (compact) {
-                            MaterialTheme.typography.labelSmall
-                        } else {
-                            MaterialTheme.typography.bodyMedium
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = ratingScaleLabel(entry.providerId, entry.value, entry.maxValue),
-                        color = colors.foreground,
-                        style = textStyle,
-                        fontWeight = FontWeight.Medium,
-                    )
+                additional.forEach { entry ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 28.dp else 36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                    ) {
+                        RatingProviderIcon(entry.providerId, iconSize)
+                        Text(
+                            text = integrationDisplayName(entry.providerId),
+                            modifier = Modifier.weight(1f),
+                            color = colors.secondary,
+                            style = if (compact) {
+                                MaterialTheme.typography.labelSmall
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = ratingScaleLabel(entry.providerId, entry.value, entry.maxValue),
+                            color = colors.foreground,
+                            style = textStyle,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
-            }
             }
         }
     }

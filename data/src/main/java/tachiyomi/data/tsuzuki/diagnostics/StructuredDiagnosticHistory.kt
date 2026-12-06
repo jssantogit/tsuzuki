@@ -39,6 +39,7 @@ class StructuredDiagnosticHistory internal constructor(
     private val maxAgeMillis: Long,
     private val clockMillis: () -> Long,
     private val lockTimeoutMillis: Long = LOCK_TIMEOUT_MILLIS,
+    private val maxPendingEvents: Int = DEFAULT_QUEUE_CAPACITY,
 ) : AutoCloseable {
 
     constructor(
@@ -59,40 +60,74 @@ class StructuredDiagnosticHistory internal constructor(
     private val droppedEvents = AtomicLong(0)
     private val closed = AtomicLong(0)
     private val json = Json { explicitNulls = false }
+    private val pendingLock = Any()
+    private val pendingEvents = ArrayDeque<SanitizedStructuredDiagnosticEvent>()
+    private var drainScheduled = false
 
     init {
         require(maxBytes > 0)
         require(maxAgeMillis > 0)
+        require(maxPendingEvents > 0)
     }
 
     /** Enqueues a sanitized event. Queue saturation and storage errors never escape. */
     fun submit(event: SanitizedStructuredDiagnosticEvent) {
         if (closed.get() != 0L || !isEnabled()) return
-        try {
-            writerExecutor.execute {
-                if (!isEnabled()) {
-                    droppedEvents.set(0)
-                    return@execute
-                }
-                val dropped = droppedEvents.getAndSet(0)
-                try {
-                    val records = buildList {
-                        if (dropped > 0) add(encodeDroppedRecord(dropped, clockMillis().coerceAtLeast(0)))
-                        add(StructuredDiagnosticHistoryJson.serialize(event))
-                    }
-                    when (appendRecords(records)) {
-                        AppendResult.WRITTEN -> Unit
-                        AppendResult.DISABLED -> droppedEvents.set(0)
-                        AppendResult.FAILED -> droppedEvents.addAndGet(dropped + 1)
-                    }
-                } catch (_: RuntimeException) {
-                    droppedEvents.addAndGet(dropped + 1)
-                }
+        synchronized(pendingLock) {
+            if (closed.get() != 0L) return
+            if (pendingEvents.size >= maxPendingEvents) {
+                droppedEvents.incrementAndGet()
+                return
             }
-        } catch (_: RejectedExecutionException) {
-            droppedEvents.incrementAndGet()
+            pendingEvents.addLast(event)
+            if (drainScheduled) return
+            drainScheduled = true
+            try {
+                writerExecutor.execute(::drainPendingEvents)
+            } catch (_: RuntimeException) {
+                droppedEvents.addAndGet(pendingEvents.size.toLong())
+                pendingEvents.clear()
+                drainScheduled = false
+            }
+        }
+    }
+
+    private fun drainPendingEvents() {
+        while (true) {
+            val events = synchronized(pendingLock) {
+                if (pendingEvents.isEmpty()) {
+                    drainScheduled = false
+                    return
+                }
+                List(minOf(pendingEvents.size, MAX_BATCH_EVENTS)) { pendingEvents.removeFirst() }
+            }
+            if (!isEnabled()) {
+                droppedEvents.set(0)
+                continue
+            }
+            // Small stores retain their existing per-record rotation semantics.
+            if (maxBytes < SEGMENT_BYTES) {
+                events.forEach { writeEvents(listOf(it)) }
+            } else {
+                writeEvents(events)
+            }
+        }
+    }
+
+    private fun writeEvents(events: List<SanitizedStructuredDiagnosticEvent>) {
+        val dropped = droppedEvents.getAndSet(0)
+        try {
+            val records = buildList {
+                if (dropped > 0) add(encodeDroppedRecord(dropped, clockMillis().coerceAtLeast(0)))
+                events.forEach { add(StructuredDiagnosticHistoryJson.serialize(it)) }
+            }
+            when (appendRecords(records)) {
+                AppendResult.WRITTEN -> Unit
+                AppendResult.DISABLED -> droppedEvents.set(0)
+                AppendResult.FAILED -> droppedEvents.addAndGet(dropped + events.size)
+            }
         } catch (_: RuntimeException) {
-            droppedEvents.incrementAndGet()
+            droppedEvents.addAndGet(dropped + events.size)
         }
     }
 
@@ -407,7 +442,8 @@ class StructuredDiagnosticHistory internal constructor(
         private const val SEGMENT_BYTES = 256L * 1024
         private const val DEFAULT_MAX_BYTES = 5L * 1024 * 1024
         private const val DEFAULT_MAX_AGE_MILLIS = 3L * MILLIS_PER_DAY
-        private const val DEFAULT_QUEUE_CAPACITY = 128
+        private const val DEFAULT_QUEUE_CAPACITY = 2_048
+        private const val MAX_BATCH_EVENTS = 32
         private const val DEFAULT_FLUSH_TIMEOUT_MILLIS = 5_000L
         private const val LOCK_TIMEOUT_MILLIS = 250L
         private const val MAX_SEGMENT_FILES = 256

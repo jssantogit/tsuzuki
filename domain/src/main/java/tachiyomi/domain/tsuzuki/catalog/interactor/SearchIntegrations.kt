@@ -525,6 +525,13 @@ class SearchIntegrations(
             preparedItems.indices
                 .map { index ->
                     async {
+                        var lastPublished = preparedItems[index]
+                        suspend fun publish(updated: CatalogItem) {
+                            if (updated != lastPublished) {
+                                publishMutex.withLock { onItem(index, updated) }
+                                lastPublished = updated
+                            }
+                        }
                         val enriched = itemEnrichmentGate.withPermit {
                             enrichRatingItem(
                                 item = preparedItems[index],
@@ -534,13 +541,10 @@ class SearchIntegrations(
                                 configurationFingerprint = configurationFingerprint,
                                 semaphore = ratingLookupGate,
                                 trace = trace,
+                                onPartial = ::publish,
                             )
                         }
-                        if (enriched != preparedItems[index]) {
-                            publishMutex.withLock {
-                                onItem(index, enriched)
-                            }
-                        }
+                        publish(enriched)
                         index to enriched
                     }
                 }
@@ -583,6 +587,7 @@ class SearchIntegrations(
         configurationFingerprint: String,
         semaphore: Semaphore,
         trace: DiagnosticTrace,
+        onPartial: suspend (CatalogItem) -> Unit,
     ): CatalogItem = coroutineScope {
         // A quarantined row must not acquire new crosswalks from rating enrichment.
         if (item.hasIdentityConflict) {
@@ -671,7 +676,7 @@ class SearchIntegrations(
             return@coroutineScope identifiedItem
         }
 
-        val matches = providersNeedingRating
+        val pendingMatches = providersNeedingRating
             .map { provider ->
                 async {
                     val localMatch = localRatingMatch(
@@ -760,9 +765,36 @@ class SearchIntegrations(
                     }
                 }
             }
-            .awaitAll()
-            .filterNotNull()
+            .toMutableList()
 
+        val completedMatches = mutableMapOf<Deferred<CatalogRatingMatch?>, CatalogRatingMatch>()
+        val providerOrder = pendingMatches.toList()
+        while (pendingMatches.isNotEmpty()) {
+            val (completed, match) = awaitNext(pendingMatches)
+            pendingMatches.remove(completed)
+            if (match != null) completedMatches[completed] = match
+            // Publish only ratings whose identity is already anchored in the original row,
+            // or explicitly corroborated for rating-only use. Do not publish new crosswalks
+            // until every provider has finished and claims have been reconciled.
+            if (pendingMatches.isNotEmpty() && match != null) {
+                val partialMatches = providerOrder.mapNotNull(completedMatches::get)
+                val claims = partialMatches.filter(CatalogRatingMatch::verifiedIdentity).map {
+                    it.rating.providerId to it.externalId
+                }
+                val checked = identifiedItem.reconcileRatingIdentities(claims)
+                if (checked.hasIdentityConflict) {
+                    onPartial(checked)
+                } else {
+                    val safeMatches = partialMatches.filter {
+                        !it.verifiedIdentity ||
+                            item.externalIds[it.rating.providerId] == it.externalId ||
+                            (item.provider == it.rating.providerId && item.providerId == it.externalId)
+                    }
+                    onPartial(item.withRatingScores(mergeRatingScores(existingScores, safeMatches)))
+                }
+            }
+        }
+        val matches = providerOrder.mapNotNull(completedMatches::get)
         val verifiedClaims = matches.filter(CatalogRatingMatch::verifiedIdentity).map { match ->
             match.rating.providerId to match.externalId
         }
@@ -772,6 +804,16 @@ class SearchIntegrations(
             return@coroutineScope reconciled
         }
 
+        val scores = mergeRatingScores(existingScores, matches)
+        val enriched = reconciled.withRatingScores(scores)
+        recordCatalogRatingSummary(trace, item, enriched)
+        enriched
+    }
+
+    private fun mergeRatingScores(
+        existingScores: List<CatalogScore>,
+        matches: List<CatalogRatingMatch>,
+    ): List<CatalogScore> {
         val resolvedScores = matches.map { match ->
             CatalogScore(
                 provider = match.rating.providerId,
@@ -781,7 +823,7 @@ class SearchIntegrations(
                 identityEvidence = match.identityEvidence,
             )
         }
-        val scores = (existingScores + resolvedScores)
+        return (existingScores + resolvedScores)
             .distinctBy(CatalogScore::provider)
             .sortedWith(
                 compareBy<CatalogScore>(
@@ -793,10 +835,6 @@ class SearchIntegrations(
                     CatalogScore::provider,
                 ),
             )
-
-        val enriched = reconciled.withRatingScores(scores)
-        recordCatalogRatingSummary(trace, item, enriched)
-        enriched
     }
 
     // Retain all claims until conflict checking, rather than silently overwriting a namespace.

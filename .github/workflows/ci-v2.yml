@@ -495,8 +495,8 @@ jobs:
 
   default-skin-rendered:
     name: Default Skin rendered validation
-    # The isolated collections UI branch runs this rendered gate on every revision.
-    if: ${{ inputs.default_skin_rendered || (github.event_name == 'push' && github.ref == 'refs/heads/tsuzuki/home-collections-ui-refinement-20261204') }}
+    # Both isolated UI candidate branches require actual rendered evidence.
+    if: ${{ inputs.default_skin_rendered || (github.event_name == 'push' && (github.ref == 'refs/heads/tsuzuki/home-collections-ui-refinement-20261204' || github.ref == 'refs/heads/tsuzuki/catalog-rating-diagnostics-20261206')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:
