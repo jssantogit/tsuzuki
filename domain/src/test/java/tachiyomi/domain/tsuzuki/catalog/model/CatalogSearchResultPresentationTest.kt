@@ -188,6 +188,72 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `native detail backed search suppression exposes its representative and hidden rows`() {
+        val kitsu = naruto.copy(
+            provider = "kitsu",
+            providerId = "35",
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+        )
+        val updates = naruto.copy(
+            provider = "mangaupdates",
+            providerId = "17360452316",
+            startDate = "1999",
+            authors = emptyList(),
+        )
+        val shikimori = naruto.copy(
+            provider = "shikimori",
+            providerId = "11",
+            startDate = "1999-09-21",
+            authors = listOf("Kishimoto, Masashi"),
+        )
+        val native = updates.copy(authors = listOf("Kishimoto Masashi"))
+        val rows = listOf(kitsu, updates, shikimori)
+        val details = mapOf((updates.provider to updates.providerId) to native)
+
+        val projection = applySearchDuplicateEvidenceWithGroups(rows, details, collapse = true)
+
+        projection.items shouldBe applySearchDuplicateEvidence(rows, details, collapse = true)
+        projection.items.map { it.providerId } shouldBe listOf("35")
+        projection.groups.single().representative.providerId shouldBe "35"
+        projection.groups.single().suppressed.map { it.providerId } shouldBe listOf("17360452316", "11")
+    }
+
+    @Test
+    fun `cross section projection links corroborated suppression and preserves exact verified ratings`() {
+        val kitsu = naruto.copy(
+            provider = "kitsu",
+            providerId = "35",
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+            externalIds = mapOf("mal" to "11"),
+            score = CatalogScore("kitsu", 80.0, 100.0),
+        )
+        val mal = naruto.copy(
+            providerId = "11",
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+            score = CatalogScore("mal", 8.5, 10.0),
+        )
+        val bangumi = naruto.copy(
+            provider = "bangumi",
+            providerId = "b1",
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+            score = CatalogScore("bangumi", 8.9, 10.0),
+        )
+
+        val projection = deduplicateCatalogItemsAcrossSectionsWithGroups(
+            listOf(listOf(kitsu), listOf(mal, bangumi)),
+        )
+
+        projection.sections.flatten().single().scores.map { it.provider }.toSet() shouldBe setOf("kitsu", "mal")
+        projection.groups.single().representative.providerId shouldBe "35"
+        projection.groups.single().suppressed.map { it.providerId } shouldBe listOf("11", "b1")
+        projection.groups.single().suppressedEvidenceRetained shouldBe setOf("mal" to "11")
+    }
+
+    @Test
     fun `unrelated titles are separated while genuine aliases and partial queries stay accessible`() {
         val gaiden = sequel.copy(title = "Gaiden", titles = mapOf("en" to "Naruto Gaiden"))
         val unrelated = naruto.copy(providerId = "different", title = "A Selfish Man")

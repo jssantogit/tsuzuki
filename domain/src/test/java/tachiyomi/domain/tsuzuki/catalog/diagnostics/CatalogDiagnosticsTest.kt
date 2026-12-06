@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationGroup
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
@@ -129,6 +130,56 @@ class CatalogDiagnosticsTest {
             DiagnosticAttributeValue.Flag(true)
         suppressedEvent.attributes["dropped_rating_source_count"] shouldBe
             DiagnosticAttributeValue.Number(1L)
+    }
+
+    @Test
+    fun `verified crosswalk evidence retained in the representative is not marked dropped`() {
+        val representative = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "Naruto",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "m1"),
+            scores = listOf(
+                CatalogScore(provider = "kitsu", value = 80.0, maxValue = 100.0),
+                CatalogScore(provider = "mal", value = 8.5, maxValue = 10.0),
+            ),
+        )
+        val suppressed = CatalogItem(
+            provider = "mal",
+            providerId = "m1",
+            title = "Naruto",
+            format = CatalogItemFormat.MANGA,
+            score = CatalogScore(provider = "mal", value = 8.5, maxValue = 10.0),
+        )
+        val group = CatalogPresentationGroup(
+            representative = representative,
+            suppressed = listOf(suppressed),
+            suppressedEvidenceRetained = setOf("mal" to "m1"),
+        )
+        val projection = CatalogPresentationProjection(listOf(representative), listOf(group))
+        val recorder = RecordingRecorder(detailedCaptureActive = true)
+        val trace = DiagnosticTrace.start(
+            recorder = recorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+
+        trace.recordCatalogProjection(
+            recorder = recorder,
+            inputItems = listOf(representative, suppressed),
+            projection = projection,
+            stage = DiagnosticStage.MATCH,
+        )
+
+        val suppressedEvent = recorder.events.single {
+            it.name == DiagnosticEventName.CATALOG_PROJECTION_MEMBER &&
+                it.outcome == DiagnosticOutcome.REJECTED
+        }
+        suppressedEvent.attributes["rating_evidence_dropped"] shouldBe
+            DiagnosticAttributeValue.Flag(false)
+        suppressedEvent.attributes["dropped_rating_source_count"] shouldBe
+            DiagnosticAttributeValue.Number(0L)
     }
 
     @Test
