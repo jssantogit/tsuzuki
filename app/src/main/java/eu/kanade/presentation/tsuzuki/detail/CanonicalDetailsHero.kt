@@ -1,8 +1,6 @@
 package eu.kanade.presentation.tsuzuki.detail
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,11 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -42,8 +38,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -62,13 +56,10 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
-import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
-import eu.kanade.presentation.tsuzuki.integration.integrationDisplayName
-import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
+import eu.kanade.presentation.tsuzuki.integration.RatingSummaryEntry
+import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -205,7 +196,19 @@ internal fun CanonicalDetailsHero(
                 }
             }
             if (state.tsuzukiRating != null || state.ratings.isNotEmpty()) {
-                CompactDetailsRatings(state)
+                TsuzukiRatingSummary(
+                    tsuzukiRating = state.tsuzukiRating,
+                    providerRatings = state.ratings.map { rating ->
+                        RatingSummaryEntry(
+                            providerId = rating.providerId,
+                            value = rating.value,
+                            maxValue = rating.maxValue,
+                        )
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    centered = true,
+                    stateKey = state.title.id,
+                )
             }
             editorialStatusLabel(state.editorialStatus)?.let {
                 Text(
@@ -330,99 +333,6 @@ internal fun canonicalDetailsHeroFadeStops(background: Color): List<Pair<Float, 
     0.88f to background.copy(alpha = 0.94f),
     1f to background,
 )
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CompactDetailsRatings(state: CanonicalTitleScreenState.Loaded) {
-    val colors = defaultSkinColors()
-    val entries = buildList {
-        state.tsuzukiRating?.let { rating ->
-            if (rating.value.isFinite() && rating.maxValue.isFinite() && rating.maxValue > 0 &&
-                rating.value in 0.0..rating.maxValue
-            ) {
-                add("tsuzuki" to ratingScaleLabel("tsuzuki", rating.value, rating.maxValue))
-            }
-        }
-        state.ratings.forEach { rating ->
-            if (rating.value.isFinite() && rating.maxValue.isFinite() && rating.maxValue > 0 &&
-                rating.value in 0.0..rating.maxValue
-            ) {
-                add(rating.providerId to ratingScaleLabel(rating.providerId, rating.value, rating.maxValue))
-            }
-        }
-    }
-    if (entries.isEmpty()) return
-    val primary = entries.first()
-    val additional = entries.drop(1)
-    var expanded by rememberSaveable(state.title.id) { mutableStateOf(false) }
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(DefaultSkinShape.Pill)
-                .then(
-                    if (additional.isNotEmpty()) {
-                        Modifier.clickable(role = Role.Button) { expanded = !expanded }
-                    } else {
-                        Modifier
-                    },
-                )
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            DetailsRatingBrand(primary.first)
-            Text(primary.second, color = colors.foreground, fontWeight = FontWeight.Bold)
-            if (additional.isNotEmpty()) {
-                Text(
-                    text = "+${additional.size}",
-                    modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-        if (expanded && additional.isNotEmpty()) {
-            DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-                    additional.forEachIndexed { index, (provider, score) ->
-                        if (index > 0) HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            DetailsRatingBrand(provider)
-                            Text(
-                                integrationDisplayName(provider),
-                                modifier = Modifier.weight(1f),
-                                color = colors.secondary,
-                            )
-                            Text(score, color = colors.foreground, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailsRatingBrand(provider: String) {
-    if (provider == "tsuzuki") {
-        Image(
-            painterResource(R.drawable.tsuzuki_rating),
-            stringResource(MR.strings.tsuzuki_details_tsuzuki_rating),
-            Modifier.size(20.dp),
-        )
-    } else {
-        IntegrationBrandIcon(providerId = provider, size = 20.dp)
-    }
-}
 
 @Composable
 internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
