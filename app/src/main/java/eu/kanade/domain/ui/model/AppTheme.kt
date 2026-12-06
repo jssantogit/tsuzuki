@@ -7,7 +7,7 @@ enum class AppTheme(val titleRes: StringResource?) {
     DEFAULT(MR.strings.tsuzuki_visual_preset_name),
     PROGRESSIVE_BLUR(MR.strings.tsuzuki_preset_progressive_blur_name),
 
-    // Retired identifiers are kept temporarily for source/backup compatibility only.
+    // Retired identifiers remain readable for preference/backup migration; never expose them in the UI.
     MONET(null),
     CATPPUCCIN(null),
     GREEN_APPLE(null),
