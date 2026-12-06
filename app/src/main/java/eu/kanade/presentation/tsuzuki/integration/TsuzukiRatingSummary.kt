@@ -158,7 +158,11 @@ internal fun TsuzukiRatingSummary(
                                 text = integrationDisplayName(entry.providerId),
                                 modifier = Modifier.weight(1f),
                                 color = colors.secondary,
-                                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                                style = if (compact) {
+                                    MaterialTheme.typography.labelSmall
+                                } else {
+                                    MaterialTheme.typography.bodyMedium
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
