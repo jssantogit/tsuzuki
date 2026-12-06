@@ -30,7 +30,10 @@ jobs:
           git add \
             domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/diagnostics/CatalogDiagnostics.kt \
             domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/SearchIntegrations.kt \
-            domain/src/test/java/tachiyomi/domain/tsuzuki/catalog/diagnostics/CatalogDiagnosticsTest.kt
+            domain/src/test/java/tachiyomi/domain/tsuzuki/catalog/diagnostics/CatalogDiagnosticsTest.kt \
+            app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/catalog/CatalogScreenModel.kt \
+            app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/search/TsuzukiSearchScreenModel.kt \
+            app/src/test/java/eu/kanade/tachiyomi/ui/tsuzuki/search/TsuzukiSearchScreenModelTest.kt
           if git diff --cached --quiet; then
             echo "No formatting changes."
             exit 0
