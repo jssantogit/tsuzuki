@@ -143,7 +143,10 @@ internal fun CanonicalDetailsHero(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        *canonicalDetailsHeroFadeStops(background, skinColors.isDefaultAmoled).toTypedArray(),
+                                        *canonicalDetailsHeroFadeStops(
+                                            background,
+                                            skinColors.isDefaultAmoled,
+                                        ).toTypedArray(),
                                     ),
                                 )
                                 .testTag("canonical_details_hero_fade"),
