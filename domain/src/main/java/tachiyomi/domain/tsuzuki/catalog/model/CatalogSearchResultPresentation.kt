@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.catalog.model
 
 import java.text.Normalizer
 import java.util.Locale
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 
 private val SEARCH_TITLE_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
 
@@ -614,4 +615,53 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
         items = items.filterIndexed { index, _ -> index !in suppressed },
         groups = groups,
     )
+}
+
+/**
+ * Recover only native scores from directly corroborated hidden rows for presentation.
+ * Never infer identity mappings, copy another provider's borrowed score, or trust a title-only group.
+ * A second compatible candidate from the same provider makes the association ambiguous.
+ * The caller must recompute the aggregate using the active rating providers.
+ */
+fun retainCorroboratedPresentationScores(
+    projection: CatalogPresentationProjection,
+    inputItems: List<CatalogItem>,
+): List<CatalogItem> {
+    if (projection.groups.isEmpty()) return projection.items
+    val groupsByRepresentative = projection.groups.groupBy {
+        it.representative.provider to it.representative.providerId
+    }
+    val candidatesByProvider = inputItems.groupBy(CatalogItem::provider)
+    return projection.items.map { representative ->
+        val groups = groupsByRepresentative[representative.provider to representative.providerId]
+            ?: return@map representative
+        if (representative.hasIdentityConflict) return@map representative
+        val existing = representative.scores.ifEmpty { listOfNotNull(representative.score) }
+        val recovered = groups.flatMap(CatalogPresentationGroup::suppressed)
+            .groupBy(CatalogItem::provider)
+            .mapNotNull { (provider, hidden) ->
+                if (existing.any { it.provider == provider }) return@mapNotNull null
+                val candidate = hidden.distinctBy(CatalogItem::providerId).singleOrNull()
+                    ?: return@mapNotNull null
+                if (!corroboratesSearchDuplicate(representative, candidate)) return@mapNotNull null
+                val ambiguous = candidatesByProvider[provider].orEmpty().any { other ->
+                    other.providerId != candidate.providerId &&
+                        sharesSearchName(representative, other) &&
+                        !contradictsSearchDuplicate(representative, other)
+                }
+                if (ambiguous) return@mapNotNull null
+                val nativeScore = candidate.scores.ifEmpty { listOfNotNull(candidate.score) }
+                    .singleOrNull {
+                        it.provider == provider && it.identityEvidence == RatingIdentityEvidence.VERIFIED
+                    }
+                    ?: return@mapNotNull null
+                nativeScore.copy(identityEvidence = RatingIdentityEvidence.CORROBORATED_RATING_ONLY)
+            }
+        if (recovered.isEmpty()) {
+            representative
+        } else {
+            val scores = existing + recovered
+            representative.copy(score = scores.firstOrNull(), scores = scores, tsuzukiRating = null)
+        }
+    }
 }
