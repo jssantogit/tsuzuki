@@ -60,6 +60,7 @@ import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
 import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
@@ -829,6 +830,13 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         instrumentation.runOnMainSync {
             activity.setValidationContent(sceneId = "progressive-amoled-atmosphere", dark = true) {
                 TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = true) {
+                    val materialBase = MaterialTheme.colorScheme
+                    val materialToned = AmbientColorPolicy.applyToMaterial(materialBase, ambient)
+                    MaterialTheme(
+                        colorScheme = materialToned,
+                        typography = MaterialTheme.typography,
+                        shapes = MaterialTheme.shapes,
+                    ) {
                     CompositionLocalProvider(LocalAmbientPalette provides ambient) {
                         val colors = defaultSkinColors()
                         SideEffect {
@@ -840,6 +848,12 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                                     colors.surface.toArgb(),
                                     colors.groupedSurfaceGradient.first().toArgb(),
                                     colors.groupedSurfaceGradient.last().toArgb(),
+                                    colors.surfaceMuted.toArgb(),
+                                    colors.surfaceElevated.toArgb(),
+                                    MaterialTheme.colorScheme.background.toArgb(),
+                                    MaterialTheme.colorScheme.surfaceContainerLow.toArgb(),
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.toArgb(),
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.toArgb(),
                                 ),
                             )
                         }
@@ -868,6 +882,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -930,6 +945,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertEquals("AMOLED canvas stop must remain black", Color.Black.toArgb(), expected[2])
         assertEquals("Grouped gradient must terminate at the tonal surface", expected[3], expected[5])
         assertTrue("Grouped gradient start must be harmonized with the artwork", expected[4] != 0xFF191A1C.toInt())
+        assertEquals("Material 3 background must preserve absolute black", Color.Black.toArgb(), expected[6])
+        assertEquals("Material 3 low container must match the Default Skin surface", expected[3], expected[7])
+        assertEquals("Material 3 high container must match the Default Skin muted surface", observedPalette.get()[6], expected[8])
+        assertEquals("Material 3 highest container must match the Default Skin elevated surface", observedPalette.get()[7], expected[9])
         fun colorDistance(first: Int, second: Int): Int =
             kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
                 kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +

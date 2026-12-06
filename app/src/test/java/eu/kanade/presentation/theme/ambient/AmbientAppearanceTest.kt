@@ -144,6 +144,8 @@ class AmbientAppearanceTest {
         (toned.surfaceMuted.luminance() < toned.surfaceElevated.luminance()) shouldBe true
 
         val materialBase = DefaultAmoledPalette.applyTo(darkColorScheme())
+        val materialNeutral = AmbientColorPolicy.applyToMaterial(materialBase, AmbientPalette())
+        materialNeutral shouldBe materialBase
         val materialToned = AmbientColorPolicy.applyToMaterial(materialBase, palette)
         materialToned.surfaceContainerLow shouldBe toned.surface
         materialToned.surfaceContainer shouldBe toned.surface
