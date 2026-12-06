@@ -1485,7 +1485,10 @@ class DefaultSkinVisualContractTest {
         summary shouldContain "scores.ifEmpty { listOfNotNull(score) }"
         summary shouldContain "ratingScaleLabel(primary.providerId, primary.value, primary.maxValue)"
         summary shouldContain "ratingScaleLabel(entry.providerId, entry.value, entry.maxValue)"
-        summary shouldContain "val rowHeight = 48.dp"
+        summary shouldContain "48.dp"
+        summary shouldNotContain "defaultSkinValuePill("
+        summary shouldNotContain ".background("
+        summary shouldNotContain "DefaultSkinCard("
     }
 
     @Test

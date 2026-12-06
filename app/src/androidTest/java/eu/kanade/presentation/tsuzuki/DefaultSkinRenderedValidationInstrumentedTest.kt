@@ -258,7 +258,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     nodes.any { "8.4/10" in it.text } && nodes.any { "80%" in it.text }
             }
             val panel = expanded.singleNode("tsuzuki_rating_details")
-            assertTrue("Expanded compact ratings must occupy less than 72 dp", panel.layoutBounds.height / density < 72f)
+            assertTrue(
+                "Expanded compact ratings must occupy less than 72 dp",
+                panel.layoutBounds.height / density < 72f,
+            )
             assertEquals("Rating expansion must not open the work", 0, workClicks.get())
             tapAggregate()
             awaitSemantics(activity) { nodes ->

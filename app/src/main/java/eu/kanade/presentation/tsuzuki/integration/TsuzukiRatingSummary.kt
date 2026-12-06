@@ -105,7 +105,15 @@ internal fun TsuzukiRatingSummary(
                         Modifier
                     },
                 )
-                .heightIn(min = if (additional.isNotEmpty()) 48.dp else if (compact) 20.dp else 28.dp)
+                .heightIn(
+                    min = if (additional.isNotEmpty()) {
+                        48.dp
+                    } else if (compact) {
+                        20.dp
+                    } else {
+                        28.dp
+                    },
+                )
                 .testTag("tsuzuki_rating_summary"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),

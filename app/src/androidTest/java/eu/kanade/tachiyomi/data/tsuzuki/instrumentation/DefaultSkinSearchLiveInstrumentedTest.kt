@@ -25,6 +25,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.secondaryUnrelatedSearchResults
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -84,7 +85,7 @@ class DefaultSkinSearchLiveInstrumentedTest {
                     override fun ratingsProviders(): List<RatingsProvider> = emptyList()
                     override fun trackingProviders(): List<TrackingProvider> = emptyList()
                 }
-                val search = SearchIntegrations(registry)
+                val search = SearchIntegrations(registry, NoOpStructuredDiagnosticRecorder)
                 val base = withTimeout(45_000L) {
                     search.executeBaseProgressively(CatalogQuery(query = query)) {}
                 }
