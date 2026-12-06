@@ -53,6 +53,7 @@ import eu.kanade.presentation.more.settings.screen.IntegrationToggleRow
 import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsHero
@@ -73,8 +74,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.interactor.ComputeTsuzukiRating
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.i18n.MR
@@ -189,6 +193,67 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
         } finally {
             instrumentation.runOnMainSync { preference.set(previous) }
+        }
+    }
+
+    @Test
+    fun searchAndCatalogCardsRenderAndExpandTheSameAggregate() = withHost { activity ->
+        val item = CatalogItem(
+            provider = "mal",
+            providerId = "rating-fixture",
+            title = "Rating fixture",
+            scores = listOf(
+                CatalogScore(provider = "mal", value = 8.4, maxValue = 10.0),
+                CatalogScore(provider = "kitsu", value = 80.0, maxValue = 100.0),
+            ),
+            tsuzukiRating = requireNotNull(
+                ComputeTsuzukiRating(
+                    listOf(
+                        TsuzukiRatingSource("mal", value = 8.4, maxValue = 10.0),
+                        TsuzukiRatingSource("kitsu", value = 80.0, maxValue = 100.0),
+                    ),
+                ),
+            ),
+        )
+        val workClicks = AtomicInteger()
+        val device = UiDevice.getInstance(instrumentation)
+        for (catalog in listOf(false, true)) {
+            instrumentation.runOnMainSync {
+                activity.setValidationContent(sceneId = if (catalog) "rating-catalog" else "rating-search") {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (catalog) {
+                            CatalogItemCard(item = item, onClick = { workClicks.incrementAndGet() })
+                        } else {
+                            SearchCompactCard(item = item, onClick = { workClicks.incrementAndGet() })
+                        }
+                    }
+                }
+            }
+            val collapsed = awaitSemantics(activity) { nodes ->
+                nodes.any { "8.2/10" in it.text } && nodes.any { "+2" in it.text } &&
+                    nodes.none { it.tag == "tsuzuki_rating_details" }
+            }
+            val aggregate = collapsed.first { "8.2/10" in it.text }
+            val location = screenLocation(activity)
+            fun tapAggregate() {
+                assertTrue(
+                    device.click(
+                        location[0] + aggregate.bounds.center.x.toInt(),
+                        location[1] + aggregate.bounds.center.y.toInt(),
+                    ),
+                )
+            }
+            tapAggregate()
+            awaitSemantics(activity) { nodes ->
+                nodes.any { it.tag == "tsuzuki_rating_details" } &&
+                    nodes.any { "8.4/10" in it.text } && nodes.any { "80%" in it.text }
+            }
+            assertEquals("Rating expansion must not open the work", 0, workClicks.get())
+            tapAggregate()
+            awaitSemantics(activity) { nodes ->
+                nodes.none { it.tag == "tsuzuki_rating_details" } && nodes.any { "8.2/10" in it.text }
+            }
+            assertEquals("Rating collapse must not open the work", 0, workClicks.get())
         }
     }
 
