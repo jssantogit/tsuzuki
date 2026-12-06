@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
+import eu.kanade.presentation.tsuzuki.integration.ratingSummaryEntries
 import eu.kanade.tachiyomi.ui.tsuzuki.catalog.LibraryActionState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.BookmarkAdd
@@ -91,14 +93,12 @@ fun CatalogItemDetailSheet(
                         )
                     }
 
-                    item.score?.let { score ->
-                        Text(
-                            text = "Score: ${score.value.toInt()}% (${score.provider})",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    TsuzukiRatingSummary(
+                        tsuzukiRating = item.tsuzukiRating,
+                        providerRatings = item.ratingSummaryEntries(),
+                        modifier = Modifier.padding(top = 6.dp),
+                        stateKey = "catalog-sheet:${item.provider}:${item.providerId}",
+                    )
 
                     if (item.chapterCount != null) {
                         Text(
