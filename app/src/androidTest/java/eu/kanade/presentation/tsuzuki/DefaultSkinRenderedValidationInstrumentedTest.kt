@@ -898,7 +898,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         )
         val nodes = awaitSemantics(activity) { observed ->
             tags.all { tag -> observed.any { it.tag == tag } } &&
-                observedPalette.get().size == 12 &&
+                observedPalette.get().size == 13 &&
                 observedPalette.get()[0] != Color.Black.toArgb() &&
                 observedPalette.get()[1] != Color.Black.toArgb()
         }
@@ -961,13 +961,14 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertEquals("AMOLED canvas stop must remain black", Color.Black.toArgb(), expected[2])
         assertEquals("Grouped gradient must terminate at the tonal surface", expected[3], expected[5])
         assertTrue("Grouped gradient start must be harmonized with the artwork", expected[4] != 0xFF191A1C.toInt())
-        assertEquals("Material 3 background must preserve absolute black", Color.Black.toArgb(), expected[8])
-        assertEquals("Material 3 low container must match the Default Skin surface", expected[3], expected[9])
-        assertEquals("Material 3 high container must match the Default Skin muted surface", expected[6], expected[10])
+        assertEquals("AMOLED overlay must use the elevated surface role", expected[7], expected[8])
+        assertEquals("Material 3 background must preserve absolute black", Color.Black.toArgb(), expected[9])
+        assertEquals("Material 3 low container must match the Default Skin surface", expected[3], expected[10])
+        assertEquals("Material 3 high container must match the Default Skin muted surface", expected[6], expected[11])
         assertEquals(
             "Material 3 highest container must match the Default Skin elevated surface",
             expected[7],
-            expected[11],
+            expected[12],
         )
         fun colorDistance(first: Int, second: Int): Int =
             kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +

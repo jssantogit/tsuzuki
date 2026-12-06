@@ -1796,6 +1796,7 @@ class DefaultSkinVisualContractTest {
         val menus = readSource("components/DefaultSkinCompactMenu.kt")
         val menu = sourceBlockStartingAt(menus, "internal fun DefaultSkinContextMenu(")
         val menuItem = sourceBlockStartingAt(menus, "internal fun DefaultSkinContextMenuRow(")
+        val heldMenu = readSource("components/DefaultSkinHeldContextMenu.kt")
         header shouldContain ".heightIn(min = 48.dp)"
         header shouldContain "fontSize = 22.sp, lineHeight = 28.sp"
         header shouldContain "centeredHeaderTitleWidth(width, side)"
@@ -1809,6 +1810,7 @@ class DefaultSkinVisualContractTest {
         menu shouldContain "onDismissRequest()"
         menu shouldContain "content = content"
         menu shouldContain "colors.surfaceOverlay.copy(alpha = 1f)"
+        heldMenu shouldContain "val plate = colors.surfaceOverlay.copy(alpha = 1f)"
         menu shouldContain "border = if (colors.isAmoledDark) BorderStroke(1.dp, colors.outline) else null"
         menu shouldContain "AnimatedVisibility("
         menuItem shouldContain "gate?.consumeOnce()"
