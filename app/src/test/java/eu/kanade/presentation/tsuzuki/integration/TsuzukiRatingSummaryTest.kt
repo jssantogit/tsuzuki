@@ -8,6 +8,13 @@ import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 class TsuzukiRatingSummaryTest {
 
     @Test
+    fun `shared summary uses consistent labels for aggregate and native provider scales`() {
+        ratingScaleLabel("tsuzuki", 8.463000000000001, 10.0) shouldBe "8.46/10"
+        ratingScaleLabel("kitsu", 84.76999999999998, 100.0) shouldBe "84.77%"
+        ratingScaleLabel("mal", 8.0, 10.0) shouldBe "8/10"
+    }
+
+    @Test
     fun `aggregate is primary and duplicate provider ratings are shown only once`() {
         buildRatingSummaryEntries(
             tsuzukiRating = TsuzukiRating(
