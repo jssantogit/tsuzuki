@@ -38,12 +38,13 @@ import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
-import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
+import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSectionsWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
@@ -248,11 +249,19 @@ class TsuzukiSearchScreenModel(
                                 candidates.toList()
                             }
                             val projected = if (details.details.isEmpty() && details.creatorAliases.isEmpty()) {
-                                rows
+                                CatalogPresentationProjection(rows, emptyList())
                             } else {
-                                searchIntegrations.projectSearchResults(rows, details)
+                                searchIntegrations.projectSearchResultsWithGroups(rows, details)
                             }
-                            publishResults(projected)
+                            if (details.details.isNotEmpty() || details.creatorAliases.isNotEmpty()) {
+                                trace.recordCatalogProjection(
+                                    recorder = diagnosticRecorder,
+                                    inputItems = rows,
+                                    projection = projected,
+                                    stage = DiagnosticStage.MATCH,
+                                )
+                            }
+                            publishResults(projected.items)
                         }
                         publish()
                         // Native identity changes must be reflected immediately. Rating-only
@@ -451,8 +460,21 @@ class TsuzukiSearchScreenModel(
                     val harmonized = harmonizeCatalogTitlesAcrossSections(
                         ordered.map(DiscoverBlock::items),
                     )
-                    val verifiedSections = deduplicateCatalogItemsAcrossSections(harmonized)
+                    val verifiedProjection = deduplicateCatalogItemsAcrossSectionsWithGroups(harmonized)
+                    val verifiedSections = verifiedProjection.sections
                     val preProjectionItems = verifiedSections.flatten()
+                    val refreshedGroups = verifiedProjection.groups.map { group ->
+                        val representative = preProjectionItems.firstOrNull {
+                            it.provider == group.representative.provider && it.providerId == group.representative.providerId
+                        } ?: group.representative
+                        group.copy(representative = representative)
+                    }
+                    trace.recordCatalogProjection(
+                        recorder = diagnosticRecorder,
+                        inputItems = harmonized.flatten(),
+                        projection = CatalogPresentationProjection(preProjectionItems, refreshedGroups),
+                        stage = DiagnosticStage.MATCH,
+                    )
                     val projection = collapseFastCatalogPresentationWithGroups(preProjectionItems)
                     trace.recordCatalogProjection(
                         recorder = diagnosticRecorder,

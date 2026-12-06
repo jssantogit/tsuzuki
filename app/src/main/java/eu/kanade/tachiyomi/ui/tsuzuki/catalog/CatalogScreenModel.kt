@@ -31,9 +31,10 @@ import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.GetDiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchCatalog
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.DiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
-import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
+import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSectionsWithGroups
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -600,13 +601,26 @@ class CatalogScreenModel(
         feed: DiscoverFeed,
         trace: DiagnosticTrace,
     ): DiscoverFeed {
-        val sections = deduplicateCatalogItemsAcrossSections(
-            listOf(
-                feed.trending.getOrNull()?.items.orEmpty(),
-                feed.popular.getOrNull()?.items.orEmpty(),
-            ),
-        ).map(getDiscoverFeed::refreshProjectedRatings)
+        val sourceSections = listOf(
+            feed.trending.getOrNull()?.items.orEmpty(),
+            feed.popular.getOrNull()?.items.orEmpty(),
+        )
+        val sourceItems = sourceSections.flatten()
+        val sectionProjection = deduplicateCatalogItemsAcrossSectionsWithGroups(sourceSections)
+        val sections = sectionProjection.sections.map(getDiscoverFeed::refreshProjectedRatings)
         val preProjectionItems = sections.flatten()
+        val refreshedGroups = sectionProjection.groups.map { group ->
+            val representative = preProjectionItems.firstOrNull {
+                it.provider == group.representative.provider && it.providerId == group.representative.providerId
+            } ?: group.representative
+            group.copy(representative = representative)
+        }
+        trace.recordCatalogProjection(
+            recorder = diagnosticRecorder,
+            inputItems = sourceItems,
+            projection = CatalogPresentationProjection(preProjectionItems, refreshedGroups),
+            stage = DiagnosticStage.MATCH,
+        )
         val projection = collapseFastCatalogPresentationWithGroups(preProjectionItems)
         trace.recordCatalogProjection(
             recorder = diagnosticRecorder,
