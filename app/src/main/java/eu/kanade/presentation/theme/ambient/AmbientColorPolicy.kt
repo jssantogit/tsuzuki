@@ -21,7 +21,7 @@ internal data class AmbientPalette(
 /** Only paint roles may vary. Text, accents, geometry, and interaction remain shared. */
 internal object AmbientColorPolicy {
     /** Keep Material 3 containers on the exact same toned roles as the Default Skin surfaces. */
-    fun applyToMaterial(base: ColorScheme, palette: AmbientPalette): ColorScheme {
+    fun applyToAmoledMaterial(base: ColorScheme, palette: AmbientPalette): ColorScheme {
         val surface = tone(base.surfaceContainerLow, palette.primary, 0.06f, base.onSurfaceVariant)
         val muted = tone(base.surfaceContainerHigh, palette.secondary, 0.045f, base.onSurfaceVariant)
         val elevated = tone(base.surfaceContainerHighest, palette.primary, 0.035f, base.onSurfaceVariant)

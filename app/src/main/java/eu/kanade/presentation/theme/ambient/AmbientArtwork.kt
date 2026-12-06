@@ -179,7 +179,7 @@ internal fun AmbientArtworkScope(contextKey: Any?, content: @Composable () -> Un
     val isAmoledDark = (LocalVisualAmoled.current ?: uiPreferences.themeDarkAmoled.get()) &&
         baseScheme.surface.luminance() <= 0.5f
     val materialScheme = remember(baseScheme, palette, isAmoledDark) {
-        if (enabled && isAmoledDark) AmbientColorPolicy.applyToMaterial(baseScheme, palette) else baseScheme
+        if (enabled && isAmoledDark) AmbientColorPolicy.applyToAmoledMaterial(baseScheme, palette) else baseScheme
     }
     SideEffect { if (enabled) sink?.invoke(palette) }
     CompositionLocalProvider(
