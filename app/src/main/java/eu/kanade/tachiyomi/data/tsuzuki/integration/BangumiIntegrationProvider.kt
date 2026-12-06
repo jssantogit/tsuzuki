@@ -221,7 +221,8 @@ class BangumiIntegrationProvider private constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (error is IOException || error is HttpException && (error.code == 429 || error.code in 500..599)) {
+                val transientHttpFailure = error is HttpException && (error.code == 429 || error.code in 500..599)
+                if (error is IOException || transientHttpFailure) {
                     catalogRetryAfterMillis = monotonicMillis() + CATALOG_COOLDOWN_MILLIS
                 }
                 throw error
