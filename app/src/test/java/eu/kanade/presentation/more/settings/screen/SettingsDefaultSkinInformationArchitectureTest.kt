@@ -188,7 +188,7 @@ class SettingsDefaultSkinInformationArchitectureTest {
         preferenceScreen shouldContain "SettingsCanvas("
         preferenceScreen shouldContain "SettingsGroup("
 
-        presentation shouldContain ".background(color = colors.canvas)"
+        presentation shouldContain ".defaultSkinCanvas(colors)"
         presentation shouldContain ".windowInsetsPadding(WindowInsets.systemBars)"
         cardSurface shouldContain "color = if (selected) colors.surfaceMuted else colors.surface"
         cardSurface shouldContain "shape = DefaultSkinShape.Card"

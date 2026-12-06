@@ -59,7 +59,11 @@ import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.theme.ambient.AmbientPalette
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsHero
@@ -664,6 +668,63 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 )
             },
         )
+    }
+
+    @Test
+    fun ownedPresetsShareIdenticalRenderedGeometryAndActions() = withHost { activity ->
+        val tags = listOf("parity_canvas", "parity_surface", "parity_primary", "parity_secondary")
+        val clicks = AtomicInteger(0)
+        val device = UiDevice.getInstance(instrumentation)
+        for (dark in listOf(false, true)) {
+            for (amoled in listOf(false, true)) {
+                var baseline: List<NodeSnapshot>? = null
+                for (preset in listOf(AppTheme.DEFAULT, AppTheme.PROGRESSIVE_BLUR)) {
+                    val scene = "preset-parity-$dark-$amoled-${preset.name}"
+                    instrumentation.runOnMainSync {
+                        activity.setValidationContent(sceneId = scene, dark = dark) {
+                            TachiyomiTheme(appTheme = preset, amoled = amoled) {
+                                CompositionLocalProvider(
+                                    LocalAmbientPalette provides AmbientPalette(Color.Red, Color.Blue),
+                                ) {
+                                    SettingsCanvas(modifier = Modifier.testTag("parity_canvas")) {
+                                        SettingsGroup(surfaceTestTag = "parity_surface") {
+                                            DefaultSkinPrimaryButton(
+                                                text = "Primary",
+                                                onClick = { clicks.incrementAndGet() },
+                                                modifier = Modifier.fillMaxWidth().testTag("parity_primary"),
+                                            )
+                                            DefaultSkinSecondaryButton(
+                                                text = "Secondary",
+                                                onClick = { clicks.incrementAndGet() },
+                                                modifier = Modifier.fillMaxWidth().testTag("parity_secondary"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val nodes = awaitSemantics(activity) { observed ->
+                        tags.all { tag -> observed.any { it.tag == tag } }
+                    }
+                    val measurements = tags.map { nodes.singleNode(it) }
+                    baseline?.let { expected ->
+                        assertEquals("Preset must not change shared geometry or semantics", expected, measurements)
+                    } ?: run { baseline = measurements }
+                    val before = clicks.get()
+                    val location = screenLocation(activity)
+                    val button = measurements.first { it.tag == "parity_primary" }
+                    assertTrue(
+                        device.click(
+                            location[0] + button.bounds.center.x.toInt(),
+                            location[1] + button.bounds.center.y.toInt(),
+                        ),
+                    )
+                    instrumentation.waitForIdleSync()
+                    assertEquals("Primary action must execute exactly once", before + 1, clicks.get())
+                }
+            }
+        }
     }
 
     @Test

@@ -196,7 +196,7 @@ class DefaultSkinPreferenceControlsContractTest {
         val source = readSource("widget/AppThemePreferenceWidget.kt")
 
         source shouldContain "TachiyomiTheme("
-        source shouldContain ".background(MaterialTheme.colorScheme.background)"
+        source shouldContain ".ambientPresetPreview(MaterialTheme.colorScheme.background)"
         source shouldContain "MaterialTheme.colorScheme.primary"
         source shouldContain "MaterialTheme.colorScheme.tertiary"
     }
