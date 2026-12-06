@@ -1,0 +1,39 @@
+name: Temporary App Spotless Apply
+
+on:
+  push:
+    branches:
+      - format/app-spotless-apply-20261206
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: contains(github.event.head_commit.message, '[spotless-apply]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply App Spotless
+        run: ./gradlew :app:spotlessApply
+      - name: Commit formatted App Kotlin files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/catalog/CatalogScreenModel.kt \
+            app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/search/TsuzukiSearchScreenModel.kt \
+            app/src/test/java/eu/kanade/tachiyomi/ui/tsuzuki/search/TsuzukiSearchScreenModelTest.kt
+          if git diff --cached --quiet; then
+            echo "No formatting changes."
+            exit 0
+          fi
+          git commit -m "style: format app diagnostic instrumentation"
+          git push origin HEAD:${{ github.ref_name }}
