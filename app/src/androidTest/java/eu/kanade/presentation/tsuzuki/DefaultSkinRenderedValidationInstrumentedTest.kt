@@ -683,11 +683,21 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 instrumentation.runOnMainSync {
                     preferences.themeDarkAmoled.set(fixture.amoled)
                     activity.setValidationContent(sceneId = "palette-${fixture.name}", dark = fixture.dark) {
-                        SettingsCanvas(modifier = Modifier.testTag("palette_canvas")) {
-                            SettingsGroup(surfaceTestTag = "palette_surface") {
-                                androidx.compose.foundation.layout.Box(
-                                    Modifier.fillMaxWidth().height(140.dp).testTag("palette_surface_probe"),
-                                )
+                        TachiyomiTheme(appTheme = AppTheme.DEFAULT, amoled = fixture.amoled) {
+                            val material = MaterialTheme.colorScheme
+                            val skin = defaultSkinColors()
+                            SideEffect {
+                                if (fixture.amoled) {
+                                    assertEquals(skin.canvas, material.background)
+                                    assertEquals(skin.surface, material.surfaceContainer)
+                                    assertEquals(skin.surfaceMuted, material.surfaceContainerHigh)
+                                    assertEquals(skin.foreground, material.onSurface)
+                                }
+                            }
+                            SettingsCanvas(modifier = Modifier.testTag("palette_canvas")) {
+                                SettingsGroup(surfaceTestTag = "palette_surface") {
+                                    Box(Modifier.fillMaxWidth().height(140.dp).testTag("palette_surface_probe"))
+                                }
                             }
                         }
                     }

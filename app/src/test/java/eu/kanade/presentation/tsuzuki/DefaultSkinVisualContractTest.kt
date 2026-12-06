@@ -142,8 +142,12 @@ class DefaultSkinVisualContractTest {
             (contrast >= 4.5f) shouldBe true
         }
         ((amoled.accent.luminance() + 0.05f) / (amoled.onAccent.luminance() + 0.05f) >= 4.5f) shouldBe true
-        defaultSkinPalette(isLight = true, appTheme = AppTheme.DEFAULT, scheme = lightColorScheme(), amoled = true) shouldBe
-            defaultSkinPalette(isLight = true)
+        defaultSkinPalette(
+            isLight = true,
+            appTheme = AppTheme.DEFAULT,
+            scheme = lightColorScheme(),
+            amoled = true,
+        ) shouldBe defaultSkinPalette(isLight = true)
         defaultSkinPalette(isLight = false, appTheme = AppTheme.DEFAULT, scheme = scheme) shouldBe
             defaultSkinPalette(isLight = false)
         val legacy = defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = scheme)
