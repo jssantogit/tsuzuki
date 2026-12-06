@@ -8,6 +8,7 @@ interface ThemingDelegate {
     fun applyAppTheme(activity: Activity)
 
     companion object {
+        /** Android resources stay preset-agnostic; AppTheme only selects Compose visual tokens. */
         fun getThemeResIds(isAmoled: Boolean): List<Int> {
             return buildList(2) {
                 add(R.style.Theme_Tachiyomi)
