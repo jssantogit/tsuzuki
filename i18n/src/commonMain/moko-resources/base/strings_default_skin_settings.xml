@@ -17,8 +17,10 @@
 
     <string name="tsuzuki_visual_preset_title">Visual preset</string>
     <string name="tsuzuki_visual_preset_current">Visual presets</string>
-    <string name="tsuzuki_visual_preset_name">Tsuzuki Default Skin</string>
+    <string name="tsuzuki_visual_preset_name">Default</string>
     <string name="tsuzuki_visual_preset_summary">The original Tsuzuki look: neutral surfaces and artwork-first contrast.</string>
+    <string name="tsuzuki_preset_progressive_blur_name">Progressive Blur</string>
+    <string name="tsuzuki_preset_progressive_blur_summary">Artwork-inspired atmospheres and progressive blur, with the same interface.</string>
     <string name="tsuzuki_preset_monet_summary">Colors inspired by your device wallpaper, adapting automatically.</string>
     <string name="tsuzuki_preset_catppuccin_summary">Soft pastel accents and warm, understated surfaces.</string>
     <string name="tsuzuki_preset_green_apple_summary">Fresh green accents over crisp, calm surfaces.</string>

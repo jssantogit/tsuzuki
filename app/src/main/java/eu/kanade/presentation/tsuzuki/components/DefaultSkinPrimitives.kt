@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -58,7 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.DefaultAmoledPalette
+import eu.kanade.presentation.theme.LocalVisualAmoled
+import eu.kanade.presentation.theme.LocalVisualPreset
 import eu.kanade.presentation.theme.LocalWorkCardShape
+import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Visibility
@@ -76,6 +81,7 @@ data class DefaultSkinColors(
     val accent: Color,
     val onAccent: Color,
     val isDefaultAmoled: Boolean = false,
+    val canvasGradient: List<Color> = emptyList(),
 )
 
 @Composable
@@ -84,10 +90,12 @@ fun defaultSkinColors(): DefaultSkinColors {
     val uiPreferences = remember(context) { context.appGraph.uiPreferences }
     val scheme = MaterialTheme.colorScheme
     val light = scheme.surface.luminance() > 0.5f
-    val appTheme = uiPreferences.appTheme.get()
-    val amoled = uiPreferences.themeDarkAmoled.get()
-    return remember(scheme, light, appTheme, amoled) {
-        defaultSkinPalette(isLight = light, appTheme = appTheme, scheme = scheme, amoled = amoled)
+    val appTheme = (LocalVisualPreset.current ?: uiPreferences.appTheme.get()).supported()
+    val amoled = LocalVisualAmoled.current ?: uiPreferences.themeDarkAmoled.get()
+    val ambient = LocalAmbientPalette.current
+    return remember(scheme, light, appTheme, amoled, ambient) {
+        val base = defaultSkinPalette(isLight = light, appTheme = appTheme, scheme = scheme, amoled = amoled)
+        if (appTheme == AppTheme.PROGRESSIVE_BLUR) AmbientColorPolicy.applyTo(base, ambient, light) else base
     }
 }
 
@@ -117,32 +125,16 @@ internal fun defaultSkinPalette(isLight: Boolean): DefaultSkinColors =
         )
     }
 
-/**
- * Preserve Ink/Paper for Default; derive themed roles from the selected Material palette for
- * every other preset. This keeps the existing theme preference as the only source of truth.
- */
+/** Both owned presets share the original neutral roles before their appearance policy is applied. */
+@Suppress("UNUSED_PARAMETER")
 internal fun defaultSkinPalette(
     isLight: Boolean,
     appTheme: AppTheme,
     scheme: ColorScheme,
     amoled: Boolean = false,
 ): DefaultSkinColors {
-    val palette = if (appTheme == AppTheme.DEFAULT) {
-        defaultSkinPalette(isLight)
-    } else {
-        DefaultSkinColors(
-            canvas = scheme.background,
-            surface = scheme.surfaceContainerLow,
-            surfaceMuted = scheme.surfaceContainerHigh,
-            foreground = scheme.onBackground,
-            secondary = scheme.onSurfaceVariant,
-            outline = scheme.outlineVariant,
-            accent = scheme.primary,
-            onAccent = scheme.onPrimary,
-        )
-    }
+    val palette = defaultSkinPalette(isLight)
     if (isLight || !amoled) return palette
-    if (appTheme != AppTheme.DEFAULT) return palette.copy(canvas = Color.Black)
     return palette.copy(
         canvas = DefaultAmoledPalette.Canvas,
         surface = DefaultAmoledPalette.Surface,
@@ -151,6 +143,14 @@ internal fun defaultSkinPalette(
         isDefaultAmoled = true,
     )
 }
+
+/** The caller owns geometry; only the canvas paint changes between presets. */
+internal fun Modifier.defaultSkinCanvas(colors: DefaultSkinColors): Modifier =
+    if (colors.canvasGradient.isEmpty()) {
+        background(colors.canvas)
+    } else {
+        background(Brush.verticalGradient(colors.canvasGradient))
+    }
 
 object DefaultSkinSpacing {
     val PageHorizontal = 20.dp

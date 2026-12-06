@@ -51,10 +51,9 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.theme.ambient.ambientPresetPreview
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import eu.kanade.tachiyomi.util.system.DeviceUtil
-import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -93,8 +92,7 @@ private fun AppThemesList(
 ) {
     val context = LocalContext.current
     val appThemes = remember {
-        AppTheme.entries
-            .filterNot { it.titleRes == null || (it == AppTheme.MONET && !DeviceUtil.isDynamicColorAvailable) }
+        AppTheme.entries.filter { it.titleRes != null }
     }
     val selectionColors = defaultSkinColors()
     LazyRow(
@@ -176,7 +174,7 @@ private fun AppThemePhonePreviewItem(
             )
             .padding(4.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(MaterialTheme.colorScheme.background)
+            .ambientPresetPreview(MaterialTheme.colorScheme.background)
             .clickable(onClick = onClick),
     ) {
         // App Bar
@@ -308,7 +306,7 @@ internal fun AppThemePalettePreview(
                 shape = frameShape,
             )
             .clip(frameShape)
-            .background(MaterialTheme.colorScheme.surface)
+            .ambientPresetPreview(MaterialTheme.colorScheme.surface)
             .then(if (interactive) Modifier.clickable(role = Role.RadioButton, onClick = onClick) else Modifier)
             .semantics {
                 contentDescription = themeName
