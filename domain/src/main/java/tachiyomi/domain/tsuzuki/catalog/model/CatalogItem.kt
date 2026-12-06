@@ -222,11 +222,20 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
  * presentation-only projection: provider IDs are never inferred, and known format/date
  * conflicts or contradictory external IDs keep their candidates separate.
  */
+data class CatalogSectionsProjection(
+    val sections: List<List<CatalogItem>>,
+    val groups: List<CatalogPresentationGroup>,
+)
+
 fun deduplicateCatalogItemsAcrossSections(
     sections: List<List<CatalogItem>>,
-): List<List<CatalogItem>> {
+): List<List<CatalogItem>> = deduplicateCatalogItemsAcrossSectionsWithGroups(sections).sections
+
+fun deduplicateCatalogItemsAcrossSectionsWithGroups(
+    sections: List<List<CatalogItem>>,
+): CatalogSectionsProjection {
     val allItems = sections.flatten()
-    if (allItems.isEmpty()) return sections
+    if (allItems.isEmpty()) return CatalogSectionsProjection(sections, emptyList())
 
     // Inspect every raw row before presentation-only suppression can remove a conflicting bridge.
     val initialMerged = mergeCatalogItemsByVerifiedIdentity(allItems)
@@ -243,8 +252,8 @@ fun deduplicateCatalogItemsAcrossSections(
     val evidenceRows = safeSections.flatten().distinctBy { item ->
         item.copy(score = null, scores = emptyList(), tsuzukiRating = null)
     }
-    val corroboratedItems = collapseCorroboratedSearchDuplicates(evidenceRows)
-    val retainedSourceIds = corroboratedItems.map { it.provider to it.providerId }.toSet()
+    val corroboratedProjection = collapseCorroboratedSearchDuplicatesWithGroups(evidenceRows)
+    val retainedSourceIds = corroboratedProjection.items.map { it.provider to it.providerId }.toSet()
     // Suppression selects visible groups, not the evidence that belongs to them.
     // A hidden row with an exact published crosswalk must still contribute to its verified group.
     // An unrelated corroborated row must never contribute IDs or scores to that group.
@@ -281,7 +290,7 @@ fun deduplicateCatalogItemsAcrossSections(
 
     val retainedGroupIds = retainedSourceIds.mapNotNull(groupBySourceId::get).toSet()
     val seenGroups = mutableSetOf<Int>()
-    return safeSections.map { section ->
+    val resultSections = safeSections.map { section ->
         section.mapNotNull { item ->
             val sourceId = item.provider to item.providerId
             if (sourceId.first.isBlank() || sourceId.second.isBlank()) {
@@ -296,6 +305,22 @@ fun deduplicateCatalogItemsAcrossSections(
             }
         }
     }
+    val diagnosticGroups = corroboratedProjection.groups.map { group ->
+        val representativeSourceId = group.representative.provider to group.representative.providerId
+        val representativeGroupId = groupBySourceId[representativeSourceId]
+        val representative = representativeGroupId?.let { merged.getOrNull(it) } ?: group.representative
+        val retainedEvidence = group.suppressed.mapNotNull { suppressed ->
+            val sourceId = suppressed.provider to suppressed.providerId
+            sourceId.takeIf {
+                representativeGroupId != null && groupBySourceId[sourceId] == representativeGroupId
+            }
+        }.toSet()
+        group.copy(
+            representative = representative,
+            suppressedEvidenceRetained = retainedEvidence,
+        )
+    }
+    return CatalogSectionsProjection(resultSections, diagnosticGroups)
 }
 
 private val DISCOVER_FULL_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")

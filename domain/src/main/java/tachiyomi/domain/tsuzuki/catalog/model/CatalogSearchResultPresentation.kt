@@ -102,13 +102,28 @@ fun secondaryNumberedSearchResults(query: String, items: List<CatalogItem>): Lis
  * Search presentation only. A corroborated duplicate never contributes inferred external IDs
  * to the representative. Unknown or conflicting evidence leaves the candidates separate.
  */
-fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<CatalogItem> {
-    val suppressed = searchDuplicateCandidateGroups(items).flatMap { indices ->
-        corroboratedSearchDuplicateClusters(indices.map { items[it] }).flatMap { cluster ->
-            cluster.drop(1).map { indices[it] }
+fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<CatalogItem> =
+    collapseCorroboratedSearchDuplicatesWithGroups(items).items
+
+fun collapseCorroboratedSearchDuplicatesWithGroups(items: List<CatalogItem>): CatalogPresentationProjection {
+    val suppressed = mutableSetOf<Int>()
+    val groups = mutableListOf<CatalogPresentationGroup>()
+    searchDuplicateCandidateGroups(items).forEach { indices ->
+        val candidates = indices.map(items::get)
+        corroboratedSearchDuplicateClusters(candidates).forEach { cluster ->
+            val representativeIndex = indices[cluster.first()]
+            val suppressedIndices = cluster.drop(1).map(indices::get)
+            suppressed.addAll(suppressedIndices)
+            groups += CatalogPresentationGroup(
+                representative = items[representativeIndex],
+                suppressed = suppressedIndices.map(items::get),
+            )
         }
-    }.toSet()
-    return items.filterIndexed { index, _ -> index !in suppressed }
+    }
+    return CatalogPresentationProjection(
+        items = items.filterIndexed { index, _ -> index !in suppressed },
+        groups = groups,
+    )
 }
 
 /**
@@ -332,9 +347,22 @@ internal fun applySearchDuplicateEvidence(
     details: Map<Pair<String, String>, CatalogItem>,
     collapse: Boolean,
     creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
-): List<CatalogItem> {
+): List<CatalogItem> = applySearchDuplicateEvidenceWithGroups(
+    items = items,
+    details = details,
+    collapse = collapse,
+    creatorAliases = creatorAliases,
+).items
+
+internal fun applySearchDuplicateEvidenceWithGroups(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+    collapse: Boolean,
+    creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
+): CatalogPresentationProjection {
     val projected = items.toMutableList()
     val suppressed = mutableSetOf<Int>()
+    val groups = mutableListOf<CatalogPresentationGroup>()
     searchDuplicateCandidateGroups(items).forEach { indices ->
         val candidates = indices.map { items[it] }
         val responses = candidates.map { details[it.provider to it.providerId] }
@@ -360,11 +388,19 @@ internal fun applySearchDuplicateEvidence(
         if (collapse) {
             val matching = searchCandidatesWithVerifiedCreatorAliases(attested, creatorAliases)
             corroboratedSearchDuplicateClusters(matching).forEach { cluster ->
-                suppressed.addAll(cluster.drop(1).map { indices[it] })
+                val suppressedIndices = cluster.drop(1).map(indices::get)
+                suppressed.addAll(suppressedIndices)
+                groups += CatalogPresentationGroup(
+                    representative = attested[cluster.first()],
+                    suppressed = cluster.drop(1).map(attested::get),
+                )
             }
         }
     }
-    return projected.filterIndexed { index, _ -> index !in suppressed }
+    return CatalogPresentationProjection(
+        items = projected.filterIndexed { index, _ -> index !in suppressed },
+        groups = groups,
+    )
 }
 
 /**
@@ -486,6 +522,8 @@ private fun titleSimilarityCandidateGroups(
 data class CatalogPresentationGroup(
     val representative: CatalogItem,
     val suppressed: List<CatalogItem>,
+    /** Suppressed native rows whose rating evidence was merged through an exact verified crosswalk. */
+    val suppressedEvidenceRetained: Set<Pair<String, String>> = emptySet(),
 )
 
 data class CatalogPresentationProjection(
