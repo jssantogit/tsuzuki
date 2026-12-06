@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.catalog.model
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 
 class CatalogSearchResultPresentationTest {
     private val naruto = CatalogItem("mal", "1", "Naruto", format = CatalogItemFormat.MANGA)
@@ -800,5 +801,53 @@ class CatalogSearchResultPresentationTest {
                 suppressed = listOf(suppressed),
             ),
         )
+    }
+
+    @Test
+    fun corroborated_hidden_native_rating_is_recovered_without_inferring_identity() {
+        val original = naruto.copy(
+            startDate = "1999",
+            authors = listOf("Masashi Kishimoto"),
+            score = CatalogScore("mal", 8.4, 10.0),
+            scores = listOf(CatalogScore("mal", 8.4, 10.0)),
+        )
+        val hidden = original.copy(
+            provider = "kitsu",
+            providerId = "35",
+            score = CatalogScore("kitsu", 80.0),
+            scores = listOf(CatalogScore("kitsu", 80.0), CatalogScore("hikka", 90.0)),
+        )
+        val rows = listOf(original, hidden)
+        val result = retainCorroboratedPresentationScores(collapseFastCatalogPresentationWithGroups(rows), rows)
+            .single()
+
+        result.providerId shouldBe original.providerId
+        result.externalIds shouldBe original.externalIds
+        result.scores.map { it.provider } shouldBe listOf("mal", "kitsu")
+        result.scores.last().identityEvidence shouldBe RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+        result.tsuzukiRating shouldBe null
+    }
+
+    @Test
+    fun title_only_and_ambiguous_hidden_ratings_are_not_recovered() {
+        val original = naruto.copy(score = CatalogScore("mal", 8.4, 10.0))
+        val hidden = CatalogItem(
+            "kitsu",
+            "35",
+            "Naruto",
+            format = CatalogItemFormat.MANGA,
+            score = CatalogScore("kitsu", 80.0),
+        )
+        val sparse = listOf(original, hidden)
+        retainCorroboratedPresentationScores(collapseFastCatalogPresentationWithGroups(sparse), sparse) shouldBe
+            listOf(original)
+
+        val credited = original.copy(startDate = "1999", authors = listOf("Masashi Kishimoto"))
+        val corroborated = hidden.copy(startDate = credited.startDate, authors = credited.authors)
+        val ambiguous = listOf(credited, corroborated, corroborated.copy(providerId = "36"))
+        retainCorroboratedPresentationScores(
+            collapseFastCatalogPresentationWithGroups(ambiguous),
+            ambiguous,
+        ) shouldBe listOf(credited)
     }
 }
