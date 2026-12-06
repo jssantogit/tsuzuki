@@ -146,7 +146,8 @@ private fun SearchContent(
         (state as? SearchState.Results)?.query ?: "discover",
     ) {
         val colors = defaultSkinColors()
-        val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
+        val observedFormats =
+            remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
         val resultItems = (state as? SearchState.Results)?.items.orEmpty()
         var selectedFormat by rememberSaveable((state as? SearchState.Results)?.query) {
             mutableStateOf<CatalogItemFormat?>(null)
@@ -230,7 +231,10 @@ private fun SearchContent(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 item(key = "search_header", contentType = "search_header") {
-                    Column(Modifier.testTag("tsuzuki_search_header"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(
+                        Modifier.testTag("tsuzuki_search_header"),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         DefaultSkinContextHeader(
                             modifier = Modifier.padding(
                                 start = DefaultSkinSpacing.PageHorizontal,
@@ -362,7 +366,10 @@ private fun SearchContent(
                                     DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
                                         DefaultSkinListActionRow(onClick = { unrelatedExpanded = !unrelatedExpanded }) {
                                             Text(
-                                                stringResource(MR.strings.tsuzuki_search_unrelated_results, unrelated.size),
+                                                stringResource(
+                                                    MR.strings.tsuzuki_search_unrelated_results,
+                                                    unrelated.size,
+                                                ),
                                                 modifier = Modifier.weight(1f),
                                                 color = colors.foreground,
                                                 style = MaterialTheme.typography.bodyLarge,
@@ -395,7 +402,10 @@ private fun SearchContent(
                                     DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
                                         DefaultSkinListActionRow(onClick = { numberedExpanded = !numberedExpanded }) {
                                             Text(
-                                                stringResource(MR.strings.tsuzuki_search_numbered_results, secondary.size),
+                                                stringResource(
+                                                    MR.strings.tsuzuki_search_numbered_results,
+                                                    secondary.size,
+                                                ),
                                                 modifier = Modifier.weight(1f),
                                                 color = colors.foreground,
                                                 style = MaterialTheme.typography.bodyLarge,

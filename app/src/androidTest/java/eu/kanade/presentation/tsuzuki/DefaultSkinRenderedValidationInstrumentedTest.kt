@@ -991,7 +991,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             "Canvas bottom pixel must be black",
             colorDistance(bottomPixel, expected[2]) <= 4,
         )
-        assertTrue("Canvas bounds must contain all sampled regions", top.top >= canvas.top && bottom.bottom <= canvas.bottom)
+        assertTrue(
+            "Canvas bounds must contain all sampled regions",
+            top.top >= canvas.top && bottom.bottom <= canvas.bottom,
+        )
     }
 
     @Test
