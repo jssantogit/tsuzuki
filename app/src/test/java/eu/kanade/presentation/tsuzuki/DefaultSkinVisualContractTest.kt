@@ -118,14 +118,17 @@ class DefaultSkinVisualContractTest {
             canvas = Color.Black,
             surface = Color(0xFF101112),
             surfaceMuted = Color(0xFF1C1D1F),
+            surfaceElevated = Color(0xFF242527),
             outline = Color(0xFF252628),
-            isDefaultAmoled = true,
+            isAmoledDark = true,
+            groupedSurfaceGradient = listOf(DefaultAmoledPalette.SurfaceGradientStart, DefaultAmoledPalette.Surface),
         )
         material.background shouldBe amoled.canvas
         material.surface shouldBe amoled.canvas
         material.surfaceContainerLow shouldBe amoled.surface
         material.surfaceContainer shouldBe amoled.surface
         material.surfaceContainerHigh shouldBe amoled.surfaceMuted
+        material.surfaceContainerHighest shouldBe amoled.surfaceElevated
         material.outlineVariant shouldBe amoled.outline
         material.onSurface shouldBe amoled.foreground
         material.onSurfaceVariant shouldBe amoled.secondary

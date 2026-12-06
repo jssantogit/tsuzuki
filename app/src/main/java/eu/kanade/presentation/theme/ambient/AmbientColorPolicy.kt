@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.LocalVisualPreset
+import eu.kanade.presentation.theme.DefaultAmoledPalette
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 
 internal data class AmbientPalette(
@@ -19,17 +20,32 @@ internal data class AmbientPalette(
 /** Only paint roles may vary. Text, accents, geometry, and interaction remain shared. */
 internal object AmbientColorPolicy {
     fun applyTo(base: DefaultSkinColors, palette: AmbientPalette, light: Boolean): DefaultSkinColors {
-        val neutralTop = if (base.isDefaultAmoled) base.canvas else lerp(base.canvas, base.surface, 0.35f)
+        val isAmoledDark = base.isAmoledDark
+        val neutralTop = if (isAmoledDark) base.canvas else lerp(base.canvas, base.surface, 0.35f)
         val top = tone(neutralTop, palette.primary, if (light) 0.18f else 0.32f, base.secondary)
         val middle = tone(base.canvas, palette.secondary, if (light) 0.12f else 0.23f, base.secondary)
-        val bottom = if (base.isDefaultAmoled) Color.Black else middle
-        val surface = tone(base.surface, palette.primary, if (light) 0.08f else 0.18f, base.secondary)
-        val muted = tone(base.surfaceMuted, palette.secondary, if (light) 0.08f else 0.14f, base.secondary)
+        val bottom = if (isAmoledDark) Color.Black else middle
+        val surfaceWeight = if (isAmoledDark) 0.06f else if (light) 0.08f else 0.18f
+        val mutedWeight = if (isAmoledDark) 0.045f else if (light) 0.08f else 0.14f
+        val surface = tone(base.surface, palette.primary, surfaceWeight, base.secondary)
+        val muted = tone(base.surfaceMuted, palette.secondary, mutedWeight, base.secondary)
+        val elevated = if (isAmoledDark) {
+            tone(base.surfaceElevated, palette.primary, 0.035f, base.secondary)
+        } else {
+            muted
+        }
+        val groupedStart = if (isAmoledDark) {
+            tone(DefaultAmoledPalette.SurfaceGradientStart, palette.primary, 0.045f, base.secondary)
+        } else {
+            Color.Unspecified
+        }
         return base.copy(
-            canvas = if (base.isDefaultAmoled) base.canvas else middle,
+            canvas = if (isAmoledDark) base.canvas else middle,
             surface = surface,
             surfaceMuted = muted,
+            surfaceElevated = elevated,
             canvasGradient = listOf(top, middle, bottom),
+            groupedSurfaceGradient = if (isAmoledDark) listOf(groupedStart, surface) else emptyList(),
         )
     }
 

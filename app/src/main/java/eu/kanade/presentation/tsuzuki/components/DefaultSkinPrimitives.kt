@@ -75,13 +75,15 @@ data class DefaultSkinColors(
     val canvas: Color,
     val surface: Color,
     val surfaceMuted: Color,
+    val surfaceElevated: Color = surfaceMuted,
     val foreground: Color,
     val secondary: Color,
     val outline: Color,
     val accent: Color,
     val onAccent: Color,
-    val isDefaultAmoled: Boolean = false,
+    val isAmoledDark: Boolean = false,
     val canvasGradient: List<Color> = emptyList(),
+    val groupedSurfaceGradient: List<Color> = emptyList(),
 )
 
 @Composable
@@ -139,8 +141,10 @@ internal fun defaultSkinPalette(
         canvas = DefaultAmoledPalette.Canvas,
         surface = DefaultAmoledPalette.Surface,
         surfaceMuted = DefaultAmoledPalette.SurfaceMuted,
+        surfaceElevated = DefaultAmoledPalette.SurfaceElevated,
         outline = DefaultAmoledPalette.Outline,
-        isDefaultAmoled = true,
+        isAmoledDark = true,
+        groupedSurfaceGradient = listOf(DefaultAmoledPalette.SurfaceGradientStart, DefaultAmoledPalette.Surface),
     )
 }
 

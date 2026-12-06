@@ -3,7 +3,7 @@ package eu.kanade.presentation.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 
-/** Shared tonal roles for the Default preset's dark AMOLED mode only. */
+/** Shared dark AMOLED roles for the Default Skin across its owned visual presets. */
 internal object DefaultAmoledPalette {
     val Canvas = Color.Black
     val Surface = Color(0xFF101112)

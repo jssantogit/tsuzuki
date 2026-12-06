@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.theme.DefaultAmoledPalette
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
@@ -103,11 +102,12 @@ internal fun DefaultSkinExpandableSection(
 }
 
 /** Only large grouped content receives an atmospheric tonal transition; controls remain flat. */
-internal fun Modifier.defaultSkinGroupedTone(colors: DefaultSkinColors): Modifier = if (colors.isDefaultAmoled) {
-    background(Brush.verticalGradient(listOf(DefaultAmoledPalette.SurfaceGradientStart, colors.surface)))
-} else {
-    this
-}
+internal fun Modifier.defaultSkinGroupedTone(colors: DefaultSkinColors): Modifier =
+    if (colors.groupedSurfaceGradient.size > 1) {
+        background(Brush.verticalGradient(colors.groupedSurfaceGradient))
+    } else {
+        this
+    }
 
 /** One surface for a related list; rows retain individual actions and accessibility. */
 @Composable

@@ -147,7 +147,7 @@ internal fun CanonicalDetailsHero(
                                     Brush.verticalGradient(
                                         *canonicalDetailsHeroFadeStops(
                                             background,
-                                            skinColors.isDefaultAmoled,
+                                            skinColors.isAmoledDark,
                                         ).toTypedArray(),
                                     ),
                                 )

@@ -328,11 +328,11 @@ private fun HomeHero(
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        (if (colors.isDefaultAmoled) 0.36f else 0.42f) to Color.Transparent,
-                        (if (colors.isDefaultAmoled) 0.45f else 0.48f) to colors.canvas.copy(alpha = 0.12f),
-                        (if (colors.isDefaultAmoled) 0.58f else 0.62f) to colors.canvas.copy(alpha = 0.32f),
-                        (if (colors.isDefaultAmoled) 0.74f else 0.78f) to colors.canvas.copy(alpha = 0.76f),
-                        (if (colors.isDefaultAmoled) 0.91f else 0.94f) to colors.canvas.copy(alpha = 0.96f),
+                        (if (colors.isAmoledDark) 0.36f else 0.42f) to Color.Transparent,
+                        (if (colors.isAmoledDark) 0.45f else 0.48f) to colors.canvas.copy(alpha = 0.12f),
+                        (if (colors.isAmoledDark) 0.58f else 0.62f) to colors.canvas.copy(alpha = 0.32f),
+                        (if (colors.isAmoledDark) 0.74f else 0.78f) to colors.canvas.copy(alpha = 0.76f),
+                        (if (colors.isAmoledDark) 0.91f else 0.94f) to colors.canvas.copy(alpha = 0.96f),
                         1.0f to colors.canvas,
                     ),
                 ),
