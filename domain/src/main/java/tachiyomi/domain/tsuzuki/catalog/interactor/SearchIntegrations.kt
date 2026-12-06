@@ -14,6 +14,9 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.cache.BaseCatalogSearchCache
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderResult
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
@@ -24,6 +27,17 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentit
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticCacheStatus
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -44,9 +58,45 @@ data class SearchDuplicateEvidence(
 @Inject
 class SearchIntegrations(
     private val registry: IntegrationRegistry,
+    private val diagnosticRecorder: StructuredDiagnosticRecorder,
     private val ratingEnrichmentCache: RatingEnrichmentCache = RatingEnrichmentCache(),
     private val baseSearchCache: BaseCatalogSearchCache = BaseCatalogSearchCache(),
 ) {
+
+    /** Test-only convenience constructors; production injection must supply the real recorder. */
+    internal constructor(registry: IntegrationRegistry) : this(
+        registry = registry,
+        diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+    )
+
+    internal constructor(
+        registry: IntegrationRegistry,
+        ratingEnrichmentCache: RatingEnrichmentCache,
+    ) : this(
+        registry = registry,
+        diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+        ratingEnrichmentCache = ratingEnrichmentCache,
+    )
+
+    internal constructor(
+        registry: IntegrationRegistry,
+        baseSearchCache: BaseCatalogSearchCache,
+    ) : this(
+        registry = registry,
+        diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+        baseSearchCache = baseSearchCache,
+    )
+
+    internal constructor(
+        registry: IntegrationRegistry,
+        ratingEnrichmentCache: RatingEnrichmentCache,
+        baseSearchCache: BaseCatalogSearchCache,
+    ) : this(
+        registry = registry,
+        diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+        ratingEnrichmentCache = ratingEnrichmentCache,
+        baseSearchCache = baseSearchCache,
+    )
 
     private val ratingLookupGate = Semaphore(RATING_LOOKUP_CONCURRENCY)
     private val itemEnrichmentGate = Semaphore(ITEM_ENRICHMENT_CONCURRENCY)
@@ -191,44 +241,179 @@ class SearchIntegrations(
         onVisibleItems: suspend (List<CatalogItem>) -> Unit,
     ): List<CatalogItem> {
         val providers = registry.searchProviders()
-        if (providers.isEmpty()) return emptyList()
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        trace.recordCatalogProviderSet(
+            providerIds = providers.map { it.integrationId.value },
+            stage = DiagnosticStage.SEARCH,
+        )
+        if (providers.isEmpty()) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.EMPTY,
+            )
+            return emptyList()
+        }
         val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
         baseSearchCache.get(cacheKey)?.let { cachedNativeItems ->
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.CACHE_LOOKUP,
+                stage = DiagnosticStage.SEARCH,
+                outcome = DiagnosticOutcome.REUSED,
+                attributes = mapOf(
+                    DiagnosticAttribute.CACHE_STATUS to DiagnosticAttributeValue.Code(DiagnosticCacheStatus.HIT),
+                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(cachedNativeItems.size.toLong()),
+                ),
+            )
             onVisibleItems(projectBaseItems(query, cachedNativeItems))
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.REUSED,
+                attributes = mapOf(
+                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(cachedNativeItems.size.toLong()),
+                ),
+            )
             return cachedNativeItems
         }
 
-        val loaded = computeBase(query, providers, onVisibleItems)
+        val loaded = try {
+            computeBase(query, providers, trace, onVisibleItems)
+        } catch (error: Throwable) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = error.toCatalogDiagnosticOutcome(),
+            )
+            throw error
+        }
         if (loaded.cacheable) {
             baseSearchCache.put(cacheKey, loaded.items)
         }
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+            stage = DiagnosticStage.COMPLETE,
+            outcome = if (loaded.cacheable) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
+            attributes = mapOf(
+                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(loaded.items.size.toLong()),
+            ),
+        )
         return loaded.items
     }
 
     private suspend fun executeBaseNative(query: CatalogQuery): List<CatalogItem> {
         val providers = registry.searchProviders()
-        if (providers.isEmpty()) return emptyList()
-        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
-        return baseSearchCache.getOrFetch(cacheKey) {
-            computeBase(query, providers) { }
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        trace.recordCatalogProviderSet(
+            providerIds = providers.map { it.integrationId.value },
+            stage = DiagnosticStage.SEARCH,
+        )
+        if (providers.isEmpty()) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.EMPTY,
+            )
+            return emptyList()
         }
+        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
+        val items = try {
+            baseSearchCache.getOrFetch(cacheKey) {
+                computeBase(query, providers, trace) { }
+            }
+        } catch (error: Throwable) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = error.toCatalogDiagnosticOutcome(),
+            )
+            throw error
+        }
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+            stage = DiagnosticStage.COMPLETE,
+            outcome = DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(items.size.toLong()),
+            ),
+        )
+        return items
     }
 
     private suspend fun computeBase(
         query: CatalogQuery,
         providers: List<tachiyomi.domain.tsuzuki.integration.SearchProvider>,
+        trace: DiagnosticTrace,
         onItems: suspend (List<CatalogItem>) -> Unit,
     ): BaseCatalogSearchCache.LoadResult = coroutineScope {
         val providerItems = MutableList<List<CatalogItem>?>(providers.size) { null }
         var complete = true
         val pending = providers.mapIndexed { index, provider ->
             async {
-                val result = provider.search(query)
+                val startedAtNanos = System.nanoTime()
+                val result = try {
+                    provider.search(query)
+                } catch (error: CancellationException) {
+                    trace.recordCatalogProviderResult(
+                        providerId = provider.integrationId.value,
+                        stage = DiagnosticStage.SEARCH,
+                        outcome = error.toCatalogDiagnosticOutcome(),
+                        candidateCount = 0,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                    )
+                    throw error
+                } catch (error: Throwable) {
+                    trace.recordCatalogProviderResult(
+                        providerId = provider.integrationId.value,
+                        stage = DiagnosticStage.SEARCH,
+                        outcome = error.toCatalogDiagnosticOutcome(),
+                        candidateCount = 0,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                    )
+                    throw error
+                }
                 val error = result.exceptionOrNull()
-                if (error is CancellationException) throw error
+                if (error is CancellationException) {
+                    trace.recordCatalogProviderResult(
+                        providerId = provider.integrationId.value,
+                        stage = DiagnosticStage.SEARCH,
+                        outcome = error.toCatalogDiagnosticOutcome(),
+                        candidateCount = 0,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                    )
+                    throw error
+                }
+                val items = result.getOrElse { CatalogPage(items = emptyList(), hasNextPage = false) }.items
+                trace.recordCatalogProviderResult(
+                    providerId = provider.integrationId.value,
+                    stage = DiagnosticStage.SEARCH,
+                    outcome = when {
+                        error != null -> error.toCatalogDiagnosticOutcome()
+                        items.isEmpty() -> DiagnosticOutcome.EMPTY
+                        else -> DiagnosticOutcome.SUCCEEDED
+                    },
+                    candidateCount = items.size,
+                    durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                )
                 Triple(
                     index,
-                    result.getOrElse { CatalogPage(items = emptyList(), hasNextPage = false) }.items,
+                    items,
                     result.isSuccess,
                 )
             }
@@ -283,6 +468,15 @@ class SearchIntegrations(
         onItem: suspend (index: Int, item: CatalogItem) -> Unit,
     ): List<CatalogItem> = coroutineScope {
         val providers = registry.ratingsProviders()
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.CATALOG_RATING_ENRICHMENT,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        trace.recordCatalogProviderSet(
+            providerIds = providers.map { it.integrationId.value },
+            stage = DiagnosticStage.LOOKUP,
+        )
         if (providers.isEmpty()) {
             val cleared = items.map { item ->
                 val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
@@ -293,6 +487,15 @@ class SearchIntegrations(
                 )
             }
             cleared.forEachIndexed { index, item -> onItem(index, item) }
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.EMPTY,
+                attributes = mapOf(
+                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(items.size.toLong()),
+                ),
+            )
             return@coroutineScope cleared
         }
 
@@ -311,31 +514,57 @@ class SearchIntegrations(
         }
 
         val enrichedItems = preparedItems.toMutableList()
-        preparedItems.indices
-            .map { index ->
-                async {
-                    val enriched = itemEnrichmentGate.withPermit {
-                        enrichRatingItem(
-                            item = preparedItems[index],
-                            candidates = preparedItems,
-                            providers = providers,
-                            activeProviderIds = activeProviderIds,
-                            configurationFingerprint = configurationFingerprint,
-                            semaphore = ratingLookupGate,
-                        )
-                    }
-                    if (enriched != preparedItems[index]) {
-                        publishMutex.withLock {
-                            onItem(index, enriched)
+        try {
+            preparedItems.indices
+                .map { index ->
+                    async {
+                        val enriched = itemEnrichmentGate.withPermit {
+                            enrichRatingItem(
+                                item = preparedItems[index],
+                                candidates = preparedItems,
+                                providers = providers,
+                                activeProviderIds = activeProviderIds,
+                                configurationFingerprint = configurationFingerprint,
+                                semaphore = ratingLookupGate,
+                                trace = trace,
+                            )
                         }
+                        if (enriched != preparedItems[index]) {
+                            publishMutex.withLock {
+                                onItem(index, enriched)
+                            }
+                        }
+                        index to enriched
                     }
-                    index to enriched
                 }
-            }
-            .awaitAll()
-            .forEach { (index, enriched) ->
-                enrichedItems[index] = enriched
-            }
+                .awaitAll()
+                .forEach { (index, enriched) ->
+                    enrichedItems[index] = enriched
+                }
+        } catch (error: Throwable) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = error.toCatalogDiagnosticOutcome(),
+            )
+            throw error
+        }
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+            stage = DiagnosticStage.COMPLETE,
+            outcome = DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(enrichedItems.size.toLong()),
+                DiagnosticAttribute.ACCEPTED_COUNT to DiagnosticAttributeValue.Number(
+                    enrichedItems.count { it.scores.isNotEmpty() || it.score != null }.toLong(),
+                ),
+                DiagnosticAttribute.REJECTED_COUNT to DiagnosticAttributeValue.Number(
+                    enrichedItems.count { it.scores.isEmpty() && it.score == null }.toLong(),
+                ),
+            ),
+        )
         enrichedItems
     }
 
@@ -346,61 +575,177 @@ class SearchIntegrations(
         activeProviderIds: Set<String>,
         configurationFingerprint: String,
         semaphore: Semaphore,
+        trace: DiagnosticTrace,
     ): CatalogItem = coroutineScope {
         // A quarantined row must not acquire new crosswalks from rating enrichment.
-        if (item.hasIdentityConflict) return@coroutineScope item
+        if (item.hasIdentityConflict) {
+            recordCatalogRatingSummary(trace, item, item)
+            return@coroutineScope item
+        }
         val existingScores = item.activeScores(activeProviderIds)
         val existingProviders = existingScores.map(CatalogScore::provider).toSet()
         val providersNeedingRating = providers.filterNot { provider ->
             provider.integrationId.value in existingProviders
         }
 
+        val itemReference = diagnosticRecorder.catalogItemReference(item.provider, item.providerId)
         val resolvedIdentities = providersNeedingRating
             .map { provider ->
                 async {
-                    try {
+                    val startedAtNanos = System.nanoTime()
+                    val result = try {
                         semaphore.withPermit {
                             ratingEnrichmentCache.resolveExternalIds(
                                 item = item,
                                 provider = provider,
                                 configurationFingerprint = configurationFingerprint,
                             )
-                                .getOrNullPreservingCancellation()
-                                .orEmpty()
                         }
                     } catch (error: CancellationException) {
+                        if (diagnosticRecorder.detailedCaptureActive) {
+                            trace.recordRatingProviderResult(
+                                itemReference = itemReference,
+                                providerId = provider.integrationId.value,
+                                stage = DiagnosticStage.LOOKUP,
+                                outcome = error.toCatalogDiagnosticOutcome(),
+                                identityVerified = false,
+                                ratingPresent = false,
+                                externalIdCount = 0,
+                                durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                            )
+                        }
                         throw error
-                    } catch (_: Throwable) {
-                        emptyMap()
+                    } catch (error: Throwable) {
+                        Result.failure(error)
                     }
+                    val error = result.exceptionOrNull()
+                    if (error is CancellationException) {
+                        if (diagnosticRecorder.detailedCaptureActive) {
+                            trace.recordRatingProviderResult(
+                                itemReference = itemReference,
+                                providerId = provider.integrationId.value,
+                                stage = DiagnosticStage.LOOKUP,
+                                outcome = error.toCatalogDiagnosticOutcome(),
+                                identityVerified = false,
+                                ratingPresent = false,
+                                externalIdCount = 0,
+                                durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                            )
+                        }
+                        throw error
+                    }
+                    val externalIds = result.getOrNull().orEmpty()
+                    if (diagnosticRecorder.detailedCaptureActive) {
+                        trace.recordRatingProviderResult(
+                            itemReference = itemReference,
+                            providerId = provider.integrationId.value,
+                            stage = DiagnosticStage.LOOKUP,
+                            outcome = when {
+                                error != null -> error.toCatalogDiagnosticOutcome()
+                                externalIds.isEmpty() -> DiagnosticOutcome.EMPTY
+                                else -> DiagnosticOutcome.SUCCEEDED
+                            },
+                            // Resolution exposes candidate IDs; only the rating match can verify identity.
+                            identityVerified = false,
+                            ratingPresent = false,
+                            externalIdCount = externalIds.size,
+                            durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                        )
+                    }
+                    externalIds.toList()
                 }
             }
             .awaitAll()
-            .flatMap { it.toList() }
+            .flatten()
 
         val identifiedItem = item.reconcileRatingIdentities(resolvedIdentities)
-        if (identifiedItem.hasIdentityConflict) return@coroutineScope identifiedItem
+        if (identifiedItem.hasIdentityConflict) {
+            recordCatalogRatingSummary(trace, item, identifiedItem)
+            return@coroutineScope identifiedItem
+        }
 
         val matches = providersNeedingRating
             .map { provider ->
                 async {
-                    localRatingMatch(
+                    val localMatch = localRatingMatch(
                         item = identifiedItem,
                         providerId = provider.integrationId.value,
                         candidates = candidates,
-                    ) ?: try {
-                        semaphore.withPermit {
-                            ratingEnrichmentCache.ratingFor(
-                                item = identifiedItem,
-                                provider = provider,
-                                configurationFingerprint = configurationFingerprint,
+                    )
+                    if (localMatch != null) {
+                        if (diagnosticRecorder.detailedCaptureActive) {
+                            trace.recordRatingProviderResult(
+                                itemReference = itemReference,
+                                providerId = provider.integrationId.value,
+                                stage = DiagnosticStage.MATCH,
+                                outcome = DiagnosticOutcome.ACCEPTED,
+                                identityVerified = localMatch.verifiedIdentity,
+                                ratingPresent = true,
+                                externalIdCount = 1,
                             )
-                                .getOrNullPreservingCancellation()
                         }
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Throwable) {
-                        null
+                        localMatch
+                    } else {
+                        val startedAtNanos = System.nanoTime()
+                        val result = try {
+                            semaphore.withPermit {
+                                ratingEnrichmentCache.ratingFor(
+                                    item = identifiedItem,
+                                    provider = provider,
+                                    configurationFingerprint = configurationFingerprint,
+                                )
+                            }
+                        } catch (error: CancellationException) {
+                            if (diagnosticRecorder.detailedCaptureActive) {
+                                trace.recordRatingProviderResult(
+                                    itemReference = itemReference,
+                                    providerId = provider.integrationId.value,
+                                    stage = DiagnosticStage.MATCH,
+                                    outcome = error.toCatalogDiagnosticOutcome(),
+                                    identityVerified = false,
+                                    ratingPresent = false,
+                                    externalIdCount = 0,
+                                    durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                                )
+                            }
+                            throw error
+                        } catch (error: Throwable) {
+                            Result.failure(error)
+                        }
+                        val error = result.exceptionOrNull()
+                        if (error is CancellationException) {
+                            if (diagnosticRecorder.detailedCaptureActive) {
+                                trace.recordRatingProviderResult(
+                                    itemReference = itemReference,
+                                    providerId = provider.integrationId.value,
+                                    stage = DiagnosticStage.MATCH,
+                                    outcome = error.toCatalogDiagnosticOutcome(),
+                                    identityVerified = false,
+                                    ratingPresent = false,
+                                    externalIdCount = 0,
+                                    durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                                )
+                            }
+                            throw error
+                        }
+                        val match = result.getOrNull()
+                        if (diagnosticRecorder.detailedCaptureActive) {
+                            trace.recordRatingProviderResult(
+                                itemReference = itemReference,
+                                providerId = provider.integrationId.value,
+                                stage = DiagnosticStage.MATCH,
+                                outcome = when {
+                                    error != null -> error.toCatalogDiagnosticOutcome()
+                                    match == null -> DiagnosticOutcome.EMPTY
+                                    else -> DiagnosticOutcome.SUCCEEDED
+                                },
+                                identityVerified = match?.verifiedIdentity ?: false,
+                                ratingPresent = match != null,
+                                externalIdCount = if (match == null) 0 else 1,
+                                durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                            )
+                        }
+                        match
                     }
                 }
             }
@@ -411,7 +756,10 @@ class SearchIntegrations(
             match.rating.providerId to match.externalId
         }
         val reconciled = identifiedItem.reconcileRatingIdentities(verifiedClaims)
-        if (reconciled.hasIdentityConflict) return@coroutineScope reconciled
+        if (reconciled.hasIdentityConflict) {
+            recordCatalogRatingSummary(trace, item, reconciled)
+            return@coroutineScope reconciled
+        }
 
         val resolvedScores = matches.map { match ->
             CatalogScore(
@@ -435,7 +783,9 @@ class SearchIntegrations(
                 ),
             )
 
-        reconciled.withRatingScores(scores)
+        val enriched = reconciled.withRatingScores(scores)
+        recordCatalogRatingSummary(trace, item, enriched)
+        enriched
     }
 
     // Retain all claims until conflict checking, rather than silently overwriting a namespace.
@@ -493,6 +843,62 @@ class SearchIntegrations(
             null
         },
     )
+
+    private fun recordCatalogRatingSummary(
+        trace: DiagnosticTrace,
+        original: CatalogItem,
+        item: CatalogItem,
+    ) {
+        if (!diagnosticRecorder.detailedCaptureActive) return
+        val itemReference = diagnosticRecorder.catalogItemReference(original.provider, original.providerId) ?: return
+        val scores = item.scores.ifEmpty { listOfNotNull(item.score) }
+        val verifiedCount = scores.count {
+            it.identityEvidence == tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence.VERIFIED
+        }
+        val corroboratedCount = scores.count {
+            it.identityEvidence == tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+        }
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.TSUZUKI_RATING_COMPUTED,
+            stage = DiagnosticStage.SUMMARY,
+            outcome = if (item.tsuzukiRating == null) DiagnosticOutcome.EMPTY else DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                DiagnosticAttribute.CATALOG_ITEM_REF to DiagnosticAttributeValue.Text(itemReference),
+                DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(item.provider),
+                DiagnosticAttribute.RATING_SOURCE_COUNT to DiagnosticAttributeValue.Number(scores.size.toLong()),
+                DiagnosticAttribute.RATING_VERIFIED_SOURCE_COUNT to DiagnosticAttributeValue.Number(verifiedCount.toLong()),
+                DiagnosticAttribute.RATING_CORROBORATED_SOURCE_COUNT to DiagnosticAttributeValue.Number(corroboratedCount.toLong()),
+                DiagnosticAttribute.TSUZUKI_RATING_PRESENT to DiagnosticAttributeValue.Flag(item.tsuzukiRating != null),
+                DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT to DiagnosticAttributeValue.Number(item.tsuzukiRating?.sourceCount?.toLong() ?: 0L),
+            ),
+        )
+    }
+
+    private fun DiagnosticTrace.recordRatingProviderResult(
+        itemReference: String?,
+        providerId: String,
+        stage: DiagnosticStage,
+        outcome: DiagnosticOutcome,
+        identityVerified: Boolean,
+        ratingPresent: Boolean,
+        externalIdCount: Int,
+    ) {
+        val reference = itemReference ?: return
+        child().event(
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.RATING_PROVIDER_RESULT,
+            stage = stage,
+            outcome = outcome,
+            attributes = mapOf(
+                DiagnosticAttribute.CATALOG_ITEM_REF to DiagnosticAttributeValue.Text(reference),
+                DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(providerId),
+                DiagnosticAttribute.IDENTITY_VERIFIED to DiagnosticAttributeValue.Flag(identityVerified),
+                DiagnosticAttribute.RATING_PRESENT to DiagnosticAttributeValue.Flag(ratingPresent),
+                DiagnosticAttribute.EXTERNAL_ID_COUNT to DiagnosticAttributeValue.Number(externalIdCount.toLong()),
+            ),
+        )
+    }
 
     private fun localRatingMatch(
         item: CatalogItem,

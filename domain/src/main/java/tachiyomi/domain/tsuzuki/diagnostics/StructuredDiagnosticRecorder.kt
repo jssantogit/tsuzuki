@@ -15,6 +15,12 @@ interface StructuredDiagnosticRecorder {
     /** Returns a session-scoped pseudonymous reference, or null for an invalid Mihon id. */
     fun mihonMangaReference(mihonMangaId: Long): String?
 
+    /** Session-scoped pseudonymous reference for a native catalog row. */
+    fun catalogItemReference(providerId: String, providerItemId: String): String? = null
+
+    /** Session-scoped pseudonymous reference for one provider-published external identity. */
+    fun catalogIdentityReference(providerId: String, externalId: String): String? = null
+
     /** Must be non-suspending and best-effort; diagnostic failures must not affect the caller. */
     fun record(event: StructuredDiagnosticEvent)
 }

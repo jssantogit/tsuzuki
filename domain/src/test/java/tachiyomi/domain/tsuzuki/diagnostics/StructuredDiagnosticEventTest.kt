@@ -776,4 +776,68 @@ class StructuredDiagnosticEventTest {
         sanitized?.workflow shouldBe DiagnosticWorkflow.ARTWORK_RESOLUTION
         sanitized?.attributes?.get(DiagnosticAttribute.PROVIDER_ID) shouldBe DiagnosticAttributeValue.Text("kitsu")
     }
+
+    @Test
+    fun `catalog diagnostics preserve pseudonymous references and bounded rating counts`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.INFO,
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.CATALOG_PROJECTION_MEMBER,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = "865624e0-50f1-41c9-81eb-9a68fc9e50a4",
+            workflowId = "e1bf2346-14d8-4ef6-9f16-c03551f16013",
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            stage = DiagnosticStage.RECONCILE,
+            outcome = DiagnosticOutcome.REJECTED,
+            attributes = mapOf(
+                "catalog_item_ref" to DiagnosticAttributeValue.Text("a".repeat(32)),
+                "catalog_identity_ref" to DiagnosticAttributeValue.Text("b".repeat(32)),
+                "representative_item_ref" to DiagnosticAttributeValue.Text("c".repeat(32)),
+                "provider_id" to DiagnosticAttributeValue.Text("mal"),
+                "external_id_count" to DiagnosticAttributeValue.Number(2L),
+                "identity_conflict" to DiagnosticAttributeValue.Flag(true),
+                "rating_evidence_dropped" to DiagnosticAttributeValue.Flag(true),
+                "dropped_rating_source_count" to DiagnosticAttributeValue.Number(1L),
+                "dropped_verified_source_count" to DiagnosticAttributeValue.Number(1L),
+                "dropped_corroborated_source_count" to DiagnosticAttributeValue.Number(0L),
+                "dropped_tsuzuki_rating_present" to DiagnosticAttributeValue.Flag(false),
+                "tsuzuki_rating_source_count" to DiagnosticAttributeValue.Number(2L),
+            ),
+        )
+
+        val sanitized = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+
+        sanitized.subsystem shouldBe DiagnosticSubsystem.CATALOG
+        sanitized.workflow shouldBe DiagnosticWorkflow.CATALOG_SEARCH
+        sanitized.attributes[DiagnosticAttribute.CATALOG_ITEM_REF] shouldBe
+            DiagnosticAttributeValue.Text("a".repeat(32))
+        sanitized.attributes[DiagnosticAttribute.REPRESENTATIVE_ITEM_REF] shouldBe
+            DiagnosticAttributeValue.Text("c".repeat(32))
+        sanitized.attributes[DiagnosticAttribute.DROPPED_RATING_SOURCE_COUNT] shouldBe
+            DiagnosticAttributeValue.Number(1L)
+        sanitized.attributes[DiagnosticAttribute.RATING_EVIDENCE_DROPPED] shouldBe
+            DiagnosticAttributeValue.Flag(true)
+    }
+
+    @Test
+    fun `catalog diagnostics reject raw item identifiers from pseudonymous fields`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.INFO,
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.CATALOG_ITEM_SNAPSHOT,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            stage = DiagnosticStage.SEARCH,
+            outcome = DiagnosticOutcome.CANDIDATES,
+            attributes = mapOf(
+                "catalog_item_ref" to DiagnosticAttributeValue.Text("One Piece"),
+                "catalog_identity_ref" to DiagnosticAttributeValue.Text("mal-12345"),
+            ),
+        )
+
+        StructuredDiagnosticSanitizer.sanitize(event)?.attributes shouldBe emptyMap()
+    }
 }

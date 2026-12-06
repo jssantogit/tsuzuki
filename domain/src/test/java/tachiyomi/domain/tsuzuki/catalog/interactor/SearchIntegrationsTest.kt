@@ -18,6 +18,11 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
@@ -1190,6 +1195,46 @@ class SearchIntegrationsTest {
         quarantined.externalIds shouldBe mapOf("kitsu" to "fixture-k")
     }
 
+    @Test
+    fun `rating enrichment records provider outcomes and aggregate source counts during detailed capture`() = runTest {
+        val recorder = RecordingStructuredDiagnosticRecorder()
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            externalIds = mapOf("mal" to "fixture-mal"),
+            score = CatalogScore("kitsu", 80.0, 100.0),
+        )
+        val ratings = FakeRatingsProvider(
+            "mal",
+            mapOf("fixture-mal" to ExternalRating("mal", "MAL", 8.0, 10.0)),
+        )
+        val search = SearchIntegrations(
+            registry(ratingProviders = listOf(ratings)),
+            diagnosticRecorder = recorder,
+        )
+
+        val enriched = search.enrichRatings(listOf(item)).single()
+
+        enriched.tsuzukiRating?.sourceCount shouldBe 2
+        recorder.events.any {
+            it.name == DiagnosticEventName.RATING_PROVIDER_RESULT &&
+                it.stage == DiagnosticStage.LOOKUP &&
+                it.attributes["provider_id"] == DiagnosticAttributeValue.Text("mal") &&
+                it.attributes["external_id_count"] == DiagnosticAttributeValue.Number(1L)
+        } shouldBe true
+        recorder.events.any {
+            it.name == DiagnosticEventName.RATING_PROVIDER_RESULT &&
+                it.stage == DiagnosticStage.MATCH &&
+                it.attributes["rating_present"] == DiagnosticAttributeValue.Flag(true)
+        } shouldBe true
+        recorder.events.any {
+            it.name == DiagnosticEventName.TSUZUKI_RATING_COMPUTED &&
+                it.attributes["rating_source_count"] == DiagnosticAttributeValue.Number(2L) &&
+                it.attributes["tsuzuki_rating_present"] == DiagnosticAttributeValue.Flag(true)
+        } shouldBe true
+    }
+
     private fun page(vararg items: CatalogItem) = CatalogPage(
         items = items.toList(),
         hasNextPage = false,
@@ -1224,6 +1269,26 @@ class SearchIntegrationsTest {
 
         override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
             Result.success(listOfNotNull(ratingsByExternalId[externalId]))
+    }
+
+    private class RecordingStructuredDiagnosticRecorder : StructuredDiagnosticRecorder {
+        override val sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c"
+        override val detailedCaptureActive = true
+        val events = mutableListOf<StructuredDiagnosticEvent>()
+
+        override fun canonicalTitleReference(canonicalTitleId: String): String? = null
+
+        override fun mihonMangaReference(mihonMangaId: Long): String? = null
+
+        override fun catalogItemReference(providerId: String, providerItemId: String): String? =
+            "a".repeat(32)
+
+        override fun catalogIdentityReference(providerId: String, externalId: String): String? =
+            "b".repeat(32)
+
+        override fun record(event: StructuredDiagnosticEvent) {
+            events += event
+        }
     }
 
     private class FakeSearchProvider(

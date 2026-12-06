@@ -23,12 +23,27 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProjection
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderResult
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogRenderReady
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.GetDiscoverFeed
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchCatalog
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.DiscoverFeed
-import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
+import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.domain.tsuzuki.repository.CanonicalLibraryRepository
@@ -131,6 +146,8 @@ class CatalogScreenModel(
     private val addCatalogItemToLibrary: AddCatalogItemToLibrary,
     private val canonicalTitleRepository: CanonicalTitleRepository,
     private val canonicalLibraryRepository: CanonicalLibraryRepository,
+    private val integrationRegistry: IntegrationRegistry,
+    private val diagnosticRecorder: StructuredDiagnosticRecorder,
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
@@ -172,21 +189,91 @@ class CatalogScreenModel(
 
     suspend fun refreshDiscover() {
         discoverStateFlow.value = DiscoverState.Loading
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.CATALOG_DISCOVER,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        val discoveryProviderIds = integrationRegistry.discoveryProviders().map { it.integrationId.value }
+        trace.recordCatalogProviderSet(
+            providerIds = discoveryProviderIds,
+            stage = DiagnosticStage.SEARCH,
+            selectedProviderIds = discoveryProviderIds.firstOrNull()?.let { setOf(it) }.orEmpty(),
+        )
+        var completionOutcome = DiagnosticOutcome.SUCCEEDED
         try {
+            val startedAtNanos = System.nanoTime()
             val baseFeed = getDiscoverFeed.awaitBase()
-            publishDiscover(baseFeed)
+            val trendingError = baseFeed.trending.exceptionOrNull()
+            val popularError = baseFeed.popular.exceptionOrNull()
+            val trendingItems = baseFeed.trending.getOrNull()?.items.orEmpty()
+            val popularItems = baseFeed.popular.getOrNull()?.items.orEmpty()
+            val baseCount = trendingItems.size + popularItems.size
+            discoveryProviderIds.firstOrNull()?.let { providerId ->
+                val durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L)
+                trace.recordCatalogProviderResult(
+                    providerId = providerId,
+                    stage = DiagnosticStage.SEARCH,
+                    outcome = when {
+                        trendingError != null -> trendingError.toCatalogDiagnosticOutcome()
+                        trendingItems.isEmpty() -> DiagnosticOutcome.EMPTY
+                        else -> DiagnosticOutcome.SUCCEEDED
+                    },
+                    candidateCount = trendingItems.size,
+                    durationMillis = durationMillis,
+                    queryIndex = 0,
+                )
+                trace.recordCatalogProviderResult(
+                    providerId = providerId,
+                    stage = DiagnosticStage.SEARCH,
+                    outcome = when {
+                        popularError != null -> popularError.toCatalogDiagnosticOutcome()
+                        popularItems.isEmpty() -> DiagnosticOutcome.EMPTY
+                        else -> DiagnosticOutcome.SUCCEEDED
+                    },
+                    candidateCount = popularItems.size,
+                    durationMillis = durationMillis,
+                    queryIndex = 1,
+                )
+            }
+            if (baseFeed.isDegraded) completionOutcome = DiagnosticOutcome.PARTIAL
+            publishDiscover(baseFeed, trace)
             if (!baseFeed.isCompleteFailure) {
                 try {
-                    publishDiscover(getDiscoverFeed.enrich(baseFeed))
+                    publishDiscover(getDiscoverFeed.enrich(baseFeed), trace)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
                     // Catalog content is already visible; enrichment is best-effort.
+                    completionOutcome = DiagnosticOutcome.PARTIAL
                 }
+            } else {
+                completionOutcome = DiagnosticOutcome.FAILED
             }
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = completionOutcome,
+                attributes = mapOf(
+                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(baseCount.toLong()),
+                ),
+            )
         } catch (e: CancellationException) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = e.toCatalogDiagnosticOutcome(),
+            )
             throw e
         } catch (e: Throwable) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = e.toCatalogDiagnosticOutcome(),
+            )
             discoverStateFlow.value = DiscoverState.Error(e)
         }
     }
@@ -234,20 +321,83 @@ class CatalogScreenModel(
             return
         }
         searchStateFlow.value = SearchState.Loading
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        val searchProviderIds = integrationRegistry.searchProviders().map { it.integrationId.value }
+        val selectedSearchProviderIds = searchProviderIds.firstOrNull()?.let { setOf(it) }.orEmpty()
+        trace.recordCatalogProviderSet(
+            providerIds = searchProviderIds,
+            stage = DiagnosticStage.SEARCH,
+            selectedProviderIds = selectedSearchProviderIds,
+        )
+        trace.recordCatalogProviderSet(
+            providerIds = integrationRegistry.ratingsProviders().map { it.integrationId.value },
+            stage = DiagnosticStage.LOOKUP,
+        )
         try {
-            val result = searchCatalog.awaitBase(query = query)
+            val startedAtNanos = System.nanoTime()
+            val result = try {
+                searchCatalog.awaitBase(query = query)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                searchProviderIds.firstOrNull()?.let { providerId ->
+                    trace.recordCatalogProviderResult(
+                        providerId = providerId,
+                        stage = DiagnosticStage.SEARCH,
+                        outcome = e.toCatalogDiagnosticOutcome(),
+                        candidateCount = 0,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                    )
+                }
+                throw e
+            }
+            val baseError = result.exceptionOrNull()
+            val basePage = result.getOrNull()
+            searchProviderIds.firstOrNull()?.let { providerId ->
+                trace.recordCatalogProviderResult(
+                    providerId = providerId,
+                    stage = DiagnosticStage.SEARCH,
+                    outcome = when {
+                        baseError != null -> baseError.toCatalogDiagnosticOutcome()
+                        basePage?.items.isNullOrEmpty() -> DiagnosticOutcome.EMPTY
+                        else -> DiagnosticOutcome.SUCCEEDED
+                    },
+                    candidateCount = basePage?.items?.size ?: 0,
+                    durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                )
+            }
             result.fold(
                 onSuccess = { page ->
                     if (!isCurrentSearch(query, generation)) return@fold
                     if (page.items.isEmpty()) {
+                        trace.child().event(
+                            subsystem = DiagnosticSubsystem.CATALOG,
+                            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                            stage = DiagnosticStage.COMPLETE,
+                            outcome = DiagnosticOutcome.EMPTY,
+                            attributes = mapOf(
+                                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(0),
+                            ),
+                        )
                         searchStateFlow.value = SearchState.Empty
                     } else {
                         val rawItems = page.items.toMutableList()
-                        val initialPresentation = withContext(computationDispatcher) {
-                            collapseFastCatalogPresentation(rawItems.toList())
+                        val initialProjection = withContext(computationDispatcher) {
+                            collapseFastCatalogPresentationWithGroups(rawItems.toList())
                         }
+                        trace.recordCatalogProjection(
+                            recorder = diagnosticRecorder,
+                            inputItems = rawItems.toList(),
+                            projection = initialProjection,
+                            stage = DiagnosticStage.SEARCH,
+                        )
                         if (!isCurrentSearch(query, generation)) return@fold
-                        searchStateFlow.value = SearchState.Success(initialPresentation)
+                        trace.recordCatalogRenderReady(diagnosticRecorder, initialProjection.items)
+                        searchStateFlow.value = SearchState.Success(initialProjection.items)
                         try {
                             val enriched = coroutineScope {
                                 val projectionSignals = Channel<Unit>(Channel.CONFLATED)
@@ -261,11 +411,18 @@ class CatalogScreenModel(
                                         }
                                         if (isCurrentSearch(query, generation)) {
                                             val snapshot = rawItems.toList()
-                                            val presentation = withContext(computationDispatcher) {
-                                                collapseFastCatalogPresentation(snapshot)
+                                            val projection = withContext(computationDispatcher) {
+                                                collapseFastCatalogPresentationWithGroups(snapshot)
                                             }
+                                            trace.recordCatalogProjection(
+                                                recorder = diagnosticRecorder,
+                                                inputItems = snapshot,
+                                                projection = projection,
+                                                stage = DiagnosticStage.RECONCILE,
+                                            )
                                             if (isCurrentSearch(query, generation)) {
-                                                searchStateFlow.value = SearchState.Success(presentation)
+                                                trace.recordCatalogRenderReady(diagnosticRecorder, projection.items)
+                                                searchStateFlow.value = SearchState.Success(projection.items)
                                             }
                                         }
                                     }
@@ -284,29 +441,72 @@ class CatalogScreenModel(
                                 }
                             }
                             if (isCurrentSearch(query, generation)) {
-                                val presentation = withContext(computationDispatcher) {
-                                    collapseFastCatalogPresentation(enriched.items)
+                                val finalProjection = withContext(computationDispatcher) {
+                                    collapseFastCatalogPresentationWithGroups(enriched.items)
                                 }
+                                trace.recordCatalogProjection(
+                                    recorder = diagnosticRecorder,
+                                    inputItems = enriched.items,
+                                    projection = finalProjection,
+                                    stage = DiagnosticStage.RECONCILE,
+                                )
                                 if (isCurrentSearch(query, generation)) {
-                                    searchStateFlow.value = SearchState.Success(presentation)
+                                    trace.recordCatalogRenderReady(diagnosticRecorder, finalProjection.items)
+                                    searchStateFlow.value = SearchState.Success(finalProjection.items)
                                 }
                             }
+                            trace.child().event(
+                                subsystem = DiagnosticSubsystem.CATALOG,
+                                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                                stage = DiagnosticStage.COMPLETE,
+                                outcome = DiagnosticOutcome.SUCCEEDED,
+                                attributes = mapOf(
+                                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(enriched.items.size.toLong()),
+                                ),
+                            )
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Throwable) {
                             // Keep the fast catalog result if optional enrichment fails.
+                            trace.child().event(
+                                subsystem = DiagnosticSubsystem.CATALOG,
+                                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                                stage = DiagnosticStage.COMPLETE,
+                                outcome = DiagnosticOutcome.PARTIAL,
+                                attributes = mapOf(
+                                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(rawItems.size.toLong()),
+                                ),
+                            )
                         }
                     }
                 },
                 onFailure = { error ->
+                    trace.child().event(
+                        subsystem = DiagnosticSubsystem.CATALOG,
+                        name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                        stage = DiagnosticStage.COMPLETE,
+                        outcome = error.toCatalogDiagnosticOutcome(),
+                    )
                     if (isCurrentSearch(query, generation)) {
                         searchStateFlow.value = SearchState.Error(error)
                     }
                 },
             )
         } catch (e: CancellationException) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = e.toCatalogDiagnosticOutcome(),
+            )
             throw e
         } catch (e: Throwable) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = e.toCatalogDiagnosticOutcome(),
+            )
             if (isCurrentSearch(query, generation)) {
                 searchStateFlow.value = SearchState.Error(e)
             }
@@ -372,11 +572,11 @@ class CatalogScreenModel(
         }
     }
 
-    private suspend fun publishDiscover(feed: DiscoverFeed) {
+    private suspend fun publishDiscover(feed: DiscoverFeed, trace: DiagnosticTrace) {
         val presentedFeed = if (feed.isCompleteFailure) {
             feed
         } else {
-            withContext(computationDispatcher) { collapseDiscoverFeedForPresentation(feed) }
+            withContext(computationDispatcher) { collapseDiscoverFeedForPresentation(feed, trace) }
         }
         if (presentedFeed.isCompleteFailure) {
             val error = presentedFeed.trending.exceptionOrNull()
@@ -394,17 +594,26 @@ class CatalogScreenModel(
      * Deduplicate across visible shelves without changing provider IDs or canonical identity.
      * Verified crosswalks are applied first; close title variants are a presentation-only collapse.
      */
-    private fun collapseDiscoverFeedForPresentation(feed: DiscoverFeed): DiscoverFeed {
+    private fun collapseDiscoverFeedForPresentation(
+        feed: DiscoverFeed,
+        trace: DiagnosticTrace,
+    ): DiscoverFeed {
         val sections = deduplicateCatalogItemsAcrossSections(
             listOf(
                 feed.trending.getOrNull()?.items.orEmpty(),
                 feed.popular.getOrNull()?.items.orEmpty(),
             ),
         ).map(getDiscoverFeed::refreshProjectedRatings)
-        val visibleIdentities = collapseFastCatalogPresentation(sections.flatten())
-            .mapTo(mutableSetOf()) { it.provider to it.providerId }
-
-        return feed.copy(
+        val preProjectionItems = sections.flatten()
+        val projection = collapseFastCatalogPresentationWithGroups(preProjectionItems)
+        trace.recordCatalogProjection(
+            recorder = diagnosticRecorder,
+            inputItems = preProjectionItems,
+            projection = projection,
+            stage = DiagnosticStage.RECONCILE,
+        )
+        val visibleIdentities = projection.items.mapTo(mutableSetOf()) { it.provider to it.providerId }
+        val presented = feed.copy(
             trending = feed.trending.map { page ->
                 page.copy(items = sections[0].filter { (it.provider to it.providerId) in visibleIdentities })
             },
@@ -412,6 +621,10 @@ class CatalogScreenModel(
                 page.copy(items = sections[1].filter { (it.provider to it.providerId) in visibleIdentities })
             },
         )
+        val renderReadyItems = presented.trending.getOrNull()?.items.orEmpty() +
+            presented.popular.getOrNull()?.items.orEmpty()
+        trace.recordCatalogRenderReady(diagnosticRecorder, renderReadyItems)
+        return presented
     }
 
     private companion object {

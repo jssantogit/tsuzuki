@@ -483,6 +483,16 @@ private fun titleSimilarityCandidateGroups(
     return items.indices.groupBy(::root).values.filter { it.size > 1 }
 }
 
+data class CatalogPresentationGroup(
+    val representative: CatalogItem,
+    val suppressed: List<CatalogItem>,
+)
+
+data class CatalogPresentationProjection(
+    val items: List<CatalogItem>,
+    val groups: List<CatalogPresentationGroup>,
+)
+
 /**
  * Title-first visual grouping for Search and catalog surfaces.
  *
@@ -491,9 +501,18 @@ private fun titleSimilarityCandidateGroups(
  * canonical identity remains governed by the verified reconciliation path. Known format/year
  * conflicts, incompatible creator credits and distinctive sequel/side-story suffixes stay separate.
  */
-fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> {
-    if (items.size < 2) return items
+fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> =
+    collapseFastCatalogPresentationWithGroups(items).items
+
+/**
+ * Same presentation projection as [collapseFastCatalogPresentation], with the exact representative
+ * and suppressed native rows exposed for diagnostics. The visible item list and selection policy
+ * are intentionally identical to the legacy function.
+ */
+fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): CatalogPresentationProjection {
+    if (items.size < 2) return CatalogPresentationProjection(items, emptyList())
     val suppressed = mutableSetOf<Int>()
+    val groups = mutableListOf<CatalogPresentationGroup>()
     val names = items.map { it.searchNameKeys() }
     val years = items.map { it.searchYear() }
     val creators = items.map { it.searchCreators() }
@@ -542,11 +561,19 @@ fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem>
                 // Keep the richest native row as the visible representative; this is display-only
                 // and never unions IDs, scores, or canonical identity across suppressed peers.
                 val representative = group.maxByOrNull { items[it].externalIds.size } ?: anchor
-                suppressed += group.filter { it != representative }
+                val suppressedIndices = group.filter { it != representative }
+                suppressed += suppressedIndices
+                groups += CatalogPresentationGroup(
+                    representative = items[representative],
+                    suppressed = suppressedIndices.map(items::get),
+                )
                 remaining.removeAll(group.toSet())
             }
         }
     }
 
-    return items.filterIndexed { index, _ -> index !in suppressed }
+    return CatalogPresentationProjection(
+        items = items.filterIndexed { index, _ -> index !in suppressed },
+        groups = groups,
+    )
 }

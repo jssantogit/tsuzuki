@@ -43,6 +43,12 @@ class DefaultStructuredDiagnosticRecorder(
     override fun mihonMangaReference(mihonMangaId: Long): String? =
         mihonMangaId.takeIf { it > 0 }?.let { pseudonymousReference("mihon", it.toString()) }
 
+    override fun catalogItemReference(providerId: String, providerItemId: String): String? =
+        if (providerId.isBlank()) null else pseudonymousReference("catalog-item:$providerId", providerItemId)
+
+    override fun catalogIdentityReference(providerId: String, externalId: String): String? =
+        if (providerId.isBlank()) null else pseudonymousReference("catalog-identity:$providerId", externalId)
+
     override fun record(event: StructuredDiagnosticEvent) {
         runCatching { StructuredDiagnosticSanitizer.sanitize(event) }
             .getOrNull()
