@@ -98,7 +98,13 @@ fun TsuzukiHomeScreen(
 ) {
     val context = LocalContext.current
     val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()
-    AmbientArtworkScope(listOf("home", state.heroes.take(MAX_HERO_ITEMS).map { it.providerId }, state.continueReading.take(6).map { it.canonicalTitleId })) {
+    AmbientArtworkScope(
+        listOf(
+            "home",
+            state.heroes.take(MAX_HERO_ITEMS).map { it.providerId },
+            state.continueReading.take(6).map { it.canonicalTitleId },
+        ),
+    ) {
         val colors = defaultSkinColors()
         Scaffold(
             modifier = modifier,

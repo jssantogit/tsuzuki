@@ -142,7 +142,9 @@ private fun SearchContent(
     modifier: Modifier,
     onSaveResult: ((CatalogItem) -> Unit)?,
 ) {
-    AmbientArtworkScope((state as? SearchState.Results)?.query ?: "discover") {
+    AmbientArtworkScope(
+        (state as? SearchState.Results)?.query ?: "discover",
+    ) {
         val colors = defaultSkinColors()
         val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
         val resultItems = (state as? SearchState.Results)?.items.orEmpty()

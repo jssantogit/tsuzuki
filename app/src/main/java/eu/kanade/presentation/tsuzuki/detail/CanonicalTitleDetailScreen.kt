@@ -129,8 +129,11 @@ fun CanonicalTitleDetailScreen(
         val colors = defaultSkinColors()
         val background = colors.canvas
         Box(
-            modifier.fillMaxSize().defaultSkinCanvas(colors)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).navigationBarsPadding(),
+            modifier
+                .fillMaxSize()
+                .defaultSkinCanvas(colors)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .navigationBarsPadding(),
         ) {
             when (state) {
                 CanonicalTitleScreenState.Loading -> {

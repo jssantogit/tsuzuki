@@ -975,10 +975,22 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
                 kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
                 kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
-        assertTrue("Grouped gradient end must match the shared surface role", colorDistance(groupBottomPixel, expected[3]) <= 24)
-        assertTrue("Grouped gradient start must match its tonal role", colorDistance(groupTopPixel, expected[4]) <= 24)
-        assertTrue("Canvas top must visibly carry the primary hue", colorDistance(topPixel, expected[0]) <= 32)
-        assertTrue("Canvas bottom pixel must be black", colorDistance(bottomPixel, expected[2]) <= 4)
+        assertTrue(
+            "Grouped gradient end must match the shared surface role",
+            colorDistance(groupBottomPixel, expected[3]) <= 24,
+        )
+        assertTrue(
+            "Grouped gradient start must match its tonal role",
+            colorDistance(groupTopPixel, expected[4]) <= 24,
+        )
+        assertTrue(
+            "Canvas top must visibly carry the primary hue",
+            colorDistance(topPixel, expected[0]) <= 32,
+        )
+        assertTrue(
+            "Canvas bottom pixel must be black",
+            colorDistance(bottomPixel, expected[2]) <= 4,
+        )
         assertTrue("Canvas bounds must contain all sampled regions", top.top >= canvas.top && bottom.bottom <= canvas.bottom)
     }
 
