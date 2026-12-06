@@ -47,6 +47,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinGroupedTone
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Person
@@ -288,7 +289,9 @@ private fun ProfileStatistics(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ProfileSectionTitle(stringResource(MR.strings.tsuzuki_profile_skin_activity))
         DefaultSkinCard {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxWidth().defaultSkinGroupedTone(colors).padding(12.dp),
+            ) {
                 val fontScale = LocalDensity.current.fontScale
                 val columnCount = when {
                     maxWidth < 220.dp || fontScale > 1.6f -> 1
@@ -397,6 +400,7 @@ private fun TrackingSummary(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultSkinGroupedTone(colors)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

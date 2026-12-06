@@ -102,6 +102,13 @@ internal fun DefaultSkinExpandableSection(
     }
 }
 
+/** Only large grouped content receives an atmospheric tonal transition; controls remain flat. */
+internal fun Modifier.defaultSkinGroupedTone(colors: DefaultSkinColors): Modifier = if (colors.isDefaultAmoled) {
+    background(Brush.verticalGradient(listOf(DefaultAmoledPalette.SurfaceGradientStart, colors.surface)))
+} else {
+    this
+}
+
 /** One surface for a related list; rows retain individual actions and accessibility. */
 @Composable
 internal fun DefaultSkinListSurface(
@@ -118,13 +125,7 @@ internal fun DefaultSkinListSurface(
         shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = if (colors.isDefaultAmoled) {
-                Modifier.background(
-                    Brush.verticalGradient(listOf(DefaultAmoledPalette.SurfaceGradientStart, colors.surface)),
-                )
-            } else {
-                Modifier
-            },
+            modifier = Modifier.defaultSkinGroupedTone(colors),
             content = content,
         )
     }

@@ -143,7 +143,7 @@ internal fun CanonicalDetailsHero(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        *canonicalDetailsHeroFadeStops(background).toTypedArray(),
+                                        *canonicalDetailsHeroFadeStops(background, skinColors.isDefaultAmoled).toTypedArray(),
                                     ),
                                 )
                                 .testTag("canonical_details_hero_fade"),
@@ -325,14 +325,28 @@ internal fun CanonicalDetailsHero(
 internal fun canonicalDetailsArtworkLead(usefulViewportHeight: Dp, fontScale: Float): Dp =
     (usefulViewportHeight * (0.64f / fontScale.coerceAtLeast(1f))).coerceIn(320.dp, 560.dp)
 
-internal fun canonicalDetailsHeroFadeStops(background: Color): List<Pair<Float, Color>> = listOf(
-    0f to background.copy(alpha = 0f),
-    0.44f to background.copy(alpha = 0f),
-    0.58f to background.copy(alpha = 0.12f),
-    0.72f to background.copy(alpha = 0.60f),
-    0.88f to background.copy(alpha = 0.94f),
-    1f to background,
-)
+internal fun canonicalDetailsHeroFadeStops(
+    background: Color,
+    amoled: Boolean = false,
+): List<Pair<Float, Color>> = if (amoled) {
+    listOf(
+        0f to background.copy(alpha = 0f),
+        0.38f to background.copy(alpha = 0f),
+        0.54f to background.copy(alpha = 0.16f),
+        0.70f to background.copy(alpha = 0.62f),
+        0.86f to background.copy(alpha = 0.95f),
+        1f to background,
+    )
+} else {
+    listOf(
+        0f to background.copy(alpha = 0f),
+        0.44f to background.copy(alpha = 0f),
+        0.58f to background.copy(alpha = 0.12f),
+        0.72f to background.copy(alpha = 0.60f),
+        0.88f to background.copy(alpha = 0.94f),
+        1f to background,
+    )
+}
 
 @Composable
 internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {

@@ -3,6 +3,7 @@ package eu.kanade.presentation.tsuzuki
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.DefaultAmoledPalette
@@ -136,6 +137,11 @@ class DefaultSkinVisualContractTest {
         material.onSurfaceVariant shouldBe amoled.secondary
         material.primary shouldBe scheme.primary
         material.error shouldBe scheme.error
+        listOf(amoled.canvas, amoled.surface, amoled.surfaceMuted, DefaultAmoledPalette.SurfaceGradientStart).forEach {
+            val contrast = (amoled.secondary.luminance() + 0.05f) / (it.luminance() + 0.05f)
+            (contrast >= 4.5f) shouldBe true
+        }
+        ((amoled.accent.luminance() + 0.05f) / (amoled.onAccent.luminance() + 0.05f) >= 4.5f) shouldBe true
         defaultSkinPalette(isLight = true, appTheme = AppTheme.DEFAULT, scheme = lightColorScheme(), amoled = true) shouldBe
             defaultSkinPalette(isLight = true)
         defaultSkinPalette(isLight = false, appTheme = AppTheme.DEFAULT, scheme = scheme) shouldBe
@@ -326,7 +332,7 @@ class DefaultSkinVisualContractTest {
         hero shouldContain "MangaCoverFrame("
         hero shouldContain ".matchParentSize()"
         hero shouldContain ".clipToBounds()"
-        hero shouldContain "canonicalDetailsHeroFadeStops(background)"
+        hero shouldContain "canonicalDetailsHeroFadeStops(background, skinColors.isDefaultAmoled)"
         hero shouldContain "if (hasArtwork)"
         hero shouldContain "Modifier.heightIn(min = artworkLead)"
         hero shouldContain "configuration.screenHeightDp"
@@ -1779,7 +1785,7 @@ class DefaultSkinVisualContractTest {
         menu shouldContain "onDismissRequest()"
         menu shouldContain "content = content"
         menu shouldContain "colors.surfaceMuted.copy(alpha = 1f)"
-        menu shouldContain "border = null"
+        menu shouldContain "border = if (colors.isDefaultAmoled) BorderStroke(1.dp, colors.outline) else null"
         menu shouldContain "AnimatedVisibility("
         menuItem shouldContain "gate?.consumeOnce()"
         menuItem shouldContain ".heightIn(min = 48.dp)"
