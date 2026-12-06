@@ -21,6 +21,10 @@ internal data class AmbientPalette(
 /** Only paint roles may vary. Text, accents, geometry, and interaction remain shared. */
 internal object AmbientColorPolicy {
     /** Keep Material 3 containers on the exact same toned roles as the Default Skin surfaces. */
+    /**
+     * Mirrors the Default Skin's toned surface roles in Material 3.
+     * Called only for Progressive Blur + dark AMOLED; semantic and action colors stay inherited.
+     */
     fun applyToAmoledMaterial(base: ColorScheme, palette: AmbientPalette): ColorScheme {
         val surface = tone(base.surfaceContainerLow, palette.primary, 0.06f, base.onSurfaceVariant)
         val muted = tone(base.surfaceContainerHigh, palette.secondary, 0.045f, base.onSurfaceVariant)
