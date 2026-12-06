@@ -1,0 +1,39 @@
+name: Temporary Spotless Apply
+
+on:
+  push:
+    branches:
+      - format/spotless-apply-catalog-rating-20261206
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    if: contains(github.event.head_commit.message, '[spotless-apply]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply Spotless
+        run: ./gradlew spotlessApply
+      - name: Commit formatted Kotlin files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/diagnostics/CatalogDiagnostics.kt \
+            domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/interactor/SearchIntegrations.kt \
+            domain/src/test/java/tachiyomi/domain/tsuzuki/catalog/diagnostics/CatalogDiagnosticsTest.kt
+          if git diff --cached --quiet; then
+            echo "No formatting changes."
+            exit 0
+          fi
+          git commit -m "style: apply ktlint formatting"
+          git push origin HEAD:${{ github.ref_name }}
