@@ -820,13 +820,13 @@ class TsuzukiSearchScreenModelTest {
             }
             val model = TsuzukiSearchScreenModel(
                 searchIntegrations = SearchIntegrations(
+                    registry = registry,
+                    diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                    ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+                ),
                 registry = registry,
                 diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
-                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
-            ),
-                registry = registry,
-                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
-            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+                searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
                 materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                     MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
                     mockk(relaxed = true),

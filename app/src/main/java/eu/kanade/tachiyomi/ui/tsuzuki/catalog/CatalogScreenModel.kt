@@ -461,7 +461,8 @@ class CatalogScreenModel(
                                 stage = DiagnosticStage.COMPLETE,
                                 outcome = DiagnosticOutcome.SUCCEEDED,
                                 attributes = mapOf(
-                                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(enriched.items.size.toLong()),
+                                    DiagnosticAttribute.ITEM_COUNT to
+                                        DiagnosticAttributeValue.Number(enriched.items.size.toLong()),
                                 ),
                             )
                         } catch (e: CancellationException) {
@@ -474,7 +475,8 @@ class CatalogScreenModel(
                                 stage = DiagnosticStage.COMPLETE,
                                 outcome = DiagnosticOutcome.PARTIAL,
                                 attributes = mapOf(
-                                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(rawItems.size.toLong()),
+                                    DiagnosticAttribute.ITEM_COUNT to
+                                        DiagnosticAttributeValue.Number(rawItems.size.toLong()),
                                 ),
                             )
                         }
