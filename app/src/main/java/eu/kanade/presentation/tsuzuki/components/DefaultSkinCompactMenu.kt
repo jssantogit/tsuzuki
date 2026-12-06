@@ -196,7 +196,7 @@ internal fun DefaultSkinContextMenu(
                         )
                         .testTag("default-skin-compact-overflow"),
                     shape = shape,
-                    color = colors.surfaceMuted.copy(alpha = 1f),
+                    color = colors.surfaceOverlay.copy(alpha = 1f),
                     contentColor = colors.foreground,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,

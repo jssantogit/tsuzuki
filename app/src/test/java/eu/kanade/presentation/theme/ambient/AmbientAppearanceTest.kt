@@ -113,6 +113,7 @@ class AmbientAppearanceTest {
         neutral.surface shouldBe base.surface
         neutral.surfaceMuted shouldBe base.surfaceMuted
         neutral.surfaceElevated shouldBe base.surfaceElevated
+        neutral.surfaceOverlay shouldBe base.surfaceMuted
         neutral.groupedSurfaceGradient shouldBe listOf(DefaultAmoledPalette.SurfaceGradientStart, base.surface)
 
         val toned = AmbientColorPolicy.applyTo(base, palette, light = false)
@@ -124,6 +125,7 @@ class AmbientAppearanceTest {
         (toned.surface != base.surface) shouldBe true
         (toned.surfaceMuted != base.surfaceMuted) shouldBe true
         (toned.surfaceElevated != base.surfaceElevated) shouldBe true
+        toned.surfaceOverlay shouldBe toned.surfaceElevated
         toned.groupedSurfaceGradient.size shouldBe 2
         toned.groupedSurfaceGradient.last() shouldBe toned.surface
         (toned.groupedSurfaceGradient.first() != DefaultAmoledPalette.SurfaceGradientStart) shouldBe true
@@ -135,6 +137,7 @@ class AmbientAppearanceTest {
             toned.surface,
             toned.surfaceMuted,
             toned.surfaceElevated,
+            toned.surfaceOverlay,
         ) + toned.groupedSurfaceGradient
         backgrounds.forEach { background ->
             (AmbientColorPolicy.contrast(background, toned.foreground) >= 4.5f) shouldBe true

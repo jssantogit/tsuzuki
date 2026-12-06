@@ -119,6 +119,7 @@ class DefaultSkinVisualContractTest {
             surface = Color(0xFF101112),
             surfaceMuted = Color(0xFF1C1D1F),
             surfaceElevated = Color(0xFF242527),
+            surfaceOverlay = Color(0xFF1C1D1F),
             outline = Color(0xFF252628),
             isAmoledDark = true,
             groupedSurfaceGradient = listOf(DefaultAmoledPalette.SurfaceGradientStart, DefaultAmoledPalette.Surface),
@@ -129,6 +130,7 @@ class DefaultSkinVisualContractTest {
         material.surfaceContainer shouldBe amoled.surface
         material.surfaceContainerHigh shouldBe amoled.surfaceMuted
         material.surfaceContainerHighest shouldBe amoled.surfaceElevated
+        amoled.surfaceOverlay shouldBe amoled.surfaceMuted
         material.outlineVariant shouldBe amoled.outline
         material.onSurface shouldBe amoled.foreground
         material.onSurfaceVariant shouldBe amoled.secondary
@@ -1806,7 +1808,7 @@ class DefaultSkinVisualContractTest {
         menu shouldContain "compactOverflowPopupPosition("
         menu shouldContain "onDismissRequest()"
         menu shouldContain "content = content"
-        menu shouldContain "colors.surfaceMuted.copy(alpha = 1f)"
+        menu shouldContain "colors.surfaceOverlay.copy(alpha = 1f)"
         menu shouldContain "border = if (colors.isAmoledDark) BorderStroke(1.dp, colors.outline) else null"
         menu shouldContain "AnimatedVisibility("
         menuItem shouldContain "gate?.consumeOnce()"

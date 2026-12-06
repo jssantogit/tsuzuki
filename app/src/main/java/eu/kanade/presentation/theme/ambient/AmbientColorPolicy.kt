@@ -61,6 +61,7 @@ internal object AmbientColorPolicy {
             surface = surface,
             surfaceMuted = muted,
             surfaceElevated = elevated,
+            surfaceOverlay = if (isAmoledDark) elevated else muted,
             canvasGradient = listOf(top, middle, bottom),
             groupedSurfaceGradient = groupedSurfaceGradient,
         )

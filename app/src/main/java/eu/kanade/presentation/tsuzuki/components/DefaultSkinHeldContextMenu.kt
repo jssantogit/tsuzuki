@@ -206,7 +206,7 @@ internal fun <T : Any> HeldContextMenu(
     val colors = defaultSkinColors()
     val dark = colors.canvas.luminance() < 0.5f
     // Keep the actions neutral and legible regardless of cover colors.
-    val plate = colors.surfaceMuted.copy(alpha = 1f)
+    val plate = colors.surfaceOverlay.copy(alpha = 1f)
     val hairline = if (plate.luminance() < 0.5f) {
         Color.White.copy(alpha = 0.10f)
     } else {
