@@ -45,8 +45,20 @@ internal object AmbientColorPolicy {
         val top = tone(neutralTop, palette.primary, if (light) 0.18f else 0.32f, base.secondary)
         val middle = tone(base.canvas, palette.secondary, if (light) 0.12f else 0.23f, base.secondary)
         val bottom = if (isAmoledDark) Color.Black else middle
-        val surfaceWeight = if (isAmoledDark) 0.06f else if (light) 0.08f else 0.18f
-        val mutedWeight = if (isAmoledDark) 0.045f else if (light) 0.08f else 0.14f
+        val surfaceWeight = if (isAmoledDark) {
+            0.06f
+        } else if (light) {
+            0.08f
+        } else {
+            0.18f
+        }
+        val mutedWeight = if (isAmoledDark) {
+            0.045f
+        } else if (light) {
+            0.08f
+        } else {
+            0.14f
+        }
         val surface = tone(base.surface, palette.primary, surfaceWeight, base.secondary)
         val muted = tone(base.surfaceMuted, palette.secondary, mutedWeight, base.secondary)
         val elevated = if (isAmoledDark) {
