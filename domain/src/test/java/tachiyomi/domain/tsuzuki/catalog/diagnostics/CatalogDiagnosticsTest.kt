@@ -7,8 +7,6 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationGroup
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
-import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
-import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -20,6 +18,8 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.cancellation.CancellationException

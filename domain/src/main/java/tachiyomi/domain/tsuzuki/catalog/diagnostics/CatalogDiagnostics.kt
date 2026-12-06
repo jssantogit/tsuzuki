@@ -155,11 +155,19 @@ fun DiagnosticTrace.recordCatalogProjection(
             val suppressedSources = ratingProviderIds(suppressed)
             val suppressedScores = effectiveScores(suppressed)
             val droppedSourceCount = if (evidenceRetained) 0 else suppressedSources.size
-            val droppedVerified = if (evidenceRetained) 0 else suppressedScores.count {
-                it.identityEvidence == RatingIdentityEvidence.VERIFIED
+            val droppedVerified = if (evidenceRetained) {
+                0
+            } else {
+                suppressedScores.count {
+                    it.identityEvidence == RatingIdentityEvidence.VERIFIED
+                }
             }
-            val droppedCorroborated = if (evidenceRetained) 0 else suppressedScores.count {
-                it.identityEvidence == RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+            val droppedCorroborated = if (evidenceRetained) {
+                0
+            } else {
+                suppressedScores.count {
+                    it.identityEvidence == RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+                }
             }
             val droppedTsuzukiRating = suppressed.tsuzukiRating != null
             recordProjectionMember(
