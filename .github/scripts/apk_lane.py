@@ -54,6 +54,7 @@ RULES = (
             "tsuzuki/fix-mangafire-binding",
             "tsuzuki/fix-cover-rendering",
             "tsuzuki/home-collections-ui-refinement-20261204",
+            "tsuzuki/catalog-rating-diagnostics-20261206",
             "tsuzuki/runtime-v2-integration*",
             "tsuzuki/runtime-v2-torrent*",
             "tsuzuki/provider-platform-*",

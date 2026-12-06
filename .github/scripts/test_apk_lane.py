@@ -49,6 +49,13 @@ class ApkLaneTest(unittest.TestCase):
             )
             self.assertEqual(lane["flags"], "-Penable-updater")
 
+    def test_catalog_rating_diagnostics_branch_uses_signed_release_lane(self):
+        lane = resolve_lane("tsuzuki/catalog-rating-diagnostics-20261206")
+        self.assertEqual(lane["lane"], "release")
+        self.assertEqual(lane["task"], "assembleRelease")
+        self.assertEqual(lane["apk"], "app/build/outputs/apk/release/app-arm64-v8a-release.apk")
+        self.assertEqual(lane["flags"], "-Penable-updater")
+
     def test_runtime_v2_dev_branches_use_isolated_variants(self):
         self.assertEqual(resolve_lane("tsuzuki/runtime-v2-dev-a")["task"], "assembleDeva")
         self.assertEqual(resolve_lane("tsuzuki/runtime-v2-dev-b-fix")["task"], "assembleDevb")

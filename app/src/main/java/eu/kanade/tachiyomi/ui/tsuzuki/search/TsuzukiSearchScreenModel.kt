@@ -466,7 +466,7 @@ class TsuzukiSearchScreenModel(
                     val refreshedGroups = verifiedProjection.groups.map { group ->
                         val representative = preProjectionItems.firstOrNull {
                             it.provider == group.representative.provider &&
-                                    it.providerId == group.representative.providerId
+                                it.providerId == group.representative.providerId
                         } ?: group.representative
                         group.copy(representative = representative)
                     }
