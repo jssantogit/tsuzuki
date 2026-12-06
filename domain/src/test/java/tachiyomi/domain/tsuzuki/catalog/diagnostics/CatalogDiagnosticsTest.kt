@@ -88,6 +88,50 @@ class CatalogDiagnosticsTest {
     }
 
     @Test
+    fun `suppressed rating evidence is counted when the representative has the same provider`() {
+        val representative = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "m1", "bangumi" to "b1"),
+            score = CatalogScore(provider = "mal", value = 8.2, maxValue = 10.0),
+        )
+        val suppressed = CatalogItem(
+            provider = "mal",
+            providerId = "m1",
+            title = "OnePiece",
+            format = CatalogItemFormat.MANGA,
+            score = CatalogScore(provider = "mal", value = 9.1, maxValue = 10.0),
+        )
+        val rows = listOf(suppressed, representative)
+        val projection = collapseFastCatalogPresentationWithGroups(rows)
+        projection.items shouldBe listOf(representative)
+
+        val recorder = RecordingRecorder(detailedCaptureActive = true)
+        val trace = DiagnosticTrace.start(
+            recorder = recorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        trace.recordCatalogProjection(
+            recorder = recorder,
+            inputItems = rows,
+            projection = projection,
+            stage = DiagnosticStage.RECONCILE,
+        )
+
+        val suppressedEvent = recorder.events.single {
+            it.name == DiagnosticEventName.CATALOG_PROJECTION_MEMBER &&
+                it.outcome == DiagnosticOutcome.REJECTED
+        }
+        suppressedEvent.attributes["rating_evidence_dropped"] shouldBe
+            DiagnosticAttributeValue.Flag(true)
+        suppressedEvent.attributes["dropped_rating_source_count"] shouldBe
+            DiagnosticAttributeValue.Number(1L)
+    }
+
+    @Test
     fun `per item catalog diagnostics stay silent outside detailed capture`() {
         val item = CatalogItem("mal", "m1", "Naruto", format = CatalogItemFormat.MANGA)
         val projection = collapseFastCatalogPresentationWithGroups(listOf(item))

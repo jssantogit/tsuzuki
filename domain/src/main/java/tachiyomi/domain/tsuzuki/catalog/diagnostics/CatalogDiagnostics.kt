@@ -145,17 +145,19 @@ fun DiagnosticTrace.recordCatalogProjection(
             droppedTsuzukiRating = false,
         )
         group.suppressed.forEach { suppressed ->
-            val representativeSources = ratingProviderIds(representative)
+            // The suppressed row's evidence is not merged into the representative. Count it even
+            // when the same provider also appears on the representative: two native rows can
+            // carry different scores from that provider, and provider presence alone cannot prove
+            // that the suppressed row's evidence survived projection.
             val suppressedSources = ratingProviderIds(suppressed)
-            val droppedSources = suppressedSources - representativeSources
             val suppressedScores = effectiveScores(suppressed)
             val droppedVerified = suppressedScores.count {
-                it.provider in droppedSources && it.identityEvidence == RatingIdentityEvidence.VERIFIED
+                it.identityEvidence == RatingIdentityEvidence.VERIFIED
             }
             val droppedCorroborated = suppressedScores.count {
-                it.provider in droppedSources && it.identityEvidence == RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+                it.identityEvidence == RatingIdentityEvidence.CORROBORATED_RATING_ONLY
             }
-            val droppedTsuzukiRating = suppressed.tsuzukiRating != null && representative.tsuzukiRating == null
+            val droppedTsuzukiRating = suppressed.tsuzukiRating != null
             recordProjectionMember(
                 trace = this,
                 recorder = recorder,
@@ -164,7 +166,7 @@ fun DiagnosticTrace.recordCatalogProjection(
                 groupSize = groupSize,
                 stage = stage,
                 outcome = DiagnosticOutcome.REJECTED,
-                droppedSourceCount = droppedSources.size,
+                droppedSourceCount = suppressedSources.size,
                 droppedVerifiedCount = droppedVerified,
                 droppedCorroboratedCount = droppedCorroborated,
                 droppedTsuzukiRating = droppedTsuzukiRating,
