@@ -19,9 +19,11 @@ import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
@@ -203,7 +205,12 @@ class SearchIntegrations(
     fun projectSearchResults(
         items: List<CatalogItem>,
         evidence: SearchDuplicateEvidence,
-    ): List<CatalogItem> = applySearchDuplicateEvidence(
+    ): List<CatalogItem> = projectSearchResultsWithGroups(items, evidence).items
+
+    fun projectSearchResultsWithGroups(
+        items: List<CatalogItem>,
+        evidence: SearchDuplicateEvidence,
+    ): CatalogPresentationProjection = applySearchDuplicateEvidenceWithGroups(
         items,
         evidence.details,
         collapse = true,
