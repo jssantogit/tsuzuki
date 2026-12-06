@@ -78,10 +78,6 @@ private fun getThemeColorScheme(
     isDark: Boolean,
     isAmoled: Boolean,
 ): ColorScheme {
-    val scheme = TachiyomiColorScheme.getColorScheme(
-        isDark = isDark,
-        isAmoled = isAmoled,
-        overrideDarkSurfaceContainers = true,
-    )
+    val scheme = TachiyomiColorScheme.getColorScheme(isDark = isDark)
     return if (isDark && isAmoled) DefaultAmoledPalette.applyTo(scheme) else scheme
 }
