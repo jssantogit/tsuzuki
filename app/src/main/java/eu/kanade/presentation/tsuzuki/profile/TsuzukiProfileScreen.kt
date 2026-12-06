@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
@@ -71,12 +72,13 @@ fun TsuzukiProfileScreen(
     onContinueReading: (HomeContinueReadingItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = defaultSkinColors()
     val readingItems = remember(continueReading) { continueReading.take(MAX_PROFILE_READING_ITEMS) }
-    val pagerState = rememberPagerState(pageCount = { readingItems.size })
-    val scrollState = rememberScrollState()
+    AmbientArtworkScope(listOf("profile", readingItems.map { it.canonicalTitleId })) {
+        val colors = defaultSkinColors()
+        val pagerState = rememberPagerState(pageCount = { readingItems.size })
+        val scrollState = rememberScrollState()
 
-    Box(
+        Box(
         modifier = modifier
             .fillMaxSize()
             .defaultSkinCanvas(colors),
@@ -200,6 +202,7 @@ fun TsuzukiProfileScreen(
                 )
             }
         }
+    }
     }
 }
 

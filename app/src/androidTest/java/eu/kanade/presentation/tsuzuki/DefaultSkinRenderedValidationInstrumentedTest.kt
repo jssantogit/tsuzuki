@@ -61,8 +61,8 @@ import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
-import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.AmbientNavigationState
+import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.AmbientTabScope
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard

@@ -231,7 +231,10 @@ class DefaultSkinVisualContractTest {
         readSource("entry/TsuzukiEntryScreen.kt") shouldContain "defaultSkinColors()"
         readSource("home/TsuzukiHomeScreen.kt") shouldContain "defaultSkinColors()"
         readSource("search/TsuzukiSearchScreen.kt") shouldContain "defaultSkinColors()"
-        readSource("profile/TsuzukiProfileScreen.kt") shouldContain "defaultSkinColors()"
+        val profile = readSource("profile/TsuzukiProfileScreen.kt")
+        profile shouldContain "defaultSkinColors()"
+        profile shouldContain "AmbientArtworkScope("
+        profile shouldContain "readingItems.map { it.canonicalTitleId }"
         readSource("library/CanonicalLibraryScreen.kt") shouldContain "defaultSkinColors()"
         readSettingsSource("SettingsMainScreen.kt") shouldContain "SettingsCanvas {"
         readSettingsSource("SettingsTsuzukiIntegrationsScreen.kt") shouldContain "defaultSkinColors()"
