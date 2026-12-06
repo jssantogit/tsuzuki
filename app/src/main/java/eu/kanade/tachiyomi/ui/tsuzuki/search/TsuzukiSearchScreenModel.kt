@@ -306,7 +306,8 @@ class TsuzukiSearchScreenModel(
                             stage = DiagnosticStage.COMPLETE,
                             outcome = DiagnosticOutcome.SUCCEEDED,
                             attributes = mapOf(
-                                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(enriched.size.toLong()),
+                                DiagnosticAttribute.ITEM_COUNT to
+                                    DiagnosticAttributeValue.Number(enriched.size.toLong()),
                             ),
                         )
                     }
