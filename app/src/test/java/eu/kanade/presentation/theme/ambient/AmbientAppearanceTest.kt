@@ -69,6 +69,20 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `tab restoration reuses its current artwork without leaking across filters or tabs`() {
+        val navigation = AmbientNavigationState()
+        val home = navigation.contextStore("home").stateFor("initial")
+        home.reserve("work") shouldBe true
+        home.complete("work", listOf(Color.Red))
+        navigation.contextStore("home").stateFor("initial") shouldBe home
+        navigation.contextStore("library").stateFor("initial").palette shouldBe AmbientPalette()
+        val filtered = navigation.contextStore("home").stateFor("filtered")
+        filtered.palette shouldBe AmbientPalette()
+        (filtered === home) shouldBe false
+        navigation.contextStore("home").stateFor("filtered") shouldBe filtered
+    }
+
+    @Test
     fun `ambient colors preserve contrast and AMOLED black while leaving shared roles untouched`() {
         val palette = AmbientPalette(Color.Red, Color.Blue)
         listOf(true, false).forEach { light ->

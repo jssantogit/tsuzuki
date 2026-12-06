@@ -28,6 +28,7 @@ private const val MaxCacheEntries = 96
 internal val LocalAmbientPalette = staticCompositionLocalOf { AmbientPalette() }
 internal val LocalAmbientArtworkState = staticCompositionLocalOf<AmbientArtworkState?> { null }
 internal val LocalAmbientNavigationSink = staticCompositionLocalOf<((AmbientPalette) -> Unit)?> { null }
+private val LocalAmbientContextStore = staticCompositionLocalOf<AmbientContextStore?> { null }
 
 @Composable
 internal fun activeVisualPreset(): AppTheme =
@@ -61,9 +62,9 @@ internal class AmbientArtworkState {
 internal object AmbientArtworkCache {
     private val entries = LinkedHashMap<Any, List<Color>>(MaxCacheEntries, 0.75f, true)
 
-    suspend fun colors(key: Any?, bitmap: Bitmap): List<Color> = withContext(Dispatchers.Default) {
+    suspend fun colors(key: Any?, bitmap: Bitmap?): List<Color> = withContext(Dispatchers.Default) {
         if (key != null) synchronized(entries) { entries[key] }?.let { return@withContext it }
-        val colors = sampleBitmap(bitmap)
+        val colors = bitmap?.let(::sampleBitmap).orEmpty()
         if (key != null && colors.isNotEmpty()) {
             synchronized(entries) {
                 entries[key] = colors
@@ -155,7 +156,12 @@ internal fun composeAmbientPalette(colors: List<Color>): AmbientPalette {
 internal fun AmbientArtworkScope(contextKey: Any?, content: @Composable () -> Unit) {
     val enabled = activeVisualPreset() == AppTheme.PROGRESSIVE_BLUR
     val sink = LocalAmbientNavigationSink.current
-    val state = if (enabled) remember(contextKey) { AmbientArtworkState() } else null
+    val store = LocalAmbientContextStore.current
+    val state = if (enabled) {
+        remember(contextKey, store) { store?.stateFor(contextKey) ?: AmbientArtworkState() }
+    } else {
+        null
+    }
     val target = state?.palette ?: AmbientPalette()
     val palette = if (enabled) {
         val primary by animateColorAsState(target.primary, tween(400), label = "ambient-primary")
@@ -172,9 +178,23 @@ internal fun AmbientArtworkScope(contextKey: Any?, content: @Composable () -> Un
     )
 }
 
+/** Keep only the active semantic context per tab, including when its content leaves composition. */
+internal class AmbientContextStore {
+    private var current: Pair<Any?, AmbientArtworkState>? = null
+
+    fun stateFor(key: Any?): AmbientArtworkState {
+        current?.takeIf { it.first == key }?.let { return it.second }
+        return AmbientArtworkState().also { current = key to it }
+    }
+}
+
 /** Separate palettes for root tabs prevent an outgoing transition from recoloring the new tab. */
 internal class AmbientNavigationState {
     private val palettes = mutableStateMapOf<Any, AmbientPalette>()
+    private val contexts = mutableMapOf<Any, AmbientContextStore>()
+
+    fun contextStore(tab: Any): AmbientContextStore = contexts.getOrPut(tab) { AmbientContextStore() }
+
     fun palette(tab: Any): AmbientPalette = palettes[tab] ?: AmbientPalette()
     fun update(tab: Any, palette: AmbientPalette) {
         if (palettes[tab] != palette) palettes[tab] = palette
@@ -183,7 +203,9 @@ internal class AmbientNavigationState {
 
 @Composable
 internal fun AmbientTabScope(state: AmbientNavigationState, tab: Any, content: @Composable () -> Unit) {
+    val store = remember(state, tab) { state.contextStore(tab) }
     CompositionLocalProvider(
+        LocalAmbientContextStore provides store,
         LocalAmbientPalette provides state.palette(tab),
         LocalAmbientNavigationSink provides { palette -> state.update(tab, palette) },
         content = content,

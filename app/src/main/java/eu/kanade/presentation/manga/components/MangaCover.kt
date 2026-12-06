@@ -26,6 +26,7 @@ import eu.kanade.presentation.theme.ambient.progressiveArtworkBlur
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
+import java.lang.ref.WeakReference
 
 sealed interface MangaCoverLoadEvent {
     data class Attempt(val candidateIndex: Int, val candidateCount: Int, val requestDataPresent: Boolean) :
@@ -87,7 +88,7 @@ internal fun MangaCoverFrame(
     val currentCandidate = candidates.getOrNull(candidateIndex)
     val ambient = LocalAmbientArtworkState.current
     var loadedArtwork by remember(currentCandidate, ambient != null, ambientArtworkKey) {
-        mutableStateOf<Pair<Any?, Bitmap>?>(null)
+        mutableStateOf<Pair<Any?, WeakReference<Bitmap>>?>(null)
     }
     LaunchedEffect(ambient, ambientArtworkKey, loadedArtwork) {
         val state = ambient ?: return@LaunchedEffect
@@ -95,7 +96,7 @@ internal fun MangaCoverFrame(
         val (cacheKey, bitmap) = loadedArtwork ?: return@LaunchedEffect
         if (!state.reserve(key)) return@LaunchedEffect
         try {
-            state.complete(key, AmbientArtworkCache.colors(cacheKey, bitmap))
+            state.complete(key, AmbientArtworkCache.colors(cacheKey, bitmap.get()))
         } finally {
             state.cancel(key)
         }
@@ -127,7 +128,7 @@ internal fun MangaCoverFrame(
             onLoadEvent?.invoke(MangaCoverLoadEvent.Succeeded(candidateIndex))
             if (ambient != null && ambientArtworkKey != null) {
                 (success.result.image as? BitmapImage)?.bitmap?.let { bitmap ->
-                    loadedArtwork = success.result.memoryCacheKey to bitmap
+                    loadedArtwork = success.result.memoryCacheKey to WeakReference(bitmap)
                 }
             }
         },
