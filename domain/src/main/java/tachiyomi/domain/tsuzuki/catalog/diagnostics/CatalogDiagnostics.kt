@@ -148,7 +148,8 @@ fun DiagnosticTrace.recordCatalogProjection(
             // The suppressed row's evidence is not merged into the representative. Count it even
             // when the same provider also appears on the representative: two native rows can
             // carry different scores from that provider, and provider presence alone cannot prove
-            // that the suppressed row's evidence survived projection. This is a row-level loss metric, not a provider-set difference.
+            // that the suppressed row's evidence survived projection. This is a row-level loss metric,
+            // not a provider-set difference.
             val evidenceRetained = (suppressed.provider to suppressed.providerId) in
                 group.suppressedEvidenceRetained
             val suppressedSources = ratingProviderIds(suppressed)
@@ -160,7 +161,7 @@ fun DiagnosticTrace.recordCatalogProjection(
             val droppedCorroborated = if (evidenceRetained) 0 else suppressedScores.count {
                 it.identityEvidence == RatingIdentityEvidence.CORROBORATED_RATING_ONLY
             }
-            val droppedTsuzukiRating = !evidenceRetained && suppressed.tsuzukiRating != null
+            val droppedTsuzukiRating = suppressed.tsuzukiRating != null
             recordProjectionMember(
                 trace = this,
                 recorder = recorder,

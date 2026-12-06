@@ -7,6 +7,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationGroup
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -144,13 +146,24 @@ class CatalogDiagnosticsTest {
                 CatalogScore(provider = "kitsu", value = 80.0, maxValue = 100.0),
                 CatalogScore(provider = "mal", value = 8.5, maxValue = 10.0),
             ),
+            tsuzukiRating = TsuzukiRating(
+                value = 8.7,
+                sources = listOf(
+                    TsuzukiRatingSource(providerId = "kitsu", value = 8.7, maxValue = 10.0),
+                    TsuzukiRatingSource(providerId = "mal", value = 8.5, maxValue = 10.0),
+                ),
+            ),
         )
         val suppressed = CatalogItem(
             provider = "mal",
             providerId = "m1",
             title = "Naruto",
             format = CatalogItemFormat.MANGA,
-            score = CatalogScore(provider = "mal", value = 8.5, maxValue = 10.0),
+            score = CatalogScore(provider = "mal", value = 9.1, maxValue = 10.0),
+            tsuzukiRating = TsuzukiRating(
+                value = 9.1,
+                sources = listOf(TsuzukiRatingSource(providerId = "mal", value = 9.1, maxValue = 10.0)),
+            ),
         )
         val group = CatalogPresentationGroup(
             representative = representative,
@@ -177,9 +190,11 @@ class CatalogDiagnosticsTest {
                 it.outcome == DiagnosticOutcome.REJECTED
         }
         suppressedEvent.attributes["rating_evidence_dropped"] shouldBe
-            DiagnosticAttributeValue.Flag(false)
+            DiagnosticAttributeValue.Flag(true)
         suppressedEvent.attributes["dropped_rating_source_count"] shouldBe
             DiagnosticAttributeValue.Number(0L)
+        suppressedEvent.attributes["dropped_tsuzuki_rating_present"] shouldBe
+            DiagnosticAttributeValue.Flag(true)
     }
 
     @Test
