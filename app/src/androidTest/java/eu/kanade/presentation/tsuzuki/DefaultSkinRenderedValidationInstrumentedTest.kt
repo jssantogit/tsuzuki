@@ -60,9 +60,9 @@ import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.TachiyomiTheme
-import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
-import eu.kanade.presentation.theme.ambient.AmbientPalette
-import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.AmbientNavigationState
+import eu.kanade.presentation.theme.ambient.AmbientTabScope
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -826,19 +826,16 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     @Test
     fun progressiveBlurAmoledKeepsConcentratedAtmosphereAndCoherentGroupedSurfaces() = withHost { activity ->
         val observedPalette = AtomicReference<List<Int>>(emptyList())
-        val ambient = AmbientPalette(Color(0xFFB64A2D), Color(0xFF2C78B5))
+        val navigation = AmbientNavigationState()
+        val artwork = navigation.contextStore("progressive-amoled").stateFor("screen")
+        check(artwork.reserve("fixture-artwork"))
+        artwork.complete("fixture-artwork", listOf(Color(0xFF8C2222), Color(0xFFAA70D0)))
         instrumentation.runOnMainSync {
             activity.setValidationContent(sceneId = "progressive-amoled-atmosphere", dark = true) {
                 TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = true) {
-                    val materialBase = MaterialTheme.colorScheme
-                    val materialToned = AmbientColorPolicy.applyToMaterial(materialBase, ambient)
-                    MaterialTheme(
-                        colorScheme = materialToned,
-                        typography = MaterialTheme.typography,
-                        shapes = MaterialTheme.shapes,
-                    ) {
-                    CompositionLocalProvider(LocalAmbientPalette provides ambient) {
-                        val colors = defaultSkinColors()
+                    AmbientTabScope(navigation, "progressive-amoled") {
+                        AmbientArtworkScope("screen") {
+                            val colors = defaultSkinColors()
                         SideEffect {
                             observedPalette.set(
                                 listOf(
@@ -883,7 +880,6 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                             }
                         }
                     }
-                    }
                 }
             }
         }
@@ -895,7 +891,14 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             "progressive_amoled_group",
             "progressive_amoled_group_content",
         )
-        val nodes = awaitSemantics(activity) { observed -> tags.all { tag -> observed.any { it.tag == tag } } }
+        val nodes = awaitSemantics(activity) {
+            observed -> tags.all { tag -> observed.any { it.tag == tag } } &&
+                observedPalette.get().size == 12 &&
+                observedPalette.get()[0] != Color.Black.toArgb() &&
+                observedPalette.get()[1] != Color.Black.toArgb()
+        }
+        SystemClock.sleep(450)
+        instrumentation.waitForIdleSync()
         val canvas = nodes.singleNode("progressive_amoled_canvas").bounds
         val top = nodes.singleNode("progressive_amoled_canvas_top").bounds
         val middle = nodes.singleNode("progressive_amoled_canvas_middle").bounds
