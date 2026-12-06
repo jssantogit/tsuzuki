@@ -1,5 +1,6 @@
 package eu.kanade.presentation.theme.ambient
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -11,7 +12,7 @@ import eu.kanade.domain.ui.model.AppTheme
 /** Native spatially varying surface blur; text and controls must remain outside this layer. */
 @Composable
 internal fun Modifier.progressiveArtworkBlur(enabled: Boolean): Modifier =
-    if (enabled && activeVisualPreset() == AppTheme.PROGRESSIVE_BLUR) {
+    if (enabled && Build.VERSION.SDK_INT >= 33 && activeVisualPreset() == AppTheme.PROGRESSIVE_BLUR) {
         blur(
             blurRadiusSpec = BlurRadiusSpec.verticalGradient(
                 stops = listOf(

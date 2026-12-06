@@ -90,28 +90,22 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
-    fun `active palette responds to selected preset without losing neutral default`() {
-        val light = lightColorScheme(
-            primary = Color(0xFF005A9C),
-            onPrimary = Color.White,
-            background = Color(0xFFF6F4EF),
-        )
-        defaultSkinPalette(isLight = true, appTheme = AppTheme.DEFAULT, scheme = light) shouldBe
-            defaultSkinPalette(isLight = true)
-        val selected = defaultSkinPalette(isLight = true, appTheme = AppTheme.MONET, scheme = light)
-        selected.accent shouldBe light.primary
-        selected.onAccent shouldBe light.onPrimary
-        selected.canvas shouldBe light.background
-
-        val dark = darkColorScheme(
-            primary = Color(0xFFC3B1FF),
-            onPrimary = Color.Black,
-            background = Color(0xFF181328),
-        )
-        defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = dark).accent shouldBe
-            dark.primary
-        defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = dark, amoled = true)
-            .canvas shouldBe Color.Black
+    fun `owned presets share neutral roles and retired presets normalize to Default`() {
+        val available = AppTheme.entries.filter { it.titleRes != null }
+        available shouldBe listOf(AppTheme.DEFAULT, AppTheme.PROGRESSIVE_BLUR)
+        AppTheme.entries.filter { it.titleRes == null }.forEach {
+            AppTheme.fromStored(it.name) shouldBe AppTheme.DEFAULT
+            it.supported() shouldBe AppTheme.DEFAULT
+        }
+        AppTheme.fromStored("UNKNOWN_PRESET") shouldBe AppTheme.DEFAULT
+        AppTheme.fromStored("") shouldBe AppTheme.DEFAULT
+        available.forEach { preset ->
+            AppTheme.fromStored(preset.name) shouldBe preset
+            defaultSkinPalette(isLight = true, appTheme = preset, scheme = lightColorScheme()) shouldBe
+                defaultSkinPalette(isLight = true)
+            defaultSkinPalette(isLight = false, appTheme = preset, scheme = darkColorScheme()) shouldBe
+                defaultSkinPalette(isLight = false)
+        }
     }
 
     @Test
@@ -150,9 +144,18 @@ class DefaultSkinVisualContractTest {
         ) shouldBe defaultSkinPalette(isLight = true)
         defaultSkinPalette(isLight = false, appTheme = AppTheme.DEFAULT, scheme = scheme) shouldBe
             defaultSkinPalette(isLight = false)
-        val legacy = defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = scheme)
-        defaultSkinPalette(isLight = false, appTheme = AppTheme.CATPPUCCIN, scheme = scheme, amoled = true) shouldBe
-            legacy.copy(canvas = Color.Black)
+        defaultSkinPalette(
+            isLight = false,
+            appTheme = AppTheme.PROGRESSIVE_BLUR,
+            scheme = scheme,
+            amoled = true,
+        ) shouldBe amoled
+        defaultSkinPalette(
+            isLight = false,
+            appTheme = AppTheme.CATPPUCCIN,
+            scheme = scheme,
+            amoled = true,
+        ) shouldBe amoled
     }
 
     @Test
