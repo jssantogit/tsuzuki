@@ -705,7 +705,9 @@ class SearchIntegrations(
                                     identityVerified = false,
                                     ratingPresent = false,
                                     externalIdCount = 0,
-                                    durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                                    durationMillis = (System.nanoTime() - startedAtNanos).div(
+                                        1_000_000L,
+                                    ).coerceAtLeast(0L),
                                 )
                             }
                             throw error
@@ -723,7 +725,9 @@ class SearchIntegrations(
                                     identityVerified = false,
                                     ratingPresent = false,
                                     externalIdCount = 0,
-                                    durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                                    durationMillis = (System.nanoTime() - startedAtNanos).div(
+                                        1_000_000L,
+                                    ).coerceAtLeast(0L),
                                 )
                             }
                             throw error
@@ -856,7 +860,8 @@ class SearchIntegrations(
             it.identityEvidence == tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence.VERIFIED
         }
         val corroboratedCount = scores.count {
-            it.identityEvidence == tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+            it.identityEvidence ==
+                tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence.CORROBORATED_RATING_ONLY
         }
         trace.child().event(
             subsystem = DiagnosticSubsystem.CATALOG,
@@ -867,10 +872,13 @@ class SearchIntegrations(
                 DiagnosticAttribute.CATALOG_ITEM_REF to DiagnosticAttributeValue.Text(itemReference),
                 DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(item.provider),
                 DiagnosticAttribute.RATING_SOURCE_COUNT to DiagnosticAttributeValue.Number(scores.size.toLong()),
-                DiagnosticAttribute.RATING_VERIFIED_SOURCE_COUNT to DiagnosticAttributeValue.Number(verifiedCount.toLong()),
-                DiagnosticAttribute.RATING_CORROBORATED_SOURCE_COUNT to DiagnosticAttributeValue.Number(corroboratedCount.toLong()),
+                DiagnosticAttribute.RATING_VERIFIED_SOURCE_COUNT to
+                    DiagnosticAttributeValue.Number(verifiedCount.toLong()),
+                DiagnosticAttribute.RATING_CORROBORATED_SOURCE_COUNT to
+                    DiagnosticAttributeValue.Number(corroboratedCount.toLong()),
                 DiagnosticAttribute.TSUZUKI_RATING_PRESENT to DiagnosticAttributeValue.Flag(item.tsuzukiRating != null),
-                DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT to DiagnosticAttributeValue.Number(item.tsuzukiRating?.sourceCount?.toLong() ?: 0L),
+                DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT to
+                    DiagnosticAttributeValue.Number(item.tsuzukiRating?.sourceCount?.toLong() ?: 0L),
             ),
         )
     }

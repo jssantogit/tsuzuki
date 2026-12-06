@@ -1,9 +1,6 @@
 package tachiyomi.domain.tsuzuki.catalog.diagnostics
 
 import io.kotest.matchers.shouldBe
-import java.net.SocketTimeoutException
-import java.util.concurrent.TimeoutException
-import kotlin.coroutines.cancellation.CancellationException
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -20,6 +17,9 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeoutException
+import kotlin.coroutines.cancellation.CancellationException
 
 class CatalogDiagnosticsTest {
 

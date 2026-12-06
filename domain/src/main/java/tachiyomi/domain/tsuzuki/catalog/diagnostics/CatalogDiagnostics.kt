@@ -1,8 +1,5 @@
 package tachiyomi.domain.tsuzuki.catalog.diagnostics
 
-import java.net.SocketTimeoutException
-import java.util.concurrent.TimeoutException
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
@@ -16,6 +13,9 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeoutException
+import kotlin.coroutines.cancellation.CancellationException
 
 /** Records only allowlisted counts and process-session pseudonyms for catalog diagnostics. */
 fun Throwable.toCatalogDiagnosticOutcome(): DiagnosticOutcome = when (this) {
@@ -110,10 +110,19 @@ fun DiagnosticTrace.recordCatalogProjection(
     if (!recorder.detailedCaptureActive) return
 
     inputItems.forEach { item ->
-        recordCatalogItemSnapshot(this, recorder, item, stage, DiagnosticEventName.CATALOG_ITEM_SNAPSHOT, DiagnosticOutcome.CANDIDATES)
+        recordCatalogItemSnapshot(
+            this,
+            recorder,
+            item,
+            stage,
+            DiagnosticEventName.CATALOG_ITEM_SNAPSHOT,
+            DiagnosticOutcome.CANDIDATES,
+        )
     }
 
-    val groupedRepresentatives = projection.groups.map { it.representative.provider to it.representative.providerId }.toSet()
+    val groupedRepresentatives = projection.groups.map {
+        it.representative.provider to it.representative.providerId
+    }.toSet()
     val groupedMembers = projection.groups.flatMap { group ->
         listOf(group.representative) + group.suppressed
     }.map { it.provider to it.providerId }.toSet()
@@ -198,14 +207,24 @@ fun DiagnosticTrace.recordCatalogRenderReady(
         attributes = mapOf(
             DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(items.size.toLong()),
             DiagnosticAttribute.RATING_PRESENT to DiagnosticAttributeValue.Flag(scoredItems > 0),
-            DiagnosticAttribute.RATING_SOURCE_COUNT to DiagnosticAttributeValue.Number(items.sumOf { effectiveScores(it).size }.toLong()),
+            DiagnosticAttribute.RATING_SOURCE_COUNT to
+                DiagnosticAttributeValue.Number(items.sumOf { effectiveScores(it).size }.toLong()),
             DiagnosticAttribute.TSUZUKI_RATING_PRESENT to DiagnosticAttributeValue.Flag(aggregateItems > 0),
-            DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT to DiagnosticAttributeValue.Number(items.sumOf { it.tsuzukiRating?.sourceCount ?: 0 }.toLong()),
+            DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT to
+                DiagnosticAttributeValue.Number(items.sumOf { it.tsuzukiRating?.sourceCount ?: 0 }.toLong()),
         ),
     )
     if (recorder.detailedCaptureActive) {
         items.forEach { item ->
-            recordCatalogItemSnapshot(this, recorder, item, DiagnosticStage.RENDER, DiagnosticEventName.CATALOG_RENDER_READY, DiagnosticOutcome.READY, includeIdentityLinks = false)
+            recordCatalogItemSnapshot(
+                this,
+                recorder,
+                item,
+                DiagnosticStage.RENDER,
+                DiagnosticEventName.CATALOG_RENDER_READY,
+                DiagnosticOutcome.READY,
+                includeIdentityLinks = false,
+            )
         }
     }
 }
@@ -233,9 +252,18 @@ private fun recordProjectionMember(
         put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(member.provider))
         put(DiagnosticAttribute.CANDIDATE_COUNT, DiagnosticAttributeValue.Number(groupSize.toLong()))
         put(DiagnosticAttribute.RATING_EVIDENCE_DROPPED, DiagnosticAttributeValue.Flag(evidenceDropped))
-        put(DiagnosticAttribute.DROPPED_RATING_SOURCE_COUNT, DiagnosticAttributeValue.Number(droppedSourceCount.toLong()))
-        put(DiagnosticAttribute.DROPPED_VERIFIED_SOURCE_COUNT, DiagnosticAttributeValue.Number(droppedVerifiedCount.toLong()))
-        put(DiagnosticAttribute.DROPPED_CORROBORATED_SOURCE_COUNT, DiagnosticAttributeValue.Number(droppedCorroboratedCount.toLong()))
+        put(
+            DiagnosticAttribute.DROPPED_RATING_SOURCE_COUNT,
+            DiagnosticAttributeValue.Number(droppedSourceCount.toLong()),
+        )
+        put(
+            DiagnosticAttribute.DROPPED_VERIFIED_SOURCE_COUNT,
+            DiagnosticAttributeValue.Number(droppedVerifiedCount.toLong()),
+        )
+        put(
+            DiagnosticAttribute.DROPPED_CORROBORATED_SOURCE_COUNT,
+            DiagnosticAttributeValue.Number(droppedCorroboratedCount.toLong()),
+        )
         put(DiagnosticAttribute.DROPPED_TSUZUKI_RATING_PRESENT, DiagnosticAttributeValue.Flag(droppedTsuzukiRating))
         putAll(ratingAttributes(member))
     }
@@ -272,19 +300,21 @@ private fun recordCatalogItemSnapshot(
         outcome = outcome,
         attributes = attributes,
     )
-    if (includeIdentityLinks) item.externalIds.forEach { (providerId, externalId) ->
-        val identityRef = recorder.catalogIdentityReference(providerId, externalId) ?: return@forEach
-        trace.child().event(
-            subsystem = DiagnosticSubsystem.CATALOG,
-            name = DiagnosticEventName.CATALOG_IDENTITY_LINK,
-            stage = stage,
-            outcome = DiagnosticOutcome.ACCEPTED,
-            attributes = mapOf(
-                DiagnosticAttribute.CATALOG_ITEM_REF to DiagnosticAttributeValue.Text(itemRef),
-                DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(providerId),
-                DiagnosticAttribute.CATALOG_IDENTITY_REF to DiagnosticAttributeValue.Text(identityRef),
-            ),
-        )
+    if (includeIdentityLinks) {
+        item.externalIds.forEach { (providerId, externalId) ->
+            val identityRef = recorder.catalogIdentityReference(providerId, externalId) ?: return@forEach
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.CATALOG_IDENTITY_LINK,
+                stage = stage,
+                outcome = DiagnosticOutcome.ACCEPTED,
+                attributes = mapOf(
+                    DiagnosticAttribute.CATALOG_ITEM_REF to DiagnosticAttributeValue.Text(itemRef),
+                    DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(providerId),
+                    DiagnosticAttribute.CATALOG_IDENTITY_REF to DiagnosticAttributeValue.Text(identityRef),
+                ),
+            )
+        }
     }
 }
 
@@ -301,7 +331,8 @@ private fun ratingAttributes(item: CatalogItem): Map<DiagnosticAttribute, Diagno
             scores.count { it.identityEvidence == RatingIdentityEvidence.CORROBORATED_RATING_ONLY }.toLong(),
         ),
         DiagnosticAttribute.TSUZUKI_RATING_PRESENT to DiagnosticAttributeValue.Flag(item.tsuzukiRating != null),
-        DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT to DiagnosticAttributeValue.Number(aggregateSources.size.toLong()),
+        DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT to
+            DiagnosticAttributeValue.Number(aggregateSources.size.toLong()),
     )
 }
 
@@ -312,4 +343,3 @@ private fun ratingProviderIds(item: CatalogItem): Set<String> = buildSet {
 
 private fun effectiveScores(item: CatalogItem): List<CatalogScore> =
     item.scores.ifEmpty { listOfNotNull(item.score) }
-
