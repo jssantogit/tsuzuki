@@ -9,8 +9,12 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.bangumi.BangumiIntegrationApi
 import eu.kanade.tachiyomi.data.track.bangumi.BangumiUserLibraryApi
 import eu.kanade.tachiyomi.data.track.bangumi.BangumiUserListEntry
+import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
@@ -28,6 +32,8 @@ import tachiyomi.domain.tsuzuki.integration.model.UserLibrarySnapshot
 import tachiyomi.domain.tsuzuki.integration.model.UserListDefinition
 import tachiyomi.domain.tsuzuki.integration.model.matchRatingOnlyCandidate
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
+import java.io.IOException
+import java.net.SocketTimeoutException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 
@@ -41,6 +47,7 @@ class BangumiIntegrationProvider private constructor(
     private val api: BangumiIntegrationApi,
     private val userLibraryApi: BangumiUserLibraryApi,
     override val connection: Flow<Boolean>,
+    private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : SearchProvider, DiscoveryProvider, CreatorAliasProvider, RatingsProvider, UserListProvider {
 
     @Inject
@@ -52,9 +59,13 @@ class BangumiIntegrationProvider private constructor(
 
     override val integrationId = IntegrationId("bangumi")
 
-    override suspend fun search(query: CatalogQuery): Result<CatalogPage> = capture {
+    private val catalogGate = Semaphore(2)
+    @Volatile
+    private var catalogRetryAfterMillis: Long? = null
+
+    override suspend fun search(query: CatalogQuery): Result<CatalogPage> = catalogCapture {
         val text = query.query?.trim().orEmpty()
-        if (text.isEmpty()) return@capture CatalogPage(emptyList(), false)
+        if (text.isEmpty()) return@catalogCapture CatalogPage(emptyList(), false)
 
         val all = api.search(text)
         val page = all
@@ -71,7 +82,7 @@ class BangumiIntegrationProvider private constructor(
     override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> =
         Result.success(CatalogPage(emptyList(), hasNextPage = false))
 
-    override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> = capture {
+    override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> = catalogCapture {
         val items = api.browse(
             sort = BANGUMI_RANK_SORT,
             offset = offset,
@@ -87,16 +98,16 @@ class BangumiIntegrationProvider private constructor(
     override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
         Result.success(CatalogPage(emptyList(), hasNextPage = false))
 
-    override suspend fun getDetails(externalId: String) = capture {
+    override suspend fun getDetails(externalId: String) = catalogCapture {
         api.getMangaDetails(externalId.requireBangumiId())
             .toIntegrationCatalogItem(integrationId.value)
     }
 
-    override suspend fun creatorAliases(externalId: String) = capture {
+    override suspend fun creatorAliases(externalId: String) = catalogCapture {
         api.getCreatorAliases(externalId.requireBangumiId())
     }
 
-    override suspend fun ratings(externalId: String): Result<List<ExternalRating>> = capture {
+    override suspend fun ratings(externalId: String): Result<List<ExternalRating>> = catalogCapture {
         listOfNotNull(
             api.getMangaDetails(externalId.requireBangumiId())
                 .toIntegrationCatalogItem(integrationId.value)
@@ -104,7 +115,7 @@ class BangumiIntegrationProvider private constructor(
         )
     }
 
-    override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> = capture {
+    override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> = catalogCapture {
         val exactId = when {
             item.provider == integrationId.value -> item.providerId
             else -> item.externalIds[integrationId.value]
@@ -113,7 +124,7 @@ class BangumiIntegrationProvider private constructor(
         if (exactId != null) {
             val details = api.getMangaDetails(exactId.requireBangumiId())
                 .toIntegrationCatalogItem(integrationId.value)
-            return@capture details.toRatingMatch(verifiedIdentity = true)
+            return@catalogCapture details.toRatingMatch(verifiedIdentity = true)
         }
 
         val candidates = api.search(item.title)
@@ -191,6 +202,33 @@ class BangumiIntegrationProvider private constructor(
     private fun String.requireBangumiId(): Int =
         toIntOrNull() ?: throw IllegalArgumentException("Invalid Bangumi external id: $this")
 
+    /**
+     * Bound public catalog calls independently from private library/tracking operations.
+     * A failed transport or transient HTTP response opens a short cooldown; never cache
+     * an outage as a successful empty rating. Parent cancellation is still propagated.
+     */
+    private suspend fun <T> catalogCapture(block: suspend () -> T): Result<T> = capture {
+        catalogGate.withPermit {
+            val retryAfter = catalogRetryAfterMillis
+            if (retryAfter != null && monotonicMillis() < retryAfter) {
+                throw IOException("Bangumi catalog temporarily unavailable")
+            }
+            try {
+                val result = withTimeoutOrNull(CATALOG_TIMEOUT_MILLIS) {
+                    Result.success(block())
+                } ?: throw SocketTimeoutException("Bangumi catalog request timed out")
+                result.getOrThrow()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (error is IOException || error is HttpException && (error.code == 429 || error.code in 500..599)) {
+                    catalogRetryAfterMillis = monotonicMillis() + CATALOG_COOLDOWN_MILLIS
+                }
+                throw error
+            }
+        }
+    }
+
     private suspend fun <T> capture(block: suspend () -> T): Result<T> = try {
         Result.success(block())
     } catch (error: CancellationException) {
@@ -200,6 +238,8 @@ class BangumiIntegrationProvider private constructor(
     }
 
     companion object {
+        private const val CATALOG_TIMEOUT_MILLIS = 10_000L
+        private const val CATALOG_COOLDOWN_MILLIS = 45_000L
         private const val BANGUMI_RANK_SORT = "rank"
         private const val RATING_IDENTITY_SEARCH_LIMIT = 10
         private const val BANGUMI_WISH = 1
@@ -250,10 +290,12 @@ class BangumiIntegrationProvider private constructor(
             api: BangumiIntegrationApi,
             userLibraryApi: BangumiUserLibraryApi = EmptyBangumiUserLibraryApi,
             connection: Flow<Boolean> = flowOf(true),
+            monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000L },
         ): BangumiIntegrationProvider = BangumiIntegrationProvider(
             api = api,
             userLibraryApi = userLibraryApi,
             connection = connection,
+            monotonicMillis = monotonicMillis,
         )
     }
 }

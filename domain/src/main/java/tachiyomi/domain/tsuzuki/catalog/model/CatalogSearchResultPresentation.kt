@@ -1,8 +1,8 @@
 package tachiyomi.domain.tsuzuki.catalog.model
 
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import java.text.Normalizer
 import java.util.Locale
-import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 
 private val SEARCH_TITLE_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
 

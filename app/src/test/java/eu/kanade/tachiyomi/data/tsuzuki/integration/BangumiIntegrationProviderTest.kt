@@ -6,15 +6,20 @@ import eu.kanade.tachiyomi.data.track.bangumi.BangumiUserListEntry
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
+import java.io.IOException
+import java.net.SocketTimeoutException
 import kotlin.time.Instant
 
 class BangumiIntegrationProviderTest {
@@ -155,6 +160,48 @@ class BangumiIntegrationProviderTest {
         api.browseRequests shouldContainExactly listOf(Triple("rank", 0, 20))
     }
 
+    @Test
+    fun `catalog timeout opens cooldown and successful calls recover after expiry`() = runTest {
+        var now = 0L
+        var calls = 0
+        val api = FakeBangumiIntegrationApi(
+            searchAction = {
+                calls++
+                if (calls == 1) delay(30_000L)
+                listOf(track(99, "Berserk", 8.9))
+            },
+        )
+        val provider = BangumiIntegrationProvider.forTest(api, monotonicMillis = { now })
+        val query = CatalogQuery(query = "Berserk")
+
+        (provider.search(query).exceptionOrNull() is SocketTimeoutException) shouldBe true
+        (provider.ratingFor(CatalogItem("mal", "1", "Berserk")).exceptionOrNull() is IOException) shouldBe true
+        provider.popular(0, 20).isFailure shouldBe true
+        api.browseRequests shouldBe emptyList()
+        calls shouldBe 1
+
+        now = 45_000L
+        provider.search(query).getOrThrow().items.single().title shouldBe "Berserk"
+        calls shouldBe 2
+    }
+
+    @Test
+    fun `empty search does not open cooldown`() = runTest {
+        var calls = 0
+        val api = FakeBangumiIntegrationApi(
+            searchAction = {
+                calls++
+                emptyList()
+            },
+        )
+        val provider = BangumiIntegrationProvider.forTest(api, monotonicMillis = { 0L })
+        val query = CatalogQuery(query = "Berserk")
+
+        provider.search(query).getOrThrow().items shouldBe emptyList()
+        provider.search(query).getOrThrow().items shouldBe emptyList()
+        calls shouldBe 2
+    }
+
     private class FakeBangumiUserLibraryApi(
         private val entries: List<BangumiUserListEntry>,
     ) : BangumiUserLibraryApi {
@@ -166,11 +213,12 @@ class BangumiIntegrationProviderTest {
         private val searchResults: List<TrackSearch> = emptyList(),
         private val detailsById: Map<Int, TrackSearch> = emptyMap(),
         private val creatorAliasesById: Map<Int, List<CatalogCreatorAliasEvidence>> = emptyMap(),
+        private val searchAction: (suspend () -> List<TrackSearch>)? = null,
     ) : BangumiIntegrationApi {
         val browseRequests = mutableListOf<Triple<String, Int, Int>>()
         val creatorAliasRequests = mutableListOf<Int>()
 
-        override suspend fun search(query: String): List<TrackSearch> = searchResults
+        override suspend fun search(query: String): List<TrackSearch> = searchAction?.invoke() ?: searchResults
 
         override suspend fun browse(
             sort: String,

@@ -30,6 +30,7 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import uy.kohesive.injekt.injectLazy
+import kotlin.time.Duration.Companion.seconds
 
 class BangumiApi(
     private val trackerId: Long,
@@ -40,6 +41,8 @@ class BangumiApi(
     private val json: Json by injectLazy()
 
     private val authClient = client.newBuilder().addInterceptor(interceptor).build()
+    private val catalogClient = authClient.newBuilder().callTimeout(10.seconds).build()
+    private val catalogAnonymousClient = client.newBuilder().callTimeout(10.seconds).build()
 
     suspend fun addLibManga(track: Track): Track {
         return withIOContext {
@@ -146,7 +149,7 @@ class BangumiApi(
                 .toString()
                 .toRequestBody()
             with(json) {
-                val response = authClient.newCall(
+                val response = catalogClient.newCall(
                     POST(
                         url.toString(),
                         body = body,
@@ -179,7 +182,7 @@ class BangumiApi(
                 .build()
 
             with(json) {
-                authClient.newCall(GET(url.toString(), headers = headersOf("Content-Type", APP_JSON)))
+                catalogClient.newCall(GET(url.toString(), headers = headersOf("Content-Type", APP_JSON)))
                     .awaitSuccess()
                     .parseAs<BGMSearchResult>()
                     .data
@@ -193,7 +196,7 @@ class BangumiApi(
     suspend fun getCreatorAliases(id: Int): List<CatalogCreatorAliasEvidence> = withIOContext {
         require(id > 0)
         val relations = with(json) {
-            client.newCall(GET("$API_URL/v0/subjects/$id/persons"))
+            catalogAnonymousClient.newCall(GET("$API_URL/v0/subjects/$id/persons"))
                 .awaitSuccess()
                 .parseAs<List<BGMCreatorRelation>>()
         }.filter { it.relation == "作者" && it.id > 0 && it.name.isNotBlank() && it.name.length <= 128 }
@@ -202,7 +205,7 @@ class BangumiApi(
         }
         relations.mapNotNull { relation ->
             val person = with(json) {
-                client.newCall(GET("$API_URL/v0/persons/${relation.id}"))
+                catalogAnonymousClient.newCall(GET("$API_URL/v0/persons/${relation.id}"))
                     .awaitSuccess()
                     .parseAs<BGMCreatorPerson>()
             }
@@ -225,7 +228,7 @@ class BangumiApi(
             val url = "$API_URL/v0/subjects/$id"
 
             with(json) {
-                authClient.newCall(GET(url, headers = headersOf("Content-Type", APP_JSON)))
+                catalogClient.newCall(GET(url, headers = headersOf("Content-Type", APP_JSON)))
                     .awaitSuccess()
                     .parseAs<BGMSubject>()
                     .takeIf { it.platform == null || it.platform == "漫画" }
