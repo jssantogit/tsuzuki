@@ -79,130 +79,130 @@ fun TsuzukiProfileScreen(
         val scrollState = rememberScrollState()
 
         Box(
-        modifier = modifier
-            .fillMaxSize()
-            .defaultSkinCanvas(colors),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = PROFILE_CONTENT_MAX_WIDTH)
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .padding(bottom = 32.dp),
+            modifier = modifier
+                .fillMaxSize()
+                .defaultSkinCanvas(colors),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            DefaultSkinContextHeader(
+            Column(
                 modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 4.dp),
-            ) {
-                DefaultSkinPageTitle(
-                    text = stringResource(MR.strings.tsuzuki_profile_skin_title),
-                    modifier = Modifier.weight(1f),
-                )
-                DefaultSkinToolbarAction(onClick = onSettings) {
-                    Icon(
-                        imageVector = MaterialSymbols.Rounded.Settings,
-                        contentDescription = stringResource(MR.strings.tsuzuki_profile_settings),
-                        tint = colors.foreground,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-
-            IdentityHeader(
-                account = snapshot?.account,
-                displayName = snapshot?.displayName,
-                colors = colors,
-                onAccount = onAccount,
-                modifier = Modifier
+                    .widthIn(max = PROFILE_CONTENT_MAX_WIDTH)
                     .fillMaxWidth()
-                    .padding(top = 12.dp).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
-            )
-
-            if (snapshot == null) {
-                Box(
+                    .verticalScroll(scrollState)
+                    .padding(bottom = 32.dp),
+            ) {
+                DefaultSkinContextHeader(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 32.dp, bottom = 16.dp),
-                    contentAlignment = Alignment.Center,
+                        .statusBarsPadding()
+                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 4.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
+                    DefaultSkinPageTitle(
+                        text = stringResource(MR.strings.tsuzuki_profile_skin_title),
+                        modifier = Modifier.weight(1f),
+                    )
+                    DefaultSkinToolbarAction(onClick = onSettings) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Settings,
+                            contentDescription = stringResource(MR.strings.tsuzuki_profile_settings),
+                            tint = colors.foreground,
                             modifier = Modifier.size(22.dp),
-                            color = colors.foreground,
-                            strokeWidth = 2.dp,
-                        )
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_profile_loading),
-                            color = colors.secondary,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(start = 10.dp),
                         )
                     }
                 }
-            } else {
-                ProfileStatistics(
-                    snapshot = snapshot,
+    
+                IdentityHeader(
+                    account = snapshot?.account,
+                    displayName = snapshot?.displayName,
                     colors = colors,
+                    onAccount = onAccount,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            top = DefaultSkinSpacing.Section,
-                        ).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                        .padding(top = 12.dp).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 )
-            }
-
-            if (readingItems.isNotEmpty()) {
-                ProfileSectionTitle(
-                    title = stringResource(MR.strings.tsuzuki_profile_continue_reading),
-                    modifier = Modifier.padding(top = DefaultSkinSpacing.Section, bottom = 12.dp)
-                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
-                )
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
-                    pageSpacing = 12.dp,
-                    key = { page -> readingItems[page].canonicalTitleId },
-                ) { page ->
-                    val item = readingItems[page]
-                    ContinueReadingCard(
-                        item = item,
-                        accessibilityPosition = stringResource(
-                            MR.strings.tsuzuki_profile_pager_position,
-                            page + 1,
-                            readingItems.size,
-                        ),
-                        onClick = { onContinueReading(item) },
-                    )
-                }
-                if (readingItems.size > 1) {
-                    PagerIndicator(
-                        count = readingItems.size,
-                        selected = pagerState.currentPage,
+    
+                if (snapshot == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 32.dp, bottom = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = colors.foreground,
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = stringResource(MR.strings.tsuzuki_profile_loading),
+                                color = colors.secondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(start = 10.dp),
+                            )
+                        }
+                    }
+                } else {
+                    ProfileStatistics(
+                        snapshot = snapshot,
                         colors = colors,
                         modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(top = 14.dp),
+                            .fillMaxWidth()
+                            .padding(
+                                top = DefaultSkinSpacing.Section,
+                            ).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                    )
+                }
+    
+                if (readingItems.isNotEmpty()) {
+                    ProfileSectionTitle(
+                        title = stringResource(MR.strings.tsuzuki_profile_continue_reading),
+                        modifier = Modifier.padding(top = DefaultSkinSpacing.Section, bottom = 12.dp)
+                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                    )
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                        pageSpacing = 12.dp,
+                        key = { page -> readingItems[page].canonicalTitleId },
+                    ) { page ->
+                        val item = readingItems[page]
+                        ContinueReadingCard(
+                            item = item,
+                            accessibilityPosition = stringResource(
+                                MR.strings.tsuzuki_profile_pager_position,
+                                page + 1,
+                                readingItems.size,
+                            ),
+                            onClick = { onContinueReading(item) },
+                        )
+                    }
+                    if (readingItems.size > 1) {
+                        PagerIndicator(
+                            count = readingItems.size,
+                            selected = pagerState.currentPage,
+                            colors = colors,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 14.dp),
+                        )
+                    }
+                }
+    
+                if (snapshot != null && snapshot.trackers.isNotEmpty()) {
+                    TrackingSummary(
+                        trackers = snapshot.trackers,
+                        colors = colors,
+                        onClick = onTracking,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 24.dp)
+                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                     )
                 }
             }
-
-            if (snapshot != null && snapshot.trackers.isNotEmpty()) {
-                TrackingSummary(
-                    trackers = snapshot.trackers,
-                    colors = colors,
-                    onClick = onTracking,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 24.dp)
-                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
-                )
-            }
         }
-    }
     }
 }
 
