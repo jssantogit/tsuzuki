@@ -55,6 +55,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
 import eu.kanade.presentation.tsuzuki.integration.RatingSummaryEntry
 import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
