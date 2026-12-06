@@ -400,7 +400,7 @@ class CatalogScreenModel(
                 feed.trending.getOrNull()?.items.orEmpty(),
                 feed.popular.getOrNull()?.items.orEmpty(),
             ),
-        )
+        ).map(getDiscoverFeed::refreshProjectedRatings)
         val visibleIdentities = collapseFastCatalogPresentation(sections.flatten())
             .mapTo(mutableSetOf()) { it.provider to it.providerId }
 

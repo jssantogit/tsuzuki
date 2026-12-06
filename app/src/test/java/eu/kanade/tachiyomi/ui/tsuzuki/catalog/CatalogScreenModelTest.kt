@@ -32,9 +32,11 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
+import tachiyomi.domain.tsuzuki.integration.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
@@ -73,6 +75,7 @@ class CatalogScreenModelTest {
     private fun createScreenModel(
         provider: CatalogCapabilityProvider,
         ratingProviders: List<RatingsProvider> = emptyList(),
+        tsuzukiRatingsEnabled: Boolean = false,
         titleRepository: FakeCanonicalTitleRepository = FakeCanonicalTitleRepository(),
         libraryRepository: CanonicalLibraryRepository = FakeCanonicalLibraryRepository(),
         addCatalogItemToLibrary: AddCatalogItemToLibrary = createFakeAddCatalogItemToLibrary(
@@ -81,7 +84,7 @@ class CatalogScreenModelTest {
         ),
         computationDispatcher: CoroutineDispatcher = testDispatcher,
     ): CatalogScreenModel {
-        val integrationRegistry = registry(provider, ratingProviders)
+        val integrationRegistry = registry(provider, ratingProviders, tsuzukiRatingsEnabled)
         val searchIntegrations = SearchIntegrations(
             integrationRegistry,
             RatingEnrichmentCache(CoroutineScope(testDispatcher)),
@@ -160,6 +163,41 @@ class CatalogScreenModelTest {
         val feed = requireNotNull(state.discoverFeed)
         feed.trending.getOrThrow().items.map { it.providerId } shouldBe listOf("one-piece")
         feed.popular.getOrThrow().items.map { it.providerId } shouldBe listOf("episode-a")
+    }
+
+    @Test
+    fun `discover recomputes aggregate after verified cross shelf merge`() = runTest(testDispatcher) {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "m1",
+            title = "One Piece",
+            score = CatalogScore(provider = "mal", value = 8.4, maxValue = 10.0),
+            externalIds = mapOf("kitsu" to "k1"),
+        )
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "One Piece",
+            score = CatalogScore(provider = "kitsu", value = 80.0, maxValue = 100.0),
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val fakeProvider = FakeCatalogProvider(
+            trendingResult = Result.success(CatalogPage(listOf(mal), false)),
+            popularResult = Result.success(CatalogPage(listOf(kitsu), false)),
+        )
+        val screenModel = createScreenModel(
+            provider = fakeProvider,
+            ratingProviders = listOf(EmptyRatingsProvider("mal"), EmptyRatingsProvider("kitsu")),
+            tsuzukiRatingsEnabled = true,
+        )
+        advanceUntilIdle()
+
+        val feed = requireNotNull(screenModel.state.value.discoverFeed)
+        val merged = feed.trending.getOrThrow().items.single()
+        merged.scores.map(CatalogScore::provider) shouldBe listOf("mal", "kitsu")
+        merged.tsuzukiRating?.sourceCount shouldBe 2
+        merged.tsuzukiRating?.value shouldBe 8.2
+        feed.popular.getOrThrow().items shouldBe emptyList()
     }
 
     @Test
@@ -745,7 +783,16 @@ class CatalogScreenModelTest {
     private fun registry(
         provider: CatalogCapabilityProvider,
         ratingProviders: List<RatingsProvider> = emptyList(),
+        tsuzukiRatingsEnabled: Boolean = false,
     ) = object : IntegrationRegistry {
+        override fun isGlobalCapabilityActive(
+            integrationId: IntegrationId,
+            capability: IntegrationCapability,
+        ): Boolean =
+            tsuzukiRatingsEnabled &&
+                integrationId.value == "tsuzuki" &&
+                capability == IntegrationCapability.RATINGS
+
         override fun searchProviders(): List<SearchProvider> = listOf(provider)
         override fun discoveryProviders(): List<DiscoveryProvider> = listOf(provider)
         override fun metadataProviders(): List<MetadataProvider> = emptyList()
@@ -773,6 +820,13 @@ class CatalogScreenModelTest {
 
         override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
             Result.success(CatalogPage(emptyList(), false))
+    }
+
+    private class EmptyRatingsProvider(id: String) : RatingsProvider {
+        override val integrationId = IntegrationId(id)
+
+        override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+            Result.success(emptyList())
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {

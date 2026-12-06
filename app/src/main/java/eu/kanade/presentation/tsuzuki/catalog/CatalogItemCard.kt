@@ -140,4 +140,3 @@ internal fun catalogRatingLabel(score: CatalogScore): String =
         value = score.value,
         maxValue = score.maxValue,
     )
-
