@@ -75,7 +75,6 @@ data class DefaultSkinColors(
     val canvas: Color,
     val surface: Color,
     val surfaceMuted: Color,
-    val surfaceElevated: Color = surfaceMuted,
     val foreground: Color,
     val secondary: Color,
     val outline: Color,
@@ -84,6 +83,7 @@ data class DefaultSkinColors(
     val isAmoledDark: Boolean = false,
     val canvasGradient: List<Color> = emptyList(),
     val groupedSurfaceGradient: List<Color> = emptyList(),
+    val surfaceElevated: Color = surfaceMuted,
 )
 
 @Composable

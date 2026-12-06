@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.model.AppTheme
-import eu.kanade.presentation.theme.LocalVisualPreset
 import eu.kanade.presentation.theme.DefaultAmoledPalette
+import eu.kanade.presentation.theme.LocalVisualPreset
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 
 internal data class AmbientPalette(
@@ -34,10 +34,11 @@ internal object AmbientColorPolicy {
         } else {
             muted
         }
-        val groupedStart = if (isAmoledDark) {
-            tone(DefaultAmoledPalette.SurfaceGradientStart, palette.primary, 0.045f, base.secondary)
+        val groupedSurfaceGradient = if (isAmoledDark) {
+            val groupedStart = tone(DefaultAmoledPalette.SurfaceGradientStart, palette.primary, 0.045f, base.secondary)
+            listOf(groupedStart, surface)
         } else {
-            Color.Unspecified
+            emptyList()
         }
         return base.copy(
             canvas = if (isAmoledDark) base.canvas else middle,
@@ -45,7 +46,7 @@ internal object AmbientColorPolicy {
             surfaceMuted = muted,
             surfaceElevated = elevated,
             canvasGradient = listOf(top, middle, bottom),
-            groupedSurfaceGradient = if (isAmoledDark) listOf(groupedStart, surface) else emptyList(),
+            groupedSurfaceGradient = groupedSurfaceGradient,
         )
     }
 
