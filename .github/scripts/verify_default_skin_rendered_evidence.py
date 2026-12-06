@@ -18,6 +18,7 @@ REQUIRED_TEST_CLASS = "eu.kanade.presentation.tsuzuki.DefaultSkinRenderedValidat
 REQUIRED_TESTS = {
     "searchArtworkFixturesKeepTheForegroundInsideOneStableMeasuredFrame",
     "globalWorkCardRadiusPreferenceUpdatesOnlyWorkCardShape",
+    "searchAndCatalogCardsRenderAndExpandTheSameAggregate",
     "measuredLayerAssertionRejectsAnIntentionallyMisalignedFixture",
     "settingsRootRendersSixGroupedSurfacesWithCompactRowsAndSectionRhythm",
     "defaultSkinCanvasAndGroupSurfaceRenderSemanticLightAndDarkRoles",
