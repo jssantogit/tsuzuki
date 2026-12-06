@@ -24,9 +24,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 
-private const val SampleSize = 24
-private const val MaxWorks = 6
-private const val MaxCacheEntries = 96
+private const val SAMPLE_SIZE = 24
+private const val MAX_WORKS = 6
+private const val MAX_CACHE_ENTRIES = 96
 
 internal val LocalAmbientPalette = staticCompositionLocalOf { AmbientPalette() }
 internal val LocalAmbientArtworkState = staticCompositionLocalOf<AmbientArtworkState?> { null }
@@ -45,7 +45,7 @@ internal class AmbientArtworkState {
         private set
 
     fun reserve(key: String): Boolean {
-        if (key in samples || key in pending || samples.size + pending.size >= MaxWorks) return false
+        if (key in samples || key in pending || samples.size + pending.size >= MAX_WORKS) return false
         pending += key
         return true
     }
@@ -63,7 +63,7 @@ internal class AmbientArtworkState {
 
 /** A small bounded cache stores only colors, never bitmaps or provider records. */
 internal object AmbientArtworkCache {
-    private val entries = LinkedHashMap<Any, List<Color>>(MaxCacheEntries, 0.75f, true)
+    private val entries = LinkedHashMap<Any, List<Color>>(MAX_CACHE_ENTRIES, 0.75f, true)
 
     suspend fun colors(key: Any?, bitmap: Bitmap?): List<Color> = withContext(Dispatchers.Default) {
         if (key != null) synchronized(entries) { entries[key] }?.let { return@withContext it }
@@ -71,7 +71,7 @@ internal object AmbientArtworkCache {
         if (key != null && colors.isNotEmpty()) {
             synchronized(entries) {
                 entries[key] = colors
-                while (entries.size > MaxCacheEntries) entries.remove(entries.keys.first())
+                while (entries.size > MAX_CACHE_ENTRIES) entries.remove(entries.keys.first())
             }
         }
         colors
@@ -82,7 +82,7 @@ private fun sampleBitmap(source: Bitmap): List<Color> {
     var scaled: Bitmap? = null
     var readable: Bitmap? = null
     return try {
-        val sample = Bitmap.createScaledBitmap(source, SampleSize, SampleSize, true)
+        val sample = Bitmap.createScaledBitmap(source, SAMPLE_SIZE, SAMPLE_SIZE, true)
         scaled = sample
         val software = if (Build.VERSION.SDK_INT >= 26 && sample.config == Bitmap.Config.HARDWARE) {
             sample.copy(Bitmap.Config.ARGB_8888, false) ?: return emptyList()
@@ -90,8 +90,8 @@ private fun sampleBitmap(source: Bitmap): List<Color> {
             sample
         }
         readable = software
-        val pixels = IntArray(SampleSize * SampleSize)
-        software.getPixels(pixels, 0, SampleSize, 0, 0, SampleSize, SampleSize)
+        val pixels = IntArray(SAMPLE_SIZE * SAMPLE_SIZE)
+        software.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
         extractAmbientColors(pixels)
     } catch (_: IllegalArgumentException) {
         emptyList()
