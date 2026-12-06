@@ -192,7 +192,9 @@ class CatalogScreenModelTest {
         )
         advanceUntilIdle()
 
-        val feed = requireNotNull(screenModel.state.value.discoverFeed)
+        val state = screenModel.state.value
+        state.shouldBeInstanceOf<CatalogScreenState.Success>()
+        val feed = requireNotNull(state.discoverFeed)
         val merged = feed.trending.getOrThrow().items.single()
         merged.scores.map(CatalogScore::provider) shouldBe listOf("mal", "kitsu")
         merged.tsuzukiRating?.sourceCount shouldBe 2
