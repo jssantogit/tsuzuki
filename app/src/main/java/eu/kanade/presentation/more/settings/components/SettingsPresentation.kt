@@ -42,6 +42,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 
 @Composable
@@ -54,7 +55,7 @@ internal fun SettingsCanvas(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(color = colors.canvas)
+                .defaultSkinCanvas(colors)
                 .windowInsetsPadding(WindowInsets.systemBars),
             content = content,
         )

@@ -1,6 +1,7 @@
 package eu.kanade.presentation.theme.ambient
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -16,9 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.LocalVisualPreset
-import mihon.app.di.appGraph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import mihon.app.di.appGraph
 
 private const val SampleSize = 24
 private const val MaxWorks = 6
@@ -79,7 +80,7 @@ private fun sampleBitmap(source: Bitmap): List<Color> {
     return try {
         val sample = Bitmap.createScaledBitmap(source, SampleSize, SampleSize, true)
         scaled = sample
-        val software = if (sample.config == Bitmap.Config.HARDWARE) {
+        val software = if (Build.VERSION.SDK_INT >= 26 && sample.config == Bitmap.Config.HARDWARE) {
             sample.copy(Bitmap.Config.ARGB_8888, false) ?: return emptyList()
         } else {
             sample

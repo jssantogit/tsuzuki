@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
@@ -66,6 +67,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.util.relativeTimeSpanString
@@ -123,44 +125,46 @@ fun CanonicalTitleDetailScreen(
     onChapterSortMeasured: (Long, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    val colors = defaultSkinColors()
-    val background = colors.canvas
-    Box(
-        modifier.fillMaxSize().background(background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).navigationBarsPadding(),
-    ) {
-        when (state) {
-            CanonicalTitleScreenState.Loading -> {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = colors.accent)
-                DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
-            }
-            is CanonicalTitleScreenState.Error -> {
-                Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        stringResource(MR.strings.tsuzuki_details_load_error),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.foreground,
-                    )
-                    DefaultSkinSecondaryButton(
-                        text = stringResource(MR.strings.action_retry),
-                        onClick = onAtualizar,
-                    )
+    AmbientArtworkScope((state as? CanonicalTitleScreenState.Loaded)?.title?.id ?: "details-empty") {
+        val colors = defaultSkinColors()
+        val background = colors.canvas
+        Box(
+            modifier.fillMaxSize().defaultSkinCanvas(colors)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).navigationBarsPadding(),
+        ) {
+            when (state) {
+                CanonicalTitleScreenState.Loading -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = colors.accent)
+                    DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
                 }
-                DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
+                is CanonicalTitleScreenState.Error -> {
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            stringResource(MR.strings.tsuzuki_details_load_error),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.foreground,
+                        )
+                        DefaultSkinSecondaryButton(
+                            text = stringResource(MR.strings.action_retry),
+                            onClick = onAtualizar,
+                        )
+                    }
+                    DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
+                }
+                is CanonicalTitleScreenState.Loaded -> LoadedDetails(
+                    state, background, navigateUp, onAtualizar, onAddToLibrary, onRemoveFromLibrary,
+                    onReadTitle, onOpenChapter, onBaixarChapter, onOpenProvidersSettings,
+                    onImportEpub, onReviewCandidates, inventoryRefresh,
+                    editionPicker, onChooseEdition, onEditionSearch, onEditionConfirm,
+                    onEditionInspect, onEditionSourceSelect,
+                    onEditionDismiss,
+                    onChapterSortMeasured,
+                )
             }
-            is CanonicalTitleScreenState.Loaded -> LoadedDetails(
-                state, background, navigateUp, onAtualizar, onAddToLibrary, onRemoveFromLibrary,
-                onReadTitle, onOpenChapter, onBaixarChapter, onOpenProvidersSettings,
-                onImportEpub, onReviewCandidates, inventoryRefresh,
-                editionPicker, onChooseEdition, onEditionSearch, onEditionConfirm,
-                onEditionInspect, onEditionSourceSelect,
-                onEditionDismiss,
-                onChapterSortMeasured,
-            )
         }
     }
 }

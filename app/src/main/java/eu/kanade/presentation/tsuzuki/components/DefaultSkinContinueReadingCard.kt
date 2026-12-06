@@ -51,6 +51,7 @@ internal fun DefaultSkinContinueReadingCard(
             Box(Modifier.fillMaxWidth().height(148.dp)) {
                 MangaCoverFrame(
                     data = banner,
+                    ambientArtworkKey = item.canonicalTitleId,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     shape = DefaultSkinShape.WorkCard,
@@ -114,6 +115,7 @@ internal fun DefaultSkinContinueReadingCard(
                 shape = DefaultSkinShape.WorkCard,
                 modifier = Modifier.width(if (compact) 52.dp else 64.dp),
                 onLoadEvent = onLoadEvent,
+                ambientArtworkKey = item.canonicalTitleId,
             )
             Column(
                 modifier = Modifier.weight(1f),

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.collections.CollectionArtworkImage
 import eu.kanade.presentation.tsuzuki.collections.rememberCollectionArtworkFile
@@ -63,6 +64,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.ui.tsuzuki.home.TsuzukiHomeScreenState
@@ -96,116 +98,118 @@ fun TsuzukiHomeScreen(
 ) {
     val context = LocalContext.current
     val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()
-    val colors = defaultSkinColors()
-    Scaffold(
-        modifier = modifier,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = colors.canvas,
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.canvas)
-                .padding(paddingValues),
-            contentPadding = PaddingValues(bottom = 24.dp),
-            verticalArrangement = Arrangement.Top,
-        ) {
-            val heroes = state.heroes.take(MAX_HERO_ITEMS)
-            if (heroes.isNotEmpty()) {
-                item(key = "home_hero") {
-                    HomeHeroCarousel(
-                        items = heroes,
-                        customTitlesEnabled = customTitlesEnabled,
-                        onDetails = onHeroDetails,
+    AmbientArtworkScope(listOf("home", state.heroes.take(MAX_HERO_ITEMS).map { it.providerId }, state.continueReading.take(6).map { it.canonicalTitleId })) {
+        val colors = defaultSkinColors()
+        Scaffold(
+            modifier = modifier,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = colors.canvas,
+        ) { paddingValues ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .defaultSkinCanvas(colors)
+                    .padding(paddingValues),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.Top,
+            ) {
+                val heroes = state.heroes.take(MAX_HERO_ITEMS)
+                if (heroes.isNotEmpty()) {
+                    item(key = "home_hero") {
+                        HomeHeroCarousel(
+                            items = heroes,
+                            customTitlesEnabled = customTitlesEnabled,
+                            onDetails = onHeroDetails,
+                        )
+                    }
+                }
+
+                var previousModuleExists = false
+                if (state.continueReading.isNotEmpty()) {
+                    val firstModule = !previousModuleExists
+                    val moduleTopSpacing = homeModuleTopSpacing(
+                        previousModuleExists = previousModuleExists,
+                        heroPrecedesModule = heroes.isNotEmpty() && firstModule,
                     )
-                }
-            }
-
-            var previousModuleExists = false
-            if (state.continueReading.isNotEmpty()) {
-                val firstModule = !previousModuleExists
-                val moduleTopSpacing = homeModuleTopSpacing(
-                    previousModuleExists = previousModuleExists,
-                    heroPrecedesModule = heroes.isNotEmpty() && firstModule,
-                )
-                val addStatusBarInset = heroes.isEmpty() && firstModule
-                item(key = "continue_reading") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .then(if (addStatusBarInset) Modifier.statusBarsPadding() else Modifier)
-                            .padding(top = moduleTopSpacing),
-                    ) {
-                        ContinueReadingSection(items = state.continueReading, onContinueReading = onContinueReading)
+                    val addStatusBarInset = heroes.isEmpty() && firstModule
+                    item(key = "continue_reading") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (addStatusBarInset) Modifier.statusBarsPadding() else Modifier)
+                                .padding(top = moduleTopSpacing),
+                        ) {
+                            ContinueReadingSection(items = state.continueReading, onContinueReading = onContinueReading)
+                        }
                     }
+                    previousModuleExists = true
                 }
-                previousModuleExists = true
-            }
 
-            state.sections.forEach { section ->
-                when (section) {
-                    is HomeSection.CollectionSection -> {
-                        if (section.folders.isNotEmpty()) {
-                            val firstModule = !previousModuleExists
-                            val moduleTopSpacing = homeModuleTopSpacing(
-                                previousModuleExists = previousModuleExists,
-                                heroPrecedesModule = heroes.isNotEmpty() && firstModule,
-                            )
-                            val addStatusBarInset = heroes.isEmpty() && firstModule
-                            item(key = "collection_${section.collectionId}") {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .then(if (addStatusBarInset) Modifier.statusBarsPadding() else Modifier)
-                                        .padding(top = moduleTopSpacing),
-                                ) {
-                                    CollectionHomeSection(
-                                        section = section,
-                                        onFolder = { folderId -> onFolder(section.collectionId, folderId) },
-                                    )
+                state.sections.forEach { section ->
+                    when (section) {
+                        is HomeSection.CollectionSection -> {
+                            if (section.folders.isNotEmpty()) {
+                                val firstModule = !previousModuleExists
+                                val moduleTopSpacing = homeModuleTopSpacing(
+                                    previousModuleExists = previousModuleExists,
+                                    heroPrecedesModule = heroes.isNotEmpty() && firstModule,
+                                )
+                                val addStatusBarInset = heroes.isEmpty() && firstModule
+                                item(key = "collection_${section.collectionId}") {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .then(if (addStatusBarInset) Modifier.statusBarsPadding() else Modifier)
+                                            .padding(top = moduleTopSpacing),
+                                    ) {
+                                        CollectionHomeSection(
+                                            section = section,
+                                            onFolder = { folderId -> onFolder(section.collectionId, folderId) },
+                                        )
+                                    }
                                 }
+                                previousModuleExists = true
                             }
-                            previousModuleExists = true
                         }
                     }
                 }
-            }
 
-            if (!state.isLoading && heroes.isEmpty() && !previousModuleExists) {
-                item(key = "home_empty") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_home_empty_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.foreground,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_home_empty_description),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.secondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        onDiscover?.let { discover ->
-                            DefaultSkinPrimaryButton(
-                                text = stringResource(MR.strings.tsuzuki_home_action_discover),
-                                onClick = discover,
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                if (!state.isLoading && heroes.isEmpty() && !previousModuleExists) {
+                    item(key = "home_empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 40.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(MR.strings.tsuzuki_home_empty_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.foreground,
+                                textAlign = TextAlign.Center,
                             )
-                        }
-                        onCreateCollection?.let { create ->
-                            DefaultSkinSecondaryButton(
-                                text = stringResource(MR.strings.tsuzuki_home_action_create_collection),
-                                onClick = create,
-                                modifier = Modifier.fillMaxWidth(),
+                            Text(
+                                text = stringResource(MR.strings.tsuzuki_home_empty_description),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.secondary,
+                                textAlign = TextAlign.Center,
                             )
+                            onDiscover?.let { discover ->
+                                DefaultSkinPrimaryButton(
+                                    text = stringResource(MR.strings.tsuzuki_home_action_discover),
+                                    onClick = discover,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                )
+                            }
+                            onCreateCollection?.let { create ->
+                                DefaultSkinSecondaryButton(
+                                    text = stringResource(MR.strings.tsuzuki_home_action_create_collection),
+                                    onClick = create,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
@@ -309,6 +313,8 @@ private fun HomeHero(
         }
         MangaCoverFrame(
             data = item.bannerUrl?.takeIf { it.isNotBlank() },
+            ambientArtworkKey = item.coverUrl ?: item.bannerUrl,
+            progressiveBlur = true,
             fallbackData = listOf(item.coverUrl?.takeIf { it.isNotBlank() }),
             contentDescription = item.title,
             contentScale = ContentScale.Crop,

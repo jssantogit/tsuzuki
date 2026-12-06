@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
@@ -76,6 +77,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
@@ -123,83 +125,85 @@ fun CanonicalLibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     var filterSheetVisible by remember { mutableStateOf(false) }
-    val colors = defaultSkinColors()
     val successState = state as? CanonicalLibraryScreenState.Success
-    val advancedFilterCount = successState?.filters?.let { filters ->
-        (if (filters.origin != null) 1 else 0) +
-            (if (filters.listKey != null) 1 else 0) +
-            filters.formats.size +
-            (if (filters.categoryId != null) 1 else 0)
-    } ?: 0
+    AmbientArtworkScope(listOf("library", successState?.filters, successState?.searchQuery)) {
+        val colors = defaultSkinColors()
+        val advancedFilterCount = successState?.filters?.let { filters ->
+            (if (filters.origin != null) 1 else 0) +
+                (if (filters.listKey != null) 1 else 0) +
+                filters.formats.size +
+                (if (filters.categoryId != null) 1 else 0)
+        } ?: 0
 
-    DefaultSkinHeldMenuHost {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(colors.canvas),
-        ) {
-            CanonicalLibraryHeader(
-                title = title,
-                query = successState?.searchQuery,
-                navigateUp = navigateUp,
-                onQueryChange = onSearchQueryChange,
-                advancedFilterCount = advancedFilterCount,
-                onShowFilters = { filterSheetVisible = true },
-            )
+        DefaultSkinHeldMenuHost {
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .defaultSkinCanvas(colors),
+            ) {
+                CanonicalLibraryHeader(
+                    title = title,
+                    query = successState?.searchQuery,
+                    navigateUp = navigateUp,
+                    onQueryChange = onSearchQueryChange,
+                    advancedFilterCount = advancedFilterCount,
+                    onShowFilters = { filterSheetVisible = true },
+                )
 
-            when (state) {
-                CanonicalLibraryScreenState.Loading -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) { LoadingScreen() }
+                when (state) {
+                    CanonicalLibraryScreenState.Loading -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) { LoadingScreen() }
 
-                is CanonicalLibraryScreenState.Success -> {
-                    CanonicalLibraryStatusFilters(
-                        selectedStatus = state.filters.status,
-                        onStatusFilterChange = onStatusFilterChange,
-                        searchMode = successState?.searchQuery != null,
-                    )
-                    CanonicalLibraryActiveFilters(
-                        state = state,
-                        categories = categories,
-                        onClearOrigin = { onOriginFilterChange(null) },
-                        onClearProviderList = { onProviderListFilterChange(null) },
-                        onToggleFormat = onToggleFormatFilter,
-                        onClearCategory = { onCategoryFilterChange(null) },
-                        onShowAll = { filterSheetVisible = true },
-                    )
-                    if (state.items.isEmpty()) {
-                        LibraryEmptyState(
-                            state = state,
-                            advancedFilterCount = advancedFilterCount,
-                            onSearchQueryChange = onSearchQueryChange,
-                            onClearAdvancedFilters = onClearAdvancedFilters,
+                    is CanonicalLibraryScreenState.Success -> {
+                        CanonicalLibraryStatusFilters(
+                            selectedStatus = state.filters.status,
                             onStatusFilterChange = onStatusFilterChange,
-                            modifier = Modifier.weight(1f),
+                            searchMode = successState?.searchQuery != null,
                         )
-                    } else {
-                        CanonicalLibraryList(
-                            items = state.items,
-                            onOpenItem = onOpenItem,
-                            onRead = onRead,
-                            modifier = Modifier.weight(1f),
+                        CanonicalLibraryActiveFilters(
+                            state = state,
+                            categories = categories,
+                            onClearOrigin = { onOriginFilterChange(null) },
+                            onClearProviderList = { onProviderListFilterChange(null) },
+                            onToggleFormat = onToggleFormatFilter,
+                            onClearCategory = { onCategoryFilterChange(null) },
+                            onShowAll = { filterSheetVisible = true },
                         )
+                        if (state.items.isEmpty()) {
+                            LibraryEmptyState(
+                                state = state,
+                                advancedFilterCount = advancedFilterCount,
+                                onSearchQueryChange = onSearchQueryChange,
+                                onClearAdvancedFilters = onClearAdvancedFilters,
+                                onStatusFilterChange = onStatusFilterChange,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            CanonicalLibraryList(
+                                items = state.items,
+                                onOpenItem = onOpenItem,
+                                onRead = onRead,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        if (filterSheetVisible && successState != null) {
-            CanonicalLibraryFilterSheet(
-                state = successState,
-                categories = categories,
-                onDismiss = { filterSheetVisible = false },
-                onOriginFilterChange = onOriginFilterChange,
-                onProviderListFilterChange = onProviderListFilterChange,
-                onToggleFormatFilter = onToggleFormatFilter,
-                onCategoryFilterChange = onCategoryFilterChange,
-                onClearAdvancedFilters = onClearAdvancedFilters,
-            )
+            if (filterSheetVisible && successState != null) {
+                CanonicalLibraryFilterSheet(
+                    state = successState,
+                    categories = categories,
+                    onDismiss = { filterSheetVisible = false },
+                    onOriginFilterChange = onOriginFilterChange,
+                    onProviderListFilterChange = onProviderListFilterChange,
+                    onToggleFormatFilter = onToggleFormatFilter,
+                    onCategoryFilterChange = onCategoryFilterChange,
+                    onClearAdvancedFilters = onClearAdvancedFilters,
+                )
+            }
         }
     }
 }
@@ -692,6 +696,7 @@ private fun CanonicalLibraryList(
                     ) {
                         TsuzukiDefaultSkinCover(
                             data = item.coverUrl ?: item.sourceCover ?: item.localCoverUrl,
+                            ambientArtworkKey = item.canonicalTitleId,
                             fallbackData = listOf(item.sourceCover, item.sourceCover?.url, item.localCoverUrl),
                             contentDescription = item.title,
                             size = TsuzukiDefaultSkinCoverSize.Grid,

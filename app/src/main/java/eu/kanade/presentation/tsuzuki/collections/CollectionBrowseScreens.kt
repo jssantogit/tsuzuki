@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
@@ -62,6 +63,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
@@ -98,51 +100,53 @@ fun CollectionBrowseScreen(
     onCreateFolder: (() -> Unit)? = null,
     onEditFolder: ((String) -> Unit)? = null,
 ) {
-    val title = (state as? CollectionBrowseScreenState.Ready)?.collection?.title
-        ?: stringResource(MR.strings.tsuzuki_collection_title)
-    BrowseScaffold(
-        navigateUp,
-        modifier,
-        statusTitle = title,
-        actions = {
-            if (state is CollectionBrowseScreenState.Ready) {
-                onCreateFolder?.let { create ->
-                    DefaultSkinToolbarAction(onClick = create) {
-                        Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+    AmbientArtworkScope("collection-directory") {
+        val title = (state as? CollectionBrowseScreenState.Ready)?.collection?.title
+            ?: stringResource(MR.strings.tsuzuki_collection_title)
+        BrowseScaffold(
+            navigateUp,
+            modifier,
+            statusTitle = title,
+            actions = {
+                if (state is CollectionBrowseScreenState.Ready) {
+                    onCreateFolder?.let { create ->
+                        DefaultSkinToolbarAction(onClick = create) {
+                            Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+                        }
                     }
                 }
-            }
-        },
-    ) { contentModifier ->
-        when (state) {
-            CollectionBrowseScreenState.Loading -> BrowseLoading(contentModifier)
-            CollectionBrowseScreenState.Missing, is CollectionBrowseScreenState.Error -> BrowseMessage(
-                stringResource(MR.strings.tsuzuki_collection_unavailable),
-                contentModifier,
-            )
-            is CollectionBrowseScreenState.Ready -> {
-                if (state.collection.folders.isEmpty()) {
-                    BrowseMessage(stringResource(MR.strings.tsuzuki_collection_empty), contentModifier)
-                } else {
-                    LazyColumn(
-                        modifier = contentModifier,
-                        contentPadding = PaddingValues(
-                            horizontal = DefaultSkinSpacing.PageHorizontal,
-                            vertical = 12.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
-                    ) {
-                        item(key = "folder_count") {
-                            DefaultSkinSectionLabel(
-                                pluralStringResource(
-                                    MR.plurals.tsuzuki_collections_admin_folder_count,
-                                    state.collection.folders.size,
-                                    state.collection.folders.size,
-                                ),
-                            )
-                        }
-                        item(key = "folder_directory") {
-                            BrowseFolderDirectory(state.collection.folders, onFolder, onEditFolder)
+            },
+        ) { contentModifier ->
+            when (state) {
+                CollectionBrowseScreenState.Loading -> BrowseLoading(contentModifier)
+                CollectionBrowseScreenState.Missing, is CollectionBrowseScreenState.Error -> BrowseMessage(
+                    stringResource(MR.strings.tsuzuki_collection_unavailable),
+                    contentModifier,
+                )
+                is CollectionBrowseScreenState.Ready -> {
+                    if (state.collection.folders.isEmpty()) {
+                        BrowseMessage(stringResource(MR.strings.tsuzuki_collection_empty), contentModifier)
+                    } else {
+                        LazyColumn(
+                            modifier = contentModifier,
+                            contentPadding = PaddingValues(
+                                horizontal = DefaultSkinSpacing.PageHorizontal,
+                                vertical = 12.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
+                        ) {
+                            item(key = "folder_count") {
+                                DefaultSkinSectionLabel(
+                                    pluralStringResource(
+                                        MR.plurals.tsuzuki_collections_admin_folder_count,
+                                        state.collection.folders.size,
+                                        state.collection.folders.size,
+                                    ),
+                                )
+                            }
+                            item(key = "folder_directory") {
+                                BrowseFolderDirectory(state.collection.folders, onFolder, onEditFolder)
+                            }
                         }
                     }
                 }
@@ -298,98 +302,100 @@ fun FolderCatalogScreen(
     var showSearch by remember(ready?.folder?.folderId) { mutableStateOf(false) }
     var filters by remember(ready?.folder?.folderId) { mutableStateOf(CatalogViewFilters()) }
     var showFilters by remember(ready?.folder?.folderId) { mutableStateOf(false) }
-    val colors = defaultSkinColors()
-    val filterItems = (ready?.content as? FolderCatalogContent.Content)?.items.orEmpty()
-    BrowseScaffold(
-        navigateUp,
-        modifier,
-        statusTitle = title,
-        actions = {
-            onCreateFolder?.let { create ->
-                DefaultSkinToolbarAction(onClick = create) {
-                    Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+    AmbientArtworkScope(listOf(ready?.folder?.folderId, requestedList, filters)) {
+        val colors = defaultSkinColors()
+        val filterItems = (ready?.content as? FolderCatalogContent.Content)?.items.orEmpty()
+        BrowseScaffold(
+            navigateUp,
+            modifier,
+            statusTitle = title,
+            actions = {
+                onCreateFolder?.let { create ->
+                    DefaultSkinToolbarAction(onClick = create) {
+                        Icon(MaterialSymbols.Rounded.Add, stringResource(MR.strings.tsuzuki_collections_new_folder))
+                    }
                 }
-            }
-            onEditFolder?.let { edit ->
-                DefaultSkinToolbarAction(onClick = edit) {
-                    Icon(MaterialSymbols.Rounded.Edit, stringResource(MR.strings.tsuzuki_collections_edit))
+                onEditFolder?.let { edit ->
+                    DefaultSkinToolbarAction(onClick = edit) {
+                        Icon(MaterialSymbols.Rounded.Edit, stringResource(MR.strings.tsuzuki_collections_edit))
+                    }
                 }
-            }
-            if (ready != null && !rows) {
-                DefaultSkinToolbarAction(
-                    onClick = {
-                        showSearch = !showSearch
-                        if (!showSearch) query = ""
-                    },
-                    filled = false,
-                ) {
-                    Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
-                }
-                DefaultSkinToolbarAction(
-                    onClick = { showFilters = true },
-                    modifier = Modifier.defaultSkinFilterState(filters.active),
-                    emphasized = filters.active,
-                ) {
-                    Icon(
-                        MaterialSymbols.Rounded.FilterList,
-                        stringResource(MR.strings.tsuzuki_library_filters),
-                        tint = if (filters.active) colors.onAccent else colors.foreground,
-                    )
-                }
-            }
-        },
-    ) { contentModifier ->
-        Column(contentModifier) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                when (state) {
-                    FolderCatalogScreenState.Loading -> BrowseLoading(Modifier.fillMaxSize())
-                    FolderCatalogScreenState.Missing, is FolderCatalogScreenState.Error -> BrowseMessage(
-                        stringResource(
-                            if (direct) {
-                                MR.strings.tsuzuki_direct_list_unavailable
-                            } else {
-                                MR.strings.tsuzuki_folder_unavailable
-                            },
-                        ),
-                        Modifier.fillMaxSize(),
-                    )
-                    is FolderCatalogScreenState.Ready -> if (rows && preview != null && onOpenList != null) {
-                        FolderRowsContent(
-                            folder = state.folder,
-                            preview = preview,
-                            onChildFolder = onChildFolder,
-                            onOpenList = onOpenList,
-                            onCatalogItem = onCatalogItem,
-                            onSaveCatalogItem = onSaveCatalogItem,
-                            modifier = Modifier.fillMaxSize(),
+                if (ready != null && !rows) {
+                    DefaultSkinToolbarAction(
+                        onClick = {
+                            showSearch = !showSearch
+                            if (!showSearch) query = ""
+                        },
+                        filled = false,
+                    ) {
+                        Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
+                    }
+                    DefaultSkinToolbarAction(
+                        onClick = { showFilters = true },
+                        modifier = Modifier.defaultSkinFilterState(filters.active),
+                        emphasized = filters.active,
+                    ) {
+                        Icon(
+                            MaterialSymbols.Rounded.FilterList,
+                            stringResource(MR.strings.tsuzuki_library_filters),
+                            tint = if (filters.active) colors.onAccent else colors.foreground,
                         )
-                    } else {
-                        FolderCatalogReady(
-                            state,
-                            query,
-                            showSearch,
-                            filters,
-                            { query = it },
-                            {
-                                query = ""
-                                filters = CatalogViewFilters()
-                            },
-                            onChildFolder,
-                            onSelectList,
-                            onCatalogItem,
-                            onLoadMore,
-                            onRetry,
+                    }
+                }
+            },
+        ) { contentModifier ->
+            Column(contentModifier) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    when (state) {
+                        FolderCatalogScreenState.Loading -> BrowseLoading(Modifier.fillMaxSize())
+                        FolderCatalogScreenState.Missing, is FolderCatalogScreenState.Error -> BrowseMessage(
+                            stringResource(
+                                if (direct) {
+                                    MR.strings.tsuzuki_direct_list_unavailable
+                                } else {
+                                    MR.strings.tsuzuki_folder_unavailable
+                                },
+                            ),
                             Modifier.fillMaxSize(),
-                            onSaveCatalogItem,
-                            onSelectAll,
                         )
+                        is FolderCatalogScreenState.Ready -> if (rows && preview != null && onOpenList != null) {
+                            FolderRowsContent(
+                                folder = state.folder,
+                                preview = preview,
+                                onChildFolder = onChildFolder,
+                                onOpenList = onOpenList,
+                                onCatalogItem = onCatalogItem,
+                                onSaveCatalogItem = onSaveCatalogItem,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            FolderCatalogReady(
+                                state,
+                                query,
+                                showSearch,
+                                filters,
+                                { query = it },
+                                {
+                                    query = ""
+                                    filters = CatalogViewFilters()
+                                },
+                                onChildFolder,
+                                onSelectList,
+                                onCatalogItem,
+                                onLoadMore,
+                                onRetry,
+                                Modifier.fillMaxSize(),
+                                onSaveCatalogItem,
+                                onSelectAll,
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-    if (showFilters) {
-        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+        if (showFilters) {
+            CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+        }
     }
 }
 
@@ -629,7 +635,7 @@ private fun BrowseScaffold(
                 )
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).background(colors.canvas)) {
+            Box(Modifier.fillMaxSize().padding(padding).defaultSkinCanvas(colors)) {
                 content(Modifier.fillMaxSize())
             }
         }

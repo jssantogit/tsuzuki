@@ -32,6 +32,7 @@ internal fun TsuzukiDefaultSkinCover(
     foregroundModifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
+    ambientArtworkKey: String? = data as? String,
 ) {
     Box(
         modifier = modifier
@@ -48,6 +49,7 @@ internal fun TsuzukiDefaultSkinCover(
             onClick = onClick,
             onLoadEvent = onLoadEvent,
             contentScale = ContentScale.Crop,
+            ambientArtworkKey = ambientArtworkKey,
         )
     }
 }

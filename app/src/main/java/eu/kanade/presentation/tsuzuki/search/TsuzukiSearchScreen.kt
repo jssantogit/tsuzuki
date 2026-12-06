@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
@@ -70,6 +71,7 @@ import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.catalogViewFiltersAvailable
 import eu.kanade.presentation.tsuzuki.components.catalogViewFormatLabel
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
@@ -140,301 +142,303 @@ private fun SearchContent(
     modifier: Modifier,
     onSaveResult: ((CatalogItem) -> Unit)?,
 ) {
-    val colors = defaultSkinColors()
-    val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
-    val resultItems = (state as? SearchState.Results)?.items.orEmpty()
-    var selectedFormat by rememberSaveable((state as? SearchState.Results)?.query) {
-        mutableStateOf<CatalogItemFormat?>(null)
-    }
-    var numberedExpanded by rememberSaveable((state as? SearchState.Results)?.query) { mutableStateOf(false) }
-    var unrelatedExpanded by rememberSaveable((state as? SearchState.Results)?.query) { mutableStateOf(false) }
-    val currentFormats = resultItems.map { it.format }.distinct()
-    var filters by remember { mutableStateOf(CatalogViewFilters()) }
-    var showFilters by remember { mutableStateOf(false) }
-    var searchFocused by remember { mutableStateOf(false) }
-    val feedbackHostState = remember { SnackbarHostState() }
-    var awaitingRecentClear by remember { mutableStateOf(false) }
-    val recentClearConfirmed = when (state) {
-        is SearchState.Discover -> state.recentSearches.isEmpty()
-        is SearchState.NeedsIntegration -> state.recentSearches.isEmpty()
-        else -> false
-    }
-    val recentClearedMessage = stringResource(MR.strings.tsuzuki_search_recent_cleared)
-    val cancelRecentClearFeedback: () -> Unit = {
-        awaitingRecentClear = false
-        feedbackHostState.currentSnackbarData?.dismiss()
-    }
-    LaunchedEffect(awaitingRecentClear, recentClearConfirmed) {
-        if (awaitingRecentClear && recentClearConfirmed) {
-            // Keep the effect alive until the feedback completes; no success on Loading or Error.
-            feedbackHostState.showSnackbar(recentClearedMessage)
+    AmbientArtworkScope((state as? SearchState.Results)?.query ?: "discover") {
+        val colors = defaultSkinColors()
+        val observedFormats = remember((state as? SearchState.Results)?.query) { mutableStateListOf<CatalogItemFormat>() }
+        val resultItems = (state as? SearchState.Results)?.items.orEmpty()
+        var selectedFormat by rememberSaveable((state as? SearchState.Results)?.query) {
+            mutableStateOf<CatalogItemFormat?>(null)
+        }
+        var numberedExpanded by rememberSaveable((state as? SearchState.Results)?.query) { mutableStateOf(false) }
+        var unrelatedExpanded by rememberSaveable((state as? SearchState.Results)?.query) { mutableStateOf(false) }
+        val currentFormats = resultItems.map { it.format }.distinct()
+        var filters by remember { mutableStateOf(CatalogViewFilters()) }
+        var showFilters by remember { mutableStateOf(false) }
+        var searchFocused by remember { mutableStateOf(false) }
+        val feedbackHostState = remember { SnackbarHostState() }
+        var awaitingRecentClear by remember { mutableStateOf(false) }
+        val recentClearConfirmed = when (state) {
+            is SearchState.Discover -> state.recentSearches.isEmpty()
+            is SearchState.NeedsIntegration -> state.recentSearches.isEmpty()
+            else -> false
+        }
+        val recentClearedMessage = stringResource(MR.strings.tsuzuki_search_recent_cleared)
+        val cancelRecentClearFeedback: () -> Unit = {
             awaitingRecentClear = false
+            feedbackHostState.currentSnackbarData?.dismiss()
         }
-    }
-    LaunchedEffect(state) {
-        if (state is SearchState.Error || state is SearchState.Results || state is SearchState.Empty) {
-            awaitingRecentClear = false
+        LaunchedEffect(awaitingRecentClear, recentClearConfirmed) {
+            if (awaitingRecentClear && recentClearConfirmed) {
+                // Keep the effect alive until the feedback completes; no success on Loading or Error.
+                feedbackHostState.showSnackbar(recentClearedMessage)
+                awaitingRecentClear = false
+            }
         }
-    }
-    val filterItems = when (state) {
-        is SearchState.Results -> state.items
-        is SearchState.Discover -> state.blocks.flatMap { it.items }
-        else -> emptyList()
-    }
-
-    val filtersAvailable = catalogViewFiltersAvailable(filterItems, filters)
-    LaunchedEffect(filtersAvailable) {
-        if (!filtersAvailable) showFilters = false
-    }
-
-    LaunchedEffect(observedFormats, currentFormats) {
-        val additions = currentFormats.filterNot(observedFormats::contains)
-        if (observedFormats.isEmpty()) {
-            observedFormats.addAll(FORMAT_ORDER.filter(additions::contains))
-            observedFormats.addAll(additions.filterNot(FORMAT_ORDER::contains))
-        } else {
-            observedFormats.addAll(additions)
+        LaunchedEffect(state) {
+            if (state is SearchState.Error || state is SearchState.Results || state is SearchState.Empty) {
+                awaitingRecentClear = false
+            }
         }
-    }
-
-    val resultGroups = observedFormats.mapNotNull { format ->
-        resultItems.filter { it.format == format && filters.matches(it) }
-            .takeIf { it.isNotEmpty() }
-            ?.let { format to it }
-    }
-
-    val effectiveFormat = selectedFormat?.takeIf { selected -> resultGroups.any { it.first == selected } }
-    LaunchedEffect(selectedFormat, effectiveFormat, resultGroups.isNotEmpty()) {
-        // Do not silently reapply a hidden format after the user changes the advanced filters.
-        if (resultGroups.isNotEmpty() && selectedFormat != null && effectiveFormat == null) {
-            selectedFormat = null
+        val filterItems = when (state) {
+            is SearchState.Results -> state.items
+            is SearchState.Discover -> state.blocks.flatMap { it.items }
+            else -> emptyList()
         }
-    }
-    Scaffold(
-        modifier = modifier,
-        containerColor = colors.canvas,
-        snackbarHost = { DefaultSkinFeedbackHost(feedbackHostState) },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { contentPadding ->
-        val listState = rememberLazyListState()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().statusBarsPadding().padding(contentPadding)
-                .testTag("tsuzuki_search_scroll"),
-            contentPadding = PaddingValues(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            item(key = "search_header", contentType = "search_header") {
-                Column(Modifier.testTag("tsuzuki_search_header"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    DefaultSkinContextHeader(
-                        modifier = Modifier.padding(
-                            start = DefaultSkinSpacing.PageHorizontal,
-                            end = DefaultSkinSpacing.PageHorizontal,
-                            top = 20.dp,
-                        ),
-                    ) {
-                        DefaultSkinPageTitle(
-                            text = stringResource(MR.strings.tsuzuki_navigation_search),
-                            modifier = Modifier.weight(1f),
+
+        val filtersAvailable = catalogViewFiltersAvailable(filterItems, filters)
+        LaunchedEffect(filtersAvailable) {
+            if (!filtersAvailable) showFilters = false
+        }
+
+        LaunchedEffect(observedFormats, currentFormats) {
+            val additions = currentFormats.filterNot(observedFormats::contains)
+            if (observedFormats.isEmpty()) {
+                observedFormats.addAll(FORMAT_ORDER.filter(additions::contains))
+                observedFormats.addAll(additions.filterNot(FORMAT_ORDER::contains))
+            } else {
+                observedFormats.addAll(additions)
+            }
+        }
+
+        val resultGroups = observedFormats.mapNotNull { format ->
+            resultItems.filter { it.format == format && filters.matches(it) }
+                .takeIf { it.isNotEmpty() }
+                ?.let { format to it }
+        }
+
+        val effectiveFormat = selectedFormat?.takeIf { selected -> resultGroups.any { it.first == selected } }
+        LaunchedEffect(selectedFormat, effectiveFormat, resultGroups.isNotEmpty()) {
+            // Do not silently reapply a hidden format after the user changes the advanced filters.
+            if (resultGroups.isNotEmpty() && selectedFormat != null && effectiveFormat == null) {
+                selectedFormat = null
+            }
+        }
+        Scaffold(
+            modifier = modifier,
+            containerColor = colors.canvas,
+            snackbarHost = { DefaultSkinFeedbackHost(feedbackHostState) },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { contentPadding ->
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().defaultSkinCanvas(colors).statusBarsPadding().padding(contentPadding)
+                    .testTag("tsuzuki_search_scroll"),
+                contentPadding = PaddingValues(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                item(key = "search_header", contentType = "search_header") {
+                    Column(Modifier.testTag("tsuzuki_search_header"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        DefaultSkinContextHeader(
+                            modifier = Modifier.padding(
+                                start = DefaultSkinSpacing.PageHorizontal,
+                                end = DefaultSkinSpacing.PageHorizontal,
+                                top = 20.dp,
+                            ),
+                        ) {
+                            DefaultSkinPageTitle(
+                                text = stringResource(MR.strings.tsuzuki_navigation_search),
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!searchFocused && filtersAvailable) {
+                                SearchFilterAction(active = filters.active, onClick = { showFilters = true })
+                            }
+                        }
+                        SearchField(
+                            query = query,
+                            onQueryChange = {
+                                cancelRecentClearFeedback()
+                                onQueryChange(it)
+                            },
+                            onSearch = {
+                                cancelRecentClearFeedback()
+                                onSearch(it)
+                            },
+                            focused = searchFocused,
+                            onFocusChange = { searchFocused = it },
+                            filtersActive = filters.active,
+                            filtersAvailable = filtersAvailable,
+                            onShowFilters = { showFilters = true },
+                            onClear = {
+                                cancelRecentClearFeedback()
+                                onQueryChange("")
+                                onRetry()
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                         )
-                        if (!searchFocused && filtersAvailable) {
-                            SearchFilterAction(active = filters.active, onClick = { showFilters = true })
+                    }
+                }
+                when (state) {
+                    SearchState.Loading -> item(key = "loading") {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = colors.foreground, strokeWidth = 2.dp)
                         }
                     }
-                    SearchField(
-                        query = query,
-                        onQueryChange = {
-                            cancelRecentClearFeedback()
-                            onQueryChange(it)
-                        },
-                        onSearch = {
-                            cancelRecentClearFeedback()
-                            onSearch(it)
-                        },
-                        focused = searchFocused,
-                        onFocusChange = { searchFocused = it },
-                        filtersActive = filters.active,
-                        filtersAvailable = filtersAvailable,
-                        onShowFilters = { showFilters = true },
-                        onClear = {
-                            cancelRecentClearFeedback()
-                            onQueryChange("")
-                            onRetry()
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
-                    )
-                }
-            }
-            when (state) {
-                SearchState.Loading -> item(key = "loading") {
-                    Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = colors.foreground, strokeWidth = 2.dp)
-                    }
-                }
-                is SearchState.NeedsIntegration -> needsIntegrationContent(
-                    state.recentSearches,
-                    {
-                        cancelRecentClearFeedback()
-                        onRecentSearch(it)
-                    },
-                    onOpenIntegrations,
-                )
-                is SearchState.Discover -> {
-                    val filtered = state.copy(
-                        blocks = state.blocks.map { block ->
-                            block.copy(items = block.items.filter { filters.matches(it) })
-                        },
-                    )
-                    discoverContent(
-                        filtered,
+                    is SearchState.NeedsIntegration -> needsIntegrationContent(
+                        state.recentSearches,
                         {
                             cancelRecentClearFeedback()
                             onRecentSearch(it)
                         },
-                        {
-                            awaitingRecentClear = true
-                            onClearRecent()
-                        },
-                        onResultClick,
-                        onSaveResult,
+                        onOpenIntegrations,
                     )
-                    if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {
-                        item(key = "filtered_empty") {
-                            MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
-                        }
-                    }
-                }
-                is SearchState.Results -> {
-                    if (filters.active && resultGroups.isEmpty()) {
-                        item(key = "filtered_empty") {
-                            MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
-                        }
-                    } else {
-                        if (resultGroups.size > 1) {
-                            item(key = "result_format_selector") {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 20.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    item(key = "all") {
-                                        DefaultSkinChoiceChip(
-                                            text = stringResource(MR.strings.tsuzuki_search_all_formats),
-                                            selected = effectiveFormat == null,
-                                            onClick = { selectedFormat = null },
-                                        )
-                                    }
-                                    items(resultGroups, key = { it.first.name }) { (format, _) ->
-                                        DefaultSkinChoiceChip(
-                                            text = catalogViewFormatLabel(format),
-                                            selected = effectiveFormat == format,
-                                            onClick = { selectedFormat = format },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        val visibleGroups = resultGroups.filter {
-                            effectiveFormat == null || it.first == effectiveFormat
-                        }
-                        val visibleItems = visibleGroups.flatMap { it.second }
-                        val secondary = secondaryNumberedSearchResults(state.query, visibleItems)
-                        val numberedIds = secondary.map { it.provider to it.providerId }.toSet()
-                        val unrelated = secondaryUnrelatedSearchResults(state.query, visibleItems)
-                            .filterNot { (it.provider to it.providerId) in numberedIds }
-                        val secondaryIds = numberedIds + unrelated.map { it.provider to it.providerId }
-                        catalogItems(
-                            visibleGroups.mapNotNull { (format, rows) ->
-                                rows.filterNot { (it.provider to it.providerId) in secondaryIds }
-                                    .takeIf { it.isNotEmpty() }
-                                    ?.let { format to it }
+                    is SearchState.Discover -> {
+                        val filtered = state.copy(
+                            blocks = state.blocks.map { block ->
+                                block.copy(items = block.items.filter { filters.matches(it) })
                             },
-                            state.query,
+                        )
+                        discoverContent(
+                            filtered,
+                            {
+                                cancelRecentClearFeedback()
+                                onRecentSearch(it)
+                            },
+                            {
+                                awaitingRecentClear = true
+                                onClearRecent()
+                            },
                             onResultClick,
                             onSaveResult,
                         )
-                        if (unrelated.isNotEmpty()) {
-                            item(key = "unrelated_results_toggle") {
-                                DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
-                                    DefaultSkinListActionRow(onClick = { unrelatedExpanded = !unrelatedExpanded }) {
-                                        Text(
-                                            stringResource(MR.strings.tsuzuki_search_unrelated_results, unrelated.size),
-                                            modifier = Modifier.weight(1f),
-                                            color = colors.foreground,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                        )
-                                        Icon(
-                                            if (unrelatedExpanded) {
-                                                MaterialSymbols.Rounded.ExpandLess
-                                            } else {
-                                                MaterialSymbols.Rounded.ExpandMore
-                                            },
-                                            contentDescription = null,
-                                        )
-                                    }
-                                }
-                            }
-                            if (unrelatedExpanded) {
-                                items(unrelated, key = { "unrelated:${it.provider}:${it.providerId}" }) { result ->
-                                    SearchResultRow(
-                                        item = result,
-                                        highlightQuery = state.query,
-                                        onClick = { onResultClick(result) },
-                                        onSave = onSaveResult?.let { save -> { save(result) } },
-                                        modifier = Modifier.padding(horizontal = 20.dp),
-                                    )
-                                }
+                        if (filters.active && filtered.blocks.all { it.items.isEmpty() }) {
+                            item(key = "filtered_empty") {
+                                MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
                             }
                         }
-                        if (secondary.isNotEmpty()) {
-                            item(key = "numbered_results_toggle") {
-                                DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
-                                    DefaultSkinListActionRow(onClick = { numberedExpanded = !numberedExpanded }) {
-                                        Text(
-                                            stringResource(MR.strings.tsuzuki_search_numbered_results, secondary.size),
-                                            modifier = Modifier.weight(1f),
-                                            color = colors.foreground,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                        )
-                                        Icon(
-                                            if (numberedExpanded) {
-                                                MaterialSymbols.Rounded.ExpandLess
-                                            } else {
-                                                MaterialSymbols.Rounded.ExpandMore
-                                            },
-                                            contentDescription = null,
+                    }
+                    is SearchState.Results -> {
+                        if (filters.active && resultGroups.isEmpty()) {
+                            item(key = "filtered_empty") {
+                                MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
+                            }
+                        } else {
+                            if (resultGroups.size > 1) {
+                                item(key = "result_format_selector") {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 20.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        item(key = "all") {
+                                            DefaultSkinChoiceChip(
+                                                text = stringResource(MR.strings.tsuzuki_search_all_formats),
+                                                selected = effectiveFormat == null,
+                                                onClick = { selectedFormat = null },
+                                            )
+                                        }
+                                        items(resultGroups, key = { it.first.name }) { (format, _) ->
+                                            DefaultSkinChoiceChip(
+                                                text = catalogViewFormatLabel(format),
+                                                selected = effectiveFormat == format,
+                                                onClick = { selectedFormat = format },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            val visibleGroups = resultGroups.filter {
+                                effectiveFormat == null || it.first == effectiveFormat
+                            }
+                            val visibleItems = visibleGroups.flatMap { it.second }
+                            val secondary = secondaryNumberedSearchResults(state.query, visibleItems)
+                            val numberedIds = secondary.map { it.provider to it.providerId }.toSet()
+                            val unrelated = secondaryUnrelatedSearchResults(state.query, visibleItems)
+                                .filterNot { (it.provider to it.providerId) in numberedIds }
+                            val secondaryIds = numberedIds + unrelated.map { it.provider to it.providerId }
+                            catalogItems(
+                                visibleGroups.mapNotNull { (format, rows) ->
+                                    rows.filterNot { (it.provider to it.providerId) in secondaryIds }
+                                        .takeIf { it.isNotEmpty() }
+                                        ?.let { format to it }
+                                },
+                                state.query,
+                                onResultClick,
+                                onSaveResult,
+                            )
+                            if (unrelated.isNotEmpty()) {
+                                item(key = "unrelated_results_toggle") {
+                                    DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                        DefaultSkinListActionRow(onClick = { unrelatedExpanded = !unrelatedExpanded }) {
+                                            Text(
+                                                stringResource(MR.strings.tsuzuki_search_unrelated_results, unrelated.size),
+                                                modifier = Modifier.weight(1f),
+                                                color = colors.foreground,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                            )
+                                            Icon(
+                                                if (unrelatedExpanded) {
+                                                    MaterialSymbols.Rounded.ExpandLess
+                                                } else {
+                                                    MaterialSymbols.Rounded.ExpandMore
+                                                },
+                                                contentDescription = null,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (unrelatedExpanded) {
+                                    items(unrelated, key = { "unrelated:${it.provider}:${it.providerId}" }) { result ->
+                                        SearchResultRow(
+                                            item = result,
+                                            highlightQuery = state.query,
+                                            onClick = { onResultClick(result) },
+                                            onSave = onSaveResult?.let { save -> { save(result) } },
+                                            modifier = Modifier.padding(horizontal = 20.dp),
                                         )
                                     }
                                 }
                             }
-                            if (numberedExpanded) {
-                                items(secondary, key = { "numbered:${it.provider}:${it.providerId}" }) { result ->
-                                    SearchResultRow(
-                                        item = result,
-                                        highlightQuery = state.query,
-                                        onClick = { onResultClick(result) },
-                                        onSave = onSaveResult?.let { save -> { save(result) } },
-                                        modifier = Modifier.padding(horizontal = 20.dp),
-                                    )
+                            if (secondary.isNotEmpty()) {
+                                item(key = "numbered_results_toggle") {
+                                    DefaultSkinListSurface(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                        DefaultSkinListActionRow(onClick = { numberedExpanded = !numberedExpanded }) {
+                                            Text(
+                                                stringResource(MR.strings.tsuzuki_search_numbered_results, secondary.size),
+                                                modifier = Modifier.weight(1f),
+                                                color = colors.foreground,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                            )
+                                            Icon(
+                                                if (numberedExpanded) {
+                                                    MaterialSymbols.Rounded.ExpandLess
+                                                } else {
+                                                    MaterialSymbols.Rounded.ExpandMore
+                                                },
+                                                contentDescription = null,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (numberedExpanded) {
+                                    items(secondary, key = { "numbered:${it.provider}:${it.providerId}" }) { result ->
+                                        SearchResultRow(
+                                            item = result,
+                                            highlightQuery = state.query,
+                                            onClick = { onResultClick(result) },
+                                            onSave = onSaveResult?.let { save -> { save(result) } },
+                                            modifier = Modifier.padding(horizontal = 20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                is SearchState.Empty -> item(key = "empty") {
-                    MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
-                }
-                is SearchState.Error -> item(key = "error") {
-                    MessageContent(
-                        message = stringResource(MR.strings.tsuzuki_search_error),
-                        action = stringResource(MR.strings.tsuzuki_search_retry),
-                        onAction = { state.query?.let(onSearch) ?: onRetry() },
-                    )
+                    is SearchState.Empty -> item(key = "empty") {
+                        MessageContent(message = stringResource(MR.strings.tsuzuki_search_empty))
+                    }
+                    is SearchState.Error -> item(key = "error") {
+                        MessageContent(
+                            message = stringResource(MR.strings.tsuzuki_search_error),
+                            action = stringResource(MR.strings.tsuzuki_search_retry),
+                            onAction = { state.query?.let(onSearch) ?: onRetry() },
+                        )
+                    }
                 }
             }
         }
-    }
-    if (showFilters && filtersAvailable) {
-        CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+        if (showFilters && filtersAvailable) {
+            CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+        }
     }
 }
 

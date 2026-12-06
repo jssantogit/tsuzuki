@@ -128,6 +128,8 @@ internal fun CanonicalDetailsHero(
                     ) {
                         MangaCoverFrame(
                             data = state.coverUrl ?: state.sourceCover,
+                            ambientArtworkKey = state.title.id,
+                            progressiveBlur = true,
                             fallbackData = listOf(state.sourceCover, state.sourceCover?.url),
                             modifier = Modifier.fillMaxSize().testTag("canonical_details_hero_artwork"),
                             shape = RectangleShape,

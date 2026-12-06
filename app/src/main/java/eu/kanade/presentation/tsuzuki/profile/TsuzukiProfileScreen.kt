@@ -46,6 +46,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinGroupedTone
 import mihon.app.di.appGraph
@@ -78,7 +79,7 @@ fun TsuzukiProfileScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.canvas),
+            .defaultSkinCanvas(colors),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

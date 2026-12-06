@@ -1,11 +1,14 @@
 package eu.kanade.presentation.manga.components
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -15,7 +18,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import coil3.BitmapImage
 import coil3.compose.AsyncImage
+import eu.kanade.presentation.theme.ambient.AmbientArtworkCache
+import eu.kanade.presentation.theme.ambient.LocalAmbientArtworkState
+import eu.kanade.presentation.theme.ambient.progressiveArtworkBlur
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
@@ -42,6 +49,7 @@ enum class MangaCover(val ratio: Float) {
         onClick: (() -> Unit)? = null,
         onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
         contentScale: ContentScale = ContentScale.Crop,
+        ambientArtworkKey: String? = null,
     ) {
         MangaCoverFrame(
             data = data,
@@ -52,6 +60,7 @@ enum class MangaCover(val ratio: Float) {
             onClick = onClick,
             onLoadEvent = onLoadEvent,
             contentScale = contentScale,
+            ambientArtworkKey = ambientArtworkKey,
         )
     }
 }
@@ -67,6 +76,8 @@ internal fun MangaCoverFrame(
     onClick: (() -> Unit)? = null,
     onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
     contentScale: ContentScale = ContentScale.Crop,
+    ambientArtworkKey: String? = null,
+    progressiveBlur: Boolean = false,
 ) {
     val candidates = remember(data, fallbackData) {
         coverCandidates(data, fallbackData)
@@ -74,6 +85,21 @@ internal fun MangaCoverFrame(
     var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
     val errorPainter = rememberResourceBitmapPainter(id = R.drawable.cover_error)
     val currentCandidate = candidates.getOrNull(candidateIndex)
+    val ambient = LocalAmbientArtworkState.current
+    var loadedArtwork by remember(currentCandidate, ambient != null, ambientArtworkKey) {
+        mutableStateOf<Pair<Any?, Bitmap>?>(null)
+    }
+    LaunchedEffect(ambient, ambientArtworkKey, loadedArtwork) {
+        val state = ambient ?: return@LaunchedEffect
+        val key = ambientArtworkKey ?: return@LaunchedEffect
+        val (cacheKey, bitmap) = loadedArtwork ?: return@LaunchedEffect
+        if (!state.reserve(key)) return@LaunchedEffect
+        try {
+            state.complete(key, AmbientArtworkCache.colors(cacheKey, bitmap))
+        } finally {
+            state.cancel(key)
+        }
+    }
     remember(candidateIndex, candidates, onLoadEvent) {
         onLoadEvent?.invoke(
             MangaCoverLoadEvent.Attempt(
@@ -97,12 +123,18 @@ internal fun MangaCoverFrame(
                 candidateIndex += 1
             }
         },
-        onSuccess = {
+        onSuccess = { success ->
             onLoadEvent?.invoke(MangaCoverLoadEvent.Succeeded(candidateIndex))
+            if (ambient != null && ambientArtworkKey != null) {
+                (success.result.image as? BitmapImage)?.bitmap?.let { bitmap ->
+                    loadedArtwork = success.result.memoryCacheKey to bitmap
+                }
+            }
         },
         contentDescription = contentDescription,
         modifier = modifier
             .clip(shape)
+            .progressiveArtworkBlur(progressiveBlur)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
