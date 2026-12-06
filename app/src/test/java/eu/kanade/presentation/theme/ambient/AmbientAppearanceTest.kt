@@ -113,7 +113,7 @@ class AmbientAppearanceTest {
         neutral.surface shouldBe base.surface
         neutral.surfaceMuted shouldBe base.surfaceMuted
         neutral.surfaceElevated shouldBe base.surfaceElevated
-        neutral.surfaceOverlay shouldBe base.surfaceMuted
+        neutral.surfaceOverlay shouldBe base.surfaceElevated
         neutral.groupedSurfaceGradient shouldBe listOf(DefaultAmoledPalette.SurfaceGradientStart, base.surface)
 
         val toned = AmbientColorPolicy.applyTo(base, palette, light = false)
