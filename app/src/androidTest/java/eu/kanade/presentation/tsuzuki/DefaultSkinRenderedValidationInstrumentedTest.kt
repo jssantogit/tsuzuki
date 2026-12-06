@@ -850,6 +850,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                                         colors.groupedSurfaceGradient.last().toArgb(),
                                         colors.surfaceMuted.toArgb(),
                                         colors.surfaceElevated.toArgb(),
+                                        colors.surfaceOverlay.toArgb(),
                                         MaterialTheme.colorScheme.background.toArgb(),
                                         MaterialTheme.colorScheme.surfaceContainerLow.toArgb(),
                                         MaterialTheme.colorScheme.surfaceContainerHigh.toArgb(),
