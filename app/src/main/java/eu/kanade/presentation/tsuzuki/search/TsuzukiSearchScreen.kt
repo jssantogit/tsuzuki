@@ -3,14 +3,11 @@ package eu.kanade.presentation.tsuzuki.search
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -79,8 +76,8 @@ import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinFilterState
 import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import eu.kanade.presentation.tsuzuki.components.defaultSkinSearchHighlight
-import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
-import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
+import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
+import eu.kanade.presentation.tsuzuki.integration.ratingSummaryEntries
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverBlock
 import eu.kanade.tachiyomi.ui.tsuzuki.search.DiscoverKind
@@ -93,11 +90,9 @@ import mihon.icons.materialsymbols.rounded.ExpandMore
 import mihon.icons.materialsymbols.rounded.FilterList
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
-import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.catalog.model.secondaryNumberedSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.secondaryUnrelatedSearchResults
-import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -818,9 +813,11 @@ private fun SearchResultRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondary,
                 )
-                SearchCompactRatings(
-                    scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+                TsuzukiRatingSummary(
                     tsuzukiRating = item.tsuzukiRating,
+                    providerRatings = item.ratingSummaryEntries(),
+                    compact = true,
+                    stateKey = "search:${item.provider}:${item.providerId}",
                 )
             }
         }
@@ -863,10 +860,12 @@ internal fun SearchCompactCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp),
         )
-        SearchCompactRatings(
-            scores = item.scores.ifEmpty { listOfNotNull(item.score) },
+        TsuzukiRatingSummary(
             tsuzukiRating = item.tsuzukiRating,
+            providerRatings = item.ratingSummaryEntries(),
             modifier = Modifier.padding(top = 5.dp),
+            compact = true,
+            stateKey = "search-compact:${item.provider}:${item.providerId}",
         )
         year?.let {
             Text(
@@ -909,65 +908,6 @@ internal fun SearchCompactArtwork(
         foregroundModifier = Modifier.testTag("search_compact_artwork_foreground"),
         onLoadEvent = onForegroundLoadEvent,
     )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SearchCompactRatings(
-    scores: List<CatalogScore>,
-    tsuzukiRating: TsuzukiRating?,
-    modifier: Modifier = Modifier,
-) {
-    if (scores.isEmpty() && tsuzukiRating == null) return
-    val colors = defaultSkinColors()
-    val visibleScores = scores.take(if (tsuzukiRating == null) 2 else 1)
-    val hiddenCount = (scores.size - visibleScores.size).coerceAtLeast(0)
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        tsuzukiRating?.let { rating ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.tsuzuki_rating),
-                    contentDescription = "Tsuzuki Rating",
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = String.format(java.util.Locale.US, "%.1f", rating.value),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.foreground,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        visibleScores.forEach { score ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IntegrationBrandIcon(providerId = score.provider, size = 16.dp)
-                Text(
-                    text = ratingScaleLabel(score.provider, score.value, score.maxValue),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.foreground,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-        if (hiddenCount > 0) {
-            Text(
-                text = "+$hiddenCount",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.foreground,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
 }
 
 private val FORMAT_ORDER = listOf(
