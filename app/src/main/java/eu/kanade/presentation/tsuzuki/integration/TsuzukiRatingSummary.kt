@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
@@ -95,7 +96,7 @@ internal fun TsuzukiRatingSummary(
     val additional = entries.drop(1)
     var expanded by rememberSaveable(stateKey) { mutableStateOf(false) }
     val iconSize = if (compact) 16.dp else 20.dp
-    val rowHeight = if (compact) 36.dp else 48.dp
+    val rowHeight = 48.dp
     val horizontalPadding = if (compact) 10.dp else 12.dp
     val textStyle = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium
 
@@ -148,7 +149,7 @@ internal fun TsuzukiRatingSummary(
                     additional.forEachIndexed { index, entry ->
                         if (index > 0) HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                         Row(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 40.dp else 48.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
                         ) {
@@ -176,7 +177,7 @@ internal fun TsuzukiRatingSummary(
 }
 
 @Composable
-private fun RatingProviderIcon(providerId: String, size: androidx.compose.ui.unit.Dp) {
+private fun RatingProviderIcon(providerId: String, size: Dp) {
     if (providerId.equals("tsuzuki", ignoreCase = true)) {
         Image(
             painter = painterResource(R.drawable.tsuzuki_rating),
