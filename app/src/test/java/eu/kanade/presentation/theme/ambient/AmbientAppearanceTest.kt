@@ -14,25 +14,21 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore
 class AmbientAppearanceTest {
 
     @Test
-    fun `stored legacy and unknown presets resolve safely without changing independent preferences`() {
-        val store = InMemoryPreferenceStore()
-        val raw = store.getString("pref_app_theme", "")
-        val preferences = UiPreferences(store)
+    fun `legacy and unknown preset identifiers normalize without changing independent preferences`() {
+        val preferences = UiPreferences(InMemoryPreferenceStore())
         preferences.themeDarkAmoled.set(true)
         preferences.workCardCornerRadius.set(16)
 
         (AppTheme.entries.filter { it.titleRes == null }.map { it.name } + "INVALID").forEach { retired ->
-            raw.set(retired)
-            preferences.appTheme.get() shouldBe AppTheme.DEFAULT
+            AppTheme.fromStored(retired) shouldBe AppTheme.DEFAULT
         }
 
+        AppTheme.fromStored("PROGRESSIVE_BLUR") shouldBe AppTheme.PROGRESSIVE_BLUR
+        AppTheme.MONET.supported().name shouldBe "DEFAULT"
         preferences.appTheme.set(AppTheme.PROGRESSIVE_BLUR)
-        raw.get() shouldBe "PROGRESSIVE_BLUR"
-        UiPreferences(store).appTheme.get() shouldBe AppTheme.PROGRESSIVE_BLUR
+        preferences.appTheme.get() shouldBe AppTheme.PROGRESSIVE_BLUR
         preferences.themeDarkAmoled.get() shouldBe true
         preferences.workCardCornerRadius.get() shouldBe 16
-        preferences.appTheme.set(AppTheme.MONET)
-        raw.get() shouldBe "DEFAULT"
     }
 
     @Test

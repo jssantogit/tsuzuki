@@ -143,6 +143,7 @@ internal fun defaultSkinPalette(
         surface = DefaultAmoledPalette.Surface,
         surfaceMuted = DefaultAmoledPalette.SurfaceMuted,
         surfaceElevated = DefaultAmoledPalette.SurfaceElevated,
+        surfaceOverlay = DefaultAmoledPalette.SurfaceMuted,
         outline = DefaultAmoledPalette.Outline,
         isAmoledDark = true,
         groupedSurfaceGradient = listOf(DefaultAmoledPalette.SurfaceGradientStart, DefaultAmoledPalette.Surface),

@@ -26,6 +26,7 @@ internal object AmbientColorPolicy {
      * Floating menus use the same elevated role while the Padrão preset keeps its muted surface.
      */
     fun applyToAmoledMaterial(base: ColorScheme, palette: AmbientPalette): ColorScheme {
+        if (palette.primary.alpha == 0f && palette.secondary.alpha == 0f) return base
         val surface = tone(base.surfaceContainerLow, palette.primary, 0.06f, base.onSurfaceVariant)
         val muted = tone(base.surfaceContainerHigh, palette.secondary, 0.045f, base.onSurfaceVariant)
         val elevated = tone(base.surfaceContainerHighest, palette.primary, 0.035f, base.onSurfaceVariant)
@@ -85,6 +86,7 @@ internal object AmbientColorPolicy {
 
     private fun tone(base: Color, accent: Color, fraction: Float, text: Color): Color {
         var weight = fraction * accent.alpha
+        if (weight == 0f) return base
         repeat(8) {
             val candidate = lerp(base, accent.copy(alpha = 1f), weight)
             if (contrast(candidate, text) >= 4.5f) return candidate

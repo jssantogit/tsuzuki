@@ -48,6 +48,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import cafe.adriel.voyager.navigator.Navigator
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.library.components.MangaGridCover
@@ -88,6 +89,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -826,6 +828,33 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     }
 
     @Test
+    fun visualPresetMigrationPersistsWithAndroidPreferenceStore() {
+        val context = instrumentation.targetContext
+        val storage = context.getSharedPreferences("visual-preset-migration-${UUID.randomUUID()}", 0)
+        try {
+            val preferences = UiPreferences(AndroidPreferenceStore(storage))
+            preferences.themeDarkAmoled.set(true)
+            preferences.workCardCornerRadius.set(16)
+            val retired = AppTheme.entries.filter { it.titleRes == null }.map { it.name } + "INVALID"
+            retired.forEach { value ->
+                assertTrue(storage.edit().putString("pref_app_theme", value).commit())
+                assertEquals(AppTheme.DEFAULT, preferences.appTheme.get())
+            }
+            preferences.appTheme.set(AppTheme.PROGRESSIVE_BLUR)
+            assertEquals("PROGRESSIVE_BLUR", storage.getString("pref_app_theme", null))
+            val reopened = UiPreferences(AndroidPreferenceStore(storage))
+            assertEquals(AppTheme.PROGRESSIVE_BLUR, reopened.appTheme.get())
+            assertTrue(reopened.themeDarkAmoled.get())
+            assertEquals(16, reopened.workCardCornerRadius.get())
+            reopened.appTheme.set(AppTheme.MONET)
+            assertEquals("DEFAULT", storage.getString("pref_app_theme", null))
+            assertEquals(AppTheme.DEFAULT, preferences.appTheme.get())
+        } finally {
+            storage.edit().clear().commit()
+        }
+    }
+
+    @Test
     fun progressiveBlurAmoledKeepsConcentratedAtmosphereAndCoherentGroupedSurfaces() = withHost { activity ->
         val observedPalette = AtomicReference<List<Int>>(emptyList())
         val navigation = AmbientNavigationState()
@@ -839,6 +868,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     AmbientTabScope(navigation, "progressive-amoled") {
                         AmbientArtworkScope("screen") {
                             val colors = defaultSkinColors()
+                            val material = MaterialTheme.colorScheme
                             SideEffect {
                                 observedPalette.set(
                                     listOf(
@@ -851,10 +881,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                                         colors.surfaceMuted.toArgb(),
                                         colors.surfaceElevated.toArgb(),
                                         colors.surfaceOverlay.toArgb(),
-                                        MaterialTheme.colorScheme.background.toArgb(),
-                                        MaterialTheme.colorScheme.surfaceContainerLow.toArgb(),
-                                        MaterialTheme.colorScheme.surfaceContainerHigh.toArgb(),
-                                        MaterialTheme.colorScheme.surfaceContainerHighest.toArgb(),
+                                        material.background.toArgb(),
+                                        material.surfaceContainerLow.toArgb(),
+                                        material.surfaceContainerHigh.toArgb(),
+                                        material.surfaceContainerHighest.toArgb(),
                                     ),
                                 )
                             }

@@ -356,7 +356,8 @@ class DefaultSkinVisualContractTest {
         hero shouldContain "MangaCoverFrame("
         hero shouldContain ".matchParentSize()"
         hero shouldContain ".clipToBounds()"
-        hero shouldContain "canonicalDetailsHeroFadeStops(background, skinColors.isAmoledDark)"
+        val fadeCall = Regex("""canonicalDetailsHeroFadeStops\(\s*background,\s*skinColors\.isAmoledDark\s*,?\s*\)""")
+        fadeCall.containsMatchIn(hero) shouldBe true
         hero shouldContain "if (hasArtwork)"
         hero shouldContain "Modifier.heightIn(min = artworkLead)"
         hero shouldContain "configuration.screenHeightDp"
