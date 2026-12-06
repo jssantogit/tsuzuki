@@ -153,10 +153,6 @@ class AmbientAppearanceTest {
         materialToned.surfaceContainerHighest shouldBe toned.surfaceElevated
         materialToned.surfaceVariant shouldBe toned.surface
         materialToned.surfaceBright shouldBe toned.surfaceElevated
-        materialToned.surfaceVariant shouldBe toned.surface
-        materialToned.surfaceDim shouldBe materialBase.surfaceDim
-        materialToned.surfaceContainerLowest shouldBe materialBase.surfaceContainerLowest
-        materialToned.outlineVariant shouldBe materialBase.outlineVariant
         materialToned.surfaceDim shouldBe materialBase.surfaceDim
         materialToned.surfaceContainerLowest shouldBe materialBase.surfaceContainerLowest
         materialToned.outlineVariant shouldBe materialBase.outlineVariant

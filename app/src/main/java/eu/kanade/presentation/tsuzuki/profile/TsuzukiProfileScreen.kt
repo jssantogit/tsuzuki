@@ -109,7 +109,7 @@ fun TsuzukiProfileScreen(
                         )
                     }
                 }
-    
+
                 IdentityHeader(
                     account = snapshot?.account,
                     displayName = snapshot?.displayName,
@@ -119,7 +119,7 @@ fun TsuzukiProfileScreen(
                         .fillMaxWidth()
                         .padding(top = 12.dp).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 )
-    
+
                 if (snapshot == null) {
                     Box(
                         modifier = Modifier
@@ -152,7 +152,7 @@ fun TsuzukiProfileScreen(
                             ).padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                     )
                 }
-    
+
                 if (readingItems.isNotEmpty()) {
                     ProfileSectionTitle(
                         title = stringResource(MR.strings.tsuzuki_profile_continue_reading),
@@ -189,7 +189,7 @@ fun TsuzukiProfileScreen(
                         )
                     }
                 }
-    
+
                 if (snapshot != null && snapshot.trackers.isNotEmpty()) {
                     TrackingSummary(
                         trackers = snapshot.trackers,
