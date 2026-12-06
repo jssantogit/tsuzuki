@@ -27,6 +27,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -63,8 +64,13 @@ class TsuzukiSearchScreenModelTest {
     fun `initial discover waits for registry readiness and loads without a prior search`() = runTest(dispatcher) {
         val registry = DelayedRegistry()
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -123,8 +129,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -200,8 +211,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -290,8 +306,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -348,8 +369,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -417,8 +443,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -487,10 +518,12 @@ class TsuzukiSearchScreenModelTest {
         }
         val model = TsuzukiSearchScreenModel(
             searchIntegrations = SearchIntegrations(
-                registry,
-                RatingEnrichmentCache(CoroutineScope(dispatcher)),
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
             ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -575,8 +608,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -681,8 +719,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -776,8 +819,13 @@ class TsuzukiSearchScreenModelTest {
                 ): Boolean = integrationId.value == "tsuzuki" && capability == IntegrationCapability.RATINGS
             }
             val model = TsuzukiSearchScreenModel(
-                searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+                searchIntegrations = SearchIntegrations(
+                    registry = registry,
+                    diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                    ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+                ),
                 registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
                 searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
                 materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                     MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -858,8 +906,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -924,8 +977,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -998,8 +1056,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -1057,8 +1120,13 @@ class TsuzukiSearchScreenModelTest {
             override fun trackingProviders(): List<TrackingProvider> = emptyList()
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -1098,8 +1166,13 @@ class TsuzukiSearchScreenModelTest {
             override fun searchProviders(): List<SearchProvider> = listOf(provider)
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -1140,8 +1213,13 @@ class TsuzukiSearchScreenModelTest {
             override fun searchProviders(): List<SearchProvider> = listOf(provider)
         }
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
@@ -1169,8 +1247,13 @@ class TsuzukiSearchScreenModelTest {
     fun `search requests integration setup when no search provider is enabled`() = runTest(dispatcher) {
         val registry = emptyRegistry()
         val model = TsuzukiSearchScreenModel(
-            searchIntegrations = SearchIntegrations(registry, RatingEnrichmentCache(CoroutineScope(dispatcher))),
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
             registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
             materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
                 MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),

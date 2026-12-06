@@ -31,12 +31,23 @@ class DefaultStructuredDiagnosticRecorderTest {
 
         val canonicalRef = recorder.canonicalTitleReference("canonical-title-id")!!
         val mihonRef = recorder.mihonMangaReference(123L)!!
+        val catalogItemRef = recorder.catalogItemReference("kitsu", "k1")!!
+        val catalogIdentityRef = recorder.catalogIdentityReference("mal", "21")!!
         assertTrue(canonicalRef.matches(Regex("^[0-9a-f]{32}$")))
         assertTrue(mihonRef.matches(Regex("^[0-9a-f]{32}$")))
+        assertTrue(catalogItemRef.matches(Regex("^[0-9a-f]{32}$")))
+        assertTrue(catalogIdentityRef.matches(Regex("^[0-9a-f]{32}$")))
         assertEquals(canonicalRef, recorder.canonicalTitleReference("canonical-title-id"))
+        assertEquals(catalogItemRef, recorder.catalogItemReference("kitsu", "k1"))
+        assertEquals(catalogIdentityRef, recorder.catalogIdentityReference("mal", "21"))
         assertNotEquals(canonicalRef, mihonRef)
+        assertNotEquals(canonicalRef, catalogItemRef)
+        assertNotEquals(catalogItemRef, catalogIdentityRef)
         assertNotEquals(canonicalRef, otherProcess.canonicalTitleReference("canonical-title-id"))
+        assertNotEquals(catalogItemRef, otherProcess.catalogItemReference("kitsu", "k1"))
         assertNull(recorder.canonicalTitleReference(""))
         assertNull(recorder.mihonMangaReference(0))
+        assertNull(recorder.catalogItemReference("", "k1"))
+        assertNull(recorder.catalogIdentityReference("mal", ""))
     }
 }

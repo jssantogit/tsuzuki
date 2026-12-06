@@ -30,6 +30,11 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProjection
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderResult
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogRenderReady
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -37,10 +42,20 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
+import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
@@ -105,6 +120,7 @@ class TsuzukiSearchScreenModel(
     private val searchPreferences: TsuzukiSearchPreferences,
     private val materializeCanonicalTitleFromCatalog: MaterializeCanonicalTitleFromCatalog,
     private val addCatalogItemToLibrary: AddCatalogItemToLibrary,
+    private val diagnosticRecorder: StructuredDiagnosticRecorder,
     private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
@@ -142,7 +158,27 @@ class TsuzukiSearchScreenModel(
             }
 
             searchPreferences.recordSearch(normalized)
-            if (registry.searchProviders().isEmpty()) {
+            val activeSearchProviders = registry.searchProviders()
+            val trace = DiagnosticTrace.start(
+                recorder = diagnosticRecorder,
+                workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+                subsystem = DiagnosticSubsystem.CATALOG,
+            )
+            trace.recordCatalogProviderSet(
+                providerIds = activeSearchProviders.map { it.integrationId.value },
+                stage = DiagnosticStage.SEARCH,
+            )
+            trace.recordCatalogProviderSet(
+                providerIds = registry.ratingsProviders().map { it.integrationId.value },
+                stage = DiagnosticStage.LOOKUP,
+            )
+            if (activeSearchProviders.isEmpty()) {
+                trace.child().event(
+                    subsystem = DiagnosticSubsystem.CATALOG,
+                    name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                    stage = DiagnosticStage.COMPLETE,
+                    outcome = DiagnosticOutcome.EMPTY,
+                )
                 if (generation == operationGeneration) {
                     _state.value = SearchState.NeedsIntegration(
                         recentSearches = searchPreferences.getRecentSearches(),
@@ -157,10 +193,17 @@ class TsuzukiSearchScreenModel(
                 // projection off the UI thread. Only immutable snapshots cross back to Main.
                 withContext(computationDispatcher) {
                     suspend fun publishResults(items: List<CatalogItem>) {
-                        val grouped = collapseFastCatalogPresentation(items)
-                        val ordered = prioritizeCatalogSearchResults(normalized, grouped)
+                        val projection = collapseFastCatalogPresentationWithGroups(items)
+                        trace.recordCatalogProjection(
+                            recorder = diagnosticRecorder,
+                            inputItems = items,
+                            projection = projection,
+                            stage = DiagnosticStage.RECONCILE,
+                        )
+                        val ordered = prioritizeCatalogSearchResults(normalized, projection.items)
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration) {
+                                trace.recordCatalogRenderReady(diagnosticRecorder, ordered)
                                 _state.value = SearchState.Results(normalized, ordered)
                             }
                         }
@@ -174,6 +217,15 @@ class TsuzukiSearchScreenModel(
                         }
                     }
                     if (baseItems.isEmpty()) {
+                        trace.child().event(
+                            subsystem = DiagnosticSubsystem.CATALOG,
+                            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                            stage = DiagnosticStage.COMPLETE,
+                            outcome = DiagnosticOutcome.EMPTY,
+                            attributes = mapOf(
+                                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(0),
+                            ),
+                        )
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration) {
                                 _state.value = SearchState.Empty(normalized)
@@ -249,11 +301,33 @@ class TsuzukiSearchScreenModel(
                             ratingsStarted = true
                             publish()
                         }
+                        trace.child().event(
+                            subsystem = DiagnosticSubsystem.CATALOG,
+                            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                            stage = DiagnosticStage.COMPLETE,
+                            outcome = DiagnosticOutcome.SUCCEEDED,
+                            attributes = mapOf(
+                                DiagnosticAttribute.ITEM_COUNT to
+                                    DiagnosticAttributeValue.Number(enriched.size.toLong()),
+                            ),
+                        )
                     }
                 }
             } catch (error: CancellationException) {
+                trace.child().event(
+                    subsystem = DiagnosticSubsystem.CATALOG,
+                    name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                    stage = DiagnosticStage.COMPLETE,
+                    outcome = error.toCatalogDiagnosticOutcome(),
+                )
                 throw error
             } catch (error: Throwable) {
+                trace.child().event(
+                    subsystem = DiagnosticSubsystem.CATALOG,
+                    name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                    stage = DiagnosticStage.COMPLETE,
+                    outcome = error.toCatalogDiagnosticOutcome(),
+                )
                 if (generation == operationGeneration) {
                     _state.value = SearchState.Error(normalized, error)
                 }
@@ -316,7 +390,22 @@ class TsuzukiSearchScreenModel(
         if (generation != operationGeneration) return
         val recentSearches = searchPreferences.getRecentSearches()
         val providers = registry.discoveryProviders()
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.CATALOG_DISCOVER,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        trace.recordCatalogProviderSet(
+            providerIds = providers.map { it.integrationId.value },
+            stage = DiagnosticStage.SEARCH,
+        )
         if (providers.isEmpty()) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.EMPTY,
+            )
             _state.value = if (
                 recentSearches.isEmpty() &&
                 registry.searchProviders().isEmpty()
@@ -347,7 +436,13 @@ class TsuzukiSearchScreenModel(
                 suspend fun publishSnapshot() {
                     val published = snapshot
                     withContext(Dispatchers.Main.immediate) {
-                        if (generation == operationGeneration) _state.value = published
+                        if (generation == operationGeneration) {
+                            trace.recordCatalogRenderReady(
+                                diagnosticRecorder,
+                                published.blocks.flatMap(DiscoverBlock::items),
+                            )
+                            _state.value = published
+                        }
                     }
                 }
 
@@ -357,8 +452,15 @@ class TsuzukiSearchScreenModel(
                         ordered.map(DiscoverBlock::items),
                     )
                     val verifiedSections = deduplicateCatalogItemsAcrossSections(harmonized)
-                    val visibleIds = collapseFastCatalogPresentation(verifiedSections.flatten())
-                        .map { it.provider to it.providerId }.toSet()
+                    val preProjectionItems = verifiedSections.flatten()
+                    val projection = collapseFastCatalogPresentationWithGroups(preProjectionItems)
+                    trace.recordCatalogProjection(
+                        recorder = diagnosticRecorder,
+                        inputItems = preProjectionItems,
+                        projection = projection,
+                        stage = DiagnosticStage.RECONCILE,
+                    )
+                    val visibleIds = projection.items.map { it.provider to it.providerId }.toSet()
                     val deduplicated = verifiedSections.map { rows ->
                         rows.filter { (it.provider to it.providerId) in visibleIds }
                     }
@@ -419,6 +521,7 @@ class TsuzukiSearchScreenModel(
                                 discoverBlock(
                                     kind = DiscoverKind.TRENDING,
                                     providers = providers,
+                                    trace = trace,
                                     onPartial = { block ->
                                         if (block.items.isNotEmpty()) {
                                             publishBlock(block)
@@ -434,6 +537,7 @@ class TsuzukiSearchScreenModel(
                                 discoverBlock(
                                     kind = DiscoverKind.POPULAR,
                                     providers = providers,
+                                    trace = trace,
                                     onPartial = { block ->
                                         if (block.items.isNotEmpty()) {
                                             publishBlock(block)
@@ -449,6 +553,7 @@ class TsuzukiSearchScreenModel(
                                 discoverBlock(
                                     kind = DiscoverKind.TOP_RATED,
                                     providers = providers,
+                                    trace = trace,
                                     onPartial = { block ->
                                         if (block.items.isNotEmpty()) {
                                             publishBlock(block)
@@ -464,6 +569,7 @@ class TsuzukiSearchScreenModel(
                                 discoverBlock(
                                     kind = DiscoverKind.FAVORITES,
                                     providers = providers,
+                                    trace = trace,
                                     onPartial = { block ->
                                         if (block.items.isNotEmpty()) {
                                             publishBlock(block)
@@ -479,6 +585,7 @@ class TsuzukiSearchScreenModel(
                                 discoverBlock(
                                     kind = DiscoverKind.RECENTLY_UPDATED,
                                     providers = providers,
+                                    trace = trace,
                                     onPartial = { block ->
                                         if (block.items.isNotEmpty()) {
                                             publishBlock(block)
@@ -514,9 +621,27 @@ class TsuzukiSearchScreenModel(
                     publicationGate.withLock { publishVisibleSnapshot() }
                 }
             }
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.SUCCEEDED,
+            )
         } catch (error: CancellationException) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = error.toCatalogDiagnosticOutcome(),
+            )
             throw error
         } catch (error: Throwable) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = error.toCatalogDiagnosticOutcome(),
+            )
             if (generation == operationGeneration) {
                 _state.value = SearchState.Error(
                     query = null,
@@ -529,22 +654,53 @@ class TsuzukiSearchScreenModel(
     private suspend fun discoverBlock(
         kind: DiscoverKind,
         providers: List<DiscoveryProvider>,
+        trace: DiagnosticTrace,
         onPartial: suspend (DiscoverBlock) -> Unit = {},
         request: suspend (DiscoveryProvider) -> Result<CatalogPage>,
     ): DiscoverBlock = coroutineScope {
         val providerItems = MutableList<List<CatalogItem>?>(providers.size) { null }
         val pending = providers.mapIndexed { index, provider ->
             async {
+                val startedAtNanos = System.nanoTime()
                 val items = try {
                     val result = discoveryRequestGate.withPermit {
                         request(provider)
                     }
                     val error = result.exceptionOrNull()
                     if (error is CancellationException) throw error
-                    result.getOrElse { emptyPage() }.items
+                    val providerItems = result.getOrElse { emptyPage() }.items
+                    trace.recordCatalogProviderResult(
+                        providerId = provider.integrationId.value,
+                        stage = DiagnosticStage.SEARCH,
+                        outcome = when {
+                            error != null -> error.toCatalogDiagnosticOutcome()
+                            providerItems.isEmpty() -> DiagnosticOutcome.EMPTY
+                            else -> DiagnosticOutcome.SUCCEEDED
+                        },
+                        candidateCount = providerItems.size,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                        queryIndex = kind.ordinal,
+                    )
+                    providerItems
                 } catch (error: CancellationException) {
+                    trace.recordCatalogProviderResult(
+                        providerId = provider.integrationId.value,
+                        stage = DiagnosticStage.SEARCH,
+                        outcome = error.toCatalogDiagnosticOutcome(),
+                        candidateCount = 0,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                        queryIndex = kind.ordinal,
+                    )
                     throw error
-                } catch (_: Throwable) {
+                } catch (error: Throwable) {
+                    trace.recordCatalogProviderResult(
+                        providerId = provider.integrationId.value,
+                        stage = DiagnosticStage.SEARCH,
+                        outcome = error.toCatalogDiagnosticOutcome(),
+                        candidateCount = 0,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                        queryIndex = kind.ordinal,
+                    )
                     emptyList()
                 }
                 index to items

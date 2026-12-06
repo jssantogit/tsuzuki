@@ -34,6 +34,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -86,8 +87,9 @@ class CatalogScreenModelTest {
     ): CatalogScreenModel {
         val integrationRegistry = registry(provider, ratingProviders, tsuzukiRatingsEnabled)
         val searchIntegrations = SearchIntegrations(
-            integrationRegistry,
-            RatingEnrichmentCache(CoroutineScope(testDispatcher)),
+            registry = integrationRegistry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(testDispatcher)),
         )
         return CatalogScreenModel(
             searchCatalog = SearchCatalog(integrationRegistry, searchIntegrations),
@@ -95,6 +97,8 @@ class CatalogScreenModelTest {
             addCatalogItemToLibrary = addCatalogItemToLibrary,
             canonicalTitleRepository = titleRepository,
             canonicalLibraryRepository = libraryRepository,
+            integrationRegistry = integrationRegistry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             computationDispatcher = computationDispatcher,
         )
     }

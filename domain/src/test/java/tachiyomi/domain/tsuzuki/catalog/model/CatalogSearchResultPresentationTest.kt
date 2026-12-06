@@ -705,4 +705,34 @@ class CatalogSearchResultPresentationTest {
             collapseFastCatalogPresentation(listOf(original, conflict)) shouldBe listOf(original, conflict)
         }
     }
+
+    @Test
+    fun fast_presentation_projection_exposes_representative_and_suppressed_rows_without_changing_output() {
+        val representative = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("mal" to "21", "bangumi" to "3510"),
+        )
+        val suppressed = CatalogItem(
+            provider = "mal",
+            providerId = "21",
+            title = "OnePiece",
+            format = CatalogItemFormat.MANGA,
+            score = CatalogScore(provider = "mal", value = 8.9, maxValue = 10.0),
+        )
+        val rows = listOf(suppressed, representative)
+
+        val projection = collapseFastCatalogPresentationWithGroups(rows)
+
+        projection.items shouldBe collapseFastCatalogPresentation(rows)
+        projection.items shouldBe listOf(representative)
+        projection.groups shouldBe listOf(
+            CatalogPresentationGroup(
+                representative = representative,
+                suppressed = listOf(suppressed),
+            ),
+        )
+    }
 }
