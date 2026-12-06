@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -62,6 +63,7 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
@@ -818,6 +820,124 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             "palette-measurements.csv",
             listOf(paletteHeader) + paletteMeasurements,
         )
+    }
+
+    @Test
+    fun progressiveBlurAmoledKeepsConcentratedAtmosphereAndCoherentGroupedSurfaces() = withHost { activity ->
+        val observedPalette = AtomicReference<List<Int>>(emptyList())
+        val ambient = AmbientPalette(Color(0xFFB64A2D), Color(0xFF2C78B5))
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = "progressive-amoled-atmosphere", dark = true) {
+                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = true) {
+                    CompositionLocalProvider(LocalAmbientPalette provides ambient) {
+                        val colors = defaultSkinColors()
+                        SideEffect {
+                            observedPalette.set(
+                                listOf(
+                                    colors.canvasGradient.first().toArgb(),
+                                    colors.canvasGradient[1].toArgb(),
+                                    colors.canvasGradient.last().toArgb(),
+                                    colors.surface.toArgb(),
+                                    colors.groupedSurfaceGradient.first().toArgb(),
+                                    colors.groupedSurfaceGradient.last().toArgb(),
+                                ),
+                            )
+                        }
+                        SettingsCanvas(modifier = Modifier.testTag("progressive_amoled_canvas")) {
+                            Column(Modifier.fillMaxSize()) {
+                                Box(
+                                    Modifier.weight(1f).fillMaxWidth()
+                                        .testTag("progressive_amoled_canvas_top"),
+                                )
+                                Box(
+                                    Modifier.weight(1f).fillMaxWidth()
+                                        .testTag("progressive_amoled_canvas_middle"),
+                                )
+                                DefaultSkinListSurface(
+                                    modifier = Modifier.fillMaxWidth().height(144.dp)
+                                        .testTag("progressive_amoled_group"),
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxSize()
+                                            .testTag("progressive_amoled_group_content"),
+                                    )
+                                }
+                                Box(
+                                    Modifier.weight(1f).fillMaxWidth()
+                                        .testTag("progressive_amoled_canvas_bottom"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val tags = listOf(
+            "progressive_amoled_canvas",
+            "progressive_amoled_canvas_top",
+            "progressive_amoled_canvas_middle",
+            "progressive_amoled_canvas_bottom",
+            "progressive_amoled_group",
+            "progressive_amoled_group_content",
+        )
+        val nodes = awaitSemantics(activity) { observed -> tags.all { tag -> observed.any { it.tag == tag } } }
+        val canvas = nodes.singleNode("progressive_amoled_canvas").bounds
+        val top = nodes.singleNode("progressive_amoled_canvas_top").bounds
+        val middle = nodes.singleNode("progressive_amoled_canvas_middle").bounds
+        val bottom = nodes.singleNode("progressive_amoled_canvas_bottom").bounds
+        val group = nodes.singleNode("progressive_amoled_group").bounds
+        val pixels = captureRenderedState(
+            activity = activity,
+            destination = File(artifactDirectory(), "progressive-amoled-atmosphere.png"),
+            expectedTheme = "dark",
+            fixtureId = "progressive-blur-amoled-atmosphere",
+            expectedSceneId = "progressive-amoled-atmosphere",
+            targetTag = "progressive_amoled_canvas",
+            identityTags = tags,
+        ) { bitmap, origin, _ ->
+            fun sample(bounds: Rect, y: Float): PixelProbe {
+                val x = (origin[0] + bounds.center.x).toInt()
+                val py = (origin[1] + bounds.top + bounds.height * y).toInt()
+                return PixelProbe(x, py, bitmap.getPixel(x, py))
+            }
+            mapOf(
+                "canvas-top" to sample(top, 0.02f),
+                "canvas-middle" to sample(middle, 0.5f),
+                "canvas-bottom" to sample(bottom, 0.98f),
+                "group-top" to sample(group, 0.02f),
+                "group-bottom" to sample(group, 0.98f),
+            )
+        }
+        val topPixel = pixels.getValue("canvas-top").color
+        val middlePixel = pixels.getValue("canvas-middle").color
+        val bottomPixel = pixels.getValue("canvas-bottom").color
+        val groupTopPixel = pixels.getValue("group-top").color
+        val groupBottomPixel = pixels.getValue("group-bottom").color
+        assertTrue("Upper atmosphere must retain the artwork's primary hue", AndroidColor.red(topPixel) > AndroidColor.blue(topPixel))
+        assertTrue("Middle atmosphere must retain the secondary hue", AndroidColor.blue(middlePixel) > AndroidColor.red(middlePixel))
+        assertTrue(
+            "Atmosphere must return to absolute black at the bottom",
+            maxOf(AndroidColor.red(bottomPixel), AndroidColor.green(bottomPixel), AndroidColor.blue(bottomPixel)) <= 2,
+        )
+        assertTrue(
+            "Grouped surfaces must remain near-black",
+            listOf(groupTopPixel, groupBottomPixel).all { pixel ->
+                maxOf(AndroidColor.red(pixel), AndroidColor.green(pixel), AndroidColor.blue(pixel)) < 80
+            },
+        )
+        assertTrue("Grouped surface gradient must remain visible", groupTopPixel != groupBottomPixel)
+        val expected = observedPalette.get()
+        assertEquals("AMOLED canvas stop must remain black", Color.Black.toArgb(), expected[2])
+        assertEquals("Grouped gradient must terminate at the tonal surface", expected[3], expected[5])
+        assertTrue("Grouped gradient start must be harmonized with the artwork", expected[4] != 0xFF191A1C.toInt())
+        fun colorDistance(first: Int, second: Int): Int =
+            kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
+                kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
+                kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
+        assertTrue("Grouped gradient end must match the shared surface role", colorDistance(groupBottomPixel, expected[3]) <= 24)
+        assertTrue("Canvas top must visibly carry the primary hue", colorDistance(topPixel, expected[0]) <= 32)
+        assertTrue("Canvas bottom pixel must be black", colorDistance(bottomPixel, expected[2]) <= 4)
+        assertTrue("Canvas bounds must contain all sampled regions", top.top >= canvas.top && bottom.bottom <= canvas.bottom)
     }
 
     @Test

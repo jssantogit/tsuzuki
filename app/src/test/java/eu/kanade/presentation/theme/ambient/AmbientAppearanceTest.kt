@@ -2,8 +2,10 @@ package eu.kanade.presentation.theme.ambient
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.theme.DefaultAmoledPalette
 import eu.kanade.presentation.tsuzuki.components.defaultSkinPalette
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -106,9 +108,39 @@ class AmbientAppearanceTest {
             scheme = darkColorScheme(),
             amoled = true,
         )
+        val neutral = AmbientColorPolicy.applyTo(base, AmbientPalette(), light = false)
+        neutral.canvas shouldBe Color.Black
+        neutral.surface shouldBe base.surface
+        neutral.surfaceMuted shouldBe base.surfaceMuted
+        neutral.surfaceElevated shouldBe base.surfaceElevated
+        neutral.groupedSurfaceGradient shouldBe listOf(DefaultAmoledPalette.SurfaceGradientStart, base.surface)
+
         val toned = AmbientColorPolicy.applyTo(base, palette, light = false)
         toned.canvas shouldBe Color.Black
+        toned.canvasGradient.size shouldBe 3
         toned.canvasGradient.last() shouldBe Color.Black
-        toned.isDefaultAmoled shouldBe true
+        (toned.canvasGradient.first() != Color.Black) shouldBe true
+        toned.isAmoledDark shouldBe true
+        (toned.surface != base.surface) shouldBe true
+        (toned.surfaceMuted != base.surfaceMuted) shouldBe true
+        (toned.surfaceElevated != base.surfaceElevated) shouldBe true
+        toned.groupedSurfaceGradient.size shouldBe 2
+        toned.groupedSurfaceGradient.last() shouldBe toned.surface
+        (toned.groupedSurfaceGradient.first() != DefaultAmoledPalette.SurfaceGradientStart) shouldBe true
+        val backgrounds = listOf(
+            toned.canvas,
+            toned.canvasGradient.first(),
+            toned.canvasGradient[1],
+            toned.canvasGradient.last(),
+            toned.surface,
+            toned.surfaceMuted,
+            toned.surfaceElevated,
+        ) + toned.groupedSurfaceGradient
+        backgrounds.forEach { background ->
+            (AmbientColorPolicy.contrast(background, toned.foreground) >= 4.5f) shouldBe true
+            (AmbientColorPolicy.contrast(background, toned.secondary) >= 4.5f) shouldBe true
+        }
+        (toned.surface.luminance() < toned.surfaceMuted.luminance()) shouldBe true
+        (toned.surfaceMuted.luminance() < toned.surfaceElevated.luminance()) shouldBe true
     }
 }

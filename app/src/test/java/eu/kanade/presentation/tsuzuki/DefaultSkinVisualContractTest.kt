@@ -162,6 +162,15 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
+    fun `grouped surfaces consume the shared tonal gradient instead of a preset-specific hardcoded stop`() {
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val groupedTone = surfaces.substringAfter("internal fun Modifier.defaultSkinGroupedTone(")
+            .substringBefore("/** One surface for a related list")
+        groupedTone shouldContain "colors.groupedSurfaceGradient"
+        groupedTone shouldNotContain "DefaultAmoledPalette.SurfaceGradientStart"
+    }
+
+    @Test
     fun `password visibility and filter chips center labels in compact touch targets`() {
         val fields = readSource("components/DefaultSkinPrimitives.kt")
         val listBuilder = readSource("collections/ListBuilderScreen.kt")
