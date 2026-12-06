@@ -47,6 +47,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWit
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSectionsWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.retainCorroboratedPresentationScores
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -201,7 +202,13 @@ class TsuzukiSearchScreenModel(
                             projection = projection,
                             stage = DiagnosticStage.RECONCILE,
                         )
-                        val ordered = prioritizeCatalogSearchResults(normalized, projection.items)
+                        val recovered = retainCorroboratedPresentationScores(projection, items)
+                        val rated = if (recovered == projection.items) {
+                            recovered
+                        } else {
+                            searchIntegrations.refreshProjectedRatings(recovered)
+                        }
+                        val ordered = prioritizeCatalogSearchResults(normalized, rated)
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration) {
                                 trace.recordCatalogRenderReady(diagnosticRecorder, ordered)
@@ -261,7 +268,14 @@ class TsuzukiSearchScreenModel(
                                     stage = DiagnosticStage.MATCH,
                                 )
                             }
-                            publishResults(projected.items)
+                            val recovered = retainCorroboratedPresentationScores(projected, rows)
+                            publishResults(
+                                if (recovered == projected.items) {
+                                    recovered
+                                } else {
+                                    searchIntegrations.refreshProjectedRatings(recovered)
+                                },
+                            )
                         }
                         publish()
                         // Native identity changes must be reflected immediately. Rating-only
@@ -476,16 +490,21 @@ class TsuzukiSearchScreenModel(
                         projection = CatalogPresentationProjection(preProjectionItems, refreshedGroups),
                         stage = DiagnosticStage.MATCH,
                     )
-                    val projection = collapseFastCatalogPresentationWithGroups(preProjectionItems)
+                    val recoveredItems = retainCorroboratedPresentationScores(
+                        CatalogPresentationProjection(preProjectionItems, refreshedGroups),
+                        harmonized.flatten(),
+                    )
+                    val projection = collapseFastCatalogPresentationWithGroups(recoveredItems)
                     trace.recordCatalogProjection(
                         recorder = diagnosticRecorder,
-                        inputItems = preProjectionItems,
+                        inputItems = recoveredItems,
                         projection = projection,
                         stage = DiagnosticStage.RECONCILE,
                     )
-                    val visibleIds = projection.items.map { it.provider to it.providerId }.toSet()
+                    val visibleItems = retainCorroboratedPresentationScores(projection, recoveredItems)
+                        .associateBy { it.provider to it.providerId }
                     val deduplicated = verifiedSections.map { rows ->
-                        rows.filter { (it.provider to it.providerId) in visibleIds }
+                        rows.mapNotNull { visibleItems[it.provider to it.providerId] }
                     }
                     snapshot = SearchState.Discover(
                         recentSearches = recentSearches,
