@@ -96,6 +96,7 @@ internal fun Modifier.progressiveBackdrop(
                 when (role) {
                     ProgressiveBackdropRole.ACTION -> 16.dp
                     ProgressiveBackdropRole.NAVIGATION -> 8.dp
+                    ProgressiveBackdropRole.MENU, ProgressiveBackdropRole.MODAL -> 12.dp
                     else -> 24.dp
                 },
             )

@@ -1,6 +1,8 @@
 package eu.kanade.presentation.tsuzuki.components
 
+import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,30 +11,43 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
+import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 
@@ -45,13 +60,32 @@ internal fun DefaultSkinSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
-    // Material positions the sheet inside its own window, after the caller modifier.
-    // Paint its native container instead of clipping or sampling the unplaced sheet.
+    val backdrop = LocalProgressiveBackdrop.current
+    val useBlur = colors.isProgressive && backdrop != null && Build.VERSION.SDK_INT >= 31
+    val scope = rememberCoroutineScope()
+    val handle: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .padding(top = 10.dp, bottom = 8.dp)
+                .size(width = 34.dp, height = 4.dp)
+                .background(colors.secondary.copy(alpha = 0.65f), DefaultSkinShape.Pill),
+        )
+    }
+    fun closeSheet() {
+        scope.launch {
+            sheetState.hide()
+            if (!sheetState.isVisible) onDismissRequest()
+        }
+    }
+    // Material owns window placement, dragging, dismissal and the scrim. The blur
+    // belongs to the inner column, whose coordinates already include the sheet offset.
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         shape = DefaultSkinShape.Sheet,
-        containerColor = if (colors.isProgressive) {
+        containerColor = if (useBlur) {
+            Color.Transparent
+        } else if (colors.isProgressive) {
             progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)
         } else {
             colors.surface
@@ -59,16 +93,53 @@ internal fun DefaultSkinSheet(
         contentColor = colors.foreground,
         scrimColor = Color.Black.copy(alpha = 0.48f),
         tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 8.dp)
-                    .size(width = 34.dp, height = 4.dp)
-                    .background(colors.secondary.copy(alpha = 0.65f), DefaultSkinShape.Pill),
-            )
+        dragHandle = if (useBlur) null else handle,
+        contentWindowInsets = {
+            if (useBlur) WindowInsets(0, 0, 0, 0) else BottomSheetDefaults.modalWindowInsets
         },
-        content = content,
-    )
+    ) {
+        if (useBlur) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(DefaultSkinShape.Sheet)
+                    .progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)
+                    .windowInsetsPadding(BottomSheetDefaults.modalWindowInsets),
+            ) {
+                Box(
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                        .clickable {
+                            if (sheetState.currentValue == SheetValue.PartiallyExpanded) {
+                                scope.launch { sheetState.expand() }
+                            } else {
+                                closeSheet()
+                            }
+                        }
+                        .semantics {
+                            dismiss {
+                                closeSheet()
+                                true
+                            }
+                            if (sheetState.currentValue == SheetValue.PartiallyExpanded) {
+                                expand {
+                                    scope.launch { sheetState.expand() }
+                                    true
+                                }
+                            } else if (sheetState.hasPartiallyExpandedState) {
+                                collapse {
+                                    scope.launch { sheetState.partialExpand() }
+                                    true
+                                }
+                            }
+                        },
+                ) {
+                    handle()
+                }
+                content()
+            }
+        } else {
+            content()
+        }
+    }
 }
 
 @Composable

@@ -2217,7 +2217,9 @@ class DefaultSkinVisualContractTest {
         details shouldContain ".then(if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier)"
         val modal = readSource("components/DefaultSkinDialog.kt")
         modal shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
-        modal shouldNotContain ".progressiveBackdrop("
+        modal shouldContain "val backdrop = LocalProgressiveBackdrop.current"
+        modal shouldContain ".progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)"
+        modal shouldContain "containerColor = if (useBlur)"
         val browse = readSource("collections/CollectionBrowseScreens.kt")
         browse shouldContain "modifier = if (colors.isProgressive) modifier.defaultSkinCanvas(colors) else modifier"
         root shouldContain "val navigationInset = with(LocalDensity.current) { reserveNavigation.toDp() }"

@@ -132,12 +132,20 @@ class DefaultSkinF6HContractTest {
         val shared = source("presentation/tsuzuki/components/DefaultSkinSheet.kt")
         shared shouldContain "shape = DefaultSkinShape.Sheet"
         shared shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
-        shared shouldContain "containerColor = if (colors.isProgressive)"
-        shared shouldNotContain "Modifier.clip(DefaultSkinShape.Sheet)"
-        shared shouldNotContain ".progressiveBackdrop("
+        shared shouldContain "containerColor = if (useBlur)"
+        shared shouldContain "val backdrop = LocalProgressiveBackdrop.current"
+        val placedContent = shared.substringAfter("dragHandle = if (useBlur) null else handle,")
+        placedContent shouldContain ".clip(DefaultSkinShape.Sheet)"
+        placedContent shouldContain ".progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)"
+        placedContent shouldContain ".windowInsetsPadding(BottomSheetDefaults.modalWindowInsets)"
+        placedContent shouldContain "content()"
+        shared.substringBefore("dragHandle = if (useBlur) null else handle,") shouldNotContain ".progressiveBackdrop("
         shared shouldContain "scrimColor = Color.Black.copy(alpha = 0.48f)"
         shared shouldContain "tonalElevation = 0.dp"
-        shared shouldContain "dragHandle = {"
+        shared shouldContain "dragHandle = if (useBlur) null else handle"
+        placedContent shouldContain "dismiss {"
+        placedContent shouldContain "expand {"
+        placedContent shouldContain "collapse {"
         shared shouldContain "DefaultSkinShape.Pill"
     }
 
