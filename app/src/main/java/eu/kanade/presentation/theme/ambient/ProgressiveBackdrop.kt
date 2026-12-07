@@ -1,0 +1,79 @@
+package eu.kanade.presentation.theme.ambient
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeSourceRetention
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.hazeSource
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
+
+internal val LocalProgressiveBackdrop = staticCompositionLocalOf<HazeState?> { null }
+internal val LocalProgressiveNavigationInset = compositionLocalOf { 0.dp }
+
+internal enum class ProgressiveBackdropRole {
+    NAVIGATION,
+    TOOLBAR,
+    ACTION,
+    MENU,
+    MODAL,
+}
+
+/** A neutral scrim protects foreground contrast even over bright artwork. */
+internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: ProgressiveBackdropRole): Color {
+    val light = colors.canvas.luminance() > 0.5f
+    val alpha = when (role) {
+        ProgressiveBackdropRole.NAVIGATION -> if (light) 0.84f else 0.76f
+        ProgressiveBackdropRole.TOOLBAR -> if (light) 0.88f else 0.80f
+        ProgressiveBackdropRole.ACTION -> if (light) 0.90f else 0.82f
+        ProgressiveBackdropRole.MENU -> if (light) 0.92f else 0.86f
+        ProgressiveBackdropRole.MODAL -> if (light) 0.94f else 0.88f
+    }
+    return (if (light) Color.White else Color.Black).copy(alpha = alpha)
+}
+
+/** Source and consumers must be separate draw subtrees. No captures in the Padrão preset. */
+internal fun Modifier.progressiveBackdropSource(colors: DefaultSkinColors, state: HazeState?): Modifier =
+    if (colors.isProgressive && state != null && Build.VERSION.SDK_INT >= 31) hazeSource(state) else this
+
+/** Blur only the backdrop. Text, gestures and semantics stay in the original component. */
+@Composable
+internal fun Modifier.progressiveBackdrop(
+    colors: DefaultSkinColors,
+    state: HazeState?,
+    role: ProgressiveBackdropRole,
+): Modifier {
+    if (!colors.isProgressive) return this
+    val tint = progressiveBackdropTint(colors, role)
+    if (state == null || Build.VERSION.SDK_INT < 31) return background(tint)
+    val style = remember(colors.canvas, tint, role) {
+        HazeBlurStyle {
+            backgroundColor(colors.canvas)
+            noiseFactor(0f)
+            blurRadius(if (role == ProgressiveBackdropRole.ACTION) 16.dp else 24.dp)
+            colorEffects(listOf(HazeColorEffect.tint(tint)))
+            fallbackColorEffect(HazeColorEffect.tint(tint))
+            if (role == ProgressiveBackdropRole.NAVIGATION) {
+                progressive(HazeProgressive.verticalGradient(startIntensity = 0.35f, endIntensity = 1f))
+            }
+        }
+    }
+    return hazeBlur(
+        input = HazeInput.Sources(state = state, retention = HazeSourceRetention.ClearWhenUnavailable),
+        style = style,
+        performanceMode = HazePerformanceMode.Balanced,
+    )
+}

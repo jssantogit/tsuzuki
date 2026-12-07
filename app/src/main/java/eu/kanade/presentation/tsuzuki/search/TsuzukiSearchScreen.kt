@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
@@ -227,7 +228,7 @@ private fun SearchContent(
                 state = listState,
                 modifier = Modifier.fillMaxSize().defaultSkinCanvas(colors).statusBarsPadding().padding(contentPadding)
                     .testTag("tsuzuki_search_scroll"),
-                contentPadding = PaddingValues(bottom = 28.dp),
+                contentPadding = PaddingValues(bottom = 28.dp + LocalProgressiveNavigationInset.current),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 item(key = "search_header", contentType = "search_header") {

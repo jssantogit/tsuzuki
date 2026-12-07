@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
 import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.collections.CollectionArtworkImage
@@ -117,7 +118,7 @@ fun TsuzukiHomeScreen(
                     .fillMaxSize()
                     .defaultSkinCanvas(colors)
                     .padding(paddingValues),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = 24.dp + LocalProgressiveNavigationInset.current),
                 verticalArrangement = Arrangement.Top,
             ) {
                 val heroes = state.heroes.take(MAX_HERO_ITEMS)

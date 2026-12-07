@@ -1,6 +1,9 @@
 package eu.kanade.presentation.tsuzuki.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
@@ -44,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -65,7 +70,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import kotlin.math.roundToInt
 
 @Composable
@@ -81,80 +92,121 @@ fun TsuzukiRootNavigationScaffold(
     val colors = defaultSkinColors()
     val preview = remember { RootNavigationPreview() }
 
+    val overlay = colors.isProgressive && !rail
+    val backdrop = rememberHazeState()
+    val navigation: @Composable () -> Unit = {
+        if (rail) {
+            NavigationRail(containerColor = colors.surface) {
+                Column(
+                    modifier = Modifier.weight(1f).selectableGroup().rootNavigationGesture(preview),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    CompositionLocalProvider(LocalRootNavigationPreview provides preview) {
+                        navigationItems(Modifier)
+                    }
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.onSizeChanged { navigationBarHeight = it.height }
+                    .then(
+                        if (overlay) {
+                            Modifier.clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                                .progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.NAVIGATION)
+                        } else {
+                            Modifier
+                        },
+                    ),
+                color = if (overlay) Color.Transparent else colors.surface,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                shadowElevation = 0.dp,
+                tonalElevation = 0.dp,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .windowInsetsPadding(insets)
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)
+                            .fillMaxWidth()
+                            .selectableGroup()
+                            .drawBehind {
+                                val x = preview.indicatorCenterX() ?: return@drawBehind
+                                val width = 58.dp.toPx().coerceAtMost(size.width)
+                                val height = 36.dp.toPx().coerceAtMost(size.height)
+                                drawRoundRect(
+                                    color = colors.surfaceMuted,
+                                    topLeft = Offset(x - width / 2f, (size.height - height) / 2f),
+                                    size = Size(width, height),
+                                    cornerRadius = CornerRadius(height / 2f),
+                                )
+                            }
+                            .rootNavigationGesture(preview),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CompositionLocalProvider(LocalRootNavigationPreview provides preview) {
+                            navigationItems(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val visible = state.targetValue != NavigationSuiteScaffoldValue.Hidden
+    val reserveNavigation = if (overlay && (visible || state.isAnimating)) navigationBarHeight else 0
+    val navigationInset = with(LocalDensity.current) { reserveNavigation.toDp() }
+    val body: @Composable () -> Unit = {
+        val consumedInsets = if (state.currentValue == NavigationSuiteScaffoldValue.Hidden && !state.isAnimating) {
+            WindowInsets(0, 0, 0, 0)
+        } else if (rail) {
+            insets.only(WindowInsetsSides.Start)
+        } else {
+            WindowInsets(bottom = navigationBarHeight)
+        }
+        Box(Modifier.consumeWindowInsets(consumedInsets)) {
+            CompositionLocalProvider(
+                LocalAmbientBackdropHosted provides colors.isProgressive,
+                LocalProgressiveBackdrop provides if (overlay) backdrop else null,
+                LocalProgressiveNavigationInset provides navigationInset,
+            ) {
+                content()
+            }
+        }
+    }
     Surface(
-        modifier = if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier,
+        modifier = if (colors.isProgressive && !overlay) Modifier.defaultSkinCanvas(colors) else Modifier,
         color = colors.canvasContainer,
         contentColor = colors.foreground,
     ) {
-        NavigationSuiteScaffoldLayout(
-            navigationSuiteType = navigationSuiteType,
-            state = state,
-            navigationSuite = {
-                if (rail) {
-                    NavigationRail(containerColor = colors.surface) {
-                        Column(
-                            modifier = Modifier.weight(1f).selectableGroup().rootNavigationGesture(preview),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            CompositionLocalProvider(LocalRootNavigationPreview provides preview) {
-                                navigationItems(Modifier)
-                            }
-                        }
-                    }
-                } else {
-                    Surface(
-                        modifier = Modifier.onSizeChanged { navigationBarHeight = it.height },
-                        color = colors.surface,
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                        shadowElevation = 0.dp,
-                        tonalElevation = 0.dp,
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .windowInsetsPadding(insets)
-                                .padding(horizontal = 10.dp, vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)
-                                    .fillMaxWidth()
-                                    .selectableGroup()
-                                    .drawBehind {
-                                        val x = preview.indicatorCenterX() ?: return@drawBehind
-                                        val width = 58.dp.toPx().coerceAtMost(size.width)
-                                        val height = 36.dp.toPx().coerceAtMost(size.height)
-                                        drawRoundRect(
-                                            color = colors.surfaceMuted,
-                                            topLeft = Offset(x - width / 2f, (size.height - height) / 2f),
-                                            size = Size(width, height),
-                                            cornerRadius = CornerRadius(height / 2f),
-                                        )
-                                    }
-                                    .rootNavigationGesture(preview),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CompositionLocalProvider(LocalRootNavigationPreview provides preview) {
-                                    navigationItems(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
+        if (overlay) {
+            Box(Modifier.fillMaxSize()) {
+                // Record only content. The overlaid navigation is never part of its own source.
+                Box(
+                    Modifier.fillMaxSize()
+                        .progressiveBackdropSource(colors, backdrop)
+                        .defaultSkinCanvas(colors),
+                ) {
+                    body()
                 }
-            },
-        ) {
-            val consumedInsets = if (state.currentValue == NavigationSuiteScaffoldValue.Hidden && !state.isAnimating) {
-                WindowInsets(0, 0, 0, 0)
-            } else if (rail) {
-                insets.only(WindowInsetsSides.Start)
-            } else {
-                WindowInsets(bottom = navigationBarHeight)
-            }
-            Box(Modifier.consumeWindowInsets(consumedInsets)) {
-                CompositionLocalProvider(LocalAmbientBackdropHosted provides colors.isProgressive) {
-                    content()
+                AnimatedVisibility(
+                    visible = visible,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it },
+                    exit = slideOutVertically { it },
+                ) {
+                    navigation()
                 }
             }
+        } else {
+            NavigationSuiteScaffoldLayout(
+                navigationSuiteType = navigationSuiteType,
+                state = state,
+                navigationSuite = navigation,
+                content = body,
+            )
         }
     }
 }

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
@@ -89,7 +90,7 @@ fun TsuzukiProfileScreen(
                     .widthIn(max = PROFILE_CONTENT_MAX_WIDTH)
                     .fillMaxWidth()
                     .verticalScroll(scrollState)
-                    .padding(bottom = 32.dp),
+                    .padding(bottom = 32.dp + LocalProgressiveNavigationInset.current),
             ) {
                 DefaultSkinContextHeader(
                     modifier = Modifier
