@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 internal val LocalProgressiveBackdrop = staticCompositionLocalOf<HazeState?> { null }
 internal val LocalProgressiveNavigationInset = compositionLocalOf { 0.dp }
 internal val ProgressiveNavigationFadeHeight = 40.dp
+private const val NAVIGATION_FIELD_ALPHA = 0.40f
 
 internal enum class ProgressiveBackdropRole {
     NAVIGATION,
@@ -57,6 +59,31 @@ internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: Progressiv
     return base.copy(alpha = alpha)
 }
 
+/** The full-width transition stays light; only the floating dock receives full contrast protection. */
+internal fun progressiveNavigationDockTint(colors: DefaultSkinColors): Color {
+    val tint = progressiveBackdropTint(colors, ProgressiveBackdropRole.NAVIGATION)
+    val dockAlpha = (tint.alpha - NAVIGATION_FIELD_ALPHA) / (1f - NAVIGATION_FIELD_ALPHA)
+    return tint.copy(alpha = dockAlpha.coerceIn(0f, 1f))
+}
+
+/** Artwork controls reveal the hero hue while keeping their foreground readable. */
+internal fun progressiveHeroActionTint(colors: DefaultSkinColors, palette: AmbientPalette): Color {
+    val accent = palette.primary
+    val base = lerp(colors.canvas, accent.copy(alpha = 1f), 0.12f * accent.alpha)
+    var alpha = 0.55f
+    repeat(9) {
+        val tint = base.copy(alpha = alpha)
+        val readable = listOf(Color.Black, Color.White).all {
+            AmbientColorPolicy.contrast(tint.compositeOver(it), colors.foreground) >= 4.5f
+        }
+        if (readable) {
+            return tint
+        }
+        alpha += 0.05f
+    }
+    return base.copy(alpha = 0.99f)
+}
+
 /** Slow start and finish avoid a visible straight band at the edge of the scroll field. */
 internal fun navigationScrimFraction(position: Float): Float {
     val x = ((position - 0.15f) / 0.85f).coerceIn(0f, 1f)
@@ -72,7 +99,7 @@ internal fun Modifier.progressiveNavigationScrim(colors: DefaultSkinColors): Mod
         Brush.verticalGradient(
             *List(9) { index ->
                 val position = index / 8f
-                position to tint.copy(alpha = tint.alpha * navigationScrimFraction(position))
+                position to tint.copy(alpha = NAVIGATION_FIELD_ALPHA * navigationScrimFraction(position))
             }.toTypedArray(),
             endY = fadeEnd,
         ),
@@ -90,9 +117,10 @@ internal fun Modifier.progressiveBackdrop(
     state: HazeState?,
     role: ProgressiveBackdropRole,
     strength: Float = 1f,
+    tintOverride: Color? = null,
 ): Modifier {
     if (!colors.isProgressive || strength <= 0f) return this
-    val tint = progressiveBackdropTint(colors, role)
+    val tint = tintOverride ?: progressiveBackdropTint(colors, role)
     val intensity = strength.coerceIn(0f, 1f)
     val navigationFadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
     if (state == null || Build.VERSION.SDK_INT < 31) {
@@ -106,7 +134,7 @@ internal fun Modifier.progressiveBackdrop(
         }
     }
     val intensityState = rememberUpdatedState(intensity)
-    val style = remember(colors.canvas, tint, role, navigationFadeEnd) {
+    val style = remember(colors.canvas, role, navigationFadeEnd) {
         HazeBlurStyle {
             backgroundColor(colors.canvas)
             noiseFactor(0f)

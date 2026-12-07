@@ -1040,7 +1040,7 @@ class DefaultSkinVisualContractTest {
     fun `root navigation shows icons and transient contextual labels with accessible tabs`() {
         val navigation = readSource("components/TsuzukiRootNavigation.kt")
         navigation shouldContain "animateColorAsState("
-        navigation shouldContain ".widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)"
+        navigation shouldContain ".widthIn(max = if (overlay) 480.dp else ROOT_NAVIGATION_GROUP_WIDTH.dp)"
         navigation shouldContain "ROOT_NAVIGATION_GROUP_WIDTH = 288"
         navigation shouldContain "horizontalAlignment = Alignment.CenterHorizontally"
         navigation shouldContain ".size(width = 58.dp, height = 36.dp)"
@@ -2213,6 +2213,11 @@ class DefaultSkinVisualContractTest {
         backdrop shouldContain "colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))"
         backdrop shouldContain "Modifier.background(tint.copy(alpha = tint.alpha * intensity))"
         root shouldContain ".progressiveNavigationScrim(colors)"
+        root shouldContain ".background(progressiveNavigationDockTint(colors), navigationShape)"
+        root shouldContain ".padding(horizontal = 16.dp)"
+        root shouldContain ".padding(bottom = 8.dp)"
+        backdrop shouldContain "private const val NAVIGATION_FIELD_ALPHA = 0.40f"
+        backdrop shouldContain "fun progressiveHeroActionTint("
         backdrop shouldContain "endY = navigationFadeEnd"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
         root shouldContain ".height(effectHeight)"
@@ -2224,6 +2229,7 @@ class DefaultSkinVisualContractTest {
         details shouldContain
             ".then(if (colors.isProgressive) Modifier.progressiveDetailsCanvas(colors) else Modifier)"
         details shouldContain "isolated = true, onlyArtworkKey = artworkKey"
+        details shouldContain "tintOverride = progressiveHeroActionTint(colors, LocalAmbientPalette.current)"
         val modal = readSource("components/DefaultSkinDialog.kt")
         modal shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
         modal shouldContain "val backdrop = LocalProgressiveBackdrop.current"

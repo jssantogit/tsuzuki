@@ -57,11 +57,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import eu.kanade.presentation.theme.ambient.progressiveDetailsCanvas
+import eu.kanade.presentation.theme.ambient.progressiveHeroActionTint
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
@@ -1040,6 +1042,7 @@ private fun DetailsToolbar(
                 backdrop,
                 ProgressiveBackdropRole.ACTION,
                 strength = (1f - toolbarStrength).coerceAtLeast(0.42f),
+                tintOverride = progressiveHeroActionTint(colors, LocalAmbientPalette.current),
             )
             .background(colors.surfaceMuted.copy(alpha = colors.surfaceMuted.alpha * toolbarStrength))
     } else {

@@ -1182,6 +1182,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 )
                 assertTrue("Effect must start above the navigation surface", field.top < navSurface.top)
                 assertTrue(
+                    "Floating dock must have side margins",
+                    navSurface.left > field.left && navSurface.right < field.right,
+                )
+                assertTrue("Floating dock must have a bottom margin", navSurface.bottom < field.bottom)
+                assertTrue(
                     "Transition must stay near the navigation instead of obscuring the list",
                     navSurface.top - field.top <= nav.height * 1.25f,
                 )

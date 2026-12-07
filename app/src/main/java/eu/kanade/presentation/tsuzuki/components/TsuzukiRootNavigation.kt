@@ -81,6 +81,7 @@ import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
+import eu.kanade.presentation.theme.ambient.progressiveNavigationDockTint
 import eu.kanade.presentation.theme.ambient.progressiveNavigationScrim
 import kotlin.math.roundToInt
 
@@ -112,12 +113,20 @@ fun TsuzukiRootNavigationScaffold(
                 }
             }
         } else {
-            val navigationShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            val navigationShape = if (overlay) {
+                DefaultSkinShape.Pill
+            } else {
+                RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            }
             Surface(
                 modifier = Modifier.onSizeChanged { navigationBarHeight = it.height }
                     .then(
                         if (overlay) {
-                            Modifier.testTag("progressive_navigation_surface")
+                            Modifier.windowInsetsPadding(insets)
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 8.dp)
+                                .testTag("progressive_navigation_surface")
+                                .background(progressiveNavigationDockTint(colors), navigationShape)
                         } else {
                             Modifier
                         },
@@ -130,13 +139,13 @@ fun TsuzukiRootNavigationScaffold(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth()
-                        .windowInsetsPadding(insets)
+                        .then(if (overlay) Modifier else Modifier.windowInsetsPadding(insets))
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Row(
                         modifier = Modifier
-                            .widthIn(max = ROOT_NAVIGATION_GROUP_WIDTH.dp)
+                            .widthIn(max = if (overlay) 480.dp else ROOT_NAVIGATION_GROUP_WIDTH.dp)
                             .fillMaxWidth()
                             .selectableGroup()
                             .drawBehind {

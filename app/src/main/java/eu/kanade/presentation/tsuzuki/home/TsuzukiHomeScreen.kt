@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalAmbientArtworkState
 import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
 import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
@@ -100,12 +102,15 @@ fun TsuzukiHomeScreen(
 ) {
     val context = LocalContext.current
     val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()
+    val heroArtworkKeys = state.heroes.take(MAX_HERO_ITEMS).mapNotNull { it.coverUrl ?: it.bannerUrl }.toSet()
     AmbientArtworkScope(
         listOf(
             "home",
             state.heroes.take(MAX_HERO_ITEMS).map { it.providerId },
             state.continueReading.take(6).map { it.canonicalTitleId },
+            heroArtworkKeys,
         ),
+        priorityArtworkKeys = heroArtworkKeys,
     ) {
         val colors = defaultSkinColors()
         Scaffold(
@@ -260,6 +265,8 @@ private fun HomeHeroCarousel(
     }
 
     val activeItem = items[activeIndex.coerceIn(items.indices)]
+    val ambientArtwork = LocalAmbientArtworkState.current
+    SideEffect { ambientArtwork?.preferArtwork(activeItem.coverUrl ?: activeItem.bannerUrl) }
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val statusBarInset = with(density) { WindowInsets.statusBars.getTop(this).toDp() }

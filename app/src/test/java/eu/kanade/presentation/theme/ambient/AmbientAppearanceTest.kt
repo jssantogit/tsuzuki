@@ -68,6 +68,44 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `hero palette takes priority and reserves slots for later slides`() {
+        val state = AmbientArtworkState(priorityArtworkKeys = setOf("first", "second"))
+        repeat(4) { index ->
+            state.reserve("ordinary-$index") shouldBe true
+            state.complete("ordinary-$index", listOf(Color.Green))
+        }
+        state.reserve("ordinary-extra") shouldBe false
+        state.preferArtwork("first")
+        state.reserve("first") shouldBe true
+        state.complete("first", listOf(Color.Red))
+        state.palette shouldBe AmbientPalette(Color.Red, Color.Red)
+        state.reserve("second") shouldBe true
+        state.complete("second", listOf(Color.Blue))
+        state.preferArtwork("second")
+        state.palette shouldBe AmbientPalette(Color.Blue, Color.Blue)
+        state.preferArtwork("first")
+        state.palette shouldBe AmbientPalette(Color.Red, Color.Red)
+    }
+
+    @Test
+    fun `floating dock concentrates protection and hero controls reveal artwork safely`() {
+        for (light in listOf(true, false)) {
+            val roles = AmbientColorPolicy.applyTo(defaultSkinPalette(light), AmbientPalette(), light)
+            val dock = progressiveNavigationDockTint(roles)
+            val full = progressiveBackdropTint(roles, ProgressiveBackdropRole.NAVIGATION)
+            for (source in listOf(Color.White, Color.Black, Color.Red, Color.Yellow, Color.Blue)) {
+                val field = full.copy(alpha = 0.40f).compositeOver(source)
+                val composed = roles.surface.compositeOver(dock.compositeOver(field))
+                (AmbientColorPolicy.contrast(composed, roles.foreground) >= 4.5f) shouldBe true
+                (AmbientColorPolicy.contrast(composed, roles.secondary) >= 3f) shouldBe true
+                val action = progressiveHeroActionTint(roles, AmbientPalette(Color.Yellow, Color.Red))
+                (action.alpha < 0.91f) shouldBe true
+                (AmbientColorPolicy.contrast(action.compositeOver(source), roles.foreground) >= 4.5f) shouldBe true
+            }
+        }
+    }
+
+    @Test
     fun `tab restoration reuses its current artwork without leaking across filters or tabs`() {
         val navigation = AmbientNavigationState()
         val home = navigation.contextStore("home").stateFor("initial")

@@ -181,21 +181,23 @@ private fun Modifier.drawSkinCanvas(colors: DefaultSkinColors): Modifier =
         else -> drawWithCache {
             val primary = colors.canvasGradient.first()
             val secondary = colors.canvasGradient[1]
+            val firstRadius = if (colors.isAmoledDark) 0.82f else 1.02f
+            val secondRadius = if (colors.isAmoledDark) 0.64f else 0.86f
             val firstField = Brush.radialGradient(
                 colors = listOf(primary, primary.copy(alpha = 0f)),
                 center = Offset(size.width * 0.18f, 0f),
-                radius = (size.height * 0.82f).coerceAtLeast(1f),
+                radius = (size.height * firstRadius).coerceAtLeast(1f),
             )
             val secondField = Brush.radialGradient(
                 colors = listOf(secondary, secondary.copy(alpha = 0f)),
                 center = Offset(size.width * 0.88f, size.height * 0.28f),
-                radius = (size.height * 0.64f).coerceAtLeast(1f),
+                radius = (size.height * secondRadius).coerceAtLeast(1f),
             )
             val fade = Brush.verticalGradient(
                 0f to Color.Transparent,
                 0.56f to Color.Transparent,
-                0.76f to colors.canvas.copy(alpha = 0.35f),
-                0.92f to colors.canvas.copy(alpha = 0.84f),
+                0.76f to colors.canvas.copy(alpha = if (colors.isAmoledDark) 0.35f else 0.18f),
+                0.92f to colors.canvas.copy(alpha = if (colors.isAmoledDark) 0.84f else 0.65f),
                 1f to colors.canvas,
             )
             onDrawBehind {
@@ -462,14 +464,18 @@ fun DefaultSkinTextField(
             modifier = Modifier.fillMaxWidth(),
             shape = DefaultSkinShape.Field,
             color = colors.surfaceMuted,
-            border = BorderStroke(
-                if (focused) 2.dp else 1.dp,
-                when {
-                    errorMessage != null -> errorColor
-                    focused -> colors.foreground
-                    else -> colors.outline
-                },
-            ),
+            border = if (colors.isProgressive && !focused && errorMessage == null) {
+                null
+            } else {
+                BorderStroke(
+                    if (focused) 2.dp else 1.dp,
+                    when {
+                        errorMessage != null -> errorColor
+                        focused -> colors.foreground
+                        else -> colors.outline
+                    },
+                )
+            },
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
@@ -551,14 +557,18 @@ fun DefaultSkinFormField(
             shape = DefaultSkinShape.Field,
             color = colors.surface,
             contentColor = colors.foreground,
-            border = BorderStroke(
-                if (focused || error != null) 2.dp else 1.dp,
-                when {
-                    error != null -> errorColor
-                    focused -> colors.foreground
-                    else -> colors.outline
-                },
-            ),
+            border = if (colors.isProgressive && !focused && error == null) {
+                null
+            } else {
+                BorderStroke(
+                    if (focused || error != null) 2.dp else 1.dp,
+                    when {
+                        error != null -> errorColor
+                        focused -> colors.foreground
+                        else -> colors.outline
+                    },
+                )
+            },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {

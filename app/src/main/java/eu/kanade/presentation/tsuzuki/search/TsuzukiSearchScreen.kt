@@ -480,7 +480,7 @@ private fun SearchField(
         contentColor = colors.foreground,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, outline),
+        border = if (colors.isProgressive && !focused) null else BorderStroke(1.dp, outline),
     ) {
         Column {
             Row(

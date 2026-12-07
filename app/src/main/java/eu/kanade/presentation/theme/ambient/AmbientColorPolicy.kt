@@ -34,14 +34,14 @@ internal object AmbientColorPolicy {
         val hasArtwork = palette.primary.alpha > 0f || palette.secondary.alpha > 0f
         val harmonized = lerp(palette.secondary, palette.primary, 0.28f)
         val topWeight = when {
-            light -> 0.13f
+            light -> 0.17f
             isAmoledDark -> 0.18f
-            else -> 0.22f
+            else -> 0.34f
         }
         val middleWeight = when {
-            light -> 0.09f
+            light -> 0.12f
             isAmoledDark -> 0.12f
-            else -> 0.16f
+            else -> 0.26f
         }
         val fields = if (hasArtwork) {
             listOf(

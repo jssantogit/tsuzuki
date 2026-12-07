@@ -38,15 +38,24 @@ internal fun activeVisualPreset(): AppTheme =
     LocalVisualPreset.current ?: LocalContext.current.appGraph.uiPreferences.appTheme.get()
 
 /** One bounded collection of artwork samples for a semantic screen, not for each scroll position. */
-internal class AmbientArtworkState(private val onlyArtworkKey: String? = null) {
+internal class AmbientArtworkState(
+    private val onlyArtworkKey: String? = null,
+    private val priorityArtworkKeys: Set<String> = emptySet(),
+) {
     private val samples = linkedMapOf<String, List<Color>>()
     private val pending = mutableSetOf<String>()
+    private var preferredArtworkKey: String? = null
     var palette by mutableStateOf(AmbientPalette())
         private set
 
     fun reserve(key: String): Boolean {
         if (onlyArtworkKey != null && key != onlyArtworkKey) return false
         if (key in samples || key in pending || samples.size + pending.size >= MAX_WORKS) return false
+        if (key !in priorityArtworkKeys) {
+            val ordinaryCount = samples.keys.count { it !in priorityArtworkKeys } +
+                pending.count { it !in priorityArtworkKeys }
+            if (ordinaryCount >= (MAX_WORKS - priorityArtworkKeys.size).coerceAtLeast(0)) return false
+        }
         pending += key
         return true
     }
@@ -54,7 +63,18 @@ internal class AmbientArtworkState(private val onlyArtworkKey: String? = null) {
     fun complete(key: String, colors: List<Color>) {
         if (!pending.remove(key) || colors.isEmpty()) return
         samples[key] = colors
-        palette = composeAmbientPalette(samples.values.flatten())
+        updatePalette()
+    }
+
+    fun preferArtwork(key: String?) {
+        if (preferredArtworkKey == key) return
+        preferredArtworkKey = key
+        updatePalette()
+    }
+
+    private fun updatePalette() {
+        val preferred = preferredArtworkKey?.let { samples[it] }
+        palette = composeAmbientPalette(preferred ?: samples.values.flatten())
     }
 
     fun cancel(key: String) {
@@ -161,14 +181,15 @@ internal fun AmbientArtworkScope(
     contextKey: Any?,
     isolated: Boolean = false,
     onlyArtworkKey: String? = null,
+    priorityArtworkKeys: Set<String> = emptySet(),
     content: @Composable () -> Unit,
 ) {
     val enabled = activeVisualPreset() == AppTheme.PROGRESSIVE_BLUR
     val sink = if (isolated) null else LocalAmbientNavigationSink.current
     val store = if (isolated) null else LocalAmbientContextStore.current
     val state = if (enabled) {
-        remember(contextKey, store, onlyArtworkKey) {
-            store?.stateFor(contextKey) ?: AmbientArtworkState(onlyArtworkKey)
+        remember(contextKey, store, onlyArtworkKey, priorityArtworkKeys) {
+            store?.stateFor(contextKey, priorityArtworkKeys) ?: AmbientArtworkState(onlyArtworkKey, priorityArtworkKeys)
         }
     } else {
         null
@@ -195,9 +216,9 @@ internal fun AmbientArtworkScope(
 internal class AmbientContextStore {
     private var current: Pair<Any?, AmbientArtworkState>? = null
 
-    fun stateFor(key: Any?): AmbientArtworkState {
+    fun stateFor(key: Any?, priorityArtworkKeys: Set<String> = emptySet()): AmbientArtworkState {
         current?.takeIf { it.first == key }?.let { return it.second }
-        return AmbientArtworkState().also { current = key to it }
+        return AmbientArtworkState(priorityArtworkKeys = priorityArtworkKeys).also { current = key to it }
     }
 }
 
