@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.LocalVisualAmoled
 import eu.kanade.presentation.theme.LocalVisualPreset
+import eu.kanade.presentation.tsuzuki.components.defaultSkinPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
@@ -29,6 +30,7 @@ private const val MAX_WORKS = 6
 private const val MAX_CACHE_ENTRIES = 96
 
 internal val LocalAmbientPalette = staticCompositionLocalOf { AmbientPalette() }
+internal val LocalAmbientBackdropHosted = staticCompositionLocalOf { false }
 internal val LocalAmbientArtworkState = staticCompositionLocalOf<AmbientArtworkState?> { null }
 internal val LocalAmbientNavigationSink = staticCompositionLocalOf<((AmbientPalette) -> Unit)?> { null }
 private val LocalAmbientContextStore = staticCompositionLocalOf<AmbientContextStore?> { null }
@@ -178,15 +180,21 @@ internal fun AmbientArtworkScope(contextKey: Any?, content: @Composable () -> Un
     val baseScheme = MaterialTheme.colorScheme
     val isAmoledDark = (LocalVisualAmoled.current ?: uiPreferences.themeDarkAmoled.get()) &&
         baseScheme.surface.luminance() <= 0.5f
-    val materialScheme = remember(baseScheme, palette, isAmoledDark) {
-        if (enabled && isAmoledDark) AmbientColorPolicy.applyToAmoledMaterial(baseScheme, palette) else baseScheme
+    val light = baseScheme.surface.luminance() > 0.5f
+    val materialScheme = remember(baseScheme, enabled, light, isAmoledDark) {
+        if (enabled) {
+            val base = defaultSkinPalette(light, AppTheme.PROGRESSIVE_BLUR, baseScheme, isAmoledDark)
+            AmbientColorPolicy.applyToMaterial(baseScheme, AmbientColorPolicy.applyTo(base, AmbientPalette(), light))
+        } else {
+            baseScheme
+        }
     }
     SideEffect { if (enabled) sink?.invoke(palette) }
     CompositionLocalProvider(
         LocalAmbientArtworkState provides state,
         LocalAmbientPalette provides palette,
     ) {
-        if (enabled && isAmoledDark) {
+        if (enabled) {
             MaterialTheme(
                 colorScheme = materialScheme,
                 typography = MaterialTheme.typography,

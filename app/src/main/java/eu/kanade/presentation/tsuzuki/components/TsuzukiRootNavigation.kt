@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -81,7 +82,8 @@ fun TsuzukiRootNavigationScaffold(
     val preview = remember { RootNavigationPreview() }
 
     Surface(
-        color = colors.canvas,
+        modifier = if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier,
+        color = colors.canvasContainer,
         contentColor = colors.foreground,
     ) {
         NavigationSuiteScaffoldLayout(
@@ -148,7 +150,11 @@ fun TsuzukiRootNavigationScaffold(
             } else {
                 WindowInsets(bottom = navigationBarHeight)
             }
-            Box(Modifier.consumeWindowInsets(consumedInsets)) { content() }
+            Box(Modifier.consumeWindowInsets(consumedInsets)) {
+                CompositionLocalProvider(LocalAmbientBackdropHosted provides colors.isProgressive) {
+                    content()
+                }
+            }
         }
     }
 }

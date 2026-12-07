@@ -2,6 +2,7 @@ package eu.kanade.presentation.theme.ambient
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
@@ -81,85 +82,75 @@ class AmbientAppearanceTest {
     }
 
     @Test
-    fun `ambient colors preserve contrast and AMOLED black while leaving shared roles untouched`() {
-        val palette = AmbientPalette(Color.Red, Color.Blue)
-        listOf(true, false).forEach { light ->
+    fun `materials reveal distinct backdrops without inheriting artwork hue`() {
+        val warm = AmbientPalette(Color.Red, Color.Yellow)
+        val cool = AmbientPalette(Color.Blue, Color.Cyan)
+        for (light in listOf(true, false)) {
             val base = defaultSkinPalette(isLight = light)
-            val toned = AmbientColorPolicy.applyTo(base, palette, light)
-            toned.foreground shouldBe base.foreground
-            toned.secondary shouldBe base.secondary
-            toned.accent shouldBe base.accent
-            toned.onAccent shouldBe base.onAccent
-            toned.outline shouldBe base.outline
-            (toned.canvasGradient.size == 3) shouldBe true
-            (toned.canvasGradient.first() != base.canvas) shouldBe true
-            (toned.canvasGradient + listOf(toned.surface, toned.surfaceMuted)).forEach { background ->
-                (AmbientColorPolicy.contrast(background, toned.foreground) >= 4.5f) shouldBe true
-                (AmbientColorPolicy.contrast(background, toned.secondary) >= 4.5f) shouldBe true
+            val first = AmbientColorPolicy.applyTo(base, warm, light)
+            val second = AmbientColorPolicy.applyTo(base, cool, light)
+            first.surface shouldBe second.surface
+            first.surfaceMuted shouldBe second.surfaceMuted
+            (first.surface.alpha in 0f..0.99f) shouldBe true
+            first.canvas shouldBe base.canvas
+            first.canvasGradient.last() shouldBe base.canvas
+            (first.surface.compositeOver(first.canvasGradient.first()) !=
+                first.surface.compositeOver(second.canvasGradient.first())) shouldBe true
+            first.groupedSurfaceGradient shouldBe emptyList()
+            first.foreground shouldBe base.foreground
+            first.secondary shouldBe base.secondary
+            first.accent shouldBe base.accent
+            first.onAccent shouldBe base.onAccent
+            first.outline shouldBe base.outline
+            first.surfaceOverlay.alpha shouldBe 1f
+            AmbientColorPolicy.applyTo(base, AmbientPalette(), light).canvasGradient shouldBe emptyList()
+        }
+    }
+
+    @Test
+    fun `composited surfaces preserve contrast across representative artwork and theme modes`() {
+        val schemes = listOf(
+            defaultSkinPalette(isLight = true) to true,
+            defaultSkinPalette(isLight = false) to false,
+            defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true) to false,
+        )
+        val palettes = listOf(
+            AmbientPalette(),
+            AmbientPalette(Color.Red, Color.Blue),
+            AmbientPalette(Color.Yellow, Color.Cyan),
+            AmbientPalette(Color.White, Color.Magenta),
+        )
+        for ((base, light) in schemes) {
+            for (palette in palettes) {
+                val roles = AmbientColorPolicy.applyTo(base, palette, light)
+                val backgrounds = listOf(roles.canvas) + roles.canvasGradient
+                for (background in backgrounds) {
+                    val surface = roles.surface.compositeOver(background)
+                    val muted = roles.surfaceMuted.compositeOver(background)
+                    for (pixel in listOf(background, surface, muted, roles.surfaceMuted.compositeOver(surface))) {
+                        (AmbientColorPolicy.contrast(pixel, roles.foreground) >= 4.5f) shouldBe true
+                        (AmbientColorPolicy.contrast(pixel, roles.secondary) >= 4.5f) shouldBe true
+                    }
+                }
+                roles.canvas shouldBe base.canvas
+                roles.canvasGradient.lastOrNull()?.let { it shouldBe base.canvas }
             }
         }
-        val base = defaultSkinPalette(
-            isLight = false,
-            appTheme = AppTheme.PROGRESSIVE_BLUR,
-            scheme = darkColorScheme(),
-            amoled = true,
-        )
-        val neutral = AmbientColorPolicy.applyTo(base, AmbientPalette(), light = false)
-        neutral.canvas shouldBe Color.Black
-        neutral.surface shouldBe base.surface
-        neutral.surfaceMuted shouldBe base.surfaceMuted
-        neutral.surfaceElevated shouldBe base.surfaceElevated
-        neutral.surfaceOverlay shouldBe base.surfaceElevated
-        neutral.groupedSurfaceGradient shouldBe listOf(DefaultAmoledPalette.SurfaceGradientStart, base.surface)
+    }
 
-        val toned = AmbientColorPolicy.applyTo(base, palette, light = false)
-        toned.canvas shouldBe Color.Black
-        toned.canvasGradient.size shouldBe 3
-        toned.canvasGradient.last() shouldBe Color.Black
-        (toned.canvasGradient.first() != Color.Black) shouldBe true
-        toned.isAmoledDark shouldBe true
-        (toned.surface != base.surface) shouldBe true
-        (toned.surfaceMuted != base.surfaceMuted) shouldBe true
-        (toned.surfaceElevated != base.surfaceElevated) shouldBe true
-        toned.surfaceOverlay shouldBe toned.surfaceElevated
-        toned.groupedSurfaceGradient.size shouldBe 2
-        toned.groupedSurfaceGradient.last() shouldBe toned.surface
-        (toned.groupedSurfaceGradient.first() != DefaultAmoledPalette.SurfaceGradientStart) shouldBe true
-        val backgrounds = listOf(
-            toned.canvas,
-            toned.canvasGradient.first(),
-            toned.canvasGradient[1],
-            toned.canvasGradient.last(),
-            toned.surface,
-            toned.surfaceMuted,
-            toned.surfaceElevated,
-            toned.surfaceOverlay,
-        ) + toned.groupedSurfaceGradient
-        backgrounds.forEach { background ->
-            (AmbientColorPolicy.contrast(background, toned.foreground) >= 4.5f) shouldBe true
-            (AmbientColorPolicy.contrast(background, toned.secondary) >= 4.5f) shouldBe true
-        }
-        (toned.surface.luminance() < toned.surfaceMuted.luminance()) shouldBe true
-        (toned.surfaceMuted.luminance() < toned.surfaceElevated.luminance()) shouldBe true
-
+    @Test
+    fun `Material uses opaque references from the same neutral pigments`() {
+        val base = defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true)
         val materialBase = DefaultAmoledPalette.applyTo(darkColorScheme())
-        val materialNeutral = AmbientColorPolicy.applyToAmoledMaterial(materialBase, AmbientPalette())
-        materialNeutral shouldBe materialBase
-        val materialToned = AmbientColorPolicy.applyToAmoledMaterial(materialBase, palette)
-        materialToned.surfaceContainerLow shouldBe toned.surface
-        materialToned.surfaceContainer shouldBe toned.surface
-        materialToned.surfaceContainerHigh shouldBe toned.surfaceMuted
-        materialToned.surfaceContainerHighest shouldBe toned.surfaceElevated
-        materialToned.surfaceVariant shouldBe toned.surface
-        materialToned.surfaceBright shouldBe toned.surfaceElevated
-        materialToned.surfaceDim shouldBe materialBase.surfaceDim
-        materialToned.surfaceContainerLowest shouldBe materialBase.surfaceContainerLowest
-        materialToned.outlineVariant shouldBe materialBase.outlineVariant
-        materialToned.background shouldBe materialBase.background
-        materialToned.surface shouldBe materialBase.surface
-        materialToned.primary shouldBe materialBase.primary
-        materialToned.error shouldBe materialBase.error
-        materialToned.onSurface shouldBe materialBase.onSurface
-        materialToned.onSurfaceVariant shouldBe materialBase.onSurfaceVariant
+        val roles = AmbientColorPolicy.applyTo(base, AmbientPalette(Color.Red, Color.Blue), light = false)
+        val material = AmbientColorPolicy.applyToMaterial(materialBase, roles)
+        roles.canvas shouldBe Color.Black
+        material.background shouldBe Color.Black
+        material.surfaceContainerLow shouldBe roles.surface.compositeOver(roles.canvas)
+        material.surfaceContainerHigh shouldBe roles.surfaceMuted.compositeOver(roles.canvas)
+        material.surfaceContainerHighest shouldBe roles.surfaceElevated.compositeOver(roles.canvas)
+        material.primary shouldBe materialBase.primary
+        material.error shouldBe materialBase.error
+        material.onSurface shouldBe materialBase.onSurface
     }
 }

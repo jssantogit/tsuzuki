@@ -33,7 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -63,6 +65,7 @@ import eu.kanade.presentation.theme.LocalVisualAmoled
 import eu.kanade.presentation.theme.LocalVisualPreset
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
+import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -85,7 +88,11 @@ data class DefaultSkinColors(
     val groupedSurfaceGradient: List<Color> = emptyList(),
     val surfaceElevated: Color = surfaceMuted,
     val surfaceOverlay: Color = surfaceMuted,
-)
+    val isProgressive: Boolean = false,
+    val atmosphereHosted: Boolean = false,
+) {
+    val canvasContainer: Color get() = if (isProgressive) Color.Transparent else canvas
+}
 
 @Composable
 fun defaultSkinColors(): DefaultSkinColors {
@@ -96,9 +103,14 @@ fun defaultSkinColors(): DefaultSkinColors {
     val appTheme = (LocalVisualPreset.current ?: uiPreferences.appTheme.get()).supported()
     val amoled = LocalVisualAmoled.current ?: uiPreferences.themeDarkAmoled.get()
     val ambient = LocalAmbientPalette.current
-    return remember(scheme, light, appTheme, amoled, ambient) {
+    val hosted = LocalAmbientBackdropHosted.current
+    return remember(scheme, light, appTheme, amoled, ambient, hosted) {
         val base = defaultSkinPalette(isLight = light, appTheme = appTheme, scheme = scheme, amoled = amoled)
-        if (appTheme == AppTheme.PROGRESSIVE_BLUR) AmbientColorPolicy.applyTo(base, ambient, light) else base
+        if (appTheme == AppTheme.PROGRESSIVE_BLUR) {
+            AmbientColorPolicy.applyTo(base, ambient, light).copy(atmosphereHosted = hosted)
+        } else {
+            base
+        }
     }
 }
 
@@ -152,10 +164,37 @@ internal fun defaultSkinPalette(
 
 /** The caller owns geometry; only the canvas paint changes between presets. */
 internal fun Modifier.defaultSkinCanvas(colors: DefaultSkinColors): Modifier =
-    if (colors.canvasGradient.isEmpty()) {
-        background(colors.canvas)
-    } else {
-        background(Brush.verticalGradient(colors.canvasGradient))
+    when {
+        colors.atmosphereHosted -> this
+        colors.canvasGradient.isEmpty() -> background(colors.canvas)
+        else -> drawWithCache {
+            val primary = colors.canvasGradient.first()
+            val secondary = colors.canvasGradient[1]
+            val firstField = Brush.radialGradient(
+                colors = listOf(primary, primary.copy(alpha = 0f)),
+                center = Offset(size.width * 0.18f, 0f),
+                radius = (size.height * 0.72f).coerceAtLeast(1f),
+            )
+            val secondField = Brush.radialGradient(
+                colors = listOf(secondary, secondary.copy(alpha = 0f)),
+                center = Offset(size.width * 0.88f, size.height * 0.28f),
+                radius = (size.height * 0.55f).coerceAtLeast(1f),
+            )
+            val fade = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0f to Color.Transparent,
+                    0.58f to Color.Transparent,
+                    0.94f to colors.canvas,
+                    1f to colors.canvas,
+                ),
+            )
+            onDrawBehind {
+                drawRect(colors.canvas)
+                drawRect(firstField)
+                drawRect(secondField)
+                drawRect(fade)
+            }
+        }
     }
 
 object DefaultSkinSpacing {

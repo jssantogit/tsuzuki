@@ -218,7 +218,7 @@ private fun SearchContent(
         }
         Scaffold(
             modifier = modifier,
-            containerColor = colors.canvas,
+            containerColor = colors.canvasContainer,
             snackbarHost = { DefaultSkinFeedbackHost(feedbackHostState) },
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { contentPadding ->

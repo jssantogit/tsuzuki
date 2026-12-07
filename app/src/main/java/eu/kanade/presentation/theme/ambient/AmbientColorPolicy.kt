@@ -6,10 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.model.AppTheme
-import eu.kanade.presentation.theme.DefaultAmoledPalette
 import eu.kanade.presentation.theme.LocalVisualPreset
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 
@@ -20,19 +20,49 @@ internal data class AmbientPalette(
 
 /** Only paint roles may vary. Text, accents, geometry, and interaction remain shared. */
 internal object AmbientColorPolicy {
-    /**
-     * Mirrors the Default Skin's toned surface roles in Material 3.
-     * Called only for Progressive Blur + dark AMOLED; semantic and action colors stay inherited.
-     * Floating menus use the same elevated role while the Padrão preset keeps its muted surface.
-     */
-    fun applyToAmoledMaterial(base: ColorScheme, palette: AmbientPalette): ColorScheme {
-        if (palette.primary.alpha == 0f && palette.secondary.alpha == 0f) return base
-        val surface = tone(base.surfaceContainerLow, palette.primary, 0.06f, base.onSurfaceVariant)
-        val muted = tone(base.surfaceContainerHigh, palette.secondary, 0.045f, base.onSurfaceVariant)
-        val elevated = tone(base.surfaceContainerHighest, palette.primary, 0.035f, base.onSurfaceVariant)
+    /** Material pigments never inherit the artwork hue. They are painted over the shared backdrop. */
+    fun applyTo(base: DefaultSkinColors, palette: AmbientPalette, light: Boolean): DefaultSkinColors {
+        val pigment = if (light) Color.Black else Color.White
+        val isAmoledDark = base.isAmoledDark
+        val surface = pigment.copy(alpha = if (light) 0.045f else 0.075f)
+        val muted = pigment.copy(alpha = if (light) 0.08f else 0.12f)
+        val elevated = pigment.copy(alpha = if (light) 0.12f else 0.18f)
+        val hasArtwork = palette.primary.alpha > 0f || palette.secondary.alpha > 0f
+        val harmonized = lerp(palette.secondary, palette.primary, 0.28f)
+        val topWeight = if (light) 0.13f else if (isAmoledDark) 0.18f else 0.22f
+        val middleWeight = if (light) 0.09f else if (isAmoledDark) 0.12f else 0.16f
+        val fields = if (hasArtwork) {
+            listOf(
+                tone(base.canvas, palette.primary, topWeight, base.secondary, muted),
+                tone(base.canvas, harmonized, middleWeight, base.secondary, muted),
+                base.canvas,
+            )
+        } else {
+            emptyList()
+        }
         return base.copy(
+            surface = surface,
+            surfaceMuted = muted,
+            surfaceElevated = elevated,
+            // A separate-window popup cannot rely on the in-window backdrop.
+            surfaceOverlay = elevated.compositeOver(base.canvas),
+            canvasGradient = fields,
+            groupedSurfaceGradient = emptyList(),
+            isProgressive = true,
+        )
+    }
+
+    /** Opaque reference colors for Material components that require an opaque container. */
+    fun applyToMaterial(base: ColorScheme, roles: DefaultSkinColors): ColorScheme {
+        val surface = roles.surface.compositeOver(roles.canvas)
+        val muted = roles.surfaceMuted.compositeOver(roles.canvas)
+        val elevated = roles.surfaceElevated.compositeOver(roles.canvas)
+        return base.copy(
+            background = roles.canvas,
+            surface = roles.canvas,
             surfaceBright = elevated,
             surfaceVariant = surface,
+            surfaceContainerLowest = roles.canvas,
             surfaceContainerLow = surface,
             surfaceContainer = surface,
             surfaceContainerHigh = muted,
@@ -40,56 +70,12 @@ internal object AmbientColorPolicy {
         )
     }
 
-    fun applyTo(base: DefaultSkinColors, palette: AmbientPalette, light: Boolean): DefaultSkinColors {
-        val isAmoledDark = base.isAmoledDark
-        val neutralTop = if (isAmoledDark) base.canvas else lerp(base.canvas, base.surface, 0.35f)
-        val top = tone(neutralTop, palette.primary, if (light) 0.18f else 0.32f, base.secondary)
-        val middle = tone(base.canvas, palette.secondary, if (light) 0.12f else 0.23f, base.secondary)
-        val bottom = if (isAmoledDark) Color.Black else middle
-        val surfaceWeight = if (isAmoledDark) {
-            0.06f
-        } else if (light) {
-            0.08f
-        } else {
-            0.18f
-        }
-        val mutedWeight = if (isAmoledDark) {
-            0.045f
-        } else if (light) {
-            0.08f
-        } else {
-            0.14f
-        }
-        val surface = tone(base.surface, palette.primary, surfaceWeight, base.secondary)
-        val muted = tone(base.surfaceMuted, palette.secondary, mutedWeight, base.secondary)
-        val elevated = if (isAmoledDark) {
-            tone(base.surfaceElevated, palette.primary, 0.035f, base.secondary)
-        } else {
-            muted
-        }
-        val groupedSurfaceGradient = if (isAmoledDark) {
-            val groupedStart = tone(DefaultAmoledPalette.SurfaceGradientStart, palette.primary, 0.045f, base.secondary)
-            listOf(groupedStart, surface)
-        } else {
-            emptyList()
-        }
-        return base.copy(
-            canvas = if (isAmoledDark) base.canvas else middle,
-            surface = surface,
-            surfaceMuted = muted,
-            surfaceElevated = elevated,
-            surfaceOverlay = if (isAmoledDark) elevated else muted,
-            canvasGradient = listOf(top, middle, bottom),
-            groupedSurfaceGradient = groupedSurfaceGradient,
-        )
-    }
-
-    private fun tone(base: Color, accent: Color, fraction: Float, text: Color): Color {
+    private fun tone(base: Color, accent: Color, fraction: Float, text: Color, material: Color): Color {
         var weight = fraction * accent.alpha
         if (weight == 0f) return base
         repeat(8) {
             val candidate = lerp(base, accent.copy(alpha = 1f), weight)
-            if (contrast(candidate, text) >= 4.5f) return candidate
+            if (contrast(material.compositeOver(candidate), text) >= 4.5f) return candidate
             weight *= 0.5f
         }
         return base

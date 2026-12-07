@@ -624,13 +624,13 @@ private fun BrowseScaffold(
     DefaultSkinHeldMenuHost {
         Scaffold(
             modifier = modifier,
-            containerColor = colors.canvas,
+            containerColor = colors.canvasContainer,
             contentColor = colors.foreground,
             topBar = {
                 DefaultSkinSecondaryHeader(
                     title = statusTitle,
                     onBack = navigateUp,
-                    modifier = Modifier.background(colors.canvas).statusBarsPadding().padding(horizontal = 16.dp),
+                    modifier = Modifier.background(colors.canvasContainer).statusBarsPadding().padding(horizontal = 16.dp),
                     actions = actions,
                 )
             },

@@ -109,7 +109,7 @@ fun TsuzukiHomeScreen(
         Scaffold(
             modifier = modifier,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            containerColor = colors.canvas,
+            containerColor = colors.canvasContainer,
         ) { paddingValues ->
             LazyColumn(
                 modifier = Modifier
