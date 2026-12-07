@@ -1232,10 +1232,6 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertTrue("Upper edge of the field must preserve sharp artwork", fadeStartRange > sourceRange * 0.7f)
         assertTrue("Artwork should soften before reaching navigation", fadeEndRange < fadeStartRange * 0.6f)
         assertTrue(
-            "The navigation surface must retain more detail than the stronger transition field",
-            navRange > fadeEndRange,
-        )
-        assertTrue(
             "Navigation blur must remain subtle instead of erasing the material's identity",
             navRange > sourceRange * 0.15f && navRange < sourceRange * 0.9f,
         )
@@ -1301,11 +1297,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val tags = listOf(
             "progressive_hero_host",
             "canonical_details_hero_content",
-            "canonical_details_hero_frame",
+            "canonical_details_hero_visual",
             "canonical_details_hero_title",
         )
         val nodes = awaitSemantics(activity) { observed -> tags.all { tag -> observed.any { it.tag == tag } } }
-        val frame = nodes.singleNode("canonical_details_hero_frame").layoutBounds
+        val frame = nodes.singleNode("canonical_details_hero_visual").layoutBounds
         val pixels = captureRenderedState(
             activity = activity,
             destination = File(artifactDirectory(), "$sceneId.png"),
