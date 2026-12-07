@@ -231,7 +231,7 @@ internal fun <T : Any> HeldContextMenu(
     } else {
         Color.Black.copy(alpha = 0.18f)
     }
-    val menuShape = RoundedCornerShape(16.dp)
+    val menuShape = RoundedCornerShape(if (colors.isProgressive) 22.dp else 16.dp)
     // The source card does not move or get a highlight surface. A spotlight
     // in the backdrop leaves its actual artwork and typography undimmed.
 

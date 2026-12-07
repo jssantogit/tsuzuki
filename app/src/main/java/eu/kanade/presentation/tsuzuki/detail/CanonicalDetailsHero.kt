@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
+import eu.kanade.presentation.theme.ambient.progressiveDetailsCanvas
 import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -114,7 +115,13 @@ internal fun CanonicalDetailsHero(
         val artworkLead = canonicalDetailsArtworkLead(usefulViewportHeight, configuration.fontScale)
         Column(
             Modifier.fillMaxWidth()
-                .background(if (skinColors.isProgressive) Color.Transparent else background)
+                .then(
+                    if (skinColors.isProgressive && skinColors.isAmoledDark) {
+                        Modifier.progressiveDetailsCanvas(skinColors, heroAnchored = true)
+                    } else {
+                        Modifier.background(if (skinColors.isProgressive) Color.Transparent else background)
+                    },
+                )
                 .padding(bottom = 12.dp),
         ) {
             Box(

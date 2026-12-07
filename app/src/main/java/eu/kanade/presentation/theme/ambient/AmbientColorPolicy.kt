@@ -83,9 +83,30 @@ internal object AmbientColorPolicy {
         )
     }
 
-    /** The scrolled header uses the same top color as the details viewport, never a neutral overlay. */
-    fun detailsToolbarTint(base: DefaultSkinColors, palette: AmbientPalette): Color =
-        (detailsCanvasStops(base, palette).firstOrNull() ?: base.canvas).copy(alpha = 0.88f)
+    /** AMOLED atmosphere travels with the hero rather than restarting in the viewport. */
+    fun detailsAtmosphereFraction(firstIndex: Int, scrollOffset: Int, heroHeight: Int, full: Boolean): Float =
+        when {
+            full || firstIndex > 0 -> 1f
+            heroHeight <= 0 -> 0f
+            else -> (scrollOffset.toFloat() / heroHeight).coerceIn(0f, 1f)
+        }
+
+    fun detailsAtmosphereColor(base: DefaultSkinColors, palette: AmbientPalette, fraction: Float): Color {
+        val stops = detailsCanvasStops(base, palette)
+        if (stops.isEmpty()) return base.canvas
+        val position = fraction.coerceIn(0f, 1f)
+        if (position == 0f) return stops.first()
+        if (position == 1f) return stops.last()
+        return if (position <= 0.52f) {
+            lerp(stops[0], stops[1], position / 0.52f)
+        } else {
+            lerp(stops[1], stops[2], (position - 0.52f) / 0.48f)
+        }
+    }
+
+    /** The scrolled header follows the same work color as the underlying atmosphere. */
+    fun detailsToolbarTint(base: DefaultSkinColors, palette: AmbientPalette, fraction: Float = 0f): Color =
+        detailsAtmosphereColor(base, palette, fraction).copy(alpha = 0.88f)
 
     private fun detailTone(roles: DefaultSkinColors, accent: Color, fraction: Float): Color {
         if (fraction <= 0f || accent.alpha <= 0f) return roles.canvas
@@ -153,7 +174,11 @@ internal object AmbientColorPolicy {
 
 /** One stable viewport field for the work, including its chapter and editorial modes. */
 @Composable
-internal fun Modifier.progressiveDetailsCanvas(colors: DefaultSkinColors): Modifier {
+internal fun Modifier.progressiveDetailsCanvas(
+    colors: DefaultSkinColors,
+    heroAnchored: Boolean = false,
+): Modifier {
+    if (colors.isAmoledDark && !heroAnchored) return background(colors.canvas)
     val palette = LocalAmbientPalette.current
     val stops = remember(colors, palette) { AmbientColorPolicy.detailsCanvasStops(colors, palette) }
     return if (stops.isEmpty()) {

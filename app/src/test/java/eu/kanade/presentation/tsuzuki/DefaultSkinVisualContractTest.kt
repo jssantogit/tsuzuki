@@ -2217,6 +2217,9 @@ class DefaultSkinVisualContractTest {
         backdrop shouldContain "colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))"
         backdrop shouldContain "val paint = tint.copy(alpha = tint.alpha * paintIntensity)"
         backdrop shouldContain "fadeBottom: Boolean = false"
+        backdrop shouldContain "fun Modifier.fadeChromeEdge()"
+        backdrop shouldContain "ProgressiveBackdropRole.MENU, ProgressiveBackdropRole.MODAL -> 18.dp"
+        backdrop shouldContain "fun progressiveMenuMaterialTint("
         backdrop shouldContain "HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)"
         backdrop shouldContain "paintStrength: Float = strength"
         root shouldContain ".progressiveNavigationScrim(colors)"
@@ -2237,9 +2240,12 @@ class DefaultSkinVisualContractTest {
         details shouldContain
             ".then(if (colors.isProgressive) Modifier.progressiveDetailsCanvas(colors) else Modifier)"
         details shouldContain "isolated = true, onlyArtworkKey = artworkKey"
-        details shouldContain "tintOverride = progressiveHeroActionTint(colors, LocalAmbientPalette.current)"
+        details shouldContain "tintOverride = actionTint"
+        details shouldContain ".fadeChromeEdge()"
+        details shouldContain "AmbientColorPolicy.detailsAtmosphereFraction("
+        readSource("detail/CanonicalDetailsHero.kt") shouldContain "heroAnchored = true"
         details shouldContain "paintStrength = 1f"
-        details shouldContain "AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette)"
+        details shouldContain "AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette, atmosphereFraction)"
         details shouldContain "tintOverride = toolbarTint"
         details shouldContain "fadeBottom = true"
         readSource("library/CanonicalLibraryScreen.kt") shouldContain "filled = colors.isProgressive"
@@ -2251,6 +2257,8 @@ class DefaultSkinVisualContractTest {
         modal shouldContain "containerColor = if (useBlur)"
         val browse = readSource("collections/CollectionBrowseScreens.kt")
         browse shouldContain "modifier = if (colors.isProgressive) modifier.defaultSkinCanvas(colors) else modifier"
+        browse shouldContain "overlayContent()"
+        browse shouldContain "overlayContent = {"
         root shouldContain "val navigationInset = with(LocalDensity.current) { reserveNavigation.toDp() }"
         root shouldContain "visibleState = visibility"
         val held = readSource("components/DefaultSkinHeldMenuHost.kt")

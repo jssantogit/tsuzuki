@@ -309,6 +309,11 @@ fun FolderCatalogScreen(
             navigateUp,
             modifier,
             statusTitle = title,
+            overlayContent = {
+                if (showFilters) {
+                    CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
+                }
+            },
             actions = {
                 onCreateFolder?.let { create ->
                     DefaultSkinToolbarAction(onClick = create) {
@@ -392,9 +397,6 @@ fun FolderCatalogScreen(
                     }
                 }
             }
-        }
-        if (showFilters) {
-            CatalogViewFilterSheet(filterItems, filters, { filters = it }, { showFilters = false })
         }
     }
 }
@@ -618,6 +620,7 @@ private fun BrowseScaffold(
     modifier: Modifier,
     statusTitle: String,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    overlayContent: @Composable () -> Unit = {},
     content: @Composable (Modifier) -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -642,6 +645,7 @@ private fun BrowseScaffold(
                 content(Modifier.fillMaxSize())
             }
         }
+        overlayContent()
     }
 }
 

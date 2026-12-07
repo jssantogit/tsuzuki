@@ -63,9 +63,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveMenuMaterialTint
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 
@@ -121,6 +123,7 @@ internal fun DefaultSkinContextMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     compact: Boolean = true,
+    backdropCanvas: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val visible = remember { MutableTransitionState(false) }
@@ -138,6 +141,14 @@ internal fun DefaultSkinContextMenu(
     val colors = defaultSkinColors()
     val dark = colors.canvas.luminance() < 0.5f
     val backdrop = LocalProgressiveBackdrop.current
+    val palette = LocalAmbientPalette.current
+    val menuTint = remember(colors, palette, backdropCanvas) {
+        if (colors.isProgressive) {
+            progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MENU, palette, backdropCanvas)
+        } else {
+            colors.surfaceOverlay
+        }
+    }
     val duration = if (reduceMotion) 0 else 170
     val exitDuration = if (reduceMotion) 0 else 130
     val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -184,7 +195,7 @@ internal fun DefaultSkinContextMenu(
                     animationSpec = tween(exitDuration, easing = FastOutSlowInEasing),
                 ),
             ) {
-                val shape = RoundedCornerShape(16.dp)
+                val shape = RoundedCornerShape(if (colors.isProgressive) 22.dp else 16.dp)
                 Surface(
                     modifier = Modifier.widthIn(min = 144.dp, max = if (compact) 280.dp else 320.dp)
                         .width(IntrinsicSize.Max)
@@ -211,7 +222,12 @@ internal fun DefaultSkinContextMenu(
                         )
                         .then(
                             if (colors.isProgressive) {
-                                Modifier.clip(shape).progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MENU)
+                                Modifier.clip(shape).progressiveBackdrop(
+                                    colors,
+                                    backdrop,
+                                    ProgressiveBackdropRole.MENU,
+                                    tintOverride = menuTint,
+                                )
                             } else {
                                 Modifier
                             },

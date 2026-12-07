@@ -283,6 +283,43 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `menu material remains translucent and follows the work context`() {
+        val base = defaultSkinPalette(isLight = false)
+        val colors = AmbientColorPolicy.applyTo(base, AmbientPalette(), false)
+        val warm = Color(0xFF301810)
+        val cool = Color(0xFF102030)
+        val palette = AmbientPalette()
+        for (role in listOf(ProgressiveBackdropRole.MENU, ProgressiveBackdropRole.MODAL)) {
+            val first = progressiveMenuMaterialTint(colors, role, palette, warm)
+            val second = progressiveMenuMaterialTint(colors, role, palette, cool)
+            (first.copy(alpha = 1f) != second.copy(alpha = 1f)) shouldBe true
+            (first.alpha < 1f) shouldBe true
+            for (tint in listOf(first, second)) {
+                for (source in listOf(Color.Black, Color.White)) {
+                    val painted = tint.compositeOver(source)
+                    (AmbientColorPolicy.contrast(painted, colors.foreground) >= 4.5f) shouldBe true
+                    (AmbientColorPolicy.contrast(painted, colors.secondary) >= 4.5f) shouldBe true
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `amoled detail atmosphere follows hero scroll and never restarts below it`() {
+        val base = defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true)
+        val palette = AmbientPalette(Color.Red, Color.Yellow)
+        val fractions = listOf(0, 250, 500, 750, 1000).map {
+            AmbientColorPolicy.detailsAtmosphereFraction(0, it, 1000, false)
+        }
+        fractions shouldBe listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+        val stops = fractions.map { AmbientColorPolicy.detailsAtmosphereColor(base, palette, it) }
+        stops.last() shouldBe Color.Black
+        AmbientColorPolicy.detailsAtmosphereFraction(1, 0, 1000, false) shouldBe 1f
+        AmbientColorPolicy.detailsAtmosphereFraction(0, 0, 1000, true) shouldBe 1f
+        AmbientColorPolicy.detailsToolbarTint(base, palette, 1f).copy(alpha = 1f) shouldBe Color.Black
+    }
+
+    @Test
     fun `work details retain artwork color through the viewport with accessible shared materials`() {
         val bases = listOf(
             defaultSkinPalette(isLight = true),

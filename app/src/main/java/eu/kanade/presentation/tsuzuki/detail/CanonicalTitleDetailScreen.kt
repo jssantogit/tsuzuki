@@ -58,9 +58,11 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
+import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.fadeChromeEdge
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import eu.kanade.presentation.theme.ambient.progressiveDetailsCanvas
@@ -251,6 +253,16 @@ private fun LoadedDetails(
     val density = LocalDensity.current
     var heroVisualHeight by remember(state.title.id) { mutableIntStateOf(0) }
     val toolbarOffset = WindowInsets.statusBars.getTop(density) + with(density) { 56.dp.roundToPx() }
+    val atmosphereFraction = if (colors.isProgressive && colors.isAmoledDark) {
+        AmbientColorPolicy.detailsAtmosphereFraction(
+            listState.firstVisibleItemIndex,
+            listState.firstVisibleItemScrollOffset,
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.size ?: heroVisualHeight,
+            mode == CanonicalDetailsLowerMode.FULL,
+        )
+    } else {
+        0f
+    }
     val moveMode: (CanonicalDetailsLowerAction) -> Unit = { action ->
         val target = when (action) {
             CanonicalDetailsLowerAction.BACK -> {
@@ -364,6 +376,7 @@ private fun LoadedDetails(
             onRefresh = onRefresh,
             onProviders = onProviders,
             onImportEpub = onImportEpub,
+            atmosphereFraction = atmosphereFraction,
             background = if (mode == CanonicalDetailsLowerMode.FULL) {
                 if (colors.isProgressive) colors.surfaceOverlay else background
             } else {
@@ -1027,6 +1040,7 @@ private fun DetailsToolbar(
     onRefresh: () -> Unit,
     onProviders: () -> Unit,
     background: Color = Color.Transparent,
+    atmosphereFraction: Float = 0f,
     onSources: (() -> Unit)? = null,
     onInventory: (() -> Unit)? = null,
     onChooseEdition: (() -> Unit)? = null,
@@ -1037,9 +1051,11 @@ private fun DetailsToolbar(
     val backdrop = LocalProgressiveBackdrop.current
     val toolbarStrength = if (colors.isProgressive) background.alpha else 0f
     val artworkPalette = LocalAmbientPalette.current
-    val toolbarTint = remember(colors, artworkPalette) {
-        AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette)
+    val toolbarTint = remember(colors, artworkPalette, atmosphereFraction) {
+        AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette, atmosphereFraction)
     }
+    val actionPalette = if (colors.isAmoledDark && atmosphereFraction >= 1f) AmbientPalette() else artworkPalette
+    val actionTint = remember(colors, actionPalette) { progressiveHeroActionTint(colors, actionPalette) }
     val actionModifier = if (colors.isProgressive) {
         Modifier.clip(DefaultSkinShape.Action)
             .progressiveBackdrop(
@@ -1047,116 +1063,119 @@ private fun DetailsToolbar(
                 backdrop,
                 ProgressiveBackdropRole.ACTION,
                 strength = (1f - toolbarStrength).coerceAtLeast(0.42f),
-                tintOverride = progressiveHeroActionTint(colors, LocalAmbientPalette.current),
+                tintOverride = actionTint,
                 paintStrength = 1f,
             )
-            .background(colors.surfaceMuted.copy(alpha = colors.surfaceMuted.alpha * toolbarStrength))
     } else {
         Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
     }
-    Row(
-        Modifier.fillMaxWidth()
-            .then(
-                if (colors.isProgressive) {
-                    Modifier.progressiveBackdrop(
+    Box(Modifier.fillMaxWidth()) {
+        if (colors.isProgressive && toolbarStrength > 0f) {
+            Box(
+                Modifier.matchParentSize()
+                    .fadeChromeEdge()
+                    .progressiveBackdrop(
                         colors,
                         backdrop,
                         ProgressiveBackdropRole.TOOLBAR,
                         toolbarStrength,
                         tintOverride = toolbarTint,
                         fadeBottom = true,
-                    )
-                } else {
-                    Modifier.background(background)
-                },
+                    ),
             )
-            .statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = actionModifier,
-        ) {
-            Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
         }
-        Box {
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (colors.isProgressive) Modifier else Modifier.background(background))
+                .statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(
-                onClick = {
-                    expanded = true
-                },
+                onClick = onBack,
                 modifier = actionModifier,
             ) {
-                Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
+                Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
             }
-            DefaultSkinContextMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                DefaultSkinContextMenuItem(
-                    title = stringResource(MR.strings.tsuzuki_details_refresh),
-                    icon = MaterialSymbols.Rounded.Refresh,
+            Box {
+                IconButton(
                     onClick = {
-                        expanded = false
-                        onRefresh()
+                        expanded = true
                     },
-                )
-                DefaultSkinContextMenuItem(
-                    title = stringResource(MR.strings.tsuzuki_details_providers),
-                    icon = MaterialSymbols.Rounded.Folder,
-                    onClick = {
-                        expanded = false
-                        onProviders()
-                    },
-                )
-                onChooseEdition?.let { action ->
+                    modifier = actionModifier,
+                ) {
+                    Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
+                }
+                DefaultSkinContextMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    backdropCanvas = toolbarTint.copy(alpha = 1f),
+                ) {
                     DefaultSkinContextMenuItem(
-                        title = stringResource(MR.strings.tsuzuki_edition_choose),
-                        icon = MaterialSymbols.Rounded.Search,
+                        title = stringResource(MR.strings.tsuzuki_details_refresh),
+                        icon = MaterialSymbols.Rounded.Refresh,
                         onClick = {
                             expanded = false
-                            action()
+                            onRefresh()
                         },
                     )
-                }
-                onImportEpub?.let { action ->
                     DefaultSkinContextMenuItem(
-                        title = stringResource(MR.strings.tsuzuki_epub_import_action),
-                        icon = MaterialSymbols.Rounded.Download,
-                        onClick = {
-                            expanded = false
-                            action()
-                        },
-                    )
-                }
-                if (onSources != null || onInventory != null) {
-                    HorizontalDivider(color = colors.outline)
-                    Text(
-                        stringResource(MR.strings.tsuzuki_editorial_skin_advanced),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.secondary,
-                    )
-                }
-                onSources?.let { action ->
-                    DefaultSkinContextMenuItem(
-                        title = stringResource(MR.strings.tsuzuki_details_metadata_sources),
-                        icon = MaterialSymbols.Rounded.Info,
-                        onClick = {
-                            expanded = false
-                            action()
-                        },
-                    )
-                }
-                onInventory?.let { action ->
-                    DefaultSkinContextMenuItem(
-                        title = stringResource(MR.strings.tsuzuki_inventory_title),
+                        title = stringResource(MR.strings.tsuzuki_details_providers),
                         icon = MaterialSymbols.Rounded.Folder,
                         onClick = {
                             expanded = false
-                            action()
+                            onProviders()
                         },
                     )
+                    onChooseEdition?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_edition_choose),
+                            icon = MaterialSymbols.Rounded.Search,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
+                    onImportEpub?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_epub_import_action),
+                            icon = MaterialSymbols.Rounded.Download,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
+                    if (onSources != null || onInventory != null) {
+                        HorizontalDivider(color = colors.outline)
+                        Text(
+                            stringResource(MR.strings.tsuzuki_editorial_skin_advanced),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.secondary,
+                        )
+                    }
+                    onSources?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_details_metadata_sources),
+                            icon = MaterialSymbols.Rounded.Info,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
+                    onInventory?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_inventory_title),
+                            icon = MaterialSymbols.Rounded.Folder,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
                 }
             }
         }

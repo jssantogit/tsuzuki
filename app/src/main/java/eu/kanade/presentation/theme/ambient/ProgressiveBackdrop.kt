@@ -8,9 +8,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -59,6 +63,49 @@ internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: Progressiv
     return base.copy(alpha = alpha)
 }
 
+/** Popup paint remains visibly translucent wherever contrast permits, including AMOLED. */
+internal fun progressiveMenuMaterialTint(
+    colors: DefaultSkinColors,
+    role: ProgressiveBackdropRole,
+    palette: AmbientPalette,
+    canvasOverride: Color? = null,
+): Color {
+    val canvas = canvasOverride ?: if (colors.isAmoledDark) {
+        colors.canvas
+    } else {
+        AmbientColorPolicy.applyTo(colors, palette, colors.canvas.luminance() > 0.5f)
+            .canvasGradient.firstOrNull() ?: colors.canvas
+    }
+    val pigment = if (role == ProgressiveBackdropRole.MODAL) colors.surfaceElevated else colors.surfaceMuted
+    val base = pigment.compositeOver(canvas)
+    var alpha = if (role == ProgressiveBackdropRole.MODAL) 0.76f else 0.70f
+    repeat(12) {
+        val tint = base.copy(alpha = alpha.coerceAtMost(0.98f))
+        val readable = listOf(Color.Black, Color.White).all { source ->
+            val background = tint.compositeOver(source)
+            val control = colors.surfaceMuted.compositeOver(background)
+            listOf(background, control).all {
+                AmbientColorPolicy.contrast(it, colors.foreground) >= 4.5f &&
+                    AmbientColorPolicy.contrast(it, colors.secondary) >= 4.5f
+            }
+        }
+        if (readable) return tint
+        alpha += 0.025f
+    }
+    return progressiveBackdropTint(colors, role)
+}
+
+/** Mask only the separate header effect layer, never the controls or their hit targets. */
+internal fun Modifier.fadeChromeEdge(): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithCache {
+    val mask = Brush.verticalGradient(0f to Color.White, 0.70f to Color.White, 1f to Color.Transparent)
+    onDrawWithContent {
+        drawContent()
+        drawRect(mask, blendMode = BlendMode.DstIn)
+    }
+}
+
 /** The full-width transition stays light; only the floating dock receives full contrast protection. */
 internal fun progressiveNavigationDockTint(colors: DefaultSkinColors): Color {
     val tint = progressiveBackdropTint(colors, ProgressiveBackdropRole.NAVIGATION)
@@ -69,7 +116,9 @@ internal fun progressiveNavigationDockTint(colors: DefaultSkinColors): Color {
 /** Artwork controls reveal the hero hue while keeping their foreground readable. */
 internal fun progressiveHeroActionTint(colors: DefaultSkinColors, palette: AmbientPalette): Color {
     val accent = palette.primary
-    val base = lerp(colors.canvas, accent.copy(alpha = 1f), 0.12f * accent.alpha)
+    val base = colors.surface.compositeOver(
+        lerp(colors.canvas, accent.copy(alpha = 1f), 0.12f * accent.alpha),
+    )
     var alpha = 0.55f
     repeat(9) {
         val tint = base.copy(alpha = alpha)
@@ -122,7 +171,12 @@ internal fun Modifier.progressiveBackdrop(
     fadeBottom: Boolean = false,
 ): Modifier {
     if (!colors.isProgressive || strength <= 0f) return this
-    val tint = tintOverride ?: progressiveBackdropTint(colors, role)
+    val palette = LocalAmbientPalette.current
+    val tint = tintOverride ?: if (role == ProgressiveBackdropRole.MENU || role == ProgressiveBackdropRole.MODAL) {
+        remember(colors, role, palette) { progressiveMenuMaterialTint(colors, role, palette) }
+    } else {
+        progressiveBackdropTint(colors, role)
+    }
     val intensity = strength.coerceIn(0f, 1f)
     val paintIntensity = paintStrength.coerceIn(0f, 1f)
     val navigationFadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
@@ -149,7 +203,10 @@ internal fun Modifier.progressiveBackdrop(
         }
     }
     val intensityState = rememberUpdatedState(intensity)
-    val hazeBackground = if (fadeBottom) tint.copy(alpha = 1f) else colors.canvas
+    val hazeBackground = when {
+        fadeBottom || role == ProgressiveBackdropRole.MENU || role == ProgressiveBackdropRole.MODAL -> tint.copy(alpha = 1f)
+        else -> colors.canvas
+    }
     val style = remember(hazeBackground, role, navigationFadeEnd, fadeBottom) {
         HazeBlurStyle {
             backgroundColor(hazeBackground)
@@ -160,7 +217,7 @@ internal fun Modifier.progressiveBackdrop(
                     ProgressiveBackdropRole.NAVIGATION -> 8.dp
                     ProgressiveBackdropRole.ACTION -> 10.dp
                     ProgressiveBackdropRole.TOOLBAR -> 12.dp
-                    ProgressiveBackdropRole.MENU, ProgressiveBackdropRole.MODAL -> 12.dp
+                    ProgressiveBackdropRole.MENU, ProgressiveBackdropRole.MODAL -> 18.dp
                 },
             )
             // The same contrast paint is drawn outside the effect on every surface.
