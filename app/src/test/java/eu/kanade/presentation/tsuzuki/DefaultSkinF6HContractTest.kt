@@ -60,7 +60,7 @@ class DefaultSkinF6HContractTest {
         toolbar shouldContain "DefaultSkinContextMenu("
         val menu = source("presentation/tsuzuki/components/DefaultSkinSurfaces.kt")
         menu shouldContain "shape = DefaultSkinShape.Card"
-        menu shouldContain "containerColor = colors.surface"
+        menu shouldContain "containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surfaceMuted"
         toolbar shouldContain "colors.surface.copy(alpha = 0.94f)"
         toolbar shouldNotContain "MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)"
     }
@@ -123,7 +123,7 @@ class DefaultSkinF6HContractTest {
         sheet shouldContain "DefaultSkinSheetHeader("
         val shared = source("presentation/tsuzuki/components/DefaultSkinSheet.kt")
         shared shouldContain "shape = DefaultSkinShape.Sheet"
-        shared shouldContain "containerColor = colors.surface"
+        shared shouldContain "containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surface"
         shared shouldContain "scrimColor = Color.Black.copy(alpha = 0.48f)"
         shared shouldContain "tonalElevation = 0.dp"
         shared shouldContain "dragHandle = {"
@@ -195,7 +195,7 @@ class DefaultSkinF6HContractTest {
         val browse = source("presentation/tsuzuki/collections/CollectionBrowseScreens.kt")
         val scaffold = browse.substringAfter("private fun BrowseScaffold(")
             .substringBefore("private fun CatalogGridItem(")
-        scaffold shouldContain "containerColor = colors.canvas"
+        scaffold shouldContain "containerColor = colors.canvasContainer"
         scaffold shouldContain "contentColor = colors.foreground"
         val gridCard = browse.substringAfter("private fun CatalogGridItem(")
             .substringBefore("private fun BrowseLoading(")
