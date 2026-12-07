@@ -161,10 +161,45 @@ fi
 # Capture status and continue to retrieve any diagnostics/renders emitted before a test failure.
 gradle_status=0
 checkpoint H
+# Keep bounded host-side evidence even if the emulator disappears before adb pull.
+# The suite is offline and uses only disposable local fixtures.
+diagnostic_dir="$results_dir/live-diagnostics"
+mkdir -p "$diagnostic_dir"
+(
+  ulimit -f 16384
+  timeout 300s adb -s "$ANDROID_SERIAL" logcat -b crash -b main -b system -v threadtime \
+    AndroidRuntime:E libc:F DEBUG:F HWUI:W OpenGLRenderer:W ActivityManager:W TestRunner:I '*:S'
+) > "$diagnostic_dir/logcat.txt" 2>&1 &
+logcat_pid=$!
+(
+  for ((sample = 0; sample < 60; sample++)); do
+    date -u +%FT%TZ
+    ps -eo pid,comm,rss,vsz | awk 'NR == 1 || /qemu|emulator|adb/'
+    grep -E '^(MemAvailable|SwapFree):' /proc/meminfo
+    if [[ -r /sys/fs/cgroup/memory.events ]]; then
+      cat /sys/fs/cgroup/memory.events
+    fi
+    timeout 3s adb -s "$ANDROID_SERIAL" get-state 2>&1 || true
+    sleep 5
+  done
+) > "$diagnostic_dir/host-samples.txt" 2>&1 &
+monitor_pid=$!
+stop_diagnostics() {
+  kill "$logcat_pid" "$monitor_pid" 2>/dev/null || true
+  wait "$logcat_pid" "$monitor_pid" 2>/dev/null || true
+}
+trap stop_diagnostics EXIT
 ./gradlew :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.presentation.tsuzuki.DefaultSkinRenderedValidationInstrumentedTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   || gradle_status=$?
+
+stop_diagnostics
+trap - EXIT
+if (( gradle_status != 0 )); then
+  adb devices -l > "$diagnostic_dir/adb-final.txt" 2>&1 || true
+  dmesg 2>&1 | tail -n 100 > "$diagnostic_dir/kernel-tail.txt" || true
+fi
 
 find app/build/outputs/androidTest-results/connected/debug -type f -name '*.xml' -exec cp {} "$junit_dir/" \; 2>/dev/null || true
 
