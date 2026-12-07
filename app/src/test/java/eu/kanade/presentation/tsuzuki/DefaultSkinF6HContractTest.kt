@@ -45,8 +45,15 @@ class DefaultSkinF6HContractTest {
     @Test
     fun `chapter sort sheet uses selected Default Skin rows instead of stock text buttons`() {
         val details = source("presentation/tsuzuki/detail/CanonicalTitleDetailScreen.kt")
-        val sheet = details.substringAfter("sheet?.let { current ->").substringBefore("DetailsSheet.JUMP ->")
-        sheet shouldContain "defaultSkinColors()"
+        val loaded = details.substringAfter("private fun LoadedDetails(")
+        val sheet = loaded.substringAfter("sheet?.let { current ->").substringBefore("DetailsSheet.JUMP ->")
+        loaded.substringBefore("sheet?.let { current ->") shouldContain "val colors = defaultSkinColors()"
+        sheet shouldContain "DefaultSkinSheet("
+        sheet shouldContain "if (isSelected) colors.surfaceMuted else Color.Transparent"
+        sheet shouldContain "selected = isSelected"
+        sheet shouldContain "role = Role.RadioButton"
+        sheet shouldContain "sort = value"
+        sheet shouldContain "sheet = null"
         sheet shouldContain "selectable("
         sheet shouldNotContain "TextButton("
     }

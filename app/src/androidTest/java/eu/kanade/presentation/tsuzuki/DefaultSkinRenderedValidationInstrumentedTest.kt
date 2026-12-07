@@ -945,7 +945,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         }
 
         val tags = listOf(
-            "progressive_canvas", "progressive_top", "progressive_warm", "progressive_cool", "progressive_bottom",
+            "progressive_canvas",
+            "progressive_top",
+            "progressive_warm",
+            "progressive_cool",
+            "progressive_bottom",
         )
         val nodes = awaitSemantics(activity) { observed ->
             tags.all { tag -> observed.any { it.tag == tag } } && observedPalette.get().size == 6
@@ -983,13 +987,25 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val expected = observedPalette.get()
         val warmPixel = pixels.getValue("warm").color
         val coolPixel = pixels.getValue("cool").color
-        assertTrue("Warm backdrop must remain visible through the shared material", distance(warmPixel, expected[0]) <= 8)
-        assertTrue("Cool backdrop must remain visible through the shared material", distance(coolPixel, expected[1]) <= 8)
+        assertTrue(
+            "Warm backdrop must remain visible through the shared material",
+            distance(warmPixel, expected[0]) <= 8,
+        )
+        assertTrue(
+            "Cool backdrop must remain visible through the shared material",
+            distance(coolPixel, expected[1]) <= 8,
+        )
         assertTrue("Identical material must reveal distinct backdrops", distance(warmPixel, coolPixel) > 20)
         assertTrue("Material pigment must be translucent", AndroidColor.alpha(expected[3]) in 1..254)
         assertEquals(expected[4], expected[5])
-        assertTrue("Artwork atmosphere must remain visible near the top", distance(pixels.getValue("top").color, expected[2]) > 4)
-        assertTrue("Atmosphere must converge to the neutral base", distance(pixels.getValue("bottom").color, expected[2]) <= 4)
+        assertTrue(
+            "Artwork atmosphere must remain visible near the top",
+            distance(pixels.getValue("top").color, expected[2]) > 4,
+        )
+        assertTrue(
+            "Atmosphere must converge to the neutral base",
+            distance(pixels.getValue("bottom").color, expected[2]) <= 4,
+        )
         if (amoled) assertEquals(Color.Black.toArgb(), expected[2])
     }
 
@@ -1056,7 +1072,9 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     ) {
                         val colors = defaultSkinColors()
                         SideEffect {
-                            expected.set(listOf(colors.canvas.toArgb(), colors.surface.compositeOver(colors.canvas).toArgb()))
+                            expected.set(
+                                listOf(colors.canvas.toArgb(), colors.surface.compositeOver(colors.canvas).toArgb()),
+                            )
                         }
                         Box(Modifier.fillMaxSize().testTag("shared_root")) {
                             TsuzukiRootNavigationScaffold(
@@ -1106,8 +1124,14 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
                 kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
 
-        assertTrue("Content must reveal the root atmosphere rather than repainting a solid canvas", distance(pixels.getValue("content").color, expected.get()[0]) > 4)
-        assertTrue("Navigation must use its material over the same neutral lower backdrop", distance(pixels.getValue("navigation").color, expected.get()[1]) <= 8)
+        assertTrue(
+            "Content must reveal the root atmosphere rather than repainting a solid canvas",
+            distance(pixels.getValue("content").color, expected.get()[0]) > 4,
+        )
+        assertTrue(
+            "Navigation must use its material over the same neutral lower backdrop",
+            distance(pixels.getValue("navigation").color, expected.get()[1]) <= 8,
+        )
     }
 
     @Test
@@ -1159,7 +1183,9 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertTrue("Production Hero must load its local artwork fixture", loaded.await(10, TimeUnit.SECONDS))
         instrumentation.waitForIdleSync()
         val tags = listOf(
-            "progressive_hero_host", "canonical_details_hero_content", "canonical_details_hero_frame",
+            "progressive_hero_host",
+            "canonical_details_hero_content",
+            "canonical_details_hero_frame",
             "canonical_details_hero_title",
         )
         val nodes = awaitSemantics(activity) { observed -> tags.all { tag -> observed.any { it.tag == tag } } }
@@ -1184,7 +1210,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             )
         }
         assertTrue("Upper Hero must still paint artwork", pixels.getValue("artwork").color != backdrop.toArgb())
-        assertEquals("Lower Hero must reveal the actual backdrop, not a solid fade", backdrop.toArgb(), pixels.getValue("lower-edge").color)
+        assertEquals(
+            "Lower Hero must reveal the actual backdrop, not a solid fade",
+            backdrop.toArgb(),
+            pixels.getValue("lower-edge").color,
+        )
     }
 
     @Test

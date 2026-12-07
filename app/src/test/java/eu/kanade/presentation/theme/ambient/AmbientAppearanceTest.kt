@@ -93,8 +93,9 @@ class AmbientAppearanceTest {
             (first.surface.alpha in 0f..0.99f) shouldBe true
             first.canvas shouldBe base.canvas
             first.canvasGradient.last() shouldBe base.canvas
-            (first.surface.compositeOver(first.canvasGradient.first()) !=
-                first.surface.compositeOver(second.canvasGradient.first())) shouldBe true
+            val firstComposite = first.surface.compositeOver(first.canvasGradient.first())
+            val secondComposite = second.surface.compositeOver(second.canvasGradient.first())
+            (firstComposite != secondComposite) shouldBe true
             first.groupedSurfaceGradient shouldBe emptyList()
             first.foreground shouldBe base.foreground
             first.secondary shouldBe base.secondary

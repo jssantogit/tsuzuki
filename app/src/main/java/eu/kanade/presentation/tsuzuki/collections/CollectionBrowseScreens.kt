@@ -630,7 +630,8 @@ private fun BrowseScaffold(
                 DefaultSkinSecondaryHeader(
                     title = statusTitle,
                     onBack = navigateUp,
-                    modifier = Modifier.background(colors.canvasContainer).statusBarsPadding().padding(horizontal = 16.dp),
+                    modifier = Modifier.background(colors.canvasContainer)
+                        .statusBarsPadding().padding(horizontal = 16.dp),
                     actions = actions,
                 )
             },

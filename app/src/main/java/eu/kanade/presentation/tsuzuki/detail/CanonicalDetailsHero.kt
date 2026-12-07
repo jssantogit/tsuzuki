@@ -112,7 +112,11 @@ internal fun CanonicalDetailsHero(
     }
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("canonical_details_hero_content")) {
         val artworkLead = canonicalDetailsArtworkLead(usefulViewportHeight, configuration.fontScale)
-        Column(Modifier.fillMaxWidth().background(if (skinColors.isProgressive) Color.Transparent else background).padding(bottom = 12.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(if (skinColors.isProgressive) Color.Transparent else background)
+                .padding(bottom = 12.dp),
+        ) {
             Box(
                 Modifier.fillMaxWidth().background(if (skinColors.isProgressive) Color.Transparent else background)
                     .onSizeChanged { onVisualHeightChanged(it.height) }
