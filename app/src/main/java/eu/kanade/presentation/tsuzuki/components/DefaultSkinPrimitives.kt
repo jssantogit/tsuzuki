@@ -23,6 +23,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -269,8 +270,16 @@ fun DefaultSkinPrimaryButton(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     minimumHeight: Dp = 48.dp,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    legacyNative: Boolean = false,
 ) {
     val colors = defaultSkinColors()
+    if (legacyNative && !colors.isProgressive) {
+        Button(onClick = onClick, modifier = modifier, enabled = enabled) {
+            leadingContent?.invoke(this)
+            Text(text)
+        }
+        return
+    }
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = minimumHeight),
@@ -306,8 +315,15 @@ fun DefaultSkinSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     compact: Boolean = true,
+    legacyOutlined: Boolean = false,
 ) {
     val colors = defaultSkinColors()
+    if (legacyOutlined && !colors.isProgressive) {
+        OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled) {
+            Text(text)
+        }
+        return
+    }
     Surface(
         modifier = modifier
             .heightIn(min = if (compact) 48.dp else 52.dp)

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -270,7 +269,11 @@ internal fun CanonicalDetailsHero(
                         onClick = if (state.libraryEntry == null) onAddToLibrary else onRemoveFromLibrary,
                         enabled = !state.libraryMutationInProgress,
                         compact = false,
-                        legacyBackground = if (state.libraryEntry == null) skinColors.surface else skinColors.surfaceMuted,
+                        legacyBackground = if (state.libraryEntry == null) {
+                            skinColors.surface
+                        } else {
+                            skinColors.surfaceMuted
+                        },
                         modifier = Modifier.semantics { selected = state.libraryEntry != null },
                     ) {
                         Icon(

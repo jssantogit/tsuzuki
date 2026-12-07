@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -36,12 +34,12 @@ import eu.kanade.tachiyomi.ui.reader.shouldOfferReaderEditionPicker
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentBindingLinkState
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentOptionPresentation
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentSelectorScreenState
+import java.util.Locale
 import tachiyomi.domain.tsuzuki.addon.AddonId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.source.model.ScoredSourceCandidate
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import java.util.Locale
 
 /**
  * An available chapter-scoped source makes the editorial-confirmation hint
@@ -164,12 +162,12 @@ fun ColumnScope.ReaderSourceCard(
             ContentSelectorScreenState.Loading -> LoadingState()
             is ContentSelectorScreenState.Discovering -> {
                 LoadingState()
-                OutlinedButton(
+                DefaultSkinSecondaryButton(
+                    text = stringResource(MR.strings.action_cancel),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onCancelDiscovery,
-                ) {
-                    Text(stringResource(MR.strings.action_cancel))
-                }
+                    legacyOutlined = true,
+                )
             }
             is ContentSelectorScreenState.Ready -> {
                 if (state.options.isEmpty() && providerOptions.isEmpty()) {
@@ -205,26 +203,29 @@ fun ColumnScope.ReaderSourceCard(
                         }
                     }
                     if (failure != null) {
-                        Button(onClick = onRetry, enabled = !selectionInProgress) {
-                            Text(stringResource(MR.strings.tsuzuki_reader_retry))
-                        }
+                        DefaultSkinPrimaryButton(
+                            text = stringResource(MR.strings.tsuzuki_reader_retry),
+                            onClick = onRetry,
+                            enabled = !selectionInProgress,
+                            legacyNative = true,
+                        )
                     }
                     if (shouldOfferReaderEditionPicker(failure)) {
-                        OutlinedButton(
+                        DefaultSkinSecondaryButton(
+                            text = stringResource(MR.strings.tsuzuki_edition_choose),
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !selectionInProgress,
                             onClick = { onChooseEdition(state.canonicalTitleId) },
-                        ) {
-                            Text(stringResource(MR.strings.tsuzuki_edition_choose))
-                        }
+                            legacyOutlined = true,
+                        )
                     }
-                    OutlinedButton(
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.tsuzuki_reader_find_source),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !selectionInProgress,
                         onClick = { onFindSource(state.canonicalTitleId) },
-                    ) {
-                        Text(stringResource(MR.strings.tsuzuki_reader_find_source))
-                    }
+                        legacyOutlined = true,
+                    )
                 }
             }
             is ContentSelectorScreenState.Empty,
@@ -328,12 +329,12 @@ fun ColumnScope.ReaderBindingCard(
                         text = stringResource(MR.strings.tsuzuki_reader_source_unavailable),
                         color = colors.secondary,
                     )
-                    OutlinedButton(
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.tsuzuki_reader_retry),
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onBack,
-                    ) {
-                        Text(stringResource(MR.strings.tsuzuki_reader_retry))
-                    }
+                        legacyOutlined = true,
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier
@@ -344,11 +345,7 @@ fun ColumnScope.ReaderBindingCard(
                         items(state.enabled, key = { it.id.value }) { addon ->
                             ListItem(
                                 colors = ListItemDefaults.colors(
-                                    containerColor = if (colors.isProgressive) {
-                                        colors.surface
-                                    } else {
-                                        colors.surface
-                                    },
+                                    containerColor = colors.surface,
                                     headlineColor = colors.foreground,
                                     supportingColor = colors.secondary,
                                 ),
@@ -380,11 +377,7 @@ fun ColumnScope.ReaderBindingCard(
                             val candidate = scored.candidate
                             ListItem(
                                 colors = ListItemDefaults.colors(
-                                    containerColor = if (colors.isProgressive) {
-                                        colors.surface
-                                    } else {
-                                        colors.surface
-                                    },
+                                    containerColor = colors.surface,
                                     headlineColor = colors.foreground,
                                     supportingColor = colors.secondary,
                                 ),
@@ -416,19 +409,19 @@ fun ColumnScope.ReaderBindingCard(
                     )
                 }
                 if (!state.isSearching && !state.isConfirming && state.remainingSourceCount > 0) {
-                    OutlinedButton(
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.tsuzuki_reader_find_source),
                         modifier = Modifier.fillMaxWidth(),
                         onClick = onSearchMore,
-                    ) {
-                        Text(stringResource(MR.strings.tsuzuki_reader_find_source))
-                    }
+                        legacyOutlined = true,
+                    )
                 }
-                OutlinedButton(
+                DefaultSkinSecondaryButton(
+                    text = stringResource(MR.strings.tsuzuki_reader_find_source),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onBack,
-                ) {
-                    Text(stringResource(MR.strings.tsuzuki_reader_find_source))
-                }
+                    legacyOutlined = true,
+                )
             }
 
             is ContentBindingLinkState.Error -> {
@@ -436,12 +429,12 @@ fun ColumnScope.ReaderBindingCard(
                     text = stringResource(MR.strings.tsuzuki_reader_source_unavailable),
                     color = colors.secondary,
                 )
-                OutlinedButton(
+                DefaultSkinSecondaryButton(
+                    text = stringResource(MR.strings.tsuzuki_reader_retry),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onBack,
-                ) {
-                    Text(stringResource(MR.strings.tsuzuki_reader_retry))
-                }
+                    legacyOutlined = true,
+                )
             }
         }
     }

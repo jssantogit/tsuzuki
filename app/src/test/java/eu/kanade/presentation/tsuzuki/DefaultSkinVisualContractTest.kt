@@ -2334,6 +2334,14 @@ class DefaultSkinVisualContractTest {
         readSource("catalog/CatalogItemDetailSheet.kt") shouldContain "DefaultSkinAdaptiveSheet("
         readSource("content/ContentBindingLinkSheet.kt") shouldContain "DefaultSkinAdaptiveSheet("
         readSource("../reader/ReaderPageActionsDialog.kt") shouldContain "DefaultSkinAdaptiveSheet("
+        val readerSources = readSource("../reader/ReaderSourceCard.kt")
+        readerSources shouldContain "DefaultSkinSecondaryButton("
+        readerSources shouldNotContain "OutlinedButton("
+        readerSources shouldContain "legacyOutlined = true"
+        readerSources shouldContain "legacyNative = true"
+        val catalogSheet = readSource("catalog/CatalogItemDetailSheet.kt")
+        catalogSheet shouldContain "DefaultSkinPrimaryButton("
+        catalogSheet shouldContain "DefaultSkinTag(text = genre)"
     }
 
     @Test
