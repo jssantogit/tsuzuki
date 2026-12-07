@@ -265,8 +265,10 @@ class ReaderEditionDefaultSkinContractTest {
         val tabs = controls.substringAfter("internal fun DefaultSkinPanelTabs(")
             .substringBefore("internal fun DefaultSkinIllustratedChoice(")
         tabs shouldContain ".clip(DefaultSkinShape.Pill)"
-        tabs shouldContain ".background(colors.surfaceMuted)"
-        tabs shouldContain "targetValue = if (selected) colors.surface else Color.Transparent"
+        tabs shouldContain ".background(if (colors.isProgressive) colors.surface else colors.surfaceMuted)"
+        tabs shouldContain "!selected -> Color.Transparent"
+        tabs shouldContain "colors.isProgressive -> colors.surfaceElevated"
+        tabs shouldContain "else -> colors.surface"
         tabs shouldContain ".heightIn(min = 48.dp)"
         tabs shouldContain "selectionRole: Role = Role.Tab"
         tabs shouldContain "role = selectionRole"

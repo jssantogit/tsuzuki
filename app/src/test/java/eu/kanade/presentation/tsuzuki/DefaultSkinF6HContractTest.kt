@@ -67,7 +67,7 @@ class DefaultSkinF6HContractTest {
         toolbar shouldContain "DefaultSkinContextMenu("
         val menu = source("presentation/tsuzuki/components/DefaultSkinSurfaces.kt")
         menu shouldContain "shape = DefaultSkinShape.Card"
-        menu shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)"
+        menu shouldContain "rememberDefaultSkinOverlayTint(colors, ProgressiveBackdropRole.MENU, colors.surfaceMuted)"
         menu shouldContain "colors.surfaceMuted"
         toolbar shouldContain "colors.surface.copy(alpha = 0.94f)"
         toolbar shouldNotContain "MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)"
@@ -131,7 +131,7 @@ class DefaultSkinF6HContractTest {
         sheet shouldContain "DefaultSkinSheetHeader("
         val shared = source("presentation/tsuzuki/components/DefaultSkinSheet.kt")
         shared shouldContain "shape = DefaultSkinShape.Sheet"
-        shared shouldContain "progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MODAL, palette)"
+        shared shouldContain "rememberDefaultSkinOverlayTint(colors, ProgressiveBackdropRole.MODAL, colors.surface)"
         shared shouldContain "containerColor = if (useBlur)"
         shared shouldContain "val backdrop = LocalProgressiveBackdrop.current"
         val placedContent = shared.substringAfter("dragHandle = if (useBlur) null else handle,")

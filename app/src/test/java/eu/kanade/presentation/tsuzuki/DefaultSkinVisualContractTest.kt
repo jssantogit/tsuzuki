@@ -1731,7 +1731,8 @@ class DefaultSkinVisualContractTest {
         card shouldContain "outlineAlpha = if (selected) 1f else null"
         surface shouldContain "outlineAlpha: Float? = if (selected) 1f else null"
         surface shouldContain "overlay && colors.isProgressive -> Color.Transparent"
-        surface shouldContain "modifier.defaultSkinFloatingMaterial(colors, shape, ProgressiveBackdropRole.MODAL)"
+        surface shouldContain "modifier.defaultSkinFloatingMaterial("
+        surface shouldContain "tintOverride = overlayTint"
         surface shouldContain "selected -> colors.surfaceMuted"
         surface shouldContain "else -> colors.surface"
         surface shouldContain "border = outlineAlpha?.takeUnless { overlay && colors.isProgressive }"
@@ -1809,7 +1810,7 @@ class DefaultSkinVisualContractTest {
         chrome shouldContain "val useFloatingMaterial = colors.isProgressive && floating && filled && !emphasized"
         surfaces shouldContain "LocalProgressiveBackdrop.current"
         surfaces shouldContain "paintStrength = 1f"
-        surfaces shouldContain "Modifier.clip(DefaultSkinShape.Control).background(colors.surface).padding(12.dp)"
+        surfaces shouldContain "DefaultSkinCardSurface(shape = DefaultSkinShape.Control, content = section)"
     }
 
     @Test
@@ -1832,10 +1833,13 @@ class DefaultSkinVisualContractTest {
         menu shouldContain "compactOverflowPopupPosition("
         menu shouldContain "onDismissRequest()"
         menu shouldContain "content = content"
-        menu shouldContain "color = if (colors.isProgressive) Color.Transparent else colors.surfaceOverlay.copy"
+        menu shouldContain "color = if (colors.isProgressive) Color.Transparent else menuTint"
         menu shouldContain "ProgressiveBackdropRole.MENU"
-        heldMenu shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)"
-        heldMenu shouldContain "Modifier.defaultSkinFloatingMaterial(colors, menuShape, ProgressiveBackdropRole.MENU)"
+        heldMenu shouldContain "val plate = rememberDefaultSkinOverlayTint("
+        heldMenu shouldContain "Modifier.defaultSkinFloatingMaterial("
+        heldMenu shouldContain "tintOverride = plate"
+        heldMenu shouldContain "DefaultSkinShape.menu(colors.isProgressive)"
+        menu shouldContain "DefaultSkinShape.menu(colors.isProgressive)"
         heldMenu shouldContain "colors.surfaceOverlay.copy(alpha = 1f)"
         menu shouldContain "border = if (colors.isAmoledDark && !colors.isProgressive)"
         menu shouldContain "colors.isProgressive -> 8.dp"
@@ -2272,7 +2276,7 @@ class DefaultSkinVisualContractTest {
         readSource("library/CanonicalLibraryScreen.kt") shouldContain "filled = colors.isProgressive"
         readSource("collections/CollectionBrowseScreens.kt") shouldContain "filled = colors.isProgressive"
         val modal = readSource("components/DefaultSkinDialog.kt")
-        modal shouldContain "progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MODAL, palette)"
+        modal shouldContain "rememberDefaultSkinOverlayTint(colors, ProgressiveBackdropRole.MODAL, colors.surface)"
         modal shouldContain "val backdrop = LocalProgressiveBackdrop.current"
         modal shouldContain ".defaultSkinFloatingMaterial("
         modal shouldContain "DefaultSkinShape.Card,"
@@ -2300,13 +2304,33 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
+    fun `all owned overlays resolve material and grouped cards share the card surface`() {
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val shape = readSource("components/DefaultSkinPrimitives.kt")
+        val list = sourceBlockStartingAt(surfaces, "internal fun DefaultSkinListSurface(")
+        val feedback = sourceBlockStartingAt(surfaces, "internal fun DefaultSkinFeedbackHost(")
+        list shouldContain "DefaultSkinCardSurface("
+        list shouldNotContain "\n    Surface("
+        feedback shouldContain "rememberDefaultSkinOverlayTint("
+        feedback shouldContain ".defaultSkinFloatingMaterial("
+        shape shouldContain "fun menu(progressive: Boolean): Shape"
+        listOf("DefaultSkinCompactMenu.kt", "DefaultSkinHeldContextMenu.kt", "DefaultSkinSheet.kt", "DefaultSkinDialog.kt")
+            .forEach { name ->
+                val component = readSource("components/$name")
+                component shouldContain "rememberDefaultSkinOverlayTint("
+                component shouldNotContain "progressiveMenuMaterialTint("
+            }
+    }
+
+    @Test
     fun `chapter group paints material once and legacy catalog keeps shared progressive material`() {
         val chapter = readSource("detail/CanonicalDetailsChapterComponents.kt")
         val catalog = readSource("catalog/CatalogItemCard.kt")
         chapter shouldContain "colors.isProgressive -> Color.Transparent"
         chapter shouldContain "background(if (colors.isProgressive) Color.Transparent else colors.surface)"
-        catalog shouldContain "containerColor = if (skin.isProgressive)"
-        catalog shouldContain "skin.surface"
+        catalog shouldContain "DefaultSkinCardSurface("
+        catalog shouldContain "legacyContainerColor = legacyColors.containerColor"
+        catalog shouldContain "legacyContentColor = legacyColors.contentColor"
         catalog shouldContain "MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)"
     }
 }

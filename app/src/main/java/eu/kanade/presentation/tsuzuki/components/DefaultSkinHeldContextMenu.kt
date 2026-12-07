@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,7 +56,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
 import kotlin.math.roundToInt
 
 /**
@@ -211,12 +209,11 @@ internal fun <T : Any> HeldContextMenu(
 
     val colors = defaultSkinColors()
     val dark = colors.canvas.luminance() < 0.5f
-    // Keep the actions neutral and legible regardless of cover colors.
-    val plate = if (colors.isProgressive) {
-        progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)
-    } else {
-        colors.surfaceOverlay.copy(alpha = 1f)
-    }
+    val plate = rememberDefaultSkinOverlayTint(
+        colors,
+        ProgressiveBackdropRole.MENU,
+        colors.surfaceOverlay.copy(alpha = 1f),
+    )
     val hairline = if (plate.luminance() < 0.5f) {
         Color.White.copy(alpha = 0.10f)
     } else {
@@ -228,7 +225,7 @@ internal fun <T : Any> HeldContextMenu(
     } else {
         Color.Black.copy(alpha = 0.18f)
     }
-    val menuShape = RoundedCornerShape(if (colors.isProgressive) 22.dp else 16.dp)
+    val menuShape = DefaultSkinShape.menu(colors.isProgressive)
     // The source card does not move or get a highlight surface. A spotlight
     // in the backdrop leaves its actual artwork and typography undimmed.
 
@@ -355,7 +352,12 @@ internal fun <T : Any> HeldContextMenu(
                     .clip(menuShape)
                     .then(
                         if (colors.isProgressive) {
-                            Modifier.defaultSkinFloatingMaterial(colors, menuShape, ProgressiveBackdropRole.MENU)
+                            Modifier.defaultSkinFloatingMaterial(
+                                colors,
+                                menuShape,
+                                ProgressiveBackdropRole.MENU,
+                                tintOverride = plate,
+                            )
                         } else {
                             Modifier.background(plate)
                         },

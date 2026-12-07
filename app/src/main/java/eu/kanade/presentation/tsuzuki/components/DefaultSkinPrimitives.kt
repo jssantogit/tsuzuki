@@ -227,6 +227,8 @@ object DefaultSkinShape {
     val Action = Pill
     val Field = RoundedCornerShape(26.dp)
     val Sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+
+    fun menu(progressive: Boolean): Shape = RoundedCornerShape(if (progressive) 22.dp else 16.dp)
 }
 
 /** Passive value emphasis, not an action or a selection control. */

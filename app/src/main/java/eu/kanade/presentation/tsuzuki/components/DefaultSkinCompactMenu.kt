@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -62,9 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveMenuMaterialTint
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 
@@ -137,14 +134,12 @@ internal fun DefaultSkinContextMenu(
     }
     val colors = defaultSkinColors()
     val dark = colors.canvas.luminance() < 0.5f
-    val palette = LocalAmbientPalette.current
-    val menuTint = remember(colors, palette, backdropCanvas) {
-        if (colors.isProgressive) {
-            progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MENU, palette, backdropCanvas)
-        } else {
-            colors.surfaceOverlay
-        }
-    }
+    val menuTint = rememberDefaultSkinOverlayTint(
+        colors,
+        ProgressiveBackdropRole.MENU,
+        colors.surfaceOverlay.copy(alpha = 1f),
+        backdropCanvas,
+    )
     val duration = if (reduceMotion) 0 else 170
     val exitDuration = if (reduceMotion) 0 else 130
     val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -191,7 +186,7 @@ internal fun DefaultSkinContextMenu(
                     animationSpec = tween(exitDuration, easing = FastOutSlowInEasing),
                 ),
             ) {
-                val shape = RoundedCornerShape(if (colors.isProgressive) 22.dp else 16.dp)
+                val shape = DefaultSkinShape.menu(colors.isProgressive)
                 Surface(
                     modifier = Modifier.widthIn(min = 144.dp, max = if (compact) 280.dp else 320.dp)
                         .width(IntrinsicSize.Max)
@@ -230,7 +225,7 @@ internal fun DefaultSkinContextMenu(
                         )
                         .testTag("default-skin-compact-overflow"),
                     shape = shape,
-                    color = if (colors.isProgressive) Color.Transparent else colors.surfaceOverlay.copy(alpha = 1f),
+                    color = if (colors.isProgressive) Color.Transparent else menuTint,
                     contentColor = colors.foreground,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,

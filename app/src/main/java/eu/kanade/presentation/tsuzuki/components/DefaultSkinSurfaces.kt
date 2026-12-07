@@ -21,6 +21,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,13 +35,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
-import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
+import eu.kanade.presentation.theme.ambient.progressiveMenuMaterialTint
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
+
+/** Resolve overlay pigment once, whether the host can capture a backdrop or not. */
+@Composable
+internal fun rememberDefaultSkinOverlayTint(
+    colors: DefaultSkinColors,
+    role: ProgressiveBackdropRole,
+    legacyColor: Color,
+    canvasOverride: Color? = null,
+): Color {
+    val palette = LocalAmbientPalette.current
+    return remember(colors, role, legacyColor, palette, canvasOverride) {
+        if (colors.isProgressive) {
+            progressiveMenuMaterialTint(colors, role, palette, canvasOverride)
+        } else {
+            legacyColor
+        }
+    }
+}
 
 /** Shared material for floating controls, including overlays with no Compose artwork source. */
 @Composable
@@ -71,22 +91,35 @@ internal fun DefaultSkinCardSurface(
     shadowElevation: Dp = 0.dp,
     shape: Shape = DefaultSkinShape.Card,
     overlay: Boolean = false,
+    legacyContainerColor: Color? = null,
+    legacyContentColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val overlayTint = if (overlay) {
+        rememberDefaultSkinOverlayTint(colors, ProgressiveBackdropRole.MODAL, colors.surface)
+    } else {
+        null
+    }
     Surface(
         modifier = if (overlay) {
-            modifier.defaultSkinFloatingMaterial(colors, shape, ProgressiveBackdropRole.MODAL)
+            modifier.defaultSkinFloatingMaterial(
+                colors,
+                shape,
+                ProgressiveBackdropRole.MODAL,
+                tintOverride = overlayTint,
+            )
         } else {
             modifier
         },
         shape = shape,
         color = when {
             overlay && colors.isProgressive -> Color.Transparent
+            !colors.isProgressive && legacyContainerColor != null -> legacyContainerColor
             selected -> colors.surfaceMuted
             else -> colors.surface
         },
-        contentColor = colors.foreground,
+        contentColor = if (colors.isProgressive) colors.foreground else legacyContentColor ?: colors.foreground,
         border = outlineAlpha?.takeUnless { overlay && colors.isProgressive }
             ?.let { BorderStroke(1.dp, colors.outline.copy(alpha = it)) },
         shadowElevation = shadowElevation,
@@ -105,41 +138,43 @@ internal fun DefaultSkinExpandableSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
-    Column(
-        modifier = Modifier.fillMaxWidth().then(
-            if (colors.isProgressive) {
-                Modifier.clip(DefaultSkinShape.Control).background(colors.surface).padding(12.dp)
-            } else {
-                Modifier
-            },
-        ),
-        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
+    val section: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .then(if (colors.isProgressive) Modifier.padding(12.dp) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
         ) {
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            DefaultSkinToolbarAction(
-                onClick = { onExpandedChange(!expanded) },
-                modifier = Modifier.semantics { selected = expanded },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
             ) {
-                Icon(
-                    if (expanded) MaterialSymbols.Rounded.ExpandLess else MaterialSymbols.Rounded.ExpandMore,
-                    actionLabel,
-                    tint = colors.foreground,
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
                 )
+                DefaultSkinToolbarAction(
+                    onClick = { onExpandedChange(!expanded) },
+                    modifier = Modifier.semantics { selected = expanded },
+                ) {
+                    Icon(
+                        if (expanded) MaterialSymbols.Rounded.ExpandLess else MaterialSymbols.Rounded.ExpandMore,
+                        actionLabel,
+                        tint = colors.foreground,
+                    )
+                }
+            }
+            if (expanded) {
+                content()
             }
         }
-        if (expanded) {
-            content()
-        }
+    }
+    if (colors.isProgressive) {
+        DefaultSkinCardSurface(shape = DefaultSkinShape.Control, content = section)
+    } else {
+        section()
     }
 }
 
@@ -158,14 +193,7 @@ internal fun DefaultSkinListSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = DefaultSkinShape.Card,
-        color = colors.surface,
-        contentColor = colors.foreground,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
+    DefaultSkinCardSurface(modifier = modifier.fillMaxWidth(), shape = DefaultSkinShape.Card) {
         Column(
             modifier = Modifier.defaultSkinGroupedTone(colors),
             content = content,
@@ -234,19 +262,22 @@ internal fun DefaultSkinFeedbackHost(
     modifier: Modifier = Modifier,
 ) {
     val colors = defaultSkinColors()
+    val material = rememberDefaultSkinOverlayTint(colors, ProgressiveBackdropRole.MENU, colors.surfaceMuted)
     SnackbarHost(
         hostState = hostState,
         modifier = modifier,
     ) { data ->
         Snackbar(
             snackbarData = data,
-            modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp)
+                .defaultSkinFloatingMaterial(
+                    colors,
+                    DefaultSkinShape.Card,
+                    ProgressiveBackdropRole.MENU,
+                    tintOverride = material,
+                ),
             shape = DefaultSkinShape.Card,
-            containerColor = if (colors.isProgressive) {
-                progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)
-            } else {
-                colors.surfaceMuted
-            },
+            containerColor = if (colors.isProgressive) Color.Transparent else material,
             contentColor = colors.foreground,
             actionColor = colors.foreground,
             actionContentColor = colors.foreground,
