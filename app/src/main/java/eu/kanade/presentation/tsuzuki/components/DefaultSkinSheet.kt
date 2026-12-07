@@ -42,11 +42,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.util.isTabletUi
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
+
+/** Preserve adaptive desktop/tablet placement and the original preset; share phone chrome in Progressive. */
+@Composable
+internal fun DefaultSkinAdaptiveSheet(
+    onDismissRequest: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (defaultSkinColors().isProgressive && !isTabletUi()) {
+        DefaultSkinSheet(onDismissRequest = onDismissRequest) { content() }
+    } else {
+        AdaptiveSheet(onDismissRequest = onDismissRequest, content = content)
+    }
+}
 
 /** Shared presentation shell; callers retain their own transactions, scrolling and sheet state. */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -12,7 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinAdaptiveSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListIconAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
@@ -35,7 +35,7 @@ fun ReaderPageActionsDialog(
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
 
-    AdaptiveSheet(onDismissRequest = onDismissRequest) {
+    DefaultSkinAdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

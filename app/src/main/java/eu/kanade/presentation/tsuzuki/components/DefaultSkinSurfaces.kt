@@ -1,5 +1,6 @@
 package eu.kanade.presentation.tsuzuki.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,6 +126,35 @@ internal fun DefaultSkinCardSurface(
             ?.let { BorderStroke(1.dp, colors.outline.copy(alpha = it)) },
         shadowElevation = shadowElevation,
         tonalElevation = 0.dp,
+        content = content,
+    )
+}
+
+/** Search callers own text, focus and IME behavior; this surface owns only appearance. */
+@Composable
+internal fun DefaultSkinSearchSurface(
+    focused: Boolean,
+    modifier: Modifier = Modifier,
+    legacyOutline: Color? = null,
+    content: @Composable () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val outline by animateColorAsState(
+        targetValue = when {
+            !colors.isProgressive && legacyOutline != null -> legacyOutline
+            focused -> colors.foreground.copy(alpha = 0.5f)
+            else -> colors.outline
+        },
+        label = "searchFieldOutline",
+    )
+    Surface(
+        modifier = modifier,
+        shape = DefaultSkinShape.Field,
+        color = colors.surface,
+        contentColor = colors.foreground,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+        border = if (colors.isProgressive && !focused) null else BorderStroke(1.dp, outline),
         content = content,
     )
 }

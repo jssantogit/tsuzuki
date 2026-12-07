@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,8 +53,8 @@ import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
@@ -63,6 +62,10 @@ import eu.kanade.presentation.tsuzuki.integration.RatingSummaryEntry
 import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.BookmarkAdd
@@ -74,10 +77,6 @@ import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -267,19 +266,12 @@ internal fun CanonicalDetailsHero(
                         modifier = Modifier.weight(1f),
                         minimumHeight = 52.dp,
                     )
-                    IconButton(
+                    DefaultSkinToolbarAction(
                         onClick = if (state.libraryEntry == null) onAddToLibrary else onRemoveFromLibrary,
                         enabled = !state.libraryMutationInProgress,
-                        modifier = Modifier.size(48.dp).background(
-                            if (state.libraryEntry ==
-                                null
-                            ) {
-                                skinColors.surface
-                            } else {
-                                skinColors.surfaceMuted
-                            },
-                            DefaultSkinShape.Action,
-                        ).semantics { selected = state.libraryEntry != null },
+                        compact = false,
+                        legacyBackground = if (state.libraryEntry == null) skinColors.surface else skinColors.surfaceMuted,
+                        modifier = Modifier.semantics { selected = state.libraryEntry != null },
                     ) {
                         Icon(
                             if (state.libraryEntry ==

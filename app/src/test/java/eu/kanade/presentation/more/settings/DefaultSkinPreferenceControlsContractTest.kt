@@ -219,7 +219,7 @@ class DefaultSkinPreferenceControlsContractTest {
         surface shouldContain "overlay && colors.isProgressive -> Color.Transparent"
         surface shouldContain "selected -> colors.surfaceMuted"
         surface shouldContain "else -> colors.surface"
-        surface shouldContain "contentColor = colors.foreground"
+        surface shouldContain "contentColor = if (colors.isProgressive) colors.foreground else legacyContentColor"
         source shouldContain "SettingsGroupDivider("
         source shouldContain "defaultSkinColors()"
         preferenceScreen shouldContain "SettingsGroup("

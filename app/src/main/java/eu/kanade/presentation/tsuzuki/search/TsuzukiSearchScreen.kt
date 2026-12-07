@@ -1,8 +1,6 @@
 package eu.kanade.presentation.tsuzuki.search
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +61,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSearchSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
@@ -469,18 +467,9 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val colors = defaultSkinColors()
-    val outline by animateColorAsState(
-        targetValue = if (focused) colors.foreground.copy(alpha = 0.5f) else colors.outline,
-        label = "searchFieldOutline",
-    )
-    Surface(
+    DefaultSkinSearchSurface(
+        focused = focused,
         modifier = modifier.animateContentSize().heightIn(min = 48.dp),
-        shape = DefaultSkinShape.Field,
-        color = colors.surface,
-        contentColor = colors.foreground,
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
-        border = if (colors.isProgressive && !focused) null else BorderStroke(1.dp, outline),
     ) {
         Column {
             Row(

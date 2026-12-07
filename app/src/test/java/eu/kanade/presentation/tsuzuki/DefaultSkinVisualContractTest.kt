@@ -675,9 +675,12 @@ class DefaultSkinVisualContractTest {
         header shouldContain "cursorBrush = SolidColor(colors.accent)"
         header shouldContain "val searchLabel = stringResource(MR.strings.tsuzuki_library_search)"
         header shouldContain "contentDescription = searchLabel"
-        header shouldContain "shape = DefaultSkinShape.Field"
-        header shouldContain "colors.outline"
-        header shouldContain "color = colors.surface"
+        header shouldContain "DefaultSkinSearchSurface("
+        header shouldContain "legacyOutline = colors.outline"
+        val sharedField = readSource("components/DefaultSkinSurfaces.kt")
+        sharedField shouldContain "shape = DefaultSkinShape.Field"
+        sharedField shouldContain "color = colors.surface"
+        sharedField shouldContain "border = if (colors.isProgressive && !focused) null"
         header shouldContain "color = colors.foreground"
         header shouldContain "color = colors.secondary"
         header shouldContain "maxLines = 1"
@@ -689,7 +692,7 @@ class DefaultSkinVisualContractTest {
         header shouldNotContain "KeyboardActions("
         header shouldNotContain "DefaultSkinTextField("
         header shouldNotContain "DefaultSkinTextAction("
-        clearSearch shouldContain "IconButton(onClick = { onQueryChange(\"\") })"
+        clearSearch shouldContain "DefaultSkinToolbarAction(onClick = { onQueryChange(\"\") }, filled = false)"
         clearSearch shouldNotContain "onQueryChange(null)"
 
         library shouldContain "val colors = defaultSkinColors()"
@@ -1083,9 +1086,9 @@ class DefaultSkinVisualContractTest {
         shared shouldContain "Arrangement.spacedBy(DefaultSkinSpacing.ActionGap)"
         shared shouldContain "heightIn(min = 48.dp)"
         search shouldContain "DefaultSkinContextHeader("
-        search shouldContain "shape = DefaultSkinShape.Field"
+        search shouldContain "DefaultSkinSearchSurface("
         library shouldContain "DefaultSkinContextHeader("
-        library shouldContain "shape = DefaultSkinShape.Field"
+        library shouldContain "DefaultSkinSearchSurface("
         profile shouldContain "DefaultSkinContextHeader("
         profile shouldContain "DefaultSkinToolbarAction(onClick = onSettings)"
         search shouldContain "KeyboardActions(onSearch = { onSearch(query) })"
@@ -2314,12 +2317,23 @@ class DefaultSkinVisualContractTest {
         feedback shouldContain "rememberDefaultSkinOverlayTint("
         feedback shouldContain ".defaultSkinFloatingMaterial("
         shape shouldContain "fun menu(progressive: Boolean): Shape"
-        listOf("DefaultSkinCompactMenu.kt", "DefaultSkinHeldContextMenu.kt", "DefaultSkinSheet.kt", "DefaultSkinDialog.kt")
-            .forEach { name ->
-                val component = readSource("components/$name")
-                component shouldContain "rememberDefaultSkinOverlayTint("
-                component shouldNotContain "progressiveMenuMaterialTint("
-            }
+        listOf(
+            "DefaultSkinCompactMenu.kt",
+            "DefaultSkinHeldContextMenu.kt",
+            "DefaultSkinSheet.kt",
+            "DefaultSkinDialog.kt",
+        ).forEach { name ->
+            val component = readSource("components/$name")
+            component shouldContain "rememberDefaultSkinOverlayTint("
+            component shouldNotContain "progressiveMenuMaterialTint("
+        }
+        val adaptive = readSource("components/DefaultSkinSheet.kt")
+        adaptive shouldContain "defaultSkinColors().isProgressive && !isTabletUi()"
+        adaptive shouldContain "DefaultSkinSheet(onDismissRequest = onDismissRequest)"
+        adaptive shouldContain "AdaptiveSheet(onDismissRequest = onDismissRequest, content = content)"
+        readSource("catalog/CatalogItemDetailSheet.kt") shouldContain "DefaultSkinAdaptiveSheet("
+        readSource("content/ContentBindingLinkSheet.kt") shouldContain "DefaultSkinAdaptiveSheet("
+        readSource("../reader/ReaderPageActionsDialog.kt") shouldContain "DefaultSkinAdaptiveSheet("
     }
 
     @Test

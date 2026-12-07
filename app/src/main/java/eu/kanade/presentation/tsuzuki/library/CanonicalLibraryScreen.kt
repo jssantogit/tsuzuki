@@ -1,7 +1,6 @@
 package eu.kanade.presentation.tsuzuki.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -62,10 +60,10 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSearchSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
@@ -279,15 +277,12 @@ private fun CanonicalLibraryHeader(
         } else {
             val searchLabel = stringResource(MR.strings.tsuzuki_library_search)
             val focusRequester = remember { FocusRequester() }
+            var fieldFocused by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
-            Surface(
+            DefaultSkinSearchSurface(
+                focused = fieldFocused,
                 modifier = Modifier.weight(1f),
-                shape = DefaultSkinShape.Field,
-                color = colors.surface,
-                contentColor = colors.foreground,
-                border = BorderStroke(1.dp, colors.outline),
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp,
+                legacyOutline = colors.outline,
             ) {
                 Row(
                     modifier = Modifier
@@ -309,6 +304,7 @@ private fun CanonicalLibraryHeader(
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(focusRequester)
+                            .onFocusChanged { fieldFocused = it.isFocused }
                             .semantics { contentDescription = searchLabel },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
@@ -330,7 +326,7 @@ private fun CanonicalLibraryHeader(
                         },
                     )
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                        DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = false) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close_24dp),
                                 contentDescription = stringResource(MR.strings.tsuzuki_library_clear_search),

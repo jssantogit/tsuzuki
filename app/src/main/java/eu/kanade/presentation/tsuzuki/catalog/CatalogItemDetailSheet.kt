@@ -24,8 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinAdaptiveSheet
 import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
 import eu.kanade.presentation.tsuzuki.integration.ratingSummaryEntries
 import eu.kanade.tachiyomi.ui.tsuzuki.catalog.LibraryActionState
@@ -45,7 +45,7 @@ fun CatalogItemDetailSheet(
     onAddToLibrary: () -> Unit = {},
     onDismissRequest: () -> Unit,
 ) {
-    AdaptiveSheet(
+    DefaultSkinAdaptiveSheet(
         onDismissRequest = onDismissRequest,
     ) {
         Column(

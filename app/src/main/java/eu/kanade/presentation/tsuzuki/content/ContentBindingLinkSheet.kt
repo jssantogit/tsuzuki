@@ -18,8 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinAdaptiveSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -46,7 +46,7 @@ fun ContentBindingLinkSheet(
     onDismiss: () -> Unit,
     providerLabels: ContentProviderLabels? = null,
 ) {
-    AdaptiveSheet(onDismissRequest = onDismiss) {
+    DefaultSkinAdaptiveSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
