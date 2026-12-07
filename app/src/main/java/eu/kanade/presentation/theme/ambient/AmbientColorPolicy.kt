@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -12,6 +11,8 @@ import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.LocalVisualPreset
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 
 internal data class AmbientPalette(
     val primary: Color = Color.Transparent,
@@ -90,18 +91,15 @@ internal object AmbientColorPolicy {
     }
 }
 
-/** A fixed illustrative palette is used only in previews, never in real empty screens. */
+/** Preview uses the same renderer, with a fixed illustrative palette instead of artwork. */
 @Composable
 internal fun Modifier.ambientPresetPreview(base: Color): Modifier =
     if (LocalVisualPreset.current == AppTheme.PROGRESSIVE_BLUR) {
-        background(
-            Brush.verticalGradient(
-                listOf(
-                    lerp(base, Color(0xFF6C429E), 0.42f),
-                    lerp(base, Color(0xFF296D94), 0.28f),
-                    base,
-                ),
-            ),
+        val neutral = defaultSkinColors()
+        val palette = AmbientPalette(Color(0xFF6C429E), Color(0xFF296D94))
+        defaultSkinCanvas(
+            AmbientColorPolicy.applyTo(neutral, palette, light = neutral.canvas.luminance() > 0.5f)
+                .copy(atmosphereHosted = false),
         )
     } else {
         background(base)

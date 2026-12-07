@@ -2165,4 +2165,21 @@ class DefaultSkinVisualContractTest {
             ?: error("Source file was not found from ${Path.of("").toAbsolutePath()}")
         return Files.readString(source)
     }
+
+    @Test
+    fun `progressive atmosphere is hosted by shared root and masks only artwork`() {
+        val primitives = readSource("components/DefaultSkinPrimitives.kt")
+        val navigation = readSource("components/TsuzukiRootNavigation.kt")
+        val hero = readSource("detail/CanonicalDetailsHero.kt")
+        val home = readSource("home/TsuzukiHomeScreen.kt")
+        primitives shouldContain "colors.atmosphereHosted -> this"
+        primitives shouldContain "Brush.radialGradient("
+        navigation shouldContain "LocalAmbientBackdropHosted provides colors.isProgressive"
+        navigation shouldContain "Modifier.defaultSkinCanvas(colors)"
+        hero shouldContain ".progressiveArtworkMask(skinColors.isProgressive, skinColors.isAmoledDark)"
+        home shouldContain ".progressiveArtworkMask(colors.isProgressive, colors.isAmoledDark)"
+        hero.substringAfter("CatalogClearLogoTitle(") shouldNotContain "progressiveArtworkMask("
+        home.substringAfter("HomeHeroTitle(item, customTitlesEnabled)") shouldNotContain "progressiveArtworkMask("
+    }
+
 }

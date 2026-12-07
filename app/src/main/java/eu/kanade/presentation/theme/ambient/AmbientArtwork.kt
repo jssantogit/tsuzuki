@@ -6,8 +6,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +27,7 @@ private const val SAMPLE_SIZE = 24
 private const val MAX_WORKS = 6
 private const val MAX_CACHE_ENTRIES = 96
 
-internal val LocalAmbientPalette = staticCompositionLocalOf { AmbientPalette() }
+internal val LocalAmbientPalette = compositionLocalOf { AmbientPalette() }
 internal val LocalAmbientBackdropHosted = staticCompositionLocalOf { false }
 internal val LocalAmbientArtworkState = staticCompositionLocalOf<AmbientArtworkState?> { null }
 internal val LocalAmbientNavigationSink = staticCompositionLocalOf<((AmbientPalette) -> Unit)?> { null }
@@ -165,9 +167,11 @@ internal fun AmbientArtworkScope(contextKey: Any?, content: @Composable () -> Un
     }
     val target = state?.palette ?: AmbientPalette()
     val palette = if (enabled) {
-        val primary by animateColorAsState(target.primary, tween(400), label = "ambient-primary")
-        val secondary by animateColorAsState(target.secondary, tween(400), label = "ambient-secondary")
-        AmbientPalette(primary, secondary)
+        key(state) {
+            val primary by animateColorAsState(target.primary, tween(400), label = "ambient-primary")
+            val secondary by animateColorAsState(target.secondary, tween(400), label = "ambient-secondary")
+            AmbientPalette(primary, secondary)
+        }
     } else {
         AmbientPalette()
     }
@@ -205,10 +209,11 @@ internal class AmbientNavigationState {
 @Composable
 internal fun AmbientTabScope(state: AmbientNavigationState, tab: Any, content: @Composable () -> Unit) {
     val store = remember(state, tab) { state.contextStore(tab) }
+    val sink: (AmbientPalette) -> Unit = remember(state, tab) { { palette -> state.update(tab, palette) } }
     CompositionLocalProvider(
         LocalAmbientContextStore provides store,
         LocalAmbientPalette provides state.palette(tab),
-        LocalAmbientNavigationSink provides { palette -> state.update(tab, palette) },
+        LocalAmbientNavigationSink provides sink,
         content = content,
     )
 }

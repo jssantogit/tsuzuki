@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +68,7 @@ import eu.kanade.presentation.theme.ambient.AmbientNavigationState
 import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.AmbientTabScope
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
+import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -967,6 +969,56 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertTrue("Artwork atmosphere must remain visible near the top", distance(pixels.getValue("top").color, expected[2]) > 4)
         assertTrue("Atmosphere must converge to the neutral base", distance(pixels.getValue("bottom").color, expected[2]) <= 4)
         if (amoled) assertEquals(Color.Black.toArgb(), expected[2])
+    }
+
+    @Test
+    fun progressiveArtworkMaskRevealsBackdropWithoutFadingForeground() = withHost { activity ->
+        val sceneId = "progressive-artwork-mask"
+        val backdrop = Color(0xFF18273D)
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = sceneId, dark = true) {
+                Box(Modifier.fillMaxSize().background(backdrop).testTag("mask_canvas")) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .progressiveArtworkMask(enabled = true, amoled = false)
+                            .background(Color.Red)
+                            .testTag("mask_art"),
+                    )
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                            .size(24.dp).background(Color.White).testTag("mask_foreground"),
+                    )
+                }
+            }
+        }
+        val tags = listOf("mask_canvas", "mask_art", "mask_foreground")
+        val nodes = awaitSemantics(activity) { observed ->
+            tags.all { tag -> observed.any { it.tag == tag } }
+        }
+        val pixels = captureRenderedState(
+            activity = activity,
+            destination = File(artifactDirectory(), "$sceneId.png"),
+            expectedTheme = "dark",
+            fixtureId = sceneId,
+            expectedSceneId = sceneId,
+            targetTag = "mask_canvas",
+            identityTags = tags,
+        ) { bitmap, origin, _ ->
+            fun sample(tag: String, x: Float, y: Float): PixelProbe {
+                val bounds = nodes.singleNode(tag).bounds
+                val px = (origin[0] + bounds.left + bounds.width * x).toInt()
+                val py = (origin[1] + bounds.top + bounds.height * y).toInt()
+                return PixelProbe(px, py, bitmap.getPixel(px, py))
+            }
+            mapOf(
+                "art-top" to sample("mask_art", 0.25f, 0.10f),
+                "art-bottom" to sample("mask_art", 0.25f, 0.97f),
+                "foreground" to sample("mask_foreground", 0.5f, 0.5f),
+            )
+        }
+        assertEquals(Color.Red.toArgb(), pixels.getValue("art-top").color)
+        assertEquals(backdrop.toArgb(), pixels.getValue("art-bottom").color)
+        assertEquals(Color.White.toArgb(), pixels.getValue("foreground").color)
     }
 
     @Test
