@@ -2205,7 +2205,7 @@ class DefaultSkinVisualContractTest {
         backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION_SURFACE -> 12.dp"
         backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> if (light) 0.24f else 0.22f"
         root shouldContain "BorderStroke(0.75.dp"
-        root shouldContain "ProgressiveNavigationOutlineAlpha"
+        root shouldContain "PROGRESSIVE_NAVIGATION_OUTLINE_ALPHA"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
         root shouldContain ".padding(bottom = barHeight)"
         root shouldContain ".height(ProgressiveNavigationFadeHeight)"

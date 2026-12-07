@@ -80,7 +80,7 @@ import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
-import eu.kanade.presentation.theme.ambient.ProgressiveNavigationOutlineAlpha
+import eu.kanade.presentation.theme.ambient.PROGRESSIVE_NAVIGATION_OUTLINE_ALPHA
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import kotlin.math.roundToInt
@@ -132,7 +132,7 @@ fun TsuzukiRootNavigationScaffold(
                 color = if (overlay) Color.Transparent else colors.surface,
                 shape = navigationShape,
                 border = if (overlay) {
-                    BorderStroke(0.75.dp, colors.secondary.copy(alpha = ProgressiveNavigationOutlineAlpha))
+                    BorderStroke(0.75.dp, colors.secondary.copy(alpha = PROGRESSIVE_NAVIGATION_OUTLINE_ALPHA))
                 } else {
                     null
                 },
