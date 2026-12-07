@@ -95,7 +95,7 @@ internal fun Modifier.progressiveBackdrop(
             blurRadius(
                 when (role) {
                     ProgressiveBackdropRole.ACTION -> 16.dp
-                    ProgressiveBackdropRole.NAVIGATION -> 16.dp
+                    ProgressiveBackdropRole.NAVIGATION -> 8.dp
                     else -> 24.dp
                 },
             )

@@ -1191,9 +1191,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                         "atmosphere",
                         sample(content.left + content.width * 0.18f, content.top + content.height * 0.08f),
                     )
-                    val edgeX = navSurface.left + 2f
-                    put("corner-above", sample(edgeX, navSurface.top - 2f))
-                    put("corner-below", sample(edgeX, navSurface.top + 2f))
+                    for ((side, edgeX) in listOf("left" to navSurface.left + 2f, "right" to navSurface.right - 3f)) {
+                        put("corner-$side-above", sample(edgeX, navSurface.top - 2f))
+                        put("corner-$side-below", sample(edgeX, navSurface.top + 2f))
+                    }
                     for (index in 0 until 48) {
                         val x = nav.center.x + index - 24
                         put("nav-$index", sample(x, nav.center.y))
@@ -1236,14 +1237,16 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertTrue("Artwork should soften before reaching navigation", fadeEndRange < fadeStartRange * 0.6f)
         assertTrue("The navigation backdrop must soften content", navRange < sourceRange * 0.9f)
         for (pixels in listOf(initial, scrolled)) {
-            val above = pixels.getValue("corner-above").color
-            val below = pixels.getValue("corner-below").color
-            val difference = maxOf(
-                kotlin.math.abs(AndroidColor.red(above) - AndroidColor.red(below)),
-                kotlin.math.abs(AndroidColor.green(above) - AndroidColor.green(below)),
-                kotlin.math.abs(AndroidColor.blue(above) - AndroidColor.blue(below)),
-            )
-            assertTrue("Rounded corners must not interrupt the continuous backdrop", difference <= 32)
+            for (side in listOf("left", "right")) {
+                val above = pixels.getValue("corner-$side-above").color
+                val below = pixels.getValue("corner-$side-below").color
+                val difference = maxOf(
+                    kotlin.math.abs(AndroidColor.red(above) - AndroidColor.red(below)),
+                    kotlin.math.abs(AndroidColor.green(above) - AndroidColor.green(below)),
+                    kotlin.math.abs(AndroidColor.blue(above) - AndroidColor.blue(below)),
+                )
+                assertTrue("The $side rounded corner must not interrupt the continuous backdrop", difference <= 32)
+            }
         }
 
         instrumentation.runOnMainSync { phase.intValue = 2 }
