@@ -13,6 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import dev.chrisbanes.haze.rememberHazeState
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 
 internal data class DefaultSkinHeldAction(
     val title: String,
@@ -32,6 +35,8 @@ private val LocalDefaultSkinHeldMenu = compositionLocalOf<((DefaultSkinHeldReque
 @Composable
 internal fun DefaultSkinHeldMenuHost(content: @Composable () -> Unit) {
     var active by remember { mutableStateOf<DefaultSkinHeldRequest?>(null) }
+    val colors = defaultSkinColors()
+    val backdrop = if (colors.isProgressive) rememberHazeState() else null
     val openMenu: (DefaultSkinHeldRequest) -> Unit = { request ->
         active?.origin?.releaseLift()
         active = request
@@ -44,19 +49,27 @@ internal fun DefaultSkinHeldMenuHost(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalDefaultSkinHeldMenu provides openMenu) {
         Box(Modifier.fillMaxSize()) {
-            content()
-            HeldContextMenu(
-                item = active,
-                held = active?.origin,
-                onDismiss = { active = null },
-                onPreviewClick = { request -> activate(request, request.onOpen) },
-            ) { request ->
-                request.actions.forEach { action ->
-                    DefaultSkinContextMenuItem(
-                        title = action.title,
-                        icon = action.icon,
-                        onClick = { activate(request, action.onClick) },
-                    )
+            if (colors.isProgressive) {
+                Box(Modifier.fillMaxSize().progressiveBackdropSource(colors, backdrop)) {
+                    content()
+                }
+            } else {
+                content()
+            }
+            CompositionLocalProvider(LocalProgressiveBackdrop provides backdrop) {
+                HeldContextMenu(
+                    item = active,
+                    held = active?.origin,
+                    onDismiss = { active = null },
+                    onPreviewClick = { request -> activate(request, request.onOpen) },
+                ) { request ->
+                    request.actions.forEach { action ->
+                        DefaultSkinContextMenuItem(
+                            title = action.title,
+                            icon = action.icon,
+                            onClick = { activate(request, action.onClick) },
+                        )
+                    }
                 }
             }
         }

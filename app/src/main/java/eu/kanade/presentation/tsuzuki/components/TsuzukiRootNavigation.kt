@@ -2,6 +2,7 @@ package eu.kanade.presentation.tsuzuki.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -93,7 +94,7 @@ fun TsuzukiRootNavigationScaffold(
     val preview = remember { RootNavigationPreview() }
 
     val overlay = colors.isProgressive && !rail
-    val backdrop = rememberHazeState()
+    val backdrop = if (overlay) rememberHazeState() else null
     val navigation: @Composable () -> Unit = {
         if (rail) {
             NavigationRail(containerColor = colors.surface) {
@@ -156,7 +157,13 @@ fun TsuzukiRootNavigationScaffold(
         }
     }
     val visible = state.targetValue != NavigationSuiteScaffoldValue.Hidden
-    val reserveNavigation = if (overlay && (visible || state.isAnimating)) navigationBarHeight else 0
+    val visibility = remember { MutableTransitionState(visible) }
+    visibility.targetState = visible
+    val reserveNavigation = if (overlay && (visibility.currentState || visibility.targetState)) {
+        navigationBarHeight
+    } else {
+        0
+    }
     val navigationInset = with(LocalDensity.current) { reserveNavigation.toDp() }
     val body: @Composable () -> Unit = {
         val consumedInsets = if (state.currentValue == NavigationSuiteScaffoldValue.Hidden && !state.isAnimating) {
@@ -192,7 +199,7 @@ fun TsuzukiRootNavigationScaffold(
                     body()
                 }
                 AnimatedVisibility(
-                    visible = visible,
+                    visibleState = visibility,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },

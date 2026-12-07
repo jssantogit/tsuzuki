@@ -26,11 +26,15 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 
@@ -43,11 +47,17 @@ internal fun DefaultSkinSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val backdrop = LocalProgressiveBackdrop.current
     ModalBottomSheet(
+        modifier = if (colors.isProgressive) {
+            Modifier.clip(DefaultSkinShape.Sheet).progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)
+        } else {
+            Modifier
+        },
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         shape = DefaultSkinShape.Sheet,
-        containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surface,
+        containerColor = if (colors.isProgressive) Color.Transparent else colors.surface,
         contentColor = colors.foreground,
         scrimColor = Color.Black.copy(alpha = 0.48f),
         tonalElevation = 0.dp,

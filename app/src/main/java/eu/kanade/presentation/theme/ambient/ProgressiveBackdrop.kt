@@ -36,13 +36,13 @@ internal enum class ProgressiveBackdropRole {
 internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: ProgressiveBackdropRole): Color {
     val light = colors.canvas.luminance() > 0.5f
     val alpha = when (role) {
-        ProgressiveBackdropRole.NAVIGATION -> if (light) 0.84f else 0.76f
-        ProgressiveBackdropRole.TOOLBAR -> if (light) 0.88f else 0.80f
-        ProgressiveBackdropRole.ACTION -> if (light) 0.90f else 0.82f
-        ProgressiveBackdropRole.MENU -> if (light) 0.92f else 0.86f
-        ProgressiveBackdropRole.MODAL -> if (light) 0.94f else 0.88f
+        ProgressiveBackdropRole.NAVIGATION -> if (light) 0.84f else 0.80f
+        ProgressiveBackdropRole.TOOLBAR -> if (light) 0.88f else 0.86f
+        ProgressiveBackdropRole.ACTION -> if (light) 0.90f else 0.86f
+        ProgressiveBackdropRole.MENU -> if (light) 0.92f else 0.90f
+        ProgressiveBackdropRole.MODAL -> if (light) 0.94f else 0.92f
     }
-    return (if (light) Color.White else Color.Black).copy(alpha = alpha)
+    return (if (light) Color.White else Color(0xFF141618)).copy(alpha = alpha)
 }
 
 /** Source and consumers must be separate draw subtrees. No captures in the Padrão preset. */

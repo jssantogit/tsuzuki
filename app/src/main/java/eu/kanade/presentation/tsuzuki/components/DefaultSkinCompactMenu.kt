@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -62,11 +63,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 
 // Ported from Aria NativeCompactOverflowMenu at 35e7a07e.
-// The contextual plate is solid, with Tsuzuki's neutral theme colors.
+// Padrão retains its solid plate; Progressive samples the owning viewport.
 internal fun compactOverflowPopupPosition(
     anchorBounds: IntRect,
     popupSize: IntSize,
@@ -133,6 +137,7 @@ internal fun DefaultSkinContextMenu(
     }
     val colors = defaultSkinColors()
     val dark = colors.canvas.luminance() < 0.5f
+    val backdrop = LocalProgressiveBackdrop.current
     val duration = if (reduceMotion) 0 else 170
     val exitDuration = if (reduceMotion) 0 else 130
     val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
@@ -194,9 +199,16 @@ internal fun DefaultSkinContextMenu(
                             },
                             spotColor = Color.Black.copy(alpha = if (dark) 0.75f else 0.25f),
                         )
+                        .then(
+                            if (colors.isProgressive) {
+                                Modifier.clip(shape).progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MENU)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("default-skin-compact-overflow"),
                     shape = shape,
-                    color = colors.surfaceOverlay.copy(alpha = 1f),
+                    color = if (colors.isProgressive) Color.Transparent else colors.surfaceOverlay.copy(alpha = 1f),
                     contentColor = colors.foreground,
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,

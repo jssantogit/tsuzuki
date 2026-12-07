@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,7 +55,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
@@ -128,45 +134,48 @@ fun CanonicalTitleDetailScreen(
     AmbientArtworkScope((state as? CanonicalTitleScreenState.Loaded)?.title?.id ?: "details-empty") {
         val colors = defaultSkinColors()
         val background = colors.canvas
-        Box(
-            modifier
-                .fillMaxSize()
-                .defaultSkinCanvas(colors)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .navigationBarsPadding(),
-        ) {
-            when (state) {
-                CanonicalTitleScreenState.Loading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = colors.accent)
-                    DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
-                }
-                is CanonicalTitleScreenState.Error -> {
-                    Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            stringResource(MR.strings.tsuzuki_details_load_error),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.foreground,
-                        )
-                        DefaultSkinSecondaryButton(
-                            text = stringResource(MR.strings.action_retry),
-                            onClick = onAtualizar,
-                        )
+        val backdrop = if (colors.isProgressive) rememberHazeState() else null
+        CompositionLocalProvider(LocalProgressiveBackdrop provides backdrop) {
+            Box(
+                modifier
+                    .fillMaxSize()
+                    .defaultSkinCanvas(colors)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding(),
+            ) {
+                when (state) {
+                    CanonicalTitleScreenState.Loading -> {
+                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = colors.accent)
+                        DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
                     }
-                    DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
+                    is CanonicalTitleScreenState.Error -> {
+                        Column(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                stringResource(MR.strings.tsuzuki_details_load_error),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.foreground,
+                            )
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.action_retry),
+                                onClick = onAtualizar,
+                            )
+                        }
+                        DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
+                    }
+                    is CanonicalTitleScreenState.Loaded -> LoadedDetails(
+                        state, background, navigateUp, onAtualizar, onAddToLibrary, onRemoveFromLibrary,
+                        onReadTitle, onOpenChapter, onBaixarChapter, onOpenProvidersSettings,
+                        onImportEpub, onReviewCandidates, inventoryRefresh,
+                        editionPicker, onChooseEdition, onEditionSearch, onEditionConfirm,
+                        onEditionInspect, onEditionSourceSelect,
+                        onEditionDismiss,
+                        onChapterSortMeasured,
+                    )
                 }
-                is CanonicalTitleScreenState.Loaded -> LoadedDetails(
-                    state, background, navigateUp, onAtualizar, onAddToLibrary, onRemoveFromLibrary,
-                    onReadTitle, onOpenChapter, onBaixarChapter, onOpenProvidersSettings,
-                    onImportEpub, onReviewCandidates, inventoryRefresh,
-                    editionPicker, onChooseEdition, onEditionSearch, onEditionConfirm,
-                    onEditionInspect, onEditionSourceSelect,
-                    onEditionDismiss,
-                    onChapterSortMeasured,
-                )
             }
         }
     }
@@ -257,6 +266,7 @@ private fun LoadedDetails(
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
+            modifier = Modifier.progressiveBackdropSource(colors, LocalProgressiveBackdrop.current),
             state = listState,
             contentPadding = if (mode == CanonicalDetailsLowerMode.FULL) {
                 PaddingValues(top = with(density) { toolbarOffset.toDp() }, bottom = 24.dp)
@@ -1012,18 +1022,26 @@ private fun DetailsToolbar(
     val colors = defaultSkinColors()
     var expanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().background(
-            background,
-        ).statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth()
+            .then(
+                if (colors.isProgressive && background.alpha > 0.01f) {
+                    Modifier.progressiveBackdrop(colors, LocalProgressiveBackdrop.current, ProgressiveBackdropRole.TOOLBAR)
+                } else {
+                    Modifier.background(background)
+                },
+            )
+            .statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
             onClick = onBack,
-            modifier = Modifier.background(
-                if (colors.isProgressive) colors.surfaceOverlay else colors.surface.copy(alpha = 0.94f),
-                DefaultSkinShape.Action,
-            ),
+            modifier = if (colors.isProgressive) {
+                Modifier.clip(DefaultSkinShape.Action)
+                    .progressiveBackdrop(colors, LocalProgressiveBackdrop.current, ProgressiveBackdropRole.ACTION)
+            } else {
+                Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
+            },
         ) {
             Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
         }
@@ -1032,10 +1050,12 @@ private fun DetailsToolbar(
                 onClick = {
                     expanded = true
                 },
-                modifier = Modifier.background(
-                    if (colors.isProgressive) colors.surfaceOverlay else colors.surface.copy(alpha = 0.94f),
-                    DefaultSkinShape.Action,
-                ),
+                modifier = if (colors.isProgressive) {
+                    Modifier.clip(DefaultSkinShape.Action)
+                        .progressiveBackdrop(colors, LocalProgressiveBackdrop.current, ProgressiveBackdropRole.ACTION)
+                } else {
+                    Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
+                },
             ) {
                 Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
             }

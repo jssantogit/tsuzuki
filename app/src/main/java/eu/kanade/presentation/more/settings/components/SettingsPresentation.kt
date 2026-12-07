@@ -35,6 +35,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.rememberHazeState
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
@@ -51,10 +54,16 @@ internal fun SettingsCanvas(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = defaultSkinColors()
-    CompositionLocalProvider(LocalContentColor provides colors.foreground) {
+    val inheritedBackdrop = LocalProgressiveBackdrop.current
+    val ownedBackdrop = if (colors.isProgressive && inheritedBackdrop == null) rememberHazeState() else null
+    CompositionLocalProvider(
+        LocalContentColor provides colors.foreground,
+        LocalProgressiveBackdrop provides (inheritedBackdrop ?: ownedBackdrop),
+    ) {
         Box(
             modifier = modifier
                 .fillMaxSize()
+                .progressiveBackdropSource(colors, ownedBackdrop)
                 .defaultSkinCanvas(colors)
                 .windowInsetsPadding(WindowInsets.systemBars),
             content = content,

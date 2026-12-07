@@ -130,7 +130,8 @@ class DefaultSkinF6HContractTest {
         sheet shouldContain "DefaultSkinSheetHeader("
         val shared = source("presentation/tsuzuki/components/DefaultSkinSheet.kt")
         shared shouldContain "shape = DefaultSkinShape.Sheet"
-        shared shouldContain "containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surface"
+        shared shouldContain "containerColor = if (colors.isProgressive) Color.Transparent else colors.surface"
+        shared shouldContain "ProgressiveBackdropRole.MODAL"
         shared shouldContain "scrimColor = Color.Black.copy(alpha = 0.48f)"
         shared shouldContain "tonalElevation = 0.dp"
         shared shouldContain "dragHandle = {"

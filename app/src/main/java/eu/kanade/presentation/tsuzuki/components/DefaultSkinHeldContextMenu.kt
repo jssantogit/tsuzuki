@@ -56,6 +56,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
 import kotlin.math.roundToInt
 
 /**
@@ -206,7 +210,12 @@ internal fun <T : Any> HeldContextMenu(
     val colors = defaultSkinColors()
     val dark = colors.canvas.luminance() < 0.5f
     // Keep the actions neutral and legible regardless of cover colors.
-    val plate = colors.surfaceOverlay.copy(alpha = 1f)
+    val plate = if (colors.isProgressive) {
+        progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)
+    } else {
+        colors.surfaceOverlay.copy(alpha = 1f)
+    }
+    val backdrop = LocalProgressiveBackdrop.current
     val hairline = if (plate.luminance() < 0.5f) {
         Color.White.copy(alpha = 0.10f)
     } else {
@@ -343,7 +352,13 @@ internal fun <T : Any> HeldContextMenu(
                     .pointerInput(Unit) {}
                     .width(IntrinsicSize.Max)
                     .clip(menuShape)
-                    .background(plate)
+                    .then(
+                        if (colors.isProgressive) {
+                            Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MENU)
+                        } else {
+                            Modifier.background(plate)
+                        },
+                    )
                     .border(0.5.dp, hairline, menuShape)
                     .verticalScroll(rememberScrollState())
                     .testTag("held-context-actions"),
