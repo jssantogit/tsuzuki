@@ -1032,7 +1032,12 @@ private fun DetailsToolbar(
     val toolbarStrength = if (colors.isProgressive) background.alpha else 0f
     val actionModifier = if (colors.isProgressive) {
         Modifier.clip(DefaultSkinShape.Action)
-            .progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.ACTION, strength = 1f - toolbarStrength)
+            .progressiveBackdrop(
+                colors,
+                backdrop,
+                ProgressiveBackdropRole.ACTION,
+                strength = (1f - toolbarStrength).coerceAtLeast(0.42f),
+            )
             .background(colors.surfaceMuted.copy(alpha = colors.surfaceMuted.alpha * toolbarStrength))
     } else {
         Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)

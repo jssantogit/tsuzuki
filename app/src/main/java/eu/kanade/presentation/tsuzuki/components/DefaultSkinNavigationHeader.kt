@@ -37,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -51,6 +54,12 @@ internal fun DefaultSkinToolbarAction(
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val backdrop = LocalProgressiveBackdrop.current
+    val materialModifier = if (colors.isProgressive && filled && !emphasized) {
+        Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.ACTION, strength = 0.42f)
+    } else {
+        Modifier
+    }
     val background by animateColorAsState(
         targetValue = when {
             !filled -> Color.Transparent
@@ -62,6 +71,7 @@ internal fun DefaultSkinToolbarAction(
     IconButton(
         onClick = onClick,
         modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action)
+            .then(materialModifier)
             .drawBehind {
                 drawCircle(color = background, radius = (if (compact) 20.dp else 24.dp).toPx())
             },
@@ -205,7 +215,13 @@ internal fun DefaultSkinSortDirectionAction(
     onClick: () -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val backdrop = LocalProgressiveBackdrop.current
     val tint = if (selected) colors.foreground else colors.secondary
+    val materialModifier = if (colors.isProgressive && selected) {
+        Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.ACTION, strength = 0.42f)
+    } else {
+        Modifier
+    }
     val background by animateColorAsState(
         targetValue = if (selected) colors.surface else Color.Transparent,
         label = "sortDirectionBackground",
@@ -214,6 +230,7 @@ internal fun DefaultSkinSortDirectionAction(
         modifier = Modifier
             .size(48.dp)
             .clip(DefaultSkinShape.Pill)
+            .then(materialModifier)
             .drawBehind { drawCircle(color = background, radius = 20.dp.toPx()) }
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
