@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -61,6 +62,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
@@ -101,12 +107,6 @@ import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
-import androidx.compose.ui.draw.clip
-import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
-import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
-import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
-import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 
 @Composable
 fun CanonicalLibraryScreen(

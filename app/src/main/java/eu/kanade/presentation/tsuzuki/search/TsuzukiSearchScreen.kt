@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -50,6 +51,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
@@ -95,12 +101,6 @@ import tachiyomi.domain.tsuzuki.catalog.model.secondaryUnrelatedSearchResults
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-import androidx.compose.ui.draw.clip
-import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
-import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
-import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
-import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 
 @Composable
 fun TsuzukiSearchScreen(

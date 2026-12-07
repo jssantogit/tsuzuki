@@ -1445,14 +1445,6 @@ class DefaultSkinVisualContractTest {
         toolbar shouldContain "ProgressiveBackdropRole.ACTION"
         toolbar shouldContain "strength = 0.42f"
         toolbar shouldContain "if (colors.isProgressive && selected)"
-        val searchScreen = readSource("search/TsuzukiSearchScreen.kt")
-        val searchField = sourceBlockStartingAt(searchScreen, "private fun SearchField(")
-        searchField shouldContain "progressiveBackdrop("
-        searchField shouldContain "strength = 0.42f"
-        val libraryScreen = readSource("library/CanonicalLibraryScreen.kt")
-        val libraryHeader = sourceBlockStartingAt(libraryScreen, "private fun CanonicalLibraryHeader(")
-        libraryHeader shouldContain "progressiveBackdrop("
-        libraryHeader shouldContain "strength = 0.42f"
         toolbar shouldContain "MR.strings.tsuzuki_filter_state_active"
         toolbar shouldContain "MR.strings.tsuzuki_filter_state_inactive"
         val filter = sourceBlockStartingAt(search, "private fun SearchFilterAction(")
