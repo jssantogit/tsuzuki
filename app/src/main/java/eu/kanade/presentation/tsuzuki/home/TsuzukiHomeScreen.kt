@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
 import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.collections.CollectionArtworkImage
@@ -307,7 +308,7 @@ private fun HomeHero(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas),
+            .background(colors.canvasContainer),
     ) {
         val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
         val trace = remember(item.provider, item.providerId, recorder.sessionId) {
@@ -325,22 +326,29 @@ private fun HomeHero(
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
             shape = RectangleShape,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize()
+                .progressiveArtworkMask(colors.isProgressive, colors.isAmoledDark),
             onLoadEvent = { trace.recordArtworkLoad(it) },
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        (if (colors.isAmoledDark) 0.36f else 0.42f) to Color.Transparent,
-                        (if (colors.isAmoledDark) 0.45f else 0.48f) to colors.canvas.copy(alpha = 0.12f),
-                        (if (colors.isAmoledDark) 0.58f else 0.62f) to colors.canvas.copy(alpha = 0.32f),
-                        (if (colors.isAmoledDark) 0.74f else 0.78f) to colors.canvas.copy(alpha = 0.76f),
-                        (if (colors.isAmoledDark) 0.91f else 0.94f) to colors.canvas.copy(alpha = 0.96f),
-                        1.0f to colors.canvas,
-                    ),
+                .then(
+                    if (colors.isProgressive) {
+                        Modifier
+                    } else {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                (if (colors.isAmoledDark) 0.36f else 0.42f) to Color.Transparent,
+                                (if (colors.isAmoledDark) 0.45f else 0.48f) to colors.canvas.copy(alpha = 0.12f),
+                                (if (colors.isAmoledDark) 0.58f else 0.62f) to colors.canvas.copy(alpha = 0.32f),
+                                (if (colors.isAmoledDark) 0.74f else 0.78f) to colors.canvas.copy(alpha = 0.76f),
+                                (if (colors.isAmoledDark) 0.91f else 0.94f) to colors.canvas.copy(alpha = 0.96f),
+                                1.0f to colors.canvas,
+                            ),
+                        )
+                    },
                 ),
         )
         Column(

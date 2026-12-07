@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
@@ -855,61 +856,61 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     }
 
     @Test
-    fun progressiveBlurAmoledKeepsConcentratedAtmosphereAndCoherentGroupedSurfaces() = withHost { activity ->
+    fun progressiveBlurAmoledCompositesTheSameMaterialOverDistinctBackdrops() = withHost { activity ->
+        verifyProgressiveMaterialComposition(activity, amoled = true)
+    }
+
+    @Test
+    fun progressiveBlurConventionalDarkCompositesTheSameMaterialOverDistinctBackdrops() = withHost { activity ->
+        verifyProgressiveMaterialComposition(activity, amoled = false)
+    }
+
+    private fun verifyProgressiveMaterialComposition(activity: DefaultSkinValidationActivity, amoled: Boolean) {
         val observedPalette = AtomicReference<List<Int>>(emptyList())
         val navigation = AmbientNavigationState()
-        val artwork = navigation.contextStore("progressive-amoled").stateFor("screen")
+        val artwork = navigation.contextStore("progressive-material").stateFor("screen")
         check(artwork.reserve("fixture-artwork"))
         artwork.complete("fixture-artwork", listOf(Color(0xFF8C2222), Color(0xFFAA70D0)))
+        val warm = Color(0xFF401B19)
+        val cool = Color(0xFF192438)
+        val sceneId = if (amoled) "progressive-amoled-material" else "progressive-dark-material"
 
         instrumentation.runOnMainSync {
-            activity.setValidationContent(sceneId = "progressive-amoled-atmosphere", dark = true) {
-                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = true) {
-                    AmbientTabScope(navigation, "progressive-amoled") {
+            activity.setValidationContent(sceneId = sceneId, dark = true) {
+                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = amoled) {
+                    AmbientTabScope(navigation, "progressive-material") {
                         AmbientArtworkScope("screen") {
                             val colors = defaultSkinColors()
                             val material = MaterialTheme.colorScheme
                             SideEffect {
                                 observedPalette.set(
                                     listOf(
-                                        colors.canvasGradient.first().toArgb(),
-                                        colors.canvasGradient[1].toArgb(),
-                                        colors.canvasGradient.last().toArgb(),
+                                        colors.surface.compositeOver(warm).toArgb(),
+                                        colors.surface.compositeOver(cool).toArgb(),
+                                        colors.canvas.toArgb(),
                                         colors.surface.toArgb(),
-                                        colors.groupedSurfaceGradient.first().toArgb(),
-                                        colors.groupedSurfaceGradient.last().toArgb(),
-                                        colors.surfaceMuted.toArgb(),
-                                        colors.surfaceElevated.toArgb(),
-                                        colors.surfaceOverlay.toArgb(),
-                                        material.background.toArgb(),
+                                        colors.surface.compositeOver(colors.canvas).toArgb(),
                                         material.surfaceContainerLow.toArgb(),
-                                        material.surfaceContainerHigh.toArgb(),
-                                        material.surfaceContainerHighest.toArgb(),
                                     ),
                                 )
                             }
-                            SettingsCanvas(modifier = Modifier.testTag("progressive_amoled_canvas")) {
+                            SettingsCanvas(modifier = Modifier.testTag("progressive_canvas")) {
                                 Column(Modifier.fillMaxSize()) {
                                     Box(
-                                        Modifier.weight(1f).fillMaxWidth()
-                                            .testTag("progressive_amoled_canvas_top"),
+                                        Modifier.weight(1f).fillMaxWidth().testTag("progressive_top"),
                                     )
-                                    Box(
-                                        Modifier.weight(1f).fillMaxWidth()
-                                            .testTag("progressive_amoled_canvas_middle"),
-                                    )
-                                    DefaultSkinListSurface(
-                                        modifier = Modifier.fillMaxWidth().height(144.dp)
-                                            .testTag("progressive_amoled_group"),
-                                    ) {
-                                        Box(
-                                            Modifier.fillMaxSize()
-                                                .testTag("progressive_amoled_group_content"),
-                                        )
+                                    Box(Modifier.fillMaxWidth().height(72.dp).background(warm)) {
+                                        DefaultSkinListSurface(Modifier.fillMaxSize().testTag("progressive_warm")) {
+                                            Box(Modifier.fillMaxSize())
+                                        }
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(72.dp).background(cool)) {
+                                        DefaultSkinListSurface(Modifier.fillMaxSize().testTag("progressive_cool")) {
+                                            Box(Modifier.fillMaxSize())
+                                        }
                                     }
                                     Box(
-                                        Modifier.weight(1f).fillMaxWidth()
-                                            .testTag("progressive_amoled_canvas_bottom"),
+                                        Modifier.weight(1f).fillMaxWidth().testTag("progressive_bottom"),
                                     )
                                 }
                             }
@@ -920,111 +921,52 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         }
 
         val tags = listOf(
-            "progressive_amoled_canvas",
-            "progressive_amoled_canvas_top",
-            "progressive_amoled_canvas_middle",
-            "progressive_amoled_canvas_bottom",
-            "progressive_amoled_group",
-            "progressive_amoled_group_content",
+            "progressive_canvas", "progressive_top", "progressive_warm", "progressive_cool", "progressive_bottom",
         )
         val nodes = awaitSemantics(activity) { observed ->
-            tags.all { tag -> observed.any { it.tag == tag } } &&
-                observedPalette.get().size == 13 &&
-                observedPalette.get()[0] != Color.Black.toArgb() &&
-                observedPalette.get()[1] != Color.Black.toArgb()
+            tags.all { tag -> observed.any { it.tag == tag } } && observedPalette.get().size == 6
         }
         SystemClock.sleep(450)
         instrumentation.waitForIdleSync()
 
-        val canvas = nodes.singleNode("progressive_amoled_canvas").bounds
-        val top = nodes.singleNode("progressive_amoled_canvas_top").bounds
-        val middle = nodes.singleNode("progressive_amoled_canvas_middle").bounds
-        val bottom = nodes.singleNode("progressive_amoled_canvas_bottom").bounds
-        val group = nodes.singleNode("progressive_amoled_group").bounds
         val pixels = captureRenderedState(
             activity = activity,
-            destination = File(artifactDirectory(), "progressive-amoled-atmosphere.png"),
+            destination = File(artifactDirectory(), "$sceneId.png"),
             expectedTheme = "dark",
-            fixtureId = "progressive-blur-amoled-atmosphere",
-            expectedSceneId = "progressive-amoled-atmosphere",
-            targetTag = "progressive_amoled_canvas",
+            fixtureId = sceneId,
+            expectedSceneId = sceneId,
+            targetTag = "progressive_canvas",
             identityTags = tags,
         ) { bitmap, origin, _ ->
-            fun sample(bounds: Rect, y: Float): PixelProbe {
+            fun sample(tag: String, y: Float): PixelProbe {
+                val bounds = nodes.singleNode(tag).bounds
                 val x = (origin[0] + bounds.center.x).toInt()
                 val py = (origin[1] + bounds.top + bounds.height * y).toInt()
                 return PixelProbe(x, py, bitmap.getPixel(x, py))
             }
             mapOf(
-                "canvas-top" to sample(top, 0.02f),
-                "canvas-middle" to sample(middle, 0.5f),
-                "canvas-bottom" to sample(bottom, 0.98f),
-                "group-top" to sample(group, 0.02f),
-                "group-bottom" to sample(group, 0.98f),
+                "warm" to sample("progressive_warm", 0.5f),
+                "cool" to sample("progressive_cool", 0.5f),
+                "top" to sample("progressive_top", 0.1f),
+                "bottom" to sample("progressive_bottom", 0.98f),
             )
         }
-        val topPixel = pixels.getValue("canvas-top").color
-        val middlePixel = pixels.getValue("canvas-middle").color
-        val bottomPixel = pixels.getValue("canvas-bottom").color
-        val groupTopPixel = pixels.getValue("group-top").color
-        val groupBottomPixel = pixels.getValue("group-bottom").color
-        assertTrue(
-            "Upper atmosphere must retain the artwork's primary hue",
-            AndroidColor.red(topPixel) > AndroidColor.blue(topPixel),
-        )
-        assertTrue(
-            "Middle atmosphere must retain the secondary hue",
-            AndroidColor.blue(middlePixel) > AndroidColor.red(middlePixel),
-        )
-        assertTrue(
-            "Atmosphere must return to absolute black at the bottom",
-            maxOf(AndroidColor.red(bottomPixel), AndroidColor.green(bottomPixel), AndroidColor.blue(bottomPixel)) <= 2,
-        )
-        assertTrue(
-            "Grouped surfaces must remain near-black",
-            listOf(groupTopPixel, groupBottomPixel).all { pixel ->
-                maxOf(AndroidColor.red(pixel), AndroidColor.green(pixel), AndroidColor.blue(pixel)) < 80
-            },
-        )
-        assertTrue("Grouped surface gradient must remain visible", groupTopPixel != groupBottomPixel)
-
-        val expected = observedPalette.get()
-        assertEquals("AMOLED canvas stop must remain black", Color.Black.toArgb(), expected[2])
-        assertEquals("Grouped gradient must terminate at the tonal surface", expected[3], expected[5])
-        assertTrue("Grouped gradient start must be harmonized with the artwork", expected[4] != 0xFF191A1C.toInt())
-        assertEquals("AMOLED overlay must use the elevated surface role", expected[7], expected[8])
-        assertEquals("Material 3 background must preserve absolute black", Color.Black.toArgb(), expected[9])
-        assertEquals("Material 3 low container must match the Default Skin surface", expected[3], expected[10])
-        assertEquals("Material 3 high container must match the Default Skin muted surface", expected[6], expected[11])
-        assertEquals(
-            "Material 3 highest container must match the Default Skin elevated surface",
-            expected[7],
-            expected[12],
-        )
-        fun colorDistance(first: Int, second: Int): Int =
+        fun distance(first: Int, second: Int): Int =
             kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
                 kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
                 kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
-        assertTrue(
-            "Grouped gradient end must match the shared surface role",
-            colorDistance(groupBottomPixel, expected[3]) <= 24,
-        )
-        assertTrue(
-            "Grouped gradient start must match its tonal role",
-            colorDistance(groupTopPixel, expected[4]) <= 24,
-        )
-        assertTrue(
-            "Canvas top must visibly carry the primary hue",
-            colorDistance(topPixel, expected[0]) <= 32,
-        )
-        assertTrue(
-            "Canvas bottom pixel must be black",
-            colorDistance(bottomPixel, expected[2]) <= 4,
-        )
-        assertTrue(
-            "Canvas bounds must contain all sampled regions",
-            top.top >= canvas.top && bottom.bottom <= canvas.bottom,
-        )
+
+        val expected = observedPalette.get()
+        val warmPixel = pixels.getValue("warm").color
+        val coolPixel = pixels.getValue("cool").color
+        assertTrue("Warm backdrop must remain visible through the shared material", distance(warmPixel, expected[0]) <= 8)
+        assertTrue("Cool backdrop must remain visible through the shared material", distance(coolPixel, expected[1]) <= 8)
+        assertTrue("Identical material must reveal distinct backdrops", distance(warmPixel, coolPixel) > 20)
+        assertTrue("Material pigment must be translucent", AndroidColor.alpha(expected[3]) in 1..254)
+        assertEquals(expected[4], expected[5])
+        assertTrue("Artwork atmosphere must remain visible near the top", distance(pixels.getValue("top").color, expected[2]) > 4)
+        assertTrue("Atmosphere must converge to the neutral base", distance(pixels.getValue("bottom").color, expected[2]) <= 4)
+        if (amoled) assertEquals(Color.Black.toArgb(), expected[2])
     }
 
     @Test

@@ -24,17 +24,18 @@ internal object AmbientColorPolicy {
     fun applyTo(base: DefaultSkinColors, palette: AmbientPalette, light: Boolean): DefaultSkinColors {
         val pigment = if (light) Color.Black else Color.White
         val isAmoledDark = base.isAmoledDark
-        val surface = pigment.copy(alpha = if (light) 0.045f else 0.075f)
-        val muted = pigment.copy(alpha = if (light) 0.08f else 0.12f)
-        val elevated = pigment.copy(alpha = if (light) 0.12f else 0.18f)
+        val surface = pigment.copy(alpha = if (light) 0.045f else 0.06f)
+        val muted = pigment.copy(alpha = if (light) 0.08f else 0.10f)
+        val elevated = pigment.copy(alpha = if (light) 0.12f else 0.14f)
+        val nestedMaterial = muted.compositeOver(surface)
         val hasArtwork = palette.primary.alpha > 0f || palette.secondary.alpha > 0f
         val harmonized = lerp(palette.secondary, palette.primary, 0.28f)
         val topWeight = if (light) 0.13f else if (isAmoledDark) 0.18f else 0.22f
         val middleWeight = if (light) 0.09f else if (isAmoledDark) 0.12f else 0.16f
         val fields = if (hasArtwork) {
             listOf(
-                tone(base.canvas, palette.primary, topWeight, base.secondary, muted),
-                tone(base.canvas, harmonized, middleWeight, base.secondary, muted),
+                tone(base.canvas, palette.primary, topWeight, base.secondary, nestedMaterial),
+                tone(base.canvas, harmonized, middleWeight, base.secondary, nestedMaterial),
                 base.canvas,
             )
         } else {

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
 import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
@@ -111,9 +112,9 @@ internal fun CanonicalDetailsHero(
     }
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("canonical_details_hero_content")) {
         val artworkLead = canonicalDetailsArtworkLead(usefulViewportHeight, configuration.fontScale)
-        Column(Modifier.fillMaxWidth().background(background).padding(bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().background(if (skinColors.isProgressive) Color.Transparent else background).padding(bottom = 12.dp)) {
             Box(
-                Modifier.fillMaxWidth().background(background)
+                Modifier.fillMaxWidth().background(if (skinColors.isProgressive) Color.Transparent else background)
                     .onSizeChanged { onVisualHeightChanged(it.height) }
                     .testTag("canonical_details_hero_visual")
                     .then(if (hasArtwork) Modifier.heightIn(min = artworkLead) else Modifier),
@@ -131,7 +132,9 @@ internal fun CanonicalDetailsHero(
                             ambientArtworkKey = state.title.id,
                             progressiveBlur = true,
                             fallbackData = listOf(state.sourceCover, state.sourceCover?.url),
-                            modifier = Modifier.fillMaxSize().testTag("canonical_details_hero_artwork"),
+                            modifier = Modifier.fillMaxSize()
+                                .progressiveArtworkMask(skinColors.isProgressive, skinColors.isAmoledDark)
+                                .testTag("canonical_details_hero_artwork"),
                             shape = RectangleShape,
                             contentScale = ContentScale.Crop,
                             onLoadEvent = { event ->
@@ -143,13 +146,19 @@ internal fun CanonicalDetailsHero(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        *canonicalDetailsHeroFadeStops(
-                                            background,
-                                            skinColors.isAmoledDark,
-                                        ).toTypedArray(),
-                                    ),
+                                .then(
+                                    if (skinColors.isProgressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier.background(
+                                            Brush.verticalGradient(
+                                                *canonicalDetailsHeroFadeStops(
+                                                    background,
+                                                    skinColors.isAmoledDark,
+                                                ).toTypedArray(),
+                                            ),
+                                        )
+                                    },
                                 )
                                 .testTag("canonical_details_hero_fade"),
                         )

@@ -341,9 +341,9 @@ private fun LoadedDetails(
             onProviders = onProviders,
             onImportEpub = onImportEpub,
             background = if (mode == CanonicalDetailsLowerMode.FULL) {
-                background
+                if (colors.isProgressive) colors.surface else background
             } else {
-                background.copy(
+                (if (colors.isProgressive) colors.surfaceOverlay else background).copy(
                     alpha = detailsToolbarFraction(
                         heroVisualHeight,
                         toolbarOffset,
@@ -1021,7 +1021,7 @@ private fun DetailsToolbar(
         IconButton(
             onClick = onBack,
             modifier = Modifier.background(
-                colors.surface.copy(alpha = 0.94f),
+                if (colors.isProgressive) colors.surfaceOverlay else colors.surface.copy(alpha = 0.94f),
                 DefaultSkinShape.Action,
             ),
         ) {
@@ -1033,7 +1033,7 @@ private fun DetailsToolbar(
                     expanded = true
                 },
                 modifier = Modifier.background(
-                    colors.surface.copy(alpha = 0.94f),
+                    if (colors.isProgressive) colors.surfaceOverlay else colors.surface.copy(alpha = 0.94f),
                     DefaultSkinShape.Action,
                 ),
             ) {
