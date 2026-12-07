@@ -177,6 +177,22 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `navigation scrim limits artwork influence while retaining translucency`() {
+        for (light in listOf(true, false)) {
+            val base = defaultSkinPalette(isLight = light)
+            val roles = AmbientColorPolicy.applyTo(base, AmbientPalette(), light)
+            val scrim = progressiveBackdropTint(roles, ProgressiveBackdropRole.NAVIGATION)
+            val warm = roles.surface.compositeOver(scrim.compositeOver(Color.Red))
+            val cool = roles.surface.compositeOver(scrim.compositeOver(Color.Blue))
+            (warm != cool) shouldBe true
+            (kotlin.math.abs(warm.red - cool.red) <= 0.20f) shouldBe true
+            (kotlin.math.abs(warm.blue - cool.blue) <= 0.20f) shouldBe true
+            (AmbientColorPolicy.contrast(warm, roles.foreground) >= 4.5f) shouldBe true
+            (AmbientColorPolicy.contrast(cool, roles.foreground) >= 4.5f) shouldBe true
+        }
+    }
+
+    @Test
     fun `Material uses opaque references from the same neutral pigments`() {
         val base = defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true)
         val materialBase = DefaultAmoledPalette.applyTo(darkColorScheme())

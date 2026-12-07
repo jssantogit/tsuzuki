@@ -2205,7 +2205,9 @@ class DefaultSkinVisualContractTest {
             Path.of("app/src/main/java/eu/kanade/presentation/theme/ambient/ProgressiveBackdrop.kt"),
         )
         backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 8.dp"
-        backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 0.72f"
+        backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 0.82f"
+        backdrop shouldContain "val effectTint = if (role == ProgressiveBackdropRole.NAVIGATION) Color.Transparent else tint"
+        root shouldContain ".progressiveNavigationScrim(colors)"
         backdrop shouldContain "endY = navigationFadeEnd"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
         root shouldContain ".height(effectHeight)"

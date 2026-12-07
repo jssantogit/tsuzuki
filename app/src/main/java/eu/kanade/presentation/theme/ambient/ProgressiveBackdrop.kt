@@ -40,7 +40,7 @@ internal enum class ProgressiveBackdropRole {
 internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: ProgressiveBackdropRole): Color {
     val light = colors.canvas.luminance() > 0.5f
     val alpha = when (role) {
-        ProgressiveBackdropRole.NAVIGATION -> 0.72f
+        ProgressiveBackdropRole.NAVIGATION -> 0.82f
         ProgressiveBackdropRole.TOOLBAR -> if (light) 0.86f else 0.82f
         ProgressiveBackdropRole.ACTION -> if (light) 0.86f else 0.82f
         ProgressiveBackdropRole.MENU -> if (light) 0.88f else 0.84f
@@ -54,6 +54,14 @@ internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: Progressiv
         Color(0xFF141618)
     }
     return base.copy(alpha = alpha)
+}
+
+/** Independent paint above the blur: artwork cannot dominate the card-like navigation material. */
+@Composable
+internal fun Modifier.progressiveNavigationScrim(colors: DefaultSkinColors): Modifier {
+    val fadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
+    val tint = progressiveBackdropTint(colors, ProgressiveBackdropRole.NAVIGATION)
+    return background(Brush.verticalGradient(0f to tint.copy(alpha = 0f), 1f to tint, endY = fadeEnd))
 }
 
 /** Source and consumers must be separate draw subtrees. No captures in the Padrão preset. */
@@ -73,18 +81,8 @@ internal fun Modifier.progressiveBackdrop(
     val intensity = strength.coerceIn(0f, 1f)
     val navigationFadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
     if (state == null || Build.VERSION.SDK_INT < 31) {
-        val pigment = tint.copy(alpha = tint.alpha * intensity)
-        return if (role == ProgressiveBackdropRole.NAVIGATION) {
-            background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    1f to pigment,
-                    endY = navigationFadeEnd,
-                ),
-            )
-        } else {
-            background(pigment)
-        }
+        // Navigation always paints its independent scrim in the root, including without Haze.
+        return if (role == ProgressiveBackdropRole.NAVIGATION) this else background(tint.copy(alpha = tint.alpha * intensity))
     }
     val intensityState = rememberUpdatedState(intensity)
     val style = remember(colors.canvas, tint, role, navigationFadeEnd) {
@@ -100,8 +98,9 @@ internal fun Modifier.progressiveBackdrop(
                     else -> 24.dp
                 },
             )
-            colorEffects(listOf(HazeColorEffect.tint(tint)))
-            fallbackColorEffect(HazeColorEffect.tint(tint))
+            val effectTint = if (role == ProgressiveBackdropRole.NAVIGATION) Color.Transparent else tint
+            colorEffects(listOf(HazeColorEffect.tint(effectTint)))
+            fallbackColorEffect(HazeColorEffect.tint(effectTint))
             if (role == ProgressiveBackdropRole.NAVIGATION) {
                 progressive(
                     HazeProgressive.verticalGradient(

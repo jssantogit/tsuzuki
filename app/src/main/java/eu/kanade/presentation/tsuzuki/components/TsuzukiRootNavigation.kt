@@ -81,6 +81,7 @@ import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
+import eu.kanade.presentation.theme.ambient.progressiveNavigationScrim
 import kotlin.math.roundToInt
 
 @Composable
@@ -227,6 +228,12 @@ fun TsuzukiRootNavigationScaffold(
                                             backdrop,
                                             ProgressiveBackdropRole.NAVIGATION,
                                         ),
+                                )
+                                // Draw contrast independently of Haze, over its entire continuous field.
+                                Box(
+                                    Modifier.fillMaxWidth()
+                                        .height(effectHeight)
+                                        .progressiveNavigationScrim(colors),
                                 )
                             }
                             navigation()
