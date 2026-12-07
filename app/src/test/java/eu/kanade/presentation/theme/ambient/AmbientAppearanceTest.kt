@@ -257,6 +257,29 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `details toolbar inherits the exact work canvas hue in every theme`() {
+        val bases = listOf(
+            defaultSkinPalette(isLight = true),
+            defaultSkinPalette(isLight = false),
+            defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true),
+        )
+        for (base in bases) {
+            val palettes = listOf(
+                AmbientPalette(),
+                AmbientPalette(Color.Red, Color.Yellow),
+                AmbientPalette(Color.Blue, Color.Cyan),
+            )
+            for (palette in palettes) {
+                val top = AmbientColorPolicy.detailsCanvasStops(base, palette).firstOrNull() ?: base.canvas
+                val tint = AmbientColorPolicy.detailsToolbarTint(base, palette)
+                tint.copy(alpha = 1f) shouldBe top
+                (tint.alpha < 1f) shouldBe true
+                (AmbientColorPolicy.contrast(tint.compositeOver(top), base.foreground) >= 4.5f) shouldBe true
+            }
+        }
+    }
+
+    @Test
     fun `work details retain artwork color through the viewport with accessible shared materials`() {
         val bases = listOf(
             defaultSkinPalette(isLight = true),

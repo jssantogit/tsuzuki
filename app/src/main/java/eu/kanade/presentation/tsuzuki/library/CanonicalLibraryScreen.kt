@@ -2,7 +2,6 @@ package eu.kanade.presentation.tsuzuki.library
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,28 +9,24 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +47,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -374,57 +368,27 @@ private fun CanonicalLibraryStatusFilters(
     onStatusFilterChange: (LibraryStatus?) -> Unit,
     searchMode: Boolean,
 ) {
-    val colors = defaultSkinColors()
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(
-                    start = DefaultSkinSpacing.PageHorizontal,
-                    end = 32.dp,
-                    top = if (searchMode) DefaultSkinSpacing.Row else 0.dp,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            val statuses = listOf<LibraryStatus?>(null) + LibraryStatus.entries
-            statuses.forEach { status ->
-                val selected = selectedStatus == status
-                Column(
-                    modifier = Modifier
-                        .width(IntrinsicSize.Min)
-                        .heightIn(min = 48.dp)
-                        .selectable(
-                            selected = selected,
-                            role = Role.Tab,
-                            onClick = { onStatusFilterChange(status) },
-                        ),
-                    verticalArrangement = Arrangement.Bottom,
-                ) {
-                    Text(
-                        text = status?.libraryLabel() ?: stringResource(MR.strings.all),
-                        modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                        style = if (searchMode) {
-                            MaterialTheme.typography.labelMedium
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        },
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (selected) colors.foreground else colors.secondary,
-                        maxLines = 1,
-                    )
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(
-                                if (selected) colors.foreground else androidx.compose.ui.graphics.Color.Transparent,
-                            ),
-                    )
-                }
-            }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup()
+            .padding(
+                start = DefaultSkinSpacing.PageHorizontal,
+                end = DefaultSkinSpacing.PageHorizontal,
+                top = if (searchMode) DefaultSkinSpacing.Row else 0.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val statuses = listOf<LibraryStatus?>(null) + LibraryStatus.entries
+        statuses.forEach { status ->
+            DefaultSkinChoiceChip(
+                text = status?.libraryLabel() ?: stringResource(MR.strings.all),
+                selected = selectedStatus == status,
+                onClick = { onStatusFilterChange(status) },
+            )
         }
-        HorizontalDivider(color = colors.outline.copy(alpha = 0.65f))
     }
 }
 

@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
@@ -1035,6 +1036,10 @@ private fun DetailsToolbar(
     var expanded by remember { mutableStateOf(false) }
     val backdrop = LocalProgressiveBackdrop.current
     val toolbarStrength = if (colors.isProgressive) background.alpha else 0f
+    val artworkPalette = LocalAmbientPalette.current
+    val toolbarTint = remember(colors, artworkPalette) {
+        AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette)
+    }
     val actionModifier = if (colors.isProgressive) {
         Modifier.clip(DefaultSkinShape.Action)
             .progressiveBackdrop(
@@ -1053,7 +1058,14 @@ private fun DetailsToolbar(
         Modifier.fillMaxWidth()
             .then(
                 if (colors.isProgressive) {
-                    Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.TOOLBAR, toolbarStrength)
+                    Modifier.progressiveBackdrop(
+                        colors,
+                        backdrop,
+                        ProgressiveBackdropRole.TOOLBAR,
+                        toolbarStrength,
+                        tintOverride = toolbarTint,
+                        fadeBottom = true,
+                    )
                 } else {
                     Modifier.background(background)
                 },

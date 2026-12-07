@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -114,7 +115,7 @@ fun TsuzukiRootNavigationScaffold(
             }
         } else {
             val navigationShape = if (overlay) {
-                DefaultSkinShape.Pill
+                CircleShape
             } else {
                 RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
             }
@@ -126,6 +127,7 @@ fun TsuzukiRootNavigationScaffold(
                                 .padding(horizontal = 16.dp)
                                 .padding(bottom = 8.dp)
                                 .testTag("progressive_navigation_surface")
+                                .clip(navigationShape)
                                 .background(progressiveNavigationDockTint(colors), navigationShape)
                         } else {
                             Modifier

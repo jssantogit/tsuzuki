@@ -84,6 +84,10 @@ internal object AmbientColorPolicy {
         )
     }
 
+    /** The scrolled header uses the same top color as the details viewport, never a neutral overlay. */
+    fun detailsToolbarTint(base: DefaultSkinColors, palette: AmbientPalette): Color =
+        (detailsCanvasStops(base, palette).firstOrNull() ?: base.canvas).copy(alpha = 0.88f)
+
     private fun detailTone(roles: DefaultSkinColors, accent: Color, fraction: Float): Color {
         if (fraction <= 0f || accent.alpha <= 0f) return roles.canvas
         var lower = 0f

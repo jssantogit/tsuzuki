@@ -119,12 +119,25 @@ internal fun Modifier.progressiveBackdrop(
     strength: Float = 1f,
     tintOverride: Color? = null,
     paintStrength: Float = strength,
+    fadeBottom: Boolean = false,
 ): Modifier {
     if (!colors.isProgressive || strength <= 0f) return this
     val tint = tintOverride ?: progressiveBackdropTint(colors, role)
     val intensity = strength.coerceIn(0f, 1f)
     val paintIntensity = paintStrength.coerceIn(0f, 1f)
     val navigationFadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
+    val paint = tint.copy(alpha = tint.alpha * paintIntensity)
+    val paintModifier = if (fadeBottom) {
+        Modifier.background(
+            Brush.verticalGradient(
+                0f to paint,
+                0.65f to paint,
+                1f to paint.copy(alpha = 0f),
+            ),
+        )
+    } else {
+        Modifier.background(paint)
+    }
     if (state == null || Build.VERSION.SDK_INT < 31) {
         // Navigation always paints its independent scrim in the root, including without Haze.
         return if (role ==
@@ -132,13 +145,14 @@ internal fun Modifier.progressiveBackdrop(
         ) {
             this
         } else {
-            background(tint.copy(alpha = tint.alpha * paintIntensity))
+            then(paintModifier)
         }
     }
     val intensityState = rememberUpdatedState(intensity)
-    val style = remember(colors.canvas, role, navigationFadeEnd) {
+    val hazeBackground = if (fadeBottom) tint.copy(alpha = 1f) else colors.canvas
+    val style = remember(hazeBackground, role, navigationFadeEnd, fadeBottom) {
         HazeBlurStyle {
-            backgroundColor(colors.canvas)
+            backgroundColor(hazeBackground)
             noiseFactor(0f)
             alpha(intensityState.value)
             blurRadius(
@@ -160,6 +174,8 @@ internal fun Modifier.progressiveBackdrop(
                         endIntensity = 1f,
                     ),
                 )
+            } else if (fadeBottom) {
+                progressive(HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f))
             }
         }
     }
@@ -171,7 +187,7 @@ internal fun Modifier.progressiveBackdrop(
         if (role == ProgressiveBackdropRole.NAVIGATION) {
             Modifier
         } else {
-            Modifier.background(tint.copy(alpha = tint.alpha * paintIntensity))
+            paintModifier
         },
     )
 }

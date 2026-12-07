@@ -704,9 +704,12 @@ class DefaultSkinVisualContractTest {
         statusRail shouldContain "listOf<LibraryStatus?>(null) + LibraryStatus.entries"
         statusRail shouldContain ".horizontalScroll(rememberScrollState())"
         statusRail shouldContain "top = if (searchMode) DefaultSkinSpacing.Row else 0.dp"
-        statusRail shouldContain "style = if (searchMode) {"
-        statusRail shouldContain "selected = selected"
-        statusRail shouldContain "role = Role.Tab"
+        statusRail shouldContain "DefaultSkinChoiceChip("
+        statusRail shouldContain "selected = selectedStatus == status"
+        statusRail shouldContain "onClick = { onStatusFilterChange(status) }"
+        statusRail shouldContain ".selectableGroup()"
+        statusRail shouldNotContain "Role.Tab"
+        statusRail shouldNotContain "HorizontalDivider("
     }
 
     @Test
@@ -2201,7 +2204,8 @@ class DefaultSkinVisualContractTest {
         root shouldContain "color = colors.surface"
         root shouldNotContain "BorderStroke("
         root shouldNotContain "border ="
-        root shouldNotContain "Modifier.clip(navigationShape)"
+        root shouldContain "CircleShape"
+        root shouldContain ".clip(navigationShape)"
         val backdrop = readFirst(
             Path.of("src/main/java/eu/kanade/presentation/theme/ambient/ProgressiveBackdrop.kt"),
             Path.of("app/src/main/java/eu/kanade/presentation/theme/ambient/ProgressiveBackdrop.kt"),
@@ -2211,7 +2215,9 @@ class DefaultSkinVisualContractTest {
         backdrop shouldContain "internal val ProgressiveNavigationFadeHeight = 40.dp"
         backdrop shouldContain "navigationScrimFraction(position)"
         backdrop shouldContain "colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))"
-        backdrop shouldContain "Modifier.background(tint.copy(alpha = tint.alpha * paintIntensity))"
+        backdrop shouldContain "val paint = tint.copy(alpha = tint.alpha * paintIntensity)"
+        backdrop shouldContain "fadeBottom: Boolean = false"
+        backdrop shouldContain "HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)"
         backdrop shouldContain "paintStrength: Float = strength"
         root shouldContain ".progressiveNavigationScrim(colors)"
         root shouldContain ".background(progressiveNavigationDockTint(colors), navigationShape)"
@@ -2233,6 +2239,9 @@ class DefaultSkinVisualContractTest {
         details shouldContain "isolated = true, onlyArtworkKey = artworkKey"
         details shouldContain "tintOverride = progressiveHeroActionTint(colors, LocalAmbientPalette.current)"
         details shouldContain "paintStrength = 1f"
+        details shouldContain "AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette)"
+        details shouldContain "tintOverride = toolbarTint"
+        details shouldContain "fadeBottom = true"
         readSource("library/CanonicalLibraryScreen.kt") shouldContain "filled = colors.isProgressive"
         readSource("collections/CollectionBrowseScreens.kt") shouldContain "filled = colors.isProgressive"
         val modal = readSource("components/DefaultSkinDialog.kt")
