@@ -84,7 +84,8 @@ internal fun progressiveMenuMaterialTint(
     for (weight in listOf(1f, 0.75f, 0.5f, 0.25f, 0.125f, 0f)) {
         val tone = base.copy(alpha = weight).compositeOver(colors.canvas)
         for (step in 0..10) {
-            val alpha = (minimumAlpha + step * 0.025f).coerceAtMost(0.94f)
+            // Compose packs sRGB alpha into eight bits; 0.94 rounds up to 240/255.
+            val alpha = (minimumAlpha + step * 0.025f).coerceAtMost(239f / 255f)
             val tint = tone.copy(alpha = alpha)
             val readable = listOf(Color.Black, Color.White).all { source ->
                 val background = tint.compositeOver(source)

@@ -295,6 +295,7 @@ class AmbientAppearanceTest {
             (first.copy(alpha = 1f) != second.copy(alpha = 1f)) shouldBe true
             for (tint in listOf(first, second)) {
                 (tint.alpha <= 0.94f) shouldBe true
+                (tint.alpha <= 239f / 255f) shouldBe true
                 for (source in listOf(Color.Black, Color.White)) {
                     val painted = tint.compositeOver(source)
                     val control = colors.surfaceMuted.compositeOver(painted)
