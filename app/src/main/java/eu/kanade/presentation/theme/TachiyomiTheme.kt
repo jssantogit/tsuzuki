@@ -13,7 +13,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
+import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.colorscheme.TachiyomiColorScheme
+import eu.kanade.presentation.tsuzuki.components.defaultSkinPalette
 import mihon.app.di.appGraph
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -63,11 +66,15 @@ private fun BaseTachiyomiTheme(
         LocalVisualAmoled provides isAmoled,
     ) {
         MaterialExpressiveTheme(
-            colorScheme = remember(isDark, isAmoled) {
-                getThemeColorScheme(
-                    isDark = isDark,
-                    isAmoled = isAmoled,
-                )
+            colorScheme = remember(isDark, isAmoled, preset) {
+                val scheme = getThemeColorScheme(isDark = isDark, isAmoled = isAmoled)
+                if (preset == AppTheme.PROGRESSIVE_BLUR) {
+                    val base = defaultSkinPalette(!isDark, preset, scheme, isAmoled)
+                    val roles = AmbientColorPolicy.applyTo(base, AmbientPalette(), light = !isDark)
+                    AmbientColorPolicy.applyToMaterial(scheme, roles)
+                } else {
+                    scheme
+                }
             },
             content = content,
         )

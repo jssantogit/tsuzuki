@@ -200,7 +200,7 @@ internal fun DefaultSkinFeedbackHost(
             snackbarData = data,
             modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
             shape = DefaultSkinShape.Card,
-            containerColor = colors.surfaceMuted,
+            containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surfaceMuted,
             contentColor = colors.foreground,
             actionColor = colors.foreground,
             actionContentColor = colors.foreground,

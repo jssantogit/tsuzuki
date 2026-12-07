@@ -27,7 +27,7 @@ internal fun DefaultSkinDialog(
         title = { DefaultSkinSheetHeader(title, actions = titleActions) },
         text = text,
         shape = DefaultSkinShape.Card,
-        containerColor = colors.surface,
+        containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surface,
         titleContentColor = colors.foreground,
         textContentColor = if (bodyForeground) colors.foreground else colors.secondary,
         tonalElevation = 0.dp,

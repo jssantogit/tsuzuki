@@ -206,7 +206,7 @@ internal fun DefaultSkinContextualChoice(
                     .fillMaxWidth()
                     .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                     .clip(DefaultSkinShape.Control)
-                    .background(colors.canvas),
+                    .background(colors.canvasContainer),
                 content = selectedContent,
             )
         }

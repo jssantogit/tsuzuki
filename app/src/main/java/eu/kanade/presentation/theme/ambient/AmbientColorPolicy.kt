@@ -62,6 +62,7 @@ internal object AmbientColorPolicy {
             background = roles.canvas,
             surface = roles.canvas,
             surfaceBright = elevated,
+            surfaceDim = roles.canvas,
             surfaceVariant = surface,
             surfaceContainerLowest = roles.canvas,
             surfaceContainerLow = surface,

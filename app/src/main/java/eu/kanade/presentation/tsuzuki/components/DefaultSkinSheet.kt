@@ -47,7 +47,7 @@ internal fun DefaultSkinSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         shape = DefaultSkinShape.Sheet,
-        containerColor = colors.surface,
+        containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surface,
         contentColor = colors.foreground,
         scrimColor = Color.Black.copy(alpha = 0.48f),
         tonalElevation = 0.dp,

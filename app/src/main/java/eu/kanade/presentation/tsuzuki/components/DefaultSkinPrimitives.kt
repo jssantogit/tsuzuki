@@ -181,12 +181,10 @@ internal fun Modifier.defaultSkinCanvas(colors: DefaultSkinColors): Modifier =
                 radius = (size.height * 0.55f).coerceAtLeast(1f),
             )
             val fade = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0f to Color.Transparent,
-                    0.58f to Color.Transparent,
-                    0.94f to colors.canvas,
-                    1f to colors.canvas,
-                ),
+                0f to Color.Transparent,
+                0.58f to Color.Transparent,
+                0.94f to colors.canvas,
+                1f to colors.canvas,
             )
             onDrawBehind {
                 drawRect(colors.canvas)
