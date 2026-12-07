@@ -4,14 +4,14 @@ import android.os.Build
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
-import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
+import eu.kanade.presentation.theme.ambient.progressiveMenuMaterialTint
 
 /** Shared modal surface; callers own validation, actions and dismissal policy. */
 @Composable
@@ -27,12 +27,25 @@ internal fun DefaultSkinDialog(
 ) {
     val colors = defaultSkinColors()
     val backdrop = LocalProgressiveBackdrop.current
+    val palette = LocalAmbientPalette.current
     val useBlur = colors.isProgressive && backdrop != null && Build.VERSION.SDK_INT >= 31
+    val material = remember(colors, palette) {
+        if (colors.isProgressive) {
+            progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MODAL, palette)
+        } else {
+            colors.surface
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
         modifier = if (useBlur) {
-            modifier.clip(DefaultSkinShape.Card).progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)
+            modifier.defaultSkinFloatingMaterial(
+                colors,
+                DefaultSkinShape.Card,
+                ProgressiveBackdropRole.MODAL,
+                tintOverride = material,
+            )
         } else {
             modifier
         },
@@ -42,10 +55,8 @@ internal fun DefaultSkinDialog(
         shape = DefaultSkinShape.Card,
         containerColor = if (useBlur) {
             Color.Transparent
-        } else if (colors.isProgressive) {
-            progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)
         } else {
-            colors.surface
+            material
         },
         titleContentColor = colors.foreground,
         textContentColor = if (bodyForeground) colors.foreground else colors.secondary,

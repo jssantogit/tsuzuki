@@ -131,15 +131,18 @@ class DefaultSkinF6HContractTest {
         sheet shouldContain "DefaultSkinSheetHeader("
         val shared = source("presentation/tsuzuki/components/DefaultSkinSheet.kt")
         shared shouldContain "shape = DefaultSkinShape.Sheet"
-        shared shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
+        shared shouldContain "progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MODAL, palette)"
         shared shouldContain "containerColor = if (useBlur)"
         shared shouldContain "val backdrop = LocalProgressiveBackdrop.current"
         val placedContent = shared.substringAfter("dragHandle = if (useBlur) null else handle,")
-        placedContent shouldContain ".clip(DefaultSkinShape.Sheet)"
-        placedContent shouldContain ".progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)"
+        placedContent shouldContain ".defaultSkinFloatingMaterial("
+        placedContent shouldContain "DefaultSkinShape.Sheet,"
+        placedContent shouldContain "ProgressiveBackdropRole.MODAL,"
+        placedContent shouldContain "tintOverride = material"
         placedContent shouldContain ".windowInsetsPadding(BottomSheetDefaults.modalWindowInsets)"
         placedContent shouldContain "content()"
-        shared.substringBefore("dragHandle = if (useBlur) null else handle,") shouldNotContain ".progressiveBackdrop("
+        shared.substringBefore("dragHandle = if (useBlur) null else handle,") shouldNotContain
+            ".defaultSkinFloatingMaterial("
         shared shouldContain "scrimColor = Color.Black.copy(alpha = 0.48f)"
         shared shouldContain "tonalElevation = 0.dp"
         shared shouldContain "dragHandle = if (useBlur) null else handle"

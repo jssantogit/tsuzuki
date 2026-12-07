@@ -216,7 +216,7 @@ class DefaultSkinPreferenceControlsContractTest {
         group shouldContain "outlineAlpha = null"
         group shouldContain "Column(content = content)"
         surface shouldContain "selected: Boolean = false"
-        surface shouldContain "overlay && colors.isProgressive -> colors.surfaceOverlay"
+        surface shouldContain "overlay && colors.isProgressive -> Color.Transparent"
         surface shouldContain "selected -> colors.surfaceMuted"
         surface shouldContain "else -> colors.surface"
         surface shouldContain "contentColor = colors.foreground"

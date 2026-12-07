@@ -56,9 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
 import kotlin.math.roundToInt
 
@@ -219,7 +217,6 @@ internal fun <T : Any> HeldContextMenu(
     } else {
         colors.surfaceOverlay.copy(alpha = 1f)
     }
-    val backdrop = LocalProgressiveBackdrop.current
     val hairline = if (plate.luminance() < 0.5f) {
         Color.White.copy(alpha = 0.10f)
     } else {
@@ -358,7 +355,7 @@ internal fun <T : Any> HeldContextMenu(
                     .clip(menuShape)
                     .then(
                         if (colors.isProgressive) {
-                            Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MENU)
+                            Modifier.defaultSkinFloatingMaterial(colors, menuShape, ProgressiveBackdropRole.MENU)
                         } else {
                             Modifier.background(plate)
                         },

@@ -190,7 +190,7 @@ class SettingsDefaultSkinInformationArchitectureTest {
 
         presentation shouldContain ".defaultSkinCanvas(colors)"
         presentation shouldContain ".windowInsetsPadding(WindowInsets.systemBars)"
-        cardSurface shouldContain "overlay && colors.isProgressive -> colors.surfaceOverlay"
+        cardSurface shouldContain "overlay && colors.isProgressive -> Color.Transparent"
         cardSurface shouldContain "selected -> colors.surfaceMuted"
         cardSurface shouldContain "else -> colors.surface"
         cardSurface shouldContain "shape = DefaultSkinShape.Card"

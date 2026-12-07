@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1058,19 +1057,6 @@ private fun DetailsToolbar(
         .copy(alpha = 0.88f)
     val actionPalette = if (colors.isAmoledDark && atmosphereFraction >= 1f) AmbientPalette() else artworkPalette
     val actionTint = remember(colors, actionPalette) { progressiveHeroActionTint(colors, actionPalette) }
-    val actionModifier = if (colors.isProgressive) {
-        Modifier.clip(DefaultSkinShape.Action)
-            .progressiveBackdrop(
-                colors,
-                backdrop,
-                ProgressiveBackdropRole.ACTION,
-                strength = (1f - toolbarStrength).coerceAtLeast(0.42f),
-                tintOverride = actionTint,
-                paintStrength = 1f,
-            )
-    } else {
-        Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
-    }
     Box(Modifier.fillMaxWidth()) {
         if (colors.isProgressive && toolbarStrength > 0f) {
             Box(
@@ -1093,18 +1079,24 @@ private fun DetailsToolbar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
+            DefaultSkinToolbarAction(
                 onClick = onBack,
-                modifier = actionModifier,
+                compact = false,
+                floating = true,
+                floatingTint = actionTint,
+                blurStrength = (1f - toolbarStrength).coerceAtLeast(0.42f),
+                legacyBackground = colors.surface.copy(alpha = 0.94f),
             ) {
                 Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
             }
             Box {
-                IconButton(
-                    onClick = {
-                        expanded = true
-                    },
-                    modifier = actionModifier,
+                DefaultSkinToolbarAction(
+                    onClick = { expanded = true },
+                    compact = false,
+                    floating = true,
+                    floatingTint = actionTint,
+                    blurStrength = (1f - toolbarStrength).coerceAtLeast(0.42f),
+                    legacyBackground = colors.surface.copy(alpha = 0.94f),
                 ) {
                     Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
                 }

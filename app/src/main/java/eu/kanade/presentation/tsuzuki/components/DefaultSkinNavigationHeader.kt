@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveHeroActionTint
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import tachiyomi.i18n.MR
@@ -48,6 +52,10 @@ internal fun DefaultSkinToolbarAction(
     filled: Boolean = true,
     emphasized: Boolean = false,
     compact: Boolean = true,
+    floating: Boolean = false,
+    floatingTint: Color? = null,
+    blurStrength: Float = 1f,
+    legacyBackground: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
@@ -55,17 +63,35 @@ internal fun DefaultSkinToolbarAction(
         targetValue = when {
             !filled -> Color.Transparent
             emphasized && enabled -> colors.accent
-            colors.isProgressive -> colors.surface
-            else -> colors.surfaceMuted
+            colors.isProgressive -> colors.surfaceMuted
+            else -> legacyBackground ?: colors.surfaceMuted
         },
         label = "toolbarActionBackground",
     )
+    val palette = LocalAmbientPalette.current
+    val useFloatingMaterial = colors.isProgressive && floating && filled && !emphasized
+    val tint = if (useFloatingMaterial) {
+        floatingTint ?: remember(colors, palette) { progressiveHeroActionTint(colors, palette) }
+    } else {
+        null
+    }
     IconButton(
         onClick = onClick,
-        modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action)
-            .drawBehind {
-                drawCircle(color = background, radius = (if (compact) 20.dp else 24.dp).toPx())
+        modifier = modifier.size(48.dp).clip(DefaultSkinShape.Action).then(
+            if (useFloatingMaterial) {
+                Modifier.defaultSkinFloatingMaterial(
+                    colors,
+                    DefaultSkinShape.Action,
+                    ProgressiveBackdropRole.ACTION,
+                    tintOverride = tint,
+                    blurStrength = blurStrength,
+                )
+            } else {
+                Modifier.drawBehind {
+                    drawCircle(color = background, radius = (if (compact) 20.dp else 24.dp).toPx())
+                }
             },
+        ),
         enabled = enabled,
         content = content,
     )

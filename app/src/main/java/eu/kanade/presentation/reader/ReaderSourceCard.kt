@@ -345,7 +345,7 @@ fun ColumnScope.ReaderBindingCard(
                             ListItem(
                                 colors = ListItemDefaults.colors(
                                     containerColor = if (colors.isProgressive) {
-                                        colors.surfaceOverlay
+                                        colors.surface
                                     } else {
                                         colors.surface
                                     },
@@ -381,7 +381,7 @@ fun ColumnScope.ReaderBindingCard(
                             ListItem(
                                 colors = ListItemDefaults.colors(
                                     containerColor = if (colors.isProgressive) {
-                                        colors.surfaceOverlay
+                                        colors.surface
                                     } else {
                                         colors.surface
                                     },

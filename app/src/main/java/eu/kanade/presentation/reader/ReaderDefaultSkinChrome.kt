@@ -3,6 +3,7 @@ package eu.kanade.presentation.reader
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +54,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinFloatingMaterial
 import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.tachiyomi.ui.reader.ReaderSessionTool
 import eu.kanade.tachiyomi.ui.reader.readerPageProgress
@@ -94,8 +96,9 @@ fun ReaderDefaultSkinChrome(
     if (!visible) return
 
     val colors = defaultSkinColors()
-    // Reader pages are arbitrary artwork, not the controlled atmospheric backdrop.
-    val surface = if (colors.isProgressive) colors.surfaceOverlay else colors.surface
+    // Native reader pages are not a Compose capture source. The shared floating
+    // material uses a contrast-safe translucent fallback without blurring the page.
+    val surface = if (colors.isProgressive) Color.Transparent else colors.surface
     val outline = colors.outline
     val pageProgress = readerPageProgress(currentPage, totalPages)
     val pillShape = DefaultSkinShape.Pill
@@ -119,14 +122,15 @@ fun ReaderDefaultSkinChrome(
                 onClick = onBack,
             )
             Surface(
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .defaultSkinFloatingMaterial(colors, pillShape),
                 onClick = onTitle,
                 shape = pillShape,
                 color = surface,
                 contentColor = colors.foreground,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
-                border = BorderStroke(1.dp, outline),
+                border = if (colors.isProgressive) null else BorderStroke(1.dp, outline),
             ) {
                 Row(
                     modifier = Modifier
@@ -173,7 +177,8 @@ fun ReaderDefaultSkinChrome(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .defaultSkinFloatingMaterial(colors, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
             color = surface,
             contentColor = colors.foreground,
@@ -364,27 +369,24 @@ private fun ChromeIconButton(
     onClick: () -> Unit,
 ) {
     val colors = defaultSkinColors()
-    Surface(
-        shape = DefaultSkinShape.Action,
-        color = when {
-            selected -> colors.accent
-            colors.isProgressive -> colors.surfaceOverlay
-            else -> colors.surfaceMuted
+    DefaultSkinToolbarAction(
+        onClick = onClick,
+        modifier = Modifier.then(
+            if (colors.isProgressive) Modifier else Modifier.border(1.dp, colors.outline, DefaultSkinShape.Action),
+        ).semantics {
+            contentDescription = label
+            this.selected = selected
         },
-        contentColor = if (selected) colors.onAccent else colors.foreground,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.outline),
+        emphasized = selected,
+        compact = false,
+        floating = true,
     ) {
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier.size(48.dp).semantics {
-                contentDescription = label
-                this.selected = selected
-            },
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-        }
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = if (selected) colors.onAccent else colors.foreground,
+        )
     }
 }
 

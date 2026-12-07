@@ -42,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -64,9 +63,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
-import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveMenuMaterialTint
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -140,7 +137,6 @@ internal fun DefaultSkinContextMenu(
     }
     val colors = defaultSkinColors()
     val dark = colors.canvas.luminance() < 0.5f
-    val backdrop = LocalProgressiveBackdrop.current
     val palette = LocalAmbientPalette.current
     val menuTint = remember(colors, palette, backdropCanvas) {
         if (colors.isProgressive) {
@@ -222,9 +218,9 @@ internal fun DefaultSkinContextMenu(
                         )
                         .then(
                             if (colors.isProgressive) {
-                                Modifier.clip(shape).progressiveBackdrop(
+                                Modifier.defaultSkinFloatingMaterial(
                                     colors,
-                                    backdrop,
+                                    shape,
                                     ProgressiveBackdropRole.MENU,
                                     tintOverride = menuTint,
                                 )

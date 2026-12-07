@@ -30,10 +30,10 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
@@ -43,10 +43,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
-import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
+import eu.kanade.presentation.theme.ambient.progressiveMenuMaterialTint
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
@@ -61,7 +61,15 @@ internal fun DefaultSkinSheet(
 ) {
     val colors = defaultSkinColors()
     val backdrop = LocalProgressiveBackdrop.current
+    val palette = LocalAmbientPalette.current
     val useBlur = colors.isProgressive && backdrop != null && Build.VERSION.SDK_INT >= 31
+    val material = remember(colors, palette) {
+        if (colors.isProgressive) {
+            progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MODAL, palette)
+        } else {
+            colors.surface
+        }
+    }
     val scope = rememberCoroutineScope()
     val handle: @Composable () -> Unit = {
         Box(
@@ -85,10 +93,8 @@ internal fun DefaultSkinSheet(
         shape = DefaultSkinShape.Sheet,
         containerColor = if (useBlur) {
             Color.Transparent
-        } else if (colors.isProgressive) {
-            progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)
         } else {
-            colors.surface
+            material
         },
         contentColor = colors.foreground,
         scrimColor = Color.Black.copy(alpha = 0.48f),
@@ -101,8 +107,12 @@ internal fun DefaultSkinSheet(
         if (useBlur) {
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .clip(DefaultSkinShape.Sheet)
-                    .progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)
+                    .defaultSkinFloatingMaterial(
+                        colors,
+                        DefaultSkinShape.Sheet,
+                        ProgressiveBackdropRole.MODAL,
+                        tintOverride = material,
+                    )
                     .windowInsetsPadding(BottomSheetDefaults.modalWindowInsets),
             ) {
                 Box(

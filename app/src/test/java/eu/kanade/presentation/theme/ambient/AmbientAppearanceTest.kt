@@ -295,13 +295,38 @@ class AmbientAppearanceTest {
             (first.copy(alpha = 1f) != second.copy(alpha = 1f)) shouldBe true
             for (tint in listOf(first, second)) {
                 (tint.alpha <= 0.94f) shouldBe true
-                (tint.alpha <= 239f / 255f) shouldBe true
+                (tint.alpha <= 229f / 255f) shouldBe true
                 for (source in listOf(Color.Black, Color.White)) {
                     val painted = tint.compositeOver(source)
                     val control = colors.surfaceMuted.compositeOver(painted)
                     for (background in listOf(painted, control)) {
                         (AmbientColorPolicy.contrast(background, colors.foreground) >= 4.5f) shouldBe true
                         (AmbientColorPolicy.contrast(background, colors.secondary) >= 4.5f) shouldBe true
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `floating menu paint protects nested controls across theme modes`() {
+        val bases = listOf(
+            defaultSkinPalette(isLight = true),
+            defaultSkinPalette(isLight = false),
+            defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true),
+        )
+        for (base in bases) {
+            val roles = AmbientColorPolicy.applyTo(base, AmbientPalette(), base.canvas.luminance() > 0.5f)
+            for (role in listOf(ProgressiveBackdropRole.MENU, ProgressiveBackdropRole.MODAL)) {
+                for (context in listOf(Color.Black, Color.White, Color.Red, Color.Blue)) {
+                    val tint = progressiveMenuMaterialTint(roles, role, AmbientPalette(), context)
+                    for (source in listOf(Color.Black, Color.White)) {
+                        val background = tint.compositeOver(source)
+                        val nested = roles.surfaceMuted.compositeOver(background)
+                        for (painted in listOf(background, nested)) {
+                            (AmbientColorPolicy.contrast(painted, roles.foreground) >= 4.5f) shouldBe true
+                            (AmbientColorPolicy.contrast(painted, roles.secondary) >= 4.5f) shouldBe true
+                        }
                     }
                 }
             }

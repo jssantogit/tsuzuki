@@ -1730,10 +1730,11 @@ class DefaultSkinVisualContractTest {
         title shouldNotContain "typography.displaySmall"
         card shouldContain "outlineAlpha = if (selected) 1f else null"
         surface shouldContain "outlineAlpha: Float? = if (selected) 1f else null"
-        surface shouldContain "overlay && colors.isProgressive -> colors.surfaceOverlay"
+        surface shouldContain "overlay && colors.isProgressive -> Color.Transparent"
+        surface shouldContain "modifier.defaultSkinFloatingMaterial(colors, shape, ProgressiveBackdropRole.MODAL)"
         surface shouldContain "selected -> colors.surfaceMuted"
         surface shouldContain "else -> colors.surface"
-        surface shouldContain "border = outlineAlpha?.let"
+        surface shouldContain "border = outlineAlpha?.takeUnless { overlay && colors.isProgressive }"
         val field = sourceBlockStartingAt(primitives, "fun DefaultSkinFormField(")
         field shouldContain "if (focused || error != null) 2.dp else 1.dp"
         field shouldContain "error != null -> errorColor"
@@ -1793,6 +1794,22 @@ class DefaultSkinVisualContractTest {
         tabs shouldContain "index !in disabledIndices"
         tabs shouldContain "index == selectedIndex && index !in disabledIndices"
         tabs shouldContain "onClick = { onSelect(index) }"
+        tabs shouldContain "colors.isProgressive -> colors.surfaceElevated"
+        controls shouldContain "if (colors.isProgressive) colors.surface else colors.canvasContainer"
+    }
+
+    @Test
+    fun `reader and floating actions share the same progressive material without changing page rendering`() {
+        val reader = readSource("../reader/ReaderDefaultSkinChrome.kt")
+        val surfaces = readSource("components/DefaultSkinSurfaces.kt")
+        val chrome = readSource("components/DefaultSkinNavigationHeader.kt")
+        reader shouldContain ".defaultSkinFloatingMaterial(colors, pillShape)"
+        reader shouldContain "floating = true"
+        reader shouldNotContain "colors.surfaceOverlay"
+        chrome shouldContain "val useFloatingMaterial = colors.isProgressive && floating && filled && !emphasized"
+        surfaces shouldContain "LocalProgressiveBackdrop.current"
+        surfaces shouldContain "paintStrength = 1f"
+        surfaces shouldContain "Modifier.clip(DefaultSkinShape.Control).background(colors.surface).padding(12.dp)"
     }
 
     @Test
@@ -1818,7 +1835,7 @@ class DefaultSkinVisualContractTest {
         menu shouldContain "color = if (colors.isProgressive) Color.Transparent else colors.surfaceOverlay.copy"
         menu shouldContain "ProgressiveBackdropRole.MENU"
         heldMenu shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)"
-        heldMenu shouldContain "Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MENU)"
+        heldMenu shouldContain "Modifier.defaultSkinFloatingMaterial(colors, menuShape, ProgressiveBackdropRole.MENU)"
         heldMenu shouldContain "colors.surfaceOverlay.copy(alpha = 1f)"
         menu shouldContain "border = if (colors.isAmoledDark && !colors.isProgressive)"
         menu shouldContain "colors.isProgressive -> 8.dp"
@@ -2240,11 +2257,12 @@ class DefaultSkinVisualContractTest {
         details shouldContain
             ".then(if (colors.isProgressive) Modifier.progressiveDetailsCanvas(colors) else Modifier)"
         details shouldContain "isolated = true, onlyArtworkKey = artworkKey"
-        details shouldContain "tintOverride = actionTint"
+        details shouldContain "floatingTint = actionTint"
+        readSource("components/DefaultSkinNavigationHeader.kt") shouldContain "Modifier.defaultSkinFloatingMaterial("
         details shouldContain ".fadeChromeEdge()"
         details shouldContain "AmbientColorPolicy.detailsAtmosphereFraction("
         readSource("detail/CanonicalDetailsHero.kt") shouldContain "heroAnchored = true"
-        details shouldContain "paintStrength = 1f"
+        readSource("components/DefaultSkinSurfaces.kt") shouldContain "paintStrength = 1f"
         details shouldContain "val atmosphereStops = remember(colors, artworkPalette)"
         details shouldContain "AmbientColorPolicy.detailsCanvasStops(colors, artworkPalette)"
         details shouldContain
@@ -2254,9 +2272,11 @@ class DefaultSkinVisualContractTest {
         readSource("library/CanonicalLibraryScreen.kt") shouldContain "filled = colors.isProgressive"
         readSource("collections/CollectionBrowseScreens.kt") shouldContain "filled = colors.isProgressive"
         val modal = readSource("components/DefaultSkinDialog.kt")
-        modal shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
+        modal shouldContain "progressiveMenuMaterialTint(colors, ProgressiveBackdropRole.MODAL, palette)"
         modal shouldContain "val backdrop = LocalProgressiveBackdrop.current"
-        modal shouldContain ".progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)"
+        modal shouldContain ".defaultSkinFloatingMaterial("
+        modal shouldContain "DefaultSkinShape.Card,"
+        modal shouldContain "tintOverride = material"
         modal shouldContain "containerColor = if (useBlur)"
         val browse = readSource("collections/CollectionBrowseScreens.kt")
         browse shouldContain "modifier = if (colors.isProgressive) modifier.defaultSkinCanvas(colors) else modifier"

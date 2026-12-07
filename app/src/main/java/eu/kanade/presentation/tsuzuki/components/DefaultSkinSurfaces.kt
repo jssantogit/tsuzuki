@@ -23,7 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -32,11 +34,33 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
+
+/** Shared material for floating controls, including overlays with no Compose artwork source. */
+@Composable
+internal fun Modifier.defaultSkinFloatingMaterial(
+    colors: DefaultSkinColors,
+    shape: Shape,
+    role: ProgressiveBackdropRole = ProgressiveBackdropRole.MENU,
+    tintOverride: Color? = null,
+    blurStrength: Float = 1f,
+): Modifier {
+    if (!colors.isProgressive) return this
+    return clip(shape).progressiveBackdrop(
+        colors,
+        LocalProgressiveBackdrop.current,
+        role,
+        strength = blurStrength,
+        tintOverride = tintOverride,
+        paintStrength = 1f,
+    )
+}
 
 /** Shared card geometry with explicit outline and elevation variants. */
 @Composable
@@ -51,15 +75,20 @@ internal fun DefaultSkinCardSurface(
 ) {
     val colors = defaultSkinColors()
     Surface(
-        modifier = modifier,
+        modifier = if (overlay) {
+            modifier.defaultSkinFloatingMaterial(colors, shape, ProgressiveBackdropRole.MODAL)
+        } else {
+            modifier
+        },
         shape = shape,
         color = when {
-            overlay && colors.isProgressive -> colors.surfaceOverlay
+            overlay && colors.isProgressive -> Color.Transparent
             selected -> colors.surfaceMuted
             else -> colors.surface
         },
         contentColor = colors.foreground,
-        border = outlineAlpha?.let { BorderStroke(1.dp, colors.outline.copy(alpha = it)) },
+        border = outlineAlpha?.takeUnless { overlay && colors.isProgressive }
+            ?.let { BorderStroke(1.dp, colors.outline.copy(alpha = it)) },
         shadowElevation = shadowElevation,
         tonalElevation = 0.dp,
         content = content,
@@ -77,7 +106,13 @@ internal fun DefaultSkinExpandableSection(
 ) {
     val colors = defaultSkinColors()
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(
+            if (colors.isProgressive) {
+                Modifier.clip(DefaultSkinShape.Control).background(colors.surface).padding(12.dp)
+            } else {
+                Modifier
+            },
+        ),
         verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.ActionGap),
     ) {
         Row(

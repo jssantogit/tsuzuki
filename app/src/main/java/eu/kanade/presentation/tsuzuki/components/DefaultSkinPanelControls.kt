@@ -54,7 +54,7 @@ internal fun DefaultSkinPanelTabs(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 8.dp)
             .clip(DefaultSkinShape.Pill)
-            .background(colors.surfaceMuted)
+            .background(if (colors.isProgressive) colors.surface else colors.surfaceMuted)
             .then(if (refreshing) Modifier.defaultSkinLoadingPillBorder(colors.foreground) else Modifier)
             .selectableGroup()
             .padding(if (compact) 2.dp else 4.dp),
@@ -65,7 +65,11 @@ internal fun DefaultSkinPanelTabs(
             val tabEnabled = enabled && index !in disabledIndices
             val selected = index == selectedIndex && index !in disabledIndices
             val background by animateColorAsState(
-                targetValue = if (selected) colors.surface else Color.Transparent,
+                targetValue = when {
+                    !selected -> Color.Transparent
+                    colors.isProgressive -> colors.surfaceElevated
+                    else -> colors.surface
+                },
                 label = "panelTabBackground",
             )
             Box(
@@ -206,7 +210,7 @@ internal fun DefaultSkinContextualChoice(
                     .fillMaxWidth()
                     .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                     .clip(DefaultSkinShape.Control)
-                    .background(colors.canvasContainer),
+                    .background(if (colors.isProgressive) colors.surface else colors.canvasContainer),
                 content = selectedContent,
             )
         }
