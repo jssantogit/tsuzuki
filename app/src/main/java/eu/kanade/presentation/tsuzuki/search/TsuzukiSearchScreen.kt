@@ -50,8 +50,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
-import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
-import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
@@ -97,6 +95,12 @@ import tachiyomi.domain.tsuzuki.catalog.model.secondaryUnrelatedSearchResults
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.draw.clip
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 
 @Composable
 fun TsuzukiSearchScreen(
@@ -469,12 +473,25 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val colors = defaultSkinColors()
+    val backdrop = LocalProgressiveBackdrop.current
     val outline by animateColorAsState(
         targetValue = if (focused) colors.foreground.copy(alpha = 0.5f) else colors.outline,
         label = "searchFieldOutline",
     )
     Surface(
-        modifier = modifier.animateContentSize().heightIn(min = 48.dp),
+        modifier = modifier.animateContentSize().heightIn(min = 48.dp)
+            .then(
+                if (colors.isProgressive) {
+                    Modifier.clip(DefaultSkinShape.Field).progressiveBackdrop(
+                        colors,
+                        backdrop,
+                        ProgressiveBackdropRole.ACTION,
+                        strength = 0.42f,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         shape = DefaultSkinShape.Field,
         color = colors.surface,
         contentColor = colors.foreground,

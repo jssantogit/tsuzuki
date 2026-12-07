@@ -61,8 +61,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
-import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
-import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
@@ -103,6 +101,12 @@ import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import androidx.compose.ui.draw.clip
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 
 @Composable
 fun CanonicalLibraryScreen(
@@ -219,6 +223,7 @@ private fun CanonicalLibraryHeader(
     onShowFilters: () -> Unit,
 ) {
     val colors = defaultSkinColors()
+    val backdrop = LocalProgressiveBackdrop.current
     BackHandler(enabled = query != null) { onQueryChange(null) }
     if (query == null && navigateUp != null) {
         DefaultSkinSecondaryHeader(
@@ -287,7 +292,18 @@ private fun CanonicalLibraryHeader(
             val focusRequester = remember { FocusRequester() }
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
             Surface(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).then(
+                    if (colors.isProgressive) {
+                        Modifier.clip(DefaultSkinShape.Field).progressiveBackdrop(
+                            colors,
+                            backdrop,
+                            ProgressiveBackdropRole.ACTION,
+                            strength = 0.42f,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
                 shape = DefaultSkinShape.Field,
                 color = colors.surface,
                 contentColor = colors.foreground,
