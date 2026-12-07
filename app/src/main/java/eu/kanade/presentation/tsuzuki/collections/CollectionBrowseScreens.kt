@@ -623,20 +623,21 @@ private fun BrowseScaffold(
     val colors = defaultSkinColors()
     DefaultSkinHeldMenuHost {
         Scaffold(
-            modifier = modifier,
+            modifier = if (colors.isProgressive) modifier.defaultSkinCanvas(colors) else modifier,
             containerColor = colors.canvasContainer,
             contentColor = colors.foreground,
             topBar = {
                 DefaultSkinSecondaryHeader(
                     title = statusTitle,
                     onBack = navigateUp,
-                    modifier = Modifier.background(colors.canvasContainer)
+                    modifier = Modifier.background(if (colors.isProgressive) Color.Transparent else colors.canvasContainer)
                         .statusBarsPadding().padding(horizontal = 16.dp),
                     actions = actions,
                 )
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).defaultSkinCanvas(colors)) {
+            val canvas = if (colors.isProgressive) Modifier else Modifier.defaultSkinCanvas(colors)
+            Box(Modifier.fillMaxSize().padding(padding).then(canvas)) {
                 content(Modifier.fillMaxSize())
             }
         }

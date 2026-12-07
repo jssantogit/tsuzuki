@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -76,6 +77,7 @@ import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import kotlin.math.roundToInt
@@ -109,15 +111,7 @@ fun TsuzukiRootNavigationScaffold(
             }
         } else {
             Surface(
-                modifier = Modifier.onSizeChanged { navigationBarHeight = it.height }
-                    .then(
-                        if (overlay) {
-                            Modifier.clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                                .progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.NAVIGATION)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                modifier = Modifier.onSizeChanged { navigationBarHeight = it.height },
                 color = if (overlay) Color.Transparent else colors.surface,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                 shadowElevation = 0.dp,
@@ -205,7 +199,24 @@ fun TsuzukiRootNavigationScaffold(
                     exit = slideOutVertically { it },
                 ) {
                     CompositionLocalProvider(LocalProgressiveBackdrop provides backdrop) {
-                        navigation()
+                        val barHeight = with(LocalDensity.current) { navigationBarHeight.toDp() }
+                        val effectHeight = barHeight + ProgressiveNavigationFadeHeight
+                        Box(contentAlignment = Alignment.BottomCenter) {
+                            // Decorative only: this field extends above the hit targets without
+                            // reserving scroll space or intercepting touch input.
+                            if (barHeight > 0.dp) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(effectHeight)
+                                        .progressiveBackdrop(
+                                            colors,
+                                            backdrop,
+                                            ProgressiveBackdropRole.NAVIGATION,
+                                            fadeFraction = ProgressiveNavigationFadeHeight.value / effectHeight.value,
+                                        ),
+                                )
+                            }
+                            navigation()
+                        }
                     }
                 }
             }

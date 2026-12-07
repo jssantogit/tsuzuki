@@ -2195,7 +2195,10 @@ class DefaultSkinVisualContractTest {
         val root = readSource("components/TsuzukiRootNavigation.kt")
         root shouldContain "val overlay = colors.isProgressive && !rail"
         root shouldContain ".progressiveBackdropSource(colors, backdrop)"
-        root shouldContain ".progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.NAVIGATION)"
+        root shouldContain "ProgressiveBackdropRole.NAVIGATION"
+        root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
+        root shouldContain "fadeFraction = ProgressiveNavigationFadeHeight.value / effectHeight.value"
+        root shouldContain "val navigationInset = with(LocalDensity.current) { reserveNavigation.toDp() }"
         root shouldContain "visibleState = visibility"
         val held = readSource("components/DefaultSkinHeldMenuHost.kt")
         held shouldContain "active != null || menuPresent"

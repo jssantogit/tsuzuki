@@ -4,12 +4,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
 
 /** Shared modal surface; callers own validation, actions and dismissal policy. */
 @Composable
@@ -24,20 +21,19 @@ internal fun DefaultSkinDialog(
     bodyForeground: Boolean = false,
 ) {
     val colors = defaultSkinColors()
-    val backdrop = LocalProgressiveBackdrop.current
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
-        modifier = if (colors.isProgressive) {
-            modifier.clip(DefaultSkinShape.Card).progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MODAL)
-        } else {
-            modifier
-        },
+        modifier = modifier,
         dismissButton = dismissButton,
         title = { DefaultSkinSheetHeader(title, actions = titleActions) },
         text = text,
         shape = DefaultSkinShape.Card,
-        containerColor = if (colors.isProgressive) Color.Transparent else colors.surface,
+        containerColor = if (colors.isProgressive) {
+            progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)
+        } else {
+            colors.surface
+        },
         titleContentColor = colors.foreground,
         textContentColor = if (bodyForeground) colors.foreground else colors.secondary,
         tonalElevation = 0.dp,

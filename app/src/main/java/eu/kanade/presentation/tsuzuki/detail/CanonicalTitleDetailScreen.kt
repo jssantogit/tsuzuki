@@ -139,7 +139,13 @@ fun CanonicalTitleDetailScreen(
             Box(
                 modifier
                     .fillMaxSize()
-                    .defaultSkinCanvas(colors)
+                    .then(
+                        if (colors.isProgressive && state is CanonicalTitleScreenState.Loaded) {
+                            Modifier
+                        } else {
+                            Modifier.defaultSkinCanvas(colors)
+                        },
+                    )
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .navigationBarsPadding(),
             ) {
@@ -266,7 +272,8 @@ private fun LoadedDetails(
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.progressiveBackdropSource(colors, LocalProgressiveBackdrop.current),
+            modifier = Modifier.progressiveBackdropSource(colors, LocalProgressiveBackdrop.current)
+                .then(if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier),
             state = listState,
             contentPadding = if (mode == CanonicalDetailsLowerMode.FULL) {
                 PaddingValues(top = with(density) { toolbarOffset.toDp() }, bottom = 24.dp)
@@ -1026,7 +1033,7 @@ private fun DetailsToolbar(
     val actionModifier = if (colors.isProgressive) {
         Modifier.clip(DefaultSkinShape.Action)
             .progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.ACTION, strength = 1f - toolbarStrength)
-            .background(colors.surfaceMuted)
+            .background(colors.surfaceMuted.copy(alpha = colors.surfaceMuted.alpha * toolbarStrength))
     } else {
         Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
     }

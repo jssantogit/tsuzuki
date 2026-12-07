@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
@@ -24,6 +25,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 
 internal val LocalProgressiveBackdrop = staticCompositionLocalOf<HazeState?> { null }
 internal val LocalProgressiveNavigationInset = compositionLocalOf { 0.dp }
+internal val ProgressiveNavigationFadeHeight = 64.dp
 
 internal enum class ProgressiveBackdropRole {
     NAVIGATION,
@@ -57,13 +59,22 @@ internal fun Modifier.progressiveBackdrop(
     state: HazeState?,
     role: ProgressiveBackdropRole,
     strength: Float = 1f,
+    fadeFraction: Float = 0f,
 ): Modifier {
     if (!colors.isProgressive || strength <= 0f) return this
     val tint = progressiveBackdropTint(colors, role)
     val intensity = strength.coerceIn(0f, 1f)
-    if (state == null || Build.VERSION.SDK_INT < 31) return background(tint.copy(alpha = tint.alpha * intensity))
+    val fade = fadeFraction.coerceIn(0f, 0.99f)
+    if (state == null || Build.VERSION.SDK_INT < 31) {
+        val pigment = tint.copy(alpha = tint.alpha * intensity)
+        return if (fade > 0f) {
+            background(Brush.verticalGradient(0f to Color.Transparent, fade to pigment, 1f to pigment))
+        } else {
+            background(pigment)
+        }
+    }
     val intensityState = rememberUpdatedState(intensity)
-    val style = remember(colors.canvas, tint, role) {
+    val style = remember(colors.canvas, tint, role, fade) {
         HazeBlurStyle {
             backgroundColor(colors.canvas)
             noiseFactor(0f)
@@ -72,7 +83,17 @@ internal fun Modifier.progressiveBackdrop(
             colorEffects(listOf(HazeColorEffect.tint(tint)))
             fallbackColorEffect(HazeColorEffect.tint(tint))
             if (role == ProgressiveBackdropRole.NAVIGATION) {
-                progressive(HazeProgressive.verticalGradient(startIntensity = 0.35f, endIntensity = 1f))
+                progressive(HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f))
+                if (fade > 0f) {
+                    mask(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            fade * 0.5f to Color.Black.copy(alpha = 0.24f),
+                            fade to Color.Black,
+                            1f to Color.Black,
+                        ),
+                    )
+                }
             }
         }
     }
