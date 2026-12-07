@@ -2191,6 +2191,25 @@ class DefaultSkinVisualContractTest {
     }
 
     @Test
+    fun `progressive navigation overlays one source while list endings reserve its measured inset`() {
+        val root = readSource("components/TsuzukiRootNavigation.kt")
+        root shouldContain "val overlay = colors.isProgressive && !rail"
+        root shouldContain ".progressiveBackdropSource(colors, backdrop)"
+        root shouldContain ".progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.NAVIGATION)"
+        root shouldContain "visibleState = visibility"
+        root shouldContain "NavigationSuiteScaffoldLayout("
+        root shouldContain "LocalProgressiveNavigationInset provides navigationInset"
+        listOf(
+            "home/TsuzukiHomeScreen.kt",
+            "search/TsuzukiSearchScreen.kt",
+            "library/CanonicalLibraryScreen.kt",
+            "profile/TsuzukiProfileScreen.kt",
+        ).forEach { path ->
+            readSource(path) shouldContain "LocalProgressiveNavigationInset.current"
+        }
+    }
+
+    @Test
     fun `chapter group paints material once and legacy catalog keeps shared progressive material`() {
         val chapter = readSource("detail/CanonicalDetailsChapterComponents.kt")
         val catalog = readSource("catalog/CatalogItemCard.kt")

@@ -1025,7 +1025,11 @@ private fun DetailsToolbar(
         Modifier.fillMaxWidth()
             .then(
                 if (colors.isProgressive && background.alpha > 0.01f) {
-                    Modifier.progressiveBackdrop(colors, LocalProgressiveBackdrop.current, ProgressiveBackdropRole.TOOLBAR)
+                    Modifier.progressiveBackdrop(
+                        colors,
+                        LocalProgressiveBackdrop.current,
+                        ProgressiveBackdropRole.TOOLBAR,
+                    )
                 } else {
                     Modifier.background(background)
                 },

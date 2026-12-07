@@ -139,6 +139,31 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `backdrop materials stay translucent and protect content on arbitrary bright or dark artwork`() {
+        val schemes = listOf(
+            defaultSkinPalette(isLight = true),
+            defaultSkinPalette(isLight = false),
+            defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true),
+        )
+        val backgrounds = listOf(Color.Black, Color.White, Color.Red, Color.Blue, Color.Yellow)
+        for (colors in schemes) {
+            for (role in ProgressiveBackdropRole.entries) {
+                val pigment = progressiveBackdropTint(colors, role)
+                (pigment.alpha > 0f && pigment.alpha < 1f) shouldBe true
+                val warm = pigment.compositeOver(Color.Red)
+                val cool = pigment.compositeOver(Color.Blue)
+                (warm != cool) shouldBe true
+                for (background in backgrounds) {
+                    val painted = pigment.compositeOver(background)
+                    (AmbientColorPolicy.contrast(painted, colors.foreground) >= 4.5f) shouldBe true
+                    val minimumSecondary = if (role == ProgressiveBackdropRole.NAVIGATION) 3f else 4.5f
+                    (AmbientColorPolicy.contrast(painted, colors.secondary) >= minimumSecondary) shouldBe true
+                }
+            }
+        }
+    }
+
+    @Test
     fun `Material uses opaque references from the same neutral pigments`() {
         val base = defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true)
         val materialBase = DefaultAmoledPalette.applyTo(darkColorScheme())

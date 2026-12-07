@@ -27,6 +27,7 @@ REQUIRED_TESTS = {
     "appearanceRadiusPresetsRemainAccessibleOnNarrowViewport",
     "integrationRootIsNavigationOnlyWhileDetailOwnsTheEnablementSwitch",
     "canonicalDetailsHeroUsesSharedBoundsAndFlowsLongTitle",
+    "productionRootSharesAtmosphereBetweenContentAndNavigation",
 }
 REQUIRED_PNGS = {
     *(f"search-{name}.png" for name in ("two-thirds", "wide", "tall", "intrinsic-whitespace", "failed", "missing")),
@@ -43,6 +44,8 @@ REQUIRED_PNGS = {
     "palette-light.png",
     "palette-dark.png",
     "palette-amoled.png",
+    "progressive-root-composition.png",
+    "progressive-root-composition-scrolled.png",
 }
 REQUIRED_CAPTURE_STATES = {
     **{
@@ -108,6 +111,15 @@ REQUIRED_CAPTURE_STATES = {
     "palette-light.png": ("semantic-palette-roles", "light", "palette_canvas", "palette-light"),
     "palette-dark.png": ("semantic-palette-roles", "dark", "palette_canvas", "palette-dark"),
     "palette-amoled.png": ("semantic-palette-roles", "dark", "palette_canvas", "palette-amoled"),
+    **{
+        f"progressive-root-composition{suffix}.png": (
+            "progressive-root-composition",
+            "dark",
+            "shared_root",
+            "progressive-root-composition",
+        )
+        for suffix in ("", "-scrolled")
+    },
 }
 REQUIRED_CSVS = {
     "search-measurements.csv",

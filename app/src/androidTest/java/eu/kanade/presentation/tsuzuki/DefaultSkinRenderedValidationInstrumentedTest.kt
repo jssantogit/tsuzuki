@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,10 +33,15 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
@@ -70,6 +76,7 @@ import eu.kanade.presentation.theme.ambient.AmbientNavigationState
 import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.AmbientTabScope
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
 import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
@@ -85,6 +92,15 @@ import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationAuthState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationConfigState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationSettingsItem
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import mihon.app.di.appGraph
 import org.json.JSONArray
 import org.json.JSONObject
@@ -105,15 +121,6 @@ import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.i18n.MR
-import java.io.File
-import java.io.FileOutputStream
-import java.security.MessageDigest
-import java.util.Collections
-import java.util.UUID
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import android.graphics.Color as AndroidColor
 
 /** Actual production composables rendered in a disposable, network-free host. */
@@ -1063,7 +1070,26 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     fun productionRootSharesAtmosphereBetweenContentAndNavigation() = withHost { activity ->
         val sceneId = "progressive-root-composition"
         val childHosted = AtomicReference(false)
-        val expected = AtomicReference<List<Int>>(emptyList())
+        val baseCanvas = AtomicInteger(0)
+        val reservedInset = AtomicInteger(0)
+        val phase = mutableIntStateOf(0)
+        val settledPhase = AtomicInteger(0)
+
+        fun Modifier.stripes(color: Color): Modifier = drawBehind {
+            val stripe = 4.dp.toPx()
+            var left = 0f
+            var index = 0
+            while (left < size.width) {
+                drawRect(
+                    color = if (index % 2 == 0) color else Color.Black,
+                    topLeft = Offset(left, 0f),
+                    size = Size(minOf(stripe, size.width - left), size.height),
+                )
+                left += stripe
+                index++
+            }
+        }
+
         instrumentation.runOnMainSync {
             activity.setValidationContent(sceneId = sceneId, dark = true) {
                 TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = false) {
@@ -1071,11 +1097,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                         LocalAmbientPalette provides AmbientPalette(Color(0xFFC02020), Color(0xFF7040A0)),
                     ) {
                         val colors = defaultSkinColors()
-                        SideEffect {
-                            expected.set(
-                                listOf(colors.canvas.toArgb(), colors.surface.compositeOver(colors.canvas).toArgb()),
-                            )
-                        }
+                        SideEffect { baseCanvas.set(colors.canvas.toArgb()) }
                         Box(Modifier.fillMaxSize().testTag("shared_root")) {
                             TsuzukiRootNavigationScaffold(
                                 navigationSuiteType = NavigationSuiteType.NavigationBar,
@@ -1085,9 +1107,39 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                                 },
                             ) {
                                 val hosted = defaultSkinColors().atmosphereHosted
-                                SideEffect { childHosted.set(hosted) }
+                                val inset = LocalProgressiveNavigationInset.current
+                                SideEffect {
+                                    childHosted.set(hosted)
+                                    reservedInset.set(inset.value.toInt())
+                                }
                                 SettingsCanvas {
-                                    Box(Modifier.fillMaxSize().testTag("shared_content"))
+                                    BoxWithConstraints(Modifier.fillMaxSize().testTag("shared_content")) {
+                                        val viewport = maxHeight
+                                        val scroll = rememberScrollState()
+                                        LaunchedEffect(phase.intValue, scroll.maxValue) {
+                                            if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+                                                when (phase.intValue) {
+                                                    1 -> scroll.scrollTo(scroll.maxValue / 2)
+                                                    2 -> scroll.scrollTo(scroll.maxValue)
+                                                }
+                                                settledPhase.set(phase.intValue)
+                                            }
+                                        }
+                                        Column(
+                                            Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = inset),
+                                        ) {
+                                            Box(Modifier.fillMaxWidth().height(viewport / 2))
+                                            Box(
+                                                Modifier.fillMaxWidth().height(viewport / 2)
+                                                    .stripes(Color(0xFFFF2020)),
+                                            )
+                                            Box(
+                                                Modifier.fillMaxWidth().height(viewport)
+                                                    .stripes(Color(0xFF2020FF)),
+                                            )
+                                            Box(Modifier.fillMaxWidth().height(24.dp).testTag("shared_last"))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1095,42 +1147,81 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 }
             }
         }
-        val tags = listOf("shared_root", "shared_content", "shared_nav")
-        val nodes = awaitSemantics(activity) { observed ->
-            tags.all { tag -> observed.any { it.tag == tag } } && childHosted.get() && expected.get().size == 2
-        }
-        val pixels = captureRenderedState(
-            activity = activity,
-            destination = File(artifactDirectory(), "$sceneId.png"),
-            expectedTheme = "dark",
-            fixtureId = sceneId,
-            expectedSceneId = sceneId,
-            targetTag = "shared_root",
-            identityTags = tags,
-        ) { bitmap, origin, _ ->
-            fun sample(tag: String, x: Float, y: Float): PixelProbe {
-                val bounds = nodes.singleNode(tag).bounds
-                val px = (origin[0] + bounds.left + bounds.width * x).toInt()
-                val py = (origin[1] + bounds.top + bounds.height * y).toInt()
-                return PixelProbe(px, py, bitmap.getPixel(px, py))
-            }
-            mapOf(
-                "content" to sample("shared_content", 0.18f, 0.08f),
-                "navigation" to sample("shared_nav", 0.5f, 0.5f),
-            )
-        }
-        fun distance(first: Int, second: Int): Int =
-            kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
-                kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
-                kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
 
+        val tags = listOf("shared_root", "shared_content", "shared_nav")
+        fun capture(suffix: String): Map<String, PixelProbe> {
+            val nodes = awaitSemantics(activity) { observed ->
+                tags.all { tag -> observed.any { it.tag == tag } } &&
+                    childHosted.get() && reservedInset.get() > 0 &&
+                    settledPhase.get() == phase.intValue
+            }
+            instrumentation.waitForIdleSync()
+            SystemClock.sleep(450)
+            return captureRenderedState(
+                activity = activity,
+                destination = File(artifactDirectory(), "$sceneId$suffix.png"),
+                expectedTheme = "dark",
+                fixtureId = sceneId,
+                expectedSceneId = sceneId,
+                targetTag = "shared_root",
+                identityTags = tags,
+            ) { bitmap, origin, _ ->
+                val nav = nodes.singleNode("shared_nav").bounds
+                val content = nodes.singleNode("shared_content").bounds
+                fun sample(x: Float, y: Float): PixelProbe {
+                    val px = (origin[0] + x).toInt()
+                    val py = (origin[1] + y).toInt()
+                    return PixelProbe(px, py, bitmap.getPixel(px, py))
+                }
+                buildMap {
+                    put(
+                        "atmosphere",
+                        sample(content.left + content.width * 0.18f, content.top + content.height * 0.08f),
+                    )
+                    for (index in 0 until 48) {
+                        val x = nav.center.x + index - 24
+                        put("nav-$index", sample(x, nav.center.y))
+                        put("source-$index", sample(x, content.top + content.height * 0.78f))
+                    }
+                }
+            }
+        }
+
+        val initial = capture("")
+        instrumentation.runOnMainSync { phase.intValue = 1 }
+        val scrolled = capture("-scrolled")
+        fun red(probe: PixelProbe): Int = AndroidColor.red(probe.color)
+        fun blue(probe: PixelProbe): Int = AndroidColor.blue(probe.color)
+        val initialNav = (0 until 48).map { initial.getValue("nav-$it") }
+        val scrolledNav = (0 until 48).map { scrolled.getValue("nav-$it") }
+        val initialSource = (0 until 48).map { initial.getValue("source-$it") }
         assertTrue(
             "Content must reveal the root atmosphere rather than repainting a solid canvas",
-            distance(pixels.getValue("content").color, expected.get()[0]) > 4,
+            initial.getValue("atmosphere").color != baseCanvas.get(),
         )
         assertTrue(
-            "Navigation must use its material over the same neutral lower backdrop",
-            distance(pixels.getValue("navigation").color, expected.get()[1]) <= 8,
+            "Red source must be visible through the navigation material",
+            initialNav.map(::red).average() > initialNav.map(::blue).average() + 6,
+        )
+        assertTrue(
+            "Scrolling the real content must change the sampled navigation hue",
+            scrolledNav.map(::blue).average() > scrolledNav.map(::red).average() + 6,
+        )
+        val sourceRange = initialSource.maxOf(::red) - initialSource.minOf(::red)
+        val navRange = initialNav.maxOf(::red) - initialNav.minOf(::red)
+        assertTrue("Fixture must contain high-frequency source detail", sourceRange > 150)
+        assertTrue(
+            "Blur must suppress sharp stripes beyond the effect of the translucent tint alone",
+            navRange < sourceRange * 0.12f,
+        )
+
+        instrumentation.runOnMainSync { phase.intValue = 2 }
+        val finalNodes = awaitSemantics(activity) { observed ->
+            settledPhase.get() == 2 && observed.any { it.tag == "shared_last" && it.bounds.height > 0f }
+        }
+        assertTrue(
+            "The final item must be scrollable completely above navigation",
+            finalNodes.singleNode("shared_last").bounds.bottom <= finalNodes.singleNode("shared_nav").bounds.top,
         )
     }
 
