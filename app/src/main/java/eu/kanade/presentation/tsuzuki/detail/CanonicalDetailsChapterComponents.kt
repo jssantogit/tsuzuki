@@ -76,7 +76,13 @@ internal fun ContextualChapterRail(
                 val description = chapterStateDescription(item, current)
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .background(if (current) colors.surfaceMuted else colors.surface)
+                        .background(
+                            when {
+                                current -> colors.surfaceMuted
+                                colors.isProgressive -> Color.Transparent
+                                else -> colors.surface
+                            },
+                        )
                         .clickable(role = Role.Button, onClick = { onOpen(item.chapter.id) })
                         .semantics { stateDescription = description }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -139,7 +145,7 @@ internal fun DetailsChapterRow(
         bottomStart = if (last) 18.dp else 0.dp,
         bottomEnd = if (last) 18.dp else 0.dp,
     )
-    Column(modifier.clip(groupShape).background(colors.surface)) {
+    Column(modifier.clip(groupShape).background(if (colors.isProgressive) Color.Transparent else colors.surface)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 .background(if (current) colors.surfaceMuted else colors.surface),

@@ -2186,4 +2186,15 @@ class DefaultSkinVisualContractTest {
         hero.substringAfter("CatalogClearLogoTitle(") shouldNotContain "progressiveArtworkMask("
         home.substringAfter("HomeHeroTitle(item, customTitlesEnabled)") shouldNotContain "progressiveArtworkMask("
     }
+
+    @Test
+    fun `chapter group paints material once and legacy catalog keeps shared progressive material`() {
+        val chapter = readSource("detail/CanonicalDetailsChapterComponents.kt")
+        val catalog = readSource("catalog/CatalogItemCard.kt")
+        chapter shouldContain "colors.isProgressive -> Color.Transparent"
+        chapter shouldContain "background(if (colors.isProgressive) Color.Transparent else colors.surface)"
+        catalog shouldContain "containerColor = if (skin.isProgressive)"
+        catalog shouldContain "skin.surface"
+        catalog shouldContain "MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)"
+    }
 }

@@ -54,6 +54,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -195,7 +196,7 @@ internal fun CollectionsAdminRootPage(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(colors.canvas)
+                .defaultSkinCanvas(colors)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
@@ -285,7 +286,7 @@ internal fun CollectionsAdminEditorPage(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.canvas)
+                .defaultSkinCanvas(colors)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding(),
@@ -315,7 +316,7 @@ internal fun CollectionsAdminEditorFooter(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.canvas),
+            .background(colors.canvasContainer),
     ) {
         androidx.compose.material3.HorizontalDivider(color = colors.outline)
         DefaultSkinPrimaryButton(

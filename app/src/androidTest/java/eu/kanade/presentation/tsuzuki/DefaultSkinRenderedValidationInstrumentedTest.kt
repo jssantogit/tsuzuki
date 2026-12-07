@@ -37,8 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
@@ -240,14 +240,20 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         )
         val workClicks = AtomicInteger()
         val device = UiDevice.getInstance(instrumentation)
-        for (catalog in listOf(false, true)) {
+        val fixtures = listOf(AppTheme.DEFAULT, AppTheme.PROGRESSIVE_BLUR).flatMap { preset ->
+            listOf(false, true).map { catalog -> preset to catalog }
+        }
+        for ((preset, catalog) in fixtures) {
+            val screen = if (catalog) "rating-catalog" else "rating-search"
             instrumentation.runOnMainSync {
-                activity.setValidationContent(sceneId = if (catalog) "rating-catalog" else "rating-search") {
-                    Column(Modifier.fillMaxWidth()) {
-                        if (catalog) {
-                            CatalogItemCard(item = item, onClick = { workClicks.incrementAndGet() })
-                        } else {
-                            SearchCompactCard(item = item, onClick = { workClicks.incrementAndGet() })
+                activity.setValidationContent(sceneId = "$screen-${preset.name}") {
+                    TachiyomiTheme(appTheme = preset, amoled = false) {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (catalog) {
+                                CatalogItemCard(item = item, onClick = { workClicks.incrementAndGet() })
+                            } else {
+                                SearchCompactCard(item = item, onClick = { workClicks.incrementAndGet() })
+                            }
                         }
                     }
                 }
