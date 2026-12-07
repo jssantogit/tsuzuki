@@ -326,7 +326,7 @@ fun FolderCatalogScreen(
                             showSearch = !showSearch
                             if (!showSearch) query = ""
                         },
-                        filled = false,
+                        filled = colors.isProgressive,
                     ) {
                         Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_library_search))
                     }

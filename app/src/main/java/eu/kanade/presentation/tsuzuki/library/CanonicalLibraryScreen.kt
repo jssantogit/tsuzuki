@@ -226,7 +226,7 @@ private fun CanonicalLibraryHeader(
             onBack = navigateUp,
             modifier = Modifier.statusBarsPadding().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
         ) {
-            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = false) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = colors.isProgressive) {
                 Icon(
                     painterResource(R.drawable.ic_search_24dp),
                     stringResource(MR.strings.tsuzuki_library_search),
@@ -275,7 +275,7 @@ private fun CanonicalLibraryHeader(
         }
         if (query == null) {
             DefaultSkinPageTitle(title, modifier = Modifier.weight(1f))
-            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = false) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = colors.isProgressive) {
                 Icon(
                     painterResource(R.drawable.ic_search_24dp),
                     stringResource(MR.strings.tsuzuki_library_search),

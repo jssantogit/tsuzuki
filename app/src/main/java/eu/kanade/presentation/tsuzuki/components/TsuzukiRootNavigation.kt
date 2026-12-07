@@ -222,7 +222,8 @@ fun TsuzukiRootNavigationScaffold(
                         val barHeight = with(LocalDensity.current) { navigationBarHeight.toDp() }
                         val effectHeight = barHeight + ProgressiveNavigationFadeHeight
                         Box(
-                            modifier = Modifier.height(effectHeight),
+                            // Let the dock measure its full natural height even on its first layout.
+                            modifier = Modifier.heightIn(min = effectHeight),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             // One continuous backdrop extends behind the rounded surface and its corners.

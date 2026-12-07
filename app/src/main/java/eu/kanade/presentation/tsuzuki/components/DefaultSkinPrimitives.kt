@@ -313,7 +313,7 @@ fun DefaultSkinSecondaryButton(
         shape = DefaultSkinShape.Action,
         color = if (compact || !enabled) colors.surfaceMuted else colors.surface,
         contentColor = if (enabled) colors.foreground else colors.secondary,
-        border = if (compact) null else BorderStroke(1.dp, colors.outline),
+        border = if (compact || colors.isProgressive) null else BorderStroke(1.dp, colors.outline),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {

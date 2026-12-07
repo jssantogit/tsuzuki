@@ -118,10 +118,12 @@ internal fun Modifier.progressiveBackdrop(
     role: ProgressiveBackdropRole,
     strength: Float = 1f,
     tintOverride: Color? = null,
+    paintStrength: Float = strength,
 ): Modifier {
     if (!colors.isProgressive || strength <= 0f) return this
     val tint = tintOverride ?: progressiveBackdropTint(colors, role)
     val intensity = strength.coerceIn(0f, 1f)
+    val paintIntensity = paintStrength.coerceIn(0f, 1f)
     val navigationFadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
     if (state == null || Build.VERSION.SDK_INT < 31) {
         // Navigation always paints its independent scrim in the root, including without Haze.
@@ -130,7 +132,7 @@ internal fun Modifier.progressiveBackdrop(
         ) {
             this
         } else {
-            background(tint.copy(alpha = tint.alpha * intensity))
+            background(tint.copy(alpha = tint.alpha * paintIntensity))
         }
     }
     val intensityState = rememberUpdatedState(intensity)
@@ -169,7 +171,7 @@ internal fun Modifier.progressiveBackdrop(
         if (role == ProgressiveBackdropRole.NAVIGATION) {
             Modifier
         } else {
-            Modifier.background(tint.copy(alpha = tint.alpha * intensity))
+            Modifier.background(tint.copy(alpha = tint.alpha * paintIntensity))
         },
     )
 }

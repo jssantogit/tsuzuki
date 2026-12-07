@@ -1043,6 +1043,7 @@ private fun DetailsToolbar(
                 ProgressiveBackdropRole.ACTION,
                 strength = (1f - toolbarStrength).coerceAtLeast(0.42f),
                 tintOverride = progressiveHeroActionTint(colors, LocalAmbientPalette.current),
+                paintStrength = 1f,
             )
             .background(colors.surfaceMuted.copy(alpha = colors.surfaceMuted.alpha * toolbarStrength))
     } else {
