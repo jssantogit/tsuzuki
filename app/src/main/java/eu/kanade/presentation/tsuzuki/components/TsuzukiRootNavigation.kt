@@ -65,6 +65,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -207,6 +208,7 @@ fun TsuzukiRootNavigationScaffold(
                             if (barHeight > 0.dp) {
                                 Box(
                                     Modifier.fillMaxWidth().height(effectHeight)
+                                        .testTag("progressive_navigation_field")
                                         .progressiveBackdrop(
                                             colors,
                                             backdrop,

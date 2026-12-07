@@ -1148,7 +1148,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
         }
 
-        val tags = listOf("shared_root", "shared_content", "shared_nav")
+        val tags = listOf("shared_root", "shared_content", "shared_nav", "progressive_navigation_field")
         fun capture(suffix: String): Map<String, PixelProbe> {
             val nodes = awaitSemantics(activity) { observed ->
                 tags.all { tag -> observed.any { it.tag == tag } } &&
@@ -1168,6 +1168,8 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             ) { bitmap, origin, _ ->
                 val nav = nodes.singleNode("shared_nav").bounds
                 val content = nodes.singleNode("shared_content").bounds
+                val field = nodes.singleNode("progressive_navigation_field").bounds
+                assertTrue("Effect must start above the navigation hit targets", field.top < nav.top - nav.height)
                 fun sample(x: Float, y: Float): PixelProbe {
                     val px = (origin[0] + x).toInt()
                     val py = (origin[1] + y).toInt()
@@ -1182,6 +1184,8 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                         val x = nav.center.x + index - 24
                         put("nav-$index", sample(x, nav.center.y))
                         put("source-$index", sample(x, content.top + content.height * 0.78f))
+                        put("fade-start-$index", sample(x, field.top + 1f))
+                        put("fade-end-$index", sample(x, nav.top - 2f))
                     }
                 }
             }
@@ -1210,6 +1214,12 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val sourceRange = initialSource.maxOf(::red) - initialSource.minOf(::red)
         val navRange = initialNav.maxOf(::red) - initialNav.minOf(::red)
         assertTrue("Fixture must contain high-frequency source detail", sourceRange > 150)
+        val fadeStart = (0 until 48).map { initial.getValue("fade-start-$it") }
+        val fadeEnd = (0 until 48).map { initial.getValue("fade-end-$it") }
+        val fadeStartRange = fadeStart.maxOf(::red) - fadeStart.minOf(::red)
+        val fadeEndRange = fadeEnd.maxOf(::red) - fadeEnd.minOf(::red)
+        assertTrue("Upper edge of the field must preserve sharp artwork", fadeStartRange > sourceRange * 0.7f)
+        assertTrue("Artwork should soften before reaching navigation", fadeEndRange < fadeStartRange * 0.6f)
         assertTrue(
             "Blur must suppress sharp stripes beyond the effect of the translucent tint alone",
             navRange < sourceRange * 0.12f,

@@ -2198,6 +2198,14 @@ class DefaultSkinVisualContractTest {
         root shouldContain "ProgressiveBackdropRole.NAVIGATION"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
         root shouldContain "fadeFraction = ProgressiveNavigationFadeHeight.value / effectHeight.value"
+        root shouldContain ".testTag(\"progressive_navigation_field\")"
+        val details = readSource("detail/CanonicalTitleDetailScreen.kt")
+        details shouldContain ".then(if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier)"
+        val modal = readSource("components/DefaultSkinDialog.kt")
+        modal shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
+        modal shouldNotContain ".progressiveBackdrop("
+        val browse = readSource("collections/CollectionBrowseScreens.kt")
+        browse shouldContain "modifier = if (colors.isProgressive) modifier.defaultSkinCanvas(colors) else modifier"
         root shouldContain "val navigationInset = with(LocalDensity.current) { reserveNavigation.toDp() }"
         root shouldContain "visibleState = visibility"
         val held = readSource("components/DefaultSkinHeldMenuHost.kt")

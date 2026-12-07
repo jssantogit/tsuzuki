@@ -630,7 +630,8 @@ private fun BrowseScaffold(
                 DefaultSkinSecondaryHeader(
                     title = statusTitle,
                     onBack = navigateUp,
-                    modifier = Modifier.background(if (colors.isProgressive) Color.Transparent else colors.canvasContainer)
+                    modifier = Modifier
+                        .background(if (colors.isProgressive) Color.Transparent else colors.canvasContainer)
                         .statusBarsPadding().padding(horizontal = 16.dp),
                     actions = actions,
                 )
