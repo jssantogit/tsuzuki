@@ -91,9 +91,12 @@ internal object AmbientColorPolicy {
             else -> (scrollOffset.toFloat() / heroHeight).coerceIn(0f, 1f)
         }
 
-    fun detailsAtmosphereColor(base: DefaultSkinColors, palette: AmbientPalette, fraction: Float): Color {
-        val stops = detailsCanvasStops(base, palette)
-        if (stops.isEmpty()) return base.canvas
+    fun detailsAtmosphereColor(base: DefaultSkinColors, palette: AmbientPalette, fraction: Float): Color =
+        detailsAtmosphereColor(base.canvas, detailsCanvasStops(base, palette), fraction)
+
+    /** Reuse contrast-checked stops during scroll; only interpolate the current position. */
+    fun detailsAtmosphereColor(canvas: Color, stops: List<Color>, fraction: Float): Color {
+        if (stops.isEmpty()) return canvas
         val position = fraction.coerceIn(0f, 1f)
         if (position == 0f) return stops.first()
         if (position == 1f) return stops.last()

@@ -1051,9 +1051,11 @@ private fun DetailsToolbar(
     val backdrop = LocalProgressiveBackdrop.current
     val toolbarStrength = if (colors.isProgressive) background.alpha else 0f
     val artworkPalette = LocalAmbientPalette.current
-    val toolbarTint = remember(colors, artworkPalette, atmosphereFraction) {
-        AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette, atmosphereFraction)
+    val atmosphereStops = remember(colors, artworkPalette) {
+        AmbientColorPolicy.detailsCanvasStops(colors, artworkPalette)
     }
+    val toolbarTint = AmbientColorPolicy.detailsAtmosphereColor(colors.canvas, atmosphereStops, atmosphereFraction)
+        .copy(alpha = 0.88f)
     val actionPalette = if (colors.isAmoledDark && atmosphereFraction >= 1f) AmbientPalette() else artworkPalette
     val actionTint = remember(colors, actionPalette) { progressiveHeroActionTint(colors, actionPalette) }
     val actionModifier = if (colors.isProgressive) {

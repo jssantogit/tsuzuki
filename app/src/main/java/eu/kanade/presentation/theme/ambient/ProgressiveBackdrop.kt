@@ -204,7 +204,8 @@ internal fun Modifier.progressiveBackdrop(
     }
     val intensityState = rememberUpdatedState(intensity)
     val hazeBackground = when {
-        fadeBottom || role == ProgressiveBackdropRole.MENU || role == ProgressiveBackdropRole.MODAL -> tint.copy(alpha = 1f)
+        fadeBottom || role == ProgressiveBackdropRole.MENU || role == ProgressiveBackdropRole.MODAL ->
+            tint.copy(alpha = 1f)
         else -> colors.canvas
     }
     val style = remember(hazeBackground, role, navigationFadeEnd, fadeBottom) {

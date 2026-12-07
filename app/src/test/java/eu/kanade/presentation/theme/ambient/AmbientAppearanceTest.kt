@@ -313,6 +313,8 @@ class AmbientAppearanceTest {
         }
         fractions shouldBe listOf(0f, 0.25f, 0.5f, 0.75f, 1f)
         val stops = fractions.map { AmbientColorPolicy.detailsAtmosphereColor(base, palette, it) }
+        val cachedStops = AmbientColorPolicy.detailsCanvasStops(base, palette)
+        fractions.map { AmbientColorPolicy.detailsAtmosphereColor(base.canvas, cachedStops, it) } shouldBe stops
         stops.last() shouldBe Color.Black
         AmbientColorPolicy.detailsAtmosphereFraction(1, 0, 1000, false) shouldBe 1f
         AmbientColorPolicy.detailsAtmosphereFraction(0, 0, 1000, true) shouldBe 1f

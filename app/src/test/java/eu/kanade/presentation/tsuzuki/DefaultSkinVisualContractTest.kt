@@ -2245,7 +2245,10 @@ class DefaultSkinVisualContractTest {
         details shouldContain "AmbientColorPolicy.detailsAtmosphereFraction("
         readSource("detail/CanonicalDetailsHero.kt") shouldContain "heroAnchored = true"
         details shouldContain "paintStrength = 1f"
-        details shouldContain "AmbientColorPolicy.detailsToolbarTint(colors, artworkPalette, atmosphereFraction)"
+        details shouldContain "val atmosphereStops = remember(colors, artworkPalette)"
+        details shouldContain "AmbientColorPolicy.detailsCanvasStops(colors, artworkPalette)"
+        details shouldContain
+            "AmbientColorPolicy.detailsAtmosphereColor(colors.canvas, atmosphereStops, atmosphereFraction)"
         details shouldContain "tintOverride = toolbarTint"
         details shouldContain "fadeBottom = true"
         readSource("library/CanonicalLibraryScreen.kt") shouldContain "filled = colors.isProgressive"
