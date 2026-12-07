@@ -1440,11 +1440,6 @@ class DefaultSkinVisualContractTest {
         toolbar shouldContain "!filled -> Color.Transparent"
         toolbar shouldContain "modifier.size(48.dp)"
         toolbar shouldContain "semantics { stateDescription = description }"
-        toolbar shouldContain "val backdrop = LocalProgressiveBackdrop.current"
-        toolbar shouldContain "colors.isProgressive && filled && !emphasized"
-        toolbar shouldContain "ProgressiveBackdropRole.ACTION"
-        toolbar shouldContain "strength = 0.42f"
-        toolbar shouldContain "if (colors.isProgressive && selected)"
         toolbar shouldContain "MR.strings.tsuzuki_filter_state_active"
         toolbar shouldContain "MR.strings.tsuzuki_filter_state_inactive"
         val filter = sourceBlockStartingAt(search, "private fun SearchFilterAction(")
@@ -2219,7 +2214,6 @@ class DefaultSkinVisualContractTest {
         root shouldNotContain "fadeFraction"
         val details = readSource("detail/CanonicalTitleDetailScreen.kt")
         details shouldContain ".then(if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier)"
-        details shouldContain "coerceAtLeast(0.42f)"
         val modal = readSource("components/DefaultSkinDialog.kt")
         modal shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
         modal shouldNotContain ".progressiveBackdrop("

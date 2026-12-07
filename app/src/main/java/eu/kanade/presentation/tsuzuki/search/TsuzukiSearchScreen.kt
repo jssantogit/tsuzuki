@@ -41,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -52,10 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
-import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
-import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilterSheet
 import eu.kanade.presentation.tsuzuki.components.CatalogViewFilters
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
@@ -473,25 +469,12 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val colors = defaultSkinColors()
-    val backdrop = LocalProgressiveBackdrop.current
     val outline by animateColorAsState(
         targetValue = if (focused) colors.foreground.copy(alpha = 0.5f) else colors.outline,
         label = "searchFieldOutline",
     )
     Surface(
-        modifier = modifier.animateContentSize().heightIn(min = 48.dp)
-            .then(
-                if (colors.isProgressive) {
-                    Modifier.clip(DefaultSkinShape.Field).progressiveBackdrop(
-                        colors,
-                        backdrop,
-                        ProgressiveBackdropRole.ACTION,
-                        strength = 0.42f,
-                    )
-                } else {
-                    Modifier
-                },
-            ),
+        modifier = modifier.animateContentSize().heightIn(min = 48.dp),
         shape = DefaultSkinShape.Field,
         color = colors.surface,
         contentColor = colors.foreground,

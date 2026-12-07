@@ -45,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -63,10 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
-import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
-import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
@@ -223,7 +219,6 @@ private fun CanonicalLibraryHeader(
     onShowFilters: () -> Unit,
 ) {
     val colors = defaultSkinColors()
-    val backdrop = LocalProgressiveBackdrop.current
     BackHandler(enabled = query != null) { onQueryChange(null) }
     if (query == null && navigateUp != null) {
         DefaultSkinSecondaryHeader(
@@ -292,18 +287,7 @@ private fun CanonicalLibraryHeader(
             val focusRequester = remember { FocusRequester() }
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
             Surface(
-                modifier = Modifier.weight(1f).then(
-                    if (colors.isProgressive) {
-                        Modifier.clip(DefaultSkinShape.Field).progressiveBackdrop(
-                            colors,
-                            backdrop,
-                            ProgressiveBackdropRole.ACTION,
-                            strength = 0.42f,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+                modifier = Modifier.weight(1f),
                 shape = DefaultSkinShape.Field,
                 color = colors.surface,
                 contentColor = colors.foreground,
