@@ -83,7 +83,6 @@ import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
 import eu.kanade.presentation.theme.ambient.ProgressiveNavigationOutlineAlpha
-import eu.kanade.presentation.theme.ambient.ProgressiveNavigationSurfaceStrength
 import kotlin.math.roundToInt
 
 @Composable
@@ -124,7 +123,6 @@ fun TsuzukiRootNavigationScaffold(
                                     colors,
                                     backdrop,
                                     ProgressiveBackdropRole.NAVIGATION_SURFACE,
-                                    strength = ProgressiveNavigationSurfaceStrength,
                                 )
                                 .testTag("progressive_navigation_surface")
                         } else {

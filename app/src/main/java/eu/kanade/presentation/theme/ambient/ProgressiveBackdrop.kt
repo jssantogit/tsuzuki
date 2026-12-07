@@ -26,7 +26,6 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 internal val LocalProgressiveBackdrop = staticCompositionLocalOf<HazeState?> { null }
 internal val LocalProgressiveNavigationInset = compositionLocalOf { 0.dp }
 internal val ProgressiveNavigationFadeHeight = 64.dp
-internal const val ProgressiveNavigationSurfaceStrength = 0.24f
 internal const val ProgressiveNavigationOutlineAlpha = 0.18f
 
 internal enum class ProgressiveBackdropRole {
