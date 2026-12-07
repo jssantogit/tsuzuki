@@ -193,6 +193,53 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `work details retain artwork color through the viewport with accessible shared materials`() {
+        val bases = listOf(
+            defaultSkinPalette(isLight = true),
+            defaultSkinPalette(isLight = false),
+            defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true),
+        )
+        val hues = listOf(Color.Red, Color.Blue, Color.Yellow, Color.Cyan, Color.Magenta, Color.White)
+        for (base in bases) {
+            val light = base.canvas.luminance() > 0.5f
+            val roles = AmbientColorPolicy.applyTo(base, AmbientPalette(), light)
+            AmbientColorPolicy.detailsCanvasStops(base, AmbientPalette()) shouldBe emptyList()
+            for (hue in hues) {
+                val palette = AmbientPalette(hue, hue)
+                val stops = AmbientColorPolicy.detailsCanvasStops(base, palette)
+                stops.size shouldBe 3
+                for (stop in stops) {
+                    val surface = roles.surface.compositeOver(stop)
+                    val muted = roles.surfaceMuted.compositeOver(stop)
+                    val nested = roles.surfaceMuted.compositeOver(surface)
+                    for (background in listOf(stop, surface, muted, nested)) {
+                        (AmbientColorPolicy.contrast(background, roles.foreground) >= 4.5f) shouldBe true
+                        (AmbientColorPolicy.contrast(background, roles.secondary) >= 4.5f) shouldBe true
+                    }
+                }
+                if (base.isAmoledDark) {
+                    stops.last() shouldBe Color.Black
+                } else if (hue != Color.White || !light) {
+                    (stops.last() != base.canvas) shouldBe true
+                }
+            }
+            val warm = AmbientColorPolicy.detailsCanvasStops(base, AmbientPalette(Color.Red, Color.Red))
+            val cool = AmbientColorPolicy.detailsCanvasStops(base, AmbientPalette(Color.Blue, Color.Blue))
+            (warm[1] != cool[1]) shouldBe true
+        }
+    }
+
+    @Test
+    fun `isolated work atmosphere accepts only its own cover`() {
+        val state = AmbientArtworkState(onlyArtworkKey = "current")
+        state.reserve("recommendation") shouldBe false
+        state.reserve("current") shouldBe true
+        state.complete("current", listOf(Color.Red))
+        state.palette shouldBe AmbientPalette(Color.Red, Color.Red)
+        AmbientArtworkState(onlyArtworkKey = "next").palette shouldBe AmbientPalette()
+    }
+
+    @Test
     fun `Material uses opaque references from the same neutral pigments`() {
         val base = defaultSkinPalette(false, AppTheme.PROGRESSIVE_BLUR, darkColorScheme(), amoled = true)
         val materialBase = DefaultAmoledPalette.applyTo(darkColorScheme())

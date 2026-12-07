@@ -3,7 +3,9 @@ package eu.kanade.presentation.theme.ambient
 import androidx.compose.foundation.background
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -62,6 +64,46 @@ internal object AmbientColorPolicy {
         )
     }
 
+    /** Work details keep a cover-derived atmosphere throughout the viewport, not just the Hero. */
+    fun detailsCanvasStops(base: DefaultSkinColors, palette: AmbientPalette): List<Color> {
+        if (palette.primary.alpha == 0f && palette.secondary.alpha == 0f) return emptyList()
+        val light = base.canvas.luminance() > 0.5f
+        val roles = applyTo(base, AmbientPalette(), light)
+        val primary = if (palette.primary.alpha > 0f) palette.primary else palette.secondary
+        val secondary = if (palette.secondary.alpha > 0f) palette.secondary else primary
+        val harmonized = lerp(primary, secondary, 0.25f)
+        val weights = when {
+            light -> listOf(0.65f, 0.52f, 0.32f)
+            base.isAmoledDark -> listOf(0.62f, 0.42f, 0f)
+            else -> listOf(0.80f, 0.66f, 0.40f)
+        }
+        return listOf(
+            detailTone(roles, primary, weights[0]),
+            detailTone(roles, harmonized, weights[1]),
+            detailTone(roles, harmonized, weights[2]),
+        )
+    }
+
+    private fun detailTone(roles: DefaultSkinColors, accent: Color, fraction: Float): Color {
+        if (fraction <= 0f || accent.alpha <= 0f) return roles.canvas
+        var lower = 0f
+        var upper = fraction * accent.alpha
+        val opaqueAccent = accent.copy(alpha = 1f)
+        repeat(12) {
+            val weight = (lower + upper) / 2f
+            val candidate = lerp(roles.canvas, opaqueAccent, weight)
+            val surface = roles.surface.compositeOver(candidate)
+            val muted = roles.surfaceMuted.compositeOver(candidate)
+            val nested = roles.surfaceMuted.compositeOver(surface)
+            val safe = listOf(candidate, surface, muted, nested).all { background ->
+                contrast(background, roles.foreground) >= 4.5f &&
+                    contrast(background, roles.secondary) >= 4.5f
+            }
+            if (safe) lower = weight else upper = weight
+        }
+        return lerp(roles.canvas, opaqueAccent, lower)
+    }
+
     /** Opaque reference colors for Material components that require an opaque container. */
     fun applyToMaterial(base: ColorScheme, roles: DefaultSkinColors): ColorScheme {
         val surface = roles.surface.compositeOver(roles.canvas)
@@ -96,6 +138,24 @@ internal object AmbientColorPolicy {
         val a = first.luminance()
         val b = second.luminance()
         return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+    }
+}
+
+/** One stable viewport field for the work, including its chapter and editorial modes. */
+@Composable
+internal fun Modifier.progressiveDetailsCanvas(colors: DefaultSkinColors): Modifier {
+    val palette = LocalAmbientPalette.current
+    val stops = remember(colors, palette) { AmbientColorPolicy.detailsCanvasStops(colors, palette) }
+    return if (stops.isEmpty()) {
+        background(colors.canvas)
+    } else {
+        background(
+            Brush.verticalGradient(
+                0f to stops[0],
+                0.52f to stops[1],
+                1f to stops[2],
+            ),
+        )
     }
 }
 

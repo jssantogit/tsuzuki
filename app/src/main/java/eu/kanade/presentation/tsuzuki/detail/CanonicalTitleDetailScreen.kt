@@ -61,6 +61,7 @@ import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
+import eu.kanade.presentation.theme.ambient.progressiveDetailsCanvas
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
@@ -131,7 +132,8 @@ fun CanonicalTitleDetailScreen(
     onChapterSortMeasured: (Long, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    AmbientArtworkScope((state as? CanonicalTitleScreenState.Loaded)?.title?.id ?: "details-empty") {
+    val artworkKey = (state as? CanonicalTitleScreenState.Loaded)?.title?.id
+    AmbientArtworkScope(artworkKey ?: "details-empty", isolated = true, onlyArtworkKey = artworkKey) {
         val colors = defaultSkinColors()
         val background = colors.canvas
         val backdrop = if (colors.isProgressive) rememberHazeState() else null
@@ -272,8 +274,9 @@ private fun LoadedDetails(
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.progressiveBackdropSource(colors, LocalProgressiveBackdrop.current)
-                .then(if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier),
+            modifier = Modifier.then(if (colors.isProgressive) Modifier.fillMaxSize() else Modifier)
+                .progressiveBackdropSource(colors, LocalProgressiveBackdrop.current)
+                .then(if (colors.isProgressive) Modifier.progressiveDetailsCanvas(colors) else Modifier),
             state = listState,
             contentPadding = if (mode == CanonicalDetailsLowerMode.FULL) {
                 PaddingValues(top = with(density) { toolbarOffset.toDp() }, bottom = 24.dp)

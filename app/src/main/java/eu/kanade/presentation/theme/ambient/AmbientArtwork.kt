@@ -38,13 +38,14 @@ internal fun activeVisualPreset(): AppTheme =
     LocalVisualPreset.current ?: LocalContext.current.appGraph.uiPreferences.appTheme.get()
 
 /** One bounded collection of artwork samples for a semantic screen, not for each scroll position. */
-internal class AmbientArtworkState {
+internal class AmbientArtworkState(private val onlyArtworkKey: String? = null) {
     private val samples = linkedMapOf<String, List<Color>>()
     private val pending = mutableSetOf<String>()
     var palette by mutableStateOf(AmbientPalette())
         private set
 
     fun reserve(key: String): Boolean {
+        if (onlyArtworkKey != null && key != onlyArtworkKey) return false
         if (key in samples || key in pending || samples.size + pending.size >= MAX_WORKS) return false
         pending += key
         return true
@@ -156,12 +157,19 @@ internal fun composeAmbientPalette(colors: List<Color>): AmbientPalette {
 
 /** Appearance-only composition scope. Never introduces a second layout or requests artwork. */
 @Composable
-internal fun AmbientArtworkScope(contextKey: Any?, content: @Composable () -> Unit) {
+internal fun AmbientArtworkScope(
+    contextKey: Any?,
+    isolated: Boolean = false,
+    onlyArtworkKey: String? = null,
+    content: @Composable () -> Unit,
+) {
     val enabled = activeVisualPreset() == AppTheme.PROGRESSIVE_BLUR
-    val sink = LocalAmbientNavigationSink.current
-    val store = LocalAmbientContextStore.current
+    val sink = if (isolated) null else LocalAmbientNavigationSink.current
+    val store = if (isolated) null else LocalAmbientContextStore.current
     val state = if (enabled) {
-        remember(contextKey, store) { store?.stateFor(contextKey) ?: AmbientArtworkState() }
+        remember(contextKey, store, onlyArtworkKey) {
+            store?.stateFor(contextKey) ?: AmbientArtworkState(onlyArtworkKey)
+        }
     } else {
         null
     }

@@ -2217,7 +2217,9 @@ class DefaultSkinVisualContractTest {
         root shouldContain ".testTag(\"progressive_navigation_surface\")"
         root shouldNotContain "fadeFraction"
         val details = readSource("detail/CanonicalTitleDetailScreen.kt")
-        details shouldContain ".then(if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier)"
+        details shouldContain
+            ".then(if (colors.isProgressive) Modifier.progressiveDetailsCanvas(colors) else Modifier)"
+        details shouldContain "isolated = true, onlyArtworkKey = artworkKey"
         val modal = readSource("components/DefaultSkinDialog.kt")
         modal shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MODAL)"
         modal shouldContain "val backdrop = LocalProgressiveBackdrop.current"
