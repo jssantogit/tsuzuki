@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -74,6 +76,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.TsuzukiRootNavigationScaffold
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsHero
 import eu.kanade.presentation.tsuzuki.search.SearchCompactCard
@@ -1032,6 +1035,150 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertEquals(Color.Red.toArgb(), pixels.getValue("art-top").color)
         assertEquals(backdrop.toArgb(), pixels.getValue("art-bottom").color)
         assertEquals(Color.White.toArgb(), pixels.getValue("foreground").color)
+    }
+
+    @Test
+    fun productionRootSharesAtmosphereBetweenContentAndNavigation() = withHost { activity ->
+        val sceneId = "progressive-root-composition"
+        val childHosted = AtomicReference(false)
+        val expected = AtomicReference<List<Int>>(emptyList())
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = sceneId, dark = true) {
+                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = false) {
+                    CompositionLocalProvider(
+                        LocalAmbientPalette provides AmbientPalette(Color(0xFFC02020), Color(0xFF7040A0)),
+                    ) {
+                        val colors = defaultSkinColors()
+                        SideEffect {
+                            expected.set(listOf(colors.canvas.toArgb(), colors.surface.compositeOver(colors.canvas).toArgb()))
+                        }
+                        Box(Modifier.fillMaxSize().testTag("shared_root")) {
+                            TsuzukiRootNavigationScaffold(
+                                navigationSuiteType = NavigationSuiteType.NavigationBar,
+                                state = rememberNavigationSuiteScaffoldState(),
+                                navigationItems = { itemModifier ->
+                                    Box(itemModifier.height(36.dp).testTag("shared_nav"))
+                                },
+                            ) {
+                                val hosted = defaultSkinColors().atmosphereHosted
+                                SideEffect { childHosted.set(hosted) }
+                                SettingsCanvas {
+                                    Box(Modifier.fillMaxSize().testTag("shared_content"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val tags = listOf("shared_root", "shared_content", "shared_nav")
+        val nodes = awaitSemantics(activity) { observed ->
+            tags.all { tag -> observed.any { it.tag == tag } } && childHosted.get() && expected.get().size == 2
+        }
+        val pixels = captureRenderedState(
+            activity = activity,
+            destination = File(artifactDirectory(), "$sceneId.png"),
+            expectedTheme = "dark",
+            fixtureId = sceneId,
+            expectedSceneId = sceneId,
+            targetTag = "shared_root",
+            identityTags = tags,
+        ) { bitmap, origin, _ ->
+            fun sample(tag: String, x: Float, y: Float): PixelProbe {
+                val bounds = nodes.singleNode(tag).bounds
+                val px = (origin[0] + bounds.left + bounds.width * x).toInt()
+                val py = (origin[1] + bounds.top + bounds.height * y).toInt()
+                return PixelProbe(px, py, bitmap.getPixel(px, py))
+            }
+            mapOf(
+                "content" to sample("shared_content", 0.18f, 0.08f),
+                "navigation" to sample("shared_nav", 0.5f, 0.5f),
+            )
+        }
+        fun distance(first: Int, second: Int): Int =
+            kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
+                kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
+                kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
+
+        assertTrue("Content must reveal the root atmosphere rather than repainting a solid canvas", distance(pixels.getValue("content").color, expected.get()[0]) > 4)
+        assertTrue("Navigation must use its material over the same neutral lower backdrop", distance(pixels.getValue("navigation").color, expected.get()[1]) <= 8)
+    }
+
+    @Test
+    fun productionDetailsHeroRevealsBackdropAtItsLowerEdge() = withHost { activity ->
+        val sceneId = "progressive-production-hero"
+        val backdrop = Color(0xFF18273D)
+        val artwork = createFixture(
+            activity.cacheDir,
+            ArtworkFixture("progressive-hero", 300, 450, whitespace = false, darkArtwork = false),
+        ).toURI().toString()
+        val loaded = CountDownLatch(1)
+        val state = CanonicalTitleScreenState.Loaded(
+            title = CanonicalTitle(
+                id = "progressive-hero-fixture",
+                displayTitle = "Fixture Hero",
+                identityState = CanonicalIdentityState.SOURCE_ONLY,
+                createdAt = 0,
+                updatedAt = 0,
+            ),
+            libraryEntry = null,
+            chapters = emptyList(),
+            coverUrl = artwork,
+            startDate = "1997",
+            editorialFormat = "Manga",
+            editorialStatus = "Ongoing",
+        )
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = sceneId, dark = true) {
+                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = false) {
+                    Column(
+                        Modifier.fillMaxSize().background(backdrop).verticalScroll(rememberScrollState())
+                            .testTag("progressive_hero_host"),
+                    ) {
+                        CanonicalDetailsHero(
+                            state = state,
+                            background = defaultSkinColors().canvas,
+                            onReadTitle = {},
+                            onAddToLibrary = {},
+                            onRemoveFromLibrary = {},
+                            onRefresh = {},
+                            onArtworkLoadEvent = { event ->
+                                if (event is MangaCoverLoadEvent.Succeeded) loaded.countDown()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        assertTrue("Production Hero must load its local artwork fixture", loaded.await(10, TimeUnit.SECONDS))
+        instrumentation.waitForIdleSync()
+        val tags = listOf(
+            "progressive_hero_host", "canonical_details_hero_content", "canonical_details_hero_frame",
+            "canonical_details_hero_title",
+        )
+        val nodes = awaitSemantics(activity) { observed -> tags.all { tag -> observed.any { it.tag == tag } } }
+        val frame = nodes.singleNode("canonical_details_hero_frame").layoutBounds
+        val pixels = captureRenderedState(
+            activity = activity,
+            destination = File(artifactDirectory(), "$sceneId.png"),
+            expectedTheme = "dark",
+            fixtureId = sceneId,
+            expectedSceneId = sceneId,
+            targetTag = "progressive_hero_host",
+            identityTags = tags,
+        ) { bitmap, origin, _ ->
+            fun sample(x: Float, y: Float): PixelProbe {
+                val px = (origin[0] + frame.left + frame.width * x).toInt()
+                val py = (origin[1] + frame.top + frame.height * y).toInt()
+                return PixelProbe(px, py, bitmap.getPixel(px, py))
+            }
+            mapOf(
+                "artwork" to sample(0.5f, 0.12f),
+                "lower-edge" to sample(0.015f, 0.97f),
+            )
+        }
+        assertTrue("Upper Hero must still paint artwork", pixels.getValue("artwork").color != backdrop.toArgb())
+        assertEquals("Lower Hero must reveal the actual backdrop, not a solid fade", backdrop.toArgb(), pixels.getValue("lower-edge").color)
     }
 
     @Test
