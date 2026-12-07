@@ -1177,8 +1177,8 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val field = nodes.singleNode("progressive_navigation_field").bounds
                 val navSurface = nodes.singleNode("progressive_navigation_surface").bounds
                 assertTrue(
-                    "Transition field must remain above the navigation surface",
-                    field.bottom <= navSurface.top + 1f,
+                    "Transition field must continue beneath the rounded navigation surface",
+                    field.top < navSurface.top && field.bottom >= navSurface.bottom - 1f,
                 )
                 assertTrue("Effect must start above the navigation hit targets", field.top < nav.top - nav.height)
                 fun sample(x: Float, y: Float): PixelProbe {
@@ -1191,12 +1191,15 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                         "atmosphere",
                         sample(content.left + content.width * 0.18f, content.top + content.height * 0.08f),
                     )
+                    val edgeX = navSurface.left + 2f
+                    put("corner-above", sample(edgeX, navSurface.top - 2f))
+                    put("corner-below", sample(edgeX, navSurface.top + 2f))
                     for (index in 0 until 48) {
                         val x = nav.center.x + index - 24
                         put("nav-$index", sample(x, nav.center.y))
                         put("source-$index", sample(x, content.top + content.height * 0.78f))
                         put("fade-start-$index", sample(x, field.top + 1f))
-                        put("fade-end-$index", sample(x, field.bottom - 2f))
+                        put("fade-end-$index", sample(x, navSurface.top - 2f))
                     }
                 }
             }
@@ -1231,10 +1234,17 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val fadeEndRange = fadeEnd.maxOf(::red) - fadeEnd.minOf(::red)
         assertTrue("Upper edge of the field must preserve sharp artwork", fadeStartRange > sourceRange * 0.7f)
         assertTrue("Artwork should soften before reaching navigation", fadeEndRange < fadeStartRange * 0.6f)
-        assertTrue(
-            "Navigation blur must remain subtle instead of erasing the material's identity",
-            navRange > sourceRange * 0.15f && navRange < sourceRange * 0.9f,
-        )
+        assertTrue("The navigation backdrop must soften content", navRange < sourceRange * 0.9f)
+        for (pixels in listOf(initial, scrolled)) {
+            val above = pixels.getValue("corner-above").color
+            val below = pixels.getValue("corner-below").color
+            val difference = maxOf(
+                kotlin.math.abs(AndroidColor.red(above) - AndroidColor.red(below)),
+                kotlin.math.abs(AndroidColor.green(above) - AndroidColor.green(below)),
+                kotlin.math.abs(AndroidColor.blue(above) - AndroidColor.blue(below)),
+            )
+            assertTrue("Rounded corners must not interrupt the continuous backdrop", difference <= 32)
+        }
 
         instrumentation.runOnMainSync { phase.intValue = 2 }
         val finalNodes = awaitSemantics(activity) { observed ->

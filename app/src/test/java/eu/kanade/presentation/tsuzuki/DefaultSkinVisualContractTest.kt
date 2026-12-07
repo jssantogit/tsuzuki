@@ -2196,19 +2196,20 @@ class DefaultSkinVisualContractTest {
         root shouldContain "val overlay = colors.isProgressive && !rail"
         root shouldContain ".progressiveBackdropSource(colors, backdrop)"
         root shouldContain "ProgressiveBackdropRole.NAVIGATION"
-        root shouldContain "ProgressiveBackdropRole.NAVIGATION_SURFACE"
-        root shouldContain "border = if (overlay)"
+        root shouldContain "color = colors.surface"
+        root shouldNotContain "BorderStroke("
+        root shouldNotContain "border ="
+        root shouldNotContain "Modifier.clip(navigationShape)"
         val backdrop = readFirst(
             Path.of("src/main/java/eu/kanade/presentation/theme/ambient/ProgressiveBackdrop.kt"),
             Path.of("app/src/main/java/eu/kanade/presentation/theme/ambient/ProgressiveBackdrop.kt"),
         )
-        backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION_SURFACE -> 12.dp"
-        backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> if (light) 0.24f else 0.22f"
-        root shouldContain "BorderStroke(0.75.dp"
-        root shouldContain "PROGRESSIVE_NAVIGATION_OUTLINE_ALPHA"
+        backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 16.dp"
+        backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 0.72f"
+        backdrop shouldContain "endY = navigationFadeEnd"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
-        root shouldContain ".padding(bottom = barHeight)"
-        root shouldContain ".height(ProgressiveNavigationFadeHeight)"
+        root shouldContain ".height(effectHeight)"
+        root shouldNotContain ".padding(bottom = barHeight)"
         root shouldContain ".testTag(\"progressive_navigation_field\")"
         root shouldContain ".testTag(\"progressive_navigation_surface\")"
         root shouldNotContain "fadeFraction"

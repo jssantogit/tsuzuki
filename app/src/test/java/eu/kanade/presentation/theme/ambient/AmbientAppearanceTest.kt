@@ -156,17 +156,21 @@ class AmbientAppearanceTest {
                 (warm != cool) shouldBe true
                 for (background in backgrounds) {
                     val painted = pigment.compositeOver(background)
-                    if (role != ProgressiveBackdropRole.NAVIGATION) {
-                        val minimumSecondary = if (role == ProgressiveBackdropRole.NAVIGATION_SURFACE) 3f else 4.5f
-                        (AmbientColorPolicy.contrast(painted, colors.foreground) >= 4.5f) shouldBe true
-                        (AmbientColorPolicy.contrast(painted, colors.secondary) >= minimumSecondary) shouldBe true
-                        val nested = AmbientColorPolicy.applyTo(
-                            colors,
-                            AmbientPalette(),
-                            colors.canvas.luminance() > 0.5f,
-                        ).surfaceMuted.compositeOver(painted)
-                        (AmbientColorPolicy.contrast(nested, colors.foreground) >= 4.5f) shouldBe true
+                    val roles = AmbientColorPolicy.applyTo(
+                        colors,
+                        AmbientPalette(),
+                        colors.canvas.luminance() > 0.5f,
+                    )
+                    val material = if (role == ProgressiveBackdropRole.NAVIGATION) {
+                        roles.surface.compositeOver(painted)
+                    } else {
+                        painted
                     }
+                    val minimumSecondary = if (role == ProgressiveBackdropRole.NAVIGATION) 3f else 4.5f
+                    (AmbientColorPolicy.contrast(material, colors.foreground) >= 4.5f) shouldBe true
+                    (AmbientColorPolicy.contrast(material, colors.secondary) >= minimumSecondary) shouldBe true
+                    val nested = roles.surfaceMuted.compositeOver(material)
+                    (AmbientColorPolicy.contrast(nested, colors.foreground) >= 4.5f) shouldBe true
                 }
             }
         }

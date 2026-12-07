@@ -5,7 +5,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -78,7 +77,6 @@ import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
-import eu.kanade.presentation.theme.ambient.PROGRESSIVE_NAVIGATION_OUTLINE_ALPHA
 import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
@@ -118,24 +116,14 @@ fun TsuzukiRootNavigationScaffold(
                 modifier = Modifier.onSizeChanged { navigationBarHeight = it.height }
                     .then(
                         if (overlay) {
-                            Modifier.clip(navigationShape)
-                                .progressiveBackdrop(
-                                    colors,
-                                    backdrop,
-                                    ProgressiveBackdropRole.NAVIGATION_SURFACE,
-                                )
-                                .testTag("progressive_navigation_surface")
+                            Modifier.testTag("progressive_navigation_surface")
                         } else {
                             Modifier
                         },
                     ),
-                color = if (overlay) Color.Transparent else colors.surface,
+                // The same thin material as ordinary cards, over the continuous scroll backdrop.
+                color = colors.surface,
                 shape = navigationShape,
-                border = if (overlay) {
-                    BorderStroke(0.75.dp, colors.secondary.copy(alpha = PROGRESSIVE_NAVIGATION_OUTLINE_ALPHA))
-                } else {
-                    null
-                },
                 shadowElevation = 0.dp,
                 tonalElevation = 0.dp,
             ) {
@@ -227,13 +215,12 @@ fun TsuzukiRootNavigationScaffold(
                             modifier = Modifier.height(effectHeight),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
-                            // This transition field ends at the menu's top edge. It never
-                            // replaces the navigation surface or reserves additional scroll space.
+                            // One continuous backdrop extends behind the rounded surface and its corners.
+                            // Only the measured navigation bar reserves scroll space.
                             if (barHeight > 0.dp) {
                                 Box(
                                     Modifier.fillMaxWidth()
-                                        .padding(bottom = barHeight)
-                                        .height(ProgressiveNavigationFadeHeight)
+                                        .height(effectHeight)
                                         .testTag("progressive_navigation_field")
                                         .progressiveBackdrop(
                                             colors,

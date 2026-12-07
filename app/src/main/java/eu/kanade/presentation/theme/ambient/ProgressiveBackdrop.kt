@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -26,11 +27,9 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 internal val LocalProgressiveBackdrop = staticCompositionLocalOf<HazeState?> { null }
 internal val LocalProgressiveNavigationInset = compositionLocalOf { 0.dp }
 internal val ProgressiveNavigationFadeHeight = 64.dp
-internal const val PROGRESSIVE_NAVIGATION_OUTLINE_ALPHA = 0.18f
 
 internal enum class ProgressiveBackdropRole {
     NAVIGATION,
-    NAVIGATION_SURFACE,
     TOOLBAR,
     ACTION,
     MENU,
@@ -41,14 +40,20 @@ internal enum class ProgressiveBackdropRole {
 internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: ProgressiveBackdropRole): Color {
     val light = colors.canvas.luminance() > 0.5f
     val alpha = when (role) {
-        ProgressiveBackdropRole.NAVIGATION -> if (light) 0.24f else 0.22f
-        ProgressiveBackdropRole.NAVIGATION_SURFACE -> if (light) 0.78f else 0.74f
+        ProgressiveBackdropRole.NAVIGATION -> 0.72f
         ProgressiveBackdropRole.TOOLBAR -> if (light) 0.86f else 0.82f
         ProgressiveBackdropRole.ACTION -> if (light) 0.86f else 0.82f
         ProgressiveBackdropRole.MENU -> if (light) 0.88f else 0.84f
         ProgressiveBackdropRole.MODAL -> if (light) 0.90f else 0.88f
     }
-    return (if (light) Color.White else Color(0xFF141618)).copy(alpha = alpha)
+    val base = if (role == ProgressiveBackdropRole.NAVIGATION) {
+        colors.canvas
+    } else if (light) {
+        Color.White
+    } else {
+        Color(0xFF141618)
+    }
+    return base.copy(alpha = alpha)
 }
 
 /** Source and consumers must be separate draw subtrees. No captures in the Padrão preset. */
@@ -66,16 +71,23 @@ internal fun Modifier.progressiveBackdrop(
     if (!colors.isProgressive || strength <= 0f) return this
     val tint = progressiveBackdropTint(colors, role)
     val intensity = strength.coerceIn(0f, 1f)
+    val navigationFadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
     if (state == null || Build.VERSION.SDK_INT < 31) {
         val pigment = tint.copy(alpha = tint.alpha * intensity)
         return if (role == ProgressiveBackdropRole.NAVIGATION) {
-            background(Brush.verticalGradient(0f to Color.Transparent, 1f to pigment))
+            background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to pigment,
+                    endY = navigationFadeEnd,
+                ),
+            )
         } else {
             background(pigment)
         }
     }
     val intensityState = rememberUpdatedState(intensity)
-    val style = remember(colors.canvas, tint, role) {
+    val style = remember(colors.canvas, tint, role, navigationFadeEnd) {
         HazeBlurStyle {
             backgroundColor(colors.canvas)
             noiseFactor(0f)
@@ -83,14 +95,20 @@ internal fun Modifier.progressiveBackdrop(
             blurRadius(
                 when (role) {
                     ProgressiveBackdropRole.ACTION -> 16.dp
-                    ProgressiveBackdropRole.NAVIGATION_SURFACE -> 12.dp
+                    ProgressiveBackdropRole.NAVIGATION -> 16.dp
                     else -> 24.dp
                 },
             )
             colorEffects(listOf(HazeColorEffect.tint(tint)))
             fallbackColorEffect(HazeColorEffect.tint(tint))
             if (role == ProgressiveBackdropRole.NAVIGATION) {
-                progressive(HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f))
+                progressive(
+                    HazeProgressive.verticalGradient(
+                        startIntensity = 0f,
+                        endY = navigationFadeEnd,
+                        endIntensity = 1f,
+                    ),
+                )
             }
         }
     }
