@@ -1727,7 +1727,9 @@ class DefaultSkinVisualContractTest {
         title shouldNotContain "typography.displaySmall"
         card shouldContain "outlineAlpha = if (selected) 1f else null"
         surface shouldContain "outlineAlpha: Float? = if (selected) 1f else null"
-        surface shouldContain "color = if (selected) colors.surfaceMuted else colors.surface"
+        surface shouldContain "overlay && colors.isProgressive -> colors.surfaceOverlay"
+        surface shouldContain "selected -> colors.surfaceMuted"
+        surface shouldContain "else -> colors.surface"
         surface shouldContain "border = outlineAlpha?.let"
         val field = sourceBlockStartingAt(primitives, "fun DefaultSkinFormField(")
         field shouldContain "if (focused || error != null) 2.dp else 1.dp"
@@ -2174,7 +2176,9 @@ class DefaultSkinVisualContractTest {
         val home = readSource("home/TsuzukiHomeScreen.kt")
         primitives shouldContain "if (colors.atmosphereHosted) return this"
         primitives shouldContain "Brush.radialGradient("
-        primitives.substringAfter("fun defaultSkinColors()").substringBefore("internal fun defaultSkinPalette(") shouldNotContain "LocalAmbientPalette.current"
+        val componentRoles = primitives.substringAfter("fun defaultSkinColors()")
+            .substringBefore("internal fun defaultSkinPalette(")
+        componentRoles shouldNotContain "LocalAmbientPalette.current"
         navigation shouldContain "LocalAmbientBackdropHosted provides colors.isProgressive"
         navigation shouldContain "Modifier.defaultSkinCanvas(colors)"
         hero shouldContain ".progressiveArtworkMask(skinColors.isProgressive, skinColors.isAmoledDark)"

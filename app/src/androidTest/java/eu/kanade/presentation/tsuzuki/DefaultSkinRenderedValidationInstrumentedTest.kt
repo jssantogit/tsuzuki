@@ -867,18 +867,31 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         verifyProgressiveMaterialComposition(activity, amoled = false)
     }
 
-    private fun verifyProgressiveMaterialComposition(activity: DefaultSkinValidationActivity, amoled: Boolean) {
+    @Test
+    fun progressiveBlurLightCompositesTheSameMaterialOverDistinctBackdrops() = withHost { activity ->
+        verifyProgressiveMaterialComposition(activity, amoled = false, dark = false)
+    }
+
+    private fun verifyProgressiveMaterialComposition(
+        activity: DefaultSkinValidationActivity,
+        amoled: Boolean,
+        dark: Boolean = true,
+    ) {
         val observedPalette = AtomicReference<List<Int>>(emptyList())
         val navigation = AmbientNavigationState()
         val artwork = navigation.contextStore("progressive-material").stateFor("screen")
         check(artwork.reserve("fixture-artwork"))
         artwork.complete("fixture-artwork", listOf(Color(0xFF8C2222), Color(0xFFAA70D0)))
-        val warm = Color(0xFF401B19)
-        val cool = Color(0xFF192438)
-        val sceneId = if (amoled) "progressive-amoled-material" else "progressive-dark-material"
+        val warm = if (dark) Color(0xFF401B19) else Color(0xFFF1D8D2)
+        val cool = if (dark) Color(0xFF192438) else Color(0xFFD2DEF1)
+        val sceneId = when {
+            amoled -> "progressive-amoled-material"
+            dark -> "progressive-dark-material"
+            else -> "progressive-light-material"
+        }
 
         instrumentation.runOnMainSync {
-            activity.setValidationContent(sceneId = sceneId, dark = true) {
+            activity.setValidationContent(sceneId = sceneId, dark = dark) {
                 TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = amoled) {
                     AmbientTabScope(navigation, "progressive-material") {
                         AmbientArtworkScope("screen") {
@@ -934,7 +947,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val pixels = captureRenderedState(
             activity = activity,
             destination = File(artifactDirectory(), "$sceneId.png"),
-            expectedTheme = "dark",
+            expectedTheme = if (dark) "dark" else "light",
             fixtureId = sceneId,
             expectedSceneId = sceneId,
             targetTag = "progressive_canvas",

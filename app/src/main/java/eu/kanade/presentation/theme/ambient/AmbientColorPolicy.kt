@@ -31,8 +31,16 @@ internal object AmbientColorPolicy {
         val nestedMaterial = muted.compositeOver(surface)
         val hasArtwork = palette.primary.alpha > 0f || palette.secondary.alpha > 0f
         val harmonized = lerp(palette.secondary, palette.primary, 0.28f)
-        val topWeight = if (light) 0.13f else if (isAmoledDark) 0.18f else 0.22f
-        val middleWeight = if (light) 0.09f else if (isAmoledDark) 0.12f else 0.16f
+        val topWeight = when {
+            light -> 0.13f
+            isAmoledDark -> 0.18f
+            else -> 0.22f
+        }
+        val middleWeight = when {
+            light -> 0.09f
+            isAmoledDark -> 0.12f
+            else -> 0.16f
+        }
         val fields = if (hasArtwork) {
             listOf(
                 tone(base.canvas, palette.primary, topWeight, base.secondary, nestedMaterial),
