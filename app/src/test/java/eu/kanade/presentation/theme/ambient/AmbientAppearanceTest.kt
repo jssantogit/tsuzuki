@@ -158,6 +158,9 @@ class AmbientAppearanceTest {
             AmbientPalette(Color.Red, Color.Blue),
             AmbientPalette(Color.Yellow, Color.Cyan),
             AmbientPalette(Color.White, Color.Magenta),
+            AmbientPalette(Color.Black, Color.Black),
+            AmbientPalette(Color.Cyan, Color.Yellow),
+            AmbientPalette(Color.Green, Color.White),
         )
         for ((base, light) in schemes) {
             for (palette in palettes) {

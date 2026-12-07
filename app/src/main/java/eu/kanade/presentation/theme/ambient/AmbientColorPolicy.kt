@@ -30,7 +30,6 @@ internal object AmbientColorPolicy {
         val surface = pigment.copy(alpha = if (light) 0.045f else 0.06f)
         val muted = pigment.copy(alpha = if (light) 0.08f else 0.10f)
         val elevated = pigment.copy(alpha = if (light) 0.12f else 0.14f)
-        val nestedMaterial = muted.compositeOver(surface)
         val hasArtwork = palette.primary.alpha > 0f || palette.secondary.alpha > 0f
         val harmonized = lerp(palette.secondary, palette.primary, 0.28f)
         val topWeight = when {
@@ -45,8 +44,8 @@ internal object AmbientColorPolicy {
         }
         val fields = if (hasArtwork) {
             listOf(
-                tone(base.canvas, palette.primary, topWeight, base.secondary, nestedMaterial),
-                tone(base.canvas, harmonized, middleWeight, base.secondary, nestedMaterial),
+                tone(base, palette.primary, topWeight, surface, muted),
+                tone(base, harmonized, middleWeight, surface, muted),
                 base.canvas,
             )
         } else {
@@ -127,15 +126,22 @@ internal object AmbientColorPolicy {
         )
     }
 
-    private fun tone(base: Color, accent: Color, fraction: Float, text: Color, material: Color): Color {
+    private fun tone(base: DefaultSkinColors, accent: Color, fraction: Float, surface: Color, muted: Color): Color {
         var weight = fraction * accent.alpha
-        if (weight == 0f) return base
+        if (weight == 0f) return base.canvas
         repeat(8) {
-            val candidate = lerp(base, accent.copy(alpha = 1f), weight)
-            if (contrast(material.compositeOver(candidate), text) >= 4.5f) return candidate
+            val candidate = lerp(base.canvas, accent.copy(alpha = 1f), weight)
+            val card = surface.compositeOver(candidate)
+            val backgrounds = listOf(candidate, card, muted.compositeOver(candidate), muted.compositeOver(card))
+            val readable = backgrounds.all {
+                contrast(it, base.foreground) >= 4.5f && contrast(it, base.secondary) >= 4.5f
+            }
+            if (readable) {
+                return candidate
+            }
             weight *= 0.5f
         }
-        return base
+        return base.canvas
     }
 
     internal fun contrast(first: Color, second: Color): Float {
