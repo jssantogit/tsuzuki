@@ -370,7 +370,8 @@ class DefaultSkinCollectionsAdminContractTest {
         presentation shouldContain ".defaultSkinCanvas(colors)"
         presentation shouldContain ".background(colors.canvasContainer)"
         readAppSource("components/DefaultSkinCompactMenu.kt") shouldContain
-            "color = colors.surfaceOverlay.copy(alpha = 1f)"
+            "color = if (colors.isProgressive) Color.Transparent else colors.surfaceOverlay.copy"
+        readAppSource("components/DefaultSkinCompactMenu.kt") shouldContain "ProgressiveBackdropRole.MENU"
         readAppSource("components/DefaultSkinSheet.kt") shouldContain "scrimColor = Color.Black.copy"
         presentation shouldNotContain "AlertDialog("
         presentation shouldNotContain "MaterialTheme.colorScheme"
