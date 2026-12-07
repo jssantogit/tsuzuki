@@ -293,12 +293,15 @@ class AmbientAppearanceTest {
             val first = progressiveMenuMaterialTint(colors, role, palette, warm)
             val second = progressiveMenuMaterialTint(colors, role, palette, cool)
             (first.copy(alpha = 1f) != second.copy(alpha = 1f)) shouldBe true
-            (first.alpha < 1f) shouldBe true
             for (tint in listOf(first, second)) {
+                (tint.alpha <= 0.94f) shouldBe true
                 for (source in listOf(Color.Black, Color.White)) {
                     val painted = tint.compositeOver(source)
-                    (AmbientColorPolicy.contrast(painted, colors.foreground) >= 4.5f) shouldBe true
-                    (AmbientColorPolicy.contrast(painted, colors.secondary) >= 4.5f) shouldBe true
+                    val control = colors.surfaceMuted.compositeOver(painted)
+                    for (background in listOf(painted, control)) {
+                        (AmbientColorPolicy.contrast(background, colors.foreground) >= 4.5f) shouldBe true
+                        (AmbientColorPolicy.contrast(background, colors.secondary) >= 4.5f) shouldBe true
+                    }
                 }
             }
         }

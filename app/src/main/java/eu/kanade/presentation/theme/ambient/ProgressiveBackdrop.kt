@@ -78,21 +78,26 @@ internal fun progressiveMenuMaterialTint(
     }
     val pigment = if (role == ProgressiveBackdropRole.MODAL) colors.surfaceElevated else colors.surfaceMuted
     val base = pigment.compositeOver(canvas)
-    var alpha = if (role == ProgressiveBackdropRole.MODAL) 0.76f else 0.70f
-    repeat(12) {
-        val tint = base.copy(alpha = alpha.coerceAtMost(0.98f))
-        val readable = listOf(Color.Black, Color.White).all { source ->
-            val background = tint.compositeOver(source)
-            val control = colors.surfaceMuted.compositeOver(background)
-            listOf(background, control).all {
-                AmbientColorPolicy.contrast(it, colors.foreground) >= 4.5f &&
-                    AmbientColorPolicy.contrast(it, colors.secondary) >= 4.5f
+    val minimumAlpha = if (role == ProgressiveBackdropRole.MODAL) 0.76f else 0.70f
+    // If a bright pigment cannot satisfy contrast, reduce its contribution before
+    // abandoning the work hue. Keep room for the actual blurred backdrop.
+    for (weight in listOf(1f, 0.75f, 0.5f, 0.25f, 0.125f, 0f)) {
+        val tone = base.copy(alpha = weight).compositeOver(colors.canvas)
+        for (step in 0..10) {
+            val alpha = (minimumAlpha + step * 0.025f).coerceAtMost(0.94f)
+            val tint = tone.copy(alpha = alpha)
+            val readable = listOf(Color.Black, Color.White).all { source ->
+                val background = tint.compositeOver(source)
+                val control = colors.surfaceMuted.compositeOver(background)
+                listOf(background, control).all {
+                    AmbientColorPolicy.contrast(it, colors.foreground) >= 4.5f &&
+                        AmbientColorPolicy.contrast(it, colors.secondary) >= 4.5f
+                }
             }
+            if (readable) return tint
         }
-        if (readable) return tint
-        alpha += 0.025f
     }
-    return progressiveBackdropTint(colors, role)
+    return colors.canvas
 }
 
 /** Mask only the separate header effect layer, never the controls or their hit targets. */
