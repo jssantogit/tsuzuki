@@ -2206,7 +2206,8 @@ class DefaultSkinVisualContractTest {
         )
         backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 8.dp"
         backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 0.82f"
-        backdrop shouldContain "val effectTint = if (role == ProgressiveBackdropRole.NAVIGATION) Color.Transparent else tint"
+        backdrop shouldContain
+            "val effectTint = if (role == ProgressiveBackdropRole.NAVIGATION) Color.Transparent else tint"
         root shouldContain ".progressiveNavigationScrim(colors)"
         backdrop shouldContain "endY = navigationFadeEnd"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"

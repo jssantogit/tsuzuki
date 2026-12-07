@@ -82,7 +82,13 @@ internal fun Modifier.progressiveBackdrop(
     val navigationFadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
     if (state == null || Build.VERSION.SDK_INT < 31) {
         // Navigation always paints its independent scrim in the root, including without Haze.
-        return if (role == ProgressiveBackdropRole.NAVIGATION) this else background(tint.copy(alpha = tint.alpha * intensity))
+        return if (role ==
+            ProgressiveBackdropRole.NAVIGATION
+        ) {
+            this
+        } else {
+            background(tint.copy(alpha = tint.alpha * intensity))
+        }
     }
     val intensityState = rememberUpdatedState(intensity)
     val style = remember(colors.canvas, tint, role, navigationFadeEnd) {
