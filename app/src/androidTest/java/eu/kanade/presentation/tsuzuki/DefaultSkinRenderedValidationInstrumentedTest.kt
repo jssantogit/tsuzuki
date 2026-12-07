@@ -1176,7 +1176,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val content = nodes.singleNode("shared_content").bounds
                 val field = nodes.singleNode("progressive_navigation_field").bounds
                 val navSurface = nodes.singleNode("progressive_navigation_surface").bounds
-                assertTrue("Transition field must remain above the navigation surface", field.bottom <= navSurface.top + 1f)
+                assertTrue(
+                    "Transition field must remain above the navigation surface",
+                    field.bottom <= navSurface.top + 1f,
+                )
                 assertTrue("Effect must start above the navigation hit targets", field.top < nav.top - nav.height)
                 fun sample(x: Float, y: Float): PixelProbe {
                     val px = (origin[0] + x).toInt()

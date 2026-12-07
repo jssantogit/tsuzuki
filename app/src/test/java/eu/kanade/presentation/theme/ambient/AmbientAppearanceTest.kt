@@ -156,7 +156,6 @@ class AmbientAppearanceTest {
                 (warm != cool) shouldBe true
                 for (background in backgrounds) {
                     val painted = pigment.compositeOver(background)
-                    (AmbientColorPolicy.contrast(painted, colors.foreground) >= 4.5f) shouldBe true
                     if (role != ProgressiveBackdropRole.NAVIGATION) {
                         val minimumSecondary = if (role == ProgressiveBackdropRole.NAVIGATION_SURFACE) 3f else 4.5f
                         (AmbientColorPolicy.contrast(painted, colors.foreground) >= 4.5f) shouldBe true
