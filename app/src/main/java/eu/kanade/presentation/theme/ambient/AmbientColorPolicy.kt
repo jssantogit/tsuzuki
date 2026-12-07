@@ -56,7 +56,7 @@ internal object AmbientColorPolicy {
             surface = surface,
             surfaceMuted = muted,
             surfaceElevated = elevated,
-            // A separate-window popup cannot rely on the in-window backdrop.
+            // Elevated reference uses the same pigment family, including separate-window fallbacks.
             surfaceOverlay = elevated.compositeOver(base.canvas),
             canvasGradient = fields,
             groupedSurfaceGradient = emptyList(),

@@ -1180,7 +1180,11 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                     "Transition field must continue beneath the rounded navigation surface",
                     field.top < navSurface.top && field.bottom >= navSurface.bottom - 1f,
                 )
-                assertTrue("Effect must start above the navigation hit targets", field.top < nav.top - nav.height)
+                assertTrue("Effect must start above the navigation surface", field.top < navSurface.top)
+                assertTrue(
+                    "Transition must stay near the navigation instead of obscuring the list",
+                    navSurface.top - field.top <= nav.height * 1.25f,
+                )
                 fun sample(x: Float, y: Float): PixelProbe {
                     val px = (origin[0] + x).toInt()
                     val py = (origin[1] + y).toInt()

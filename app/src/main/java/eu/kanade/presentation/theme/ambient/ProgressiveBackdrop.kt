@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -26,7 +27,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinColors
 
 internal val LocalProgressiveBackdrop = staticCompositionLocalOf<HazeState?> { null }
 internal val LocalProgressiveNavigationInset = compositionLocalOf { 0.dp }
-internal val ProgressiveNavigationFadeHeight = 64.dp
+internal val ProgressiveNavigationFadeHeight = 40.dp
 
 internal enum class ProgressiveBackdropRole {
     NAVIGATION,
@@ -36,24 +37,30 @@ internal enum class ProgressiveBackdropRole {
     MODAL,
 }
 
-/** A neutral scrim protects foreground contrast even over bright artwork. */
+/** Elevated chrome is made from the same neutral pigments as cards and controls. */
 internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: ProgressiveBackdropRole): Color {
-    val light = colors.canvas.luminance() > 0.5f
+    val roles = AmbientColorPolicy.applyTo(colors, AmbientPalette(), colors.canvas.luminance() > 0.5f)
     val alpha = when (role) {
         ProgressiveBackdropRole.NAVIGATION -> 0.82f
-        ProgressiveBackdropRole.TOOLBAR -> if (light) 0.86f else 0.82f
-        ProgressiveBackdropRole.ACTION -> if (light) 0.86f else 0.82f
-        ProgressiveBackdropRole.MENU -> if (light) 0.88f else 0.84f
-        ProgressiveBackdropRole.MODAL -> if (light) 0.90f else 0.88f
+        ProgressiveBackdropRole.TOOLBAR -> 0.90f
+        ProgressiveBackdropRole.ACTION -> 0.91f
+        ProgressiveBackdropRole.MENU -> 0.92f
+        ProgressiveBackdropRole.MODAL -> 0.94f
     }
-    val base = if (role == ProgressiveBackdropRole.NAVIGATION) {
-        colors.canvas
-    } else if (light) {
-        Color.White
-    } else {
-        Color(0xFF141618)
+    val base = when (role) {
+        ProgressiveBackdropRole.NAVIGATION -> roles.canvas
+        ProgressiveBackdropRole.TOOLBAR -> roles.surface.compositeOver(roles.canvas)
+        ProgressiveBackdropRole.ACTION, ProgressiveBackdropRole.MENU ->
+            roles.surfaceMuted.compositeOver(roles.canvas)
+        ProgressiveBackdropRole.MODAL -> roles.surfaceOverlay
     }
     return base.copy(alpha = alpha)
+}
+
+/** Slow start and finish avoid a visible straight band at the edge of the scroll field. */
+internal fun navigationScrimFraction(position: Float): Float {
+    val x = ((position - 0.15f) / 0.85f).coerceIn(0f, 1f)
+    return x * x * (3f - 2f * x)
 }
 
 /** Independent paint above the blur: artwork cannot dominate the card-like navigation material. */
@@ -61,7 +68,15 @@ internal fun progressiveBackdropTint(colors: DefaultSkinColors, role: Progressiv
 internal fun Modifier.progressiveNavigationScrim(colors: DefaultSkinColors): Modifier {
     val fadeEnd = with(LocalDensity.current) { ProgressiveNavigationFadeHeight.toPx() }
     val tint = progressiveBackdropTint(colors, ProgressiveBackdropRole.NAVIGATION)
-    return background(Brush.verticalGradient(0f to tint.copy(alpha = 0f), 1f to tint, endY = fadeEnd))
+    return background(
+        Brush.verticalGradient(
+            *List(9) { index ->
+                val position = index / 8f
+                position to tint.copy(alpha = tint.alpha * navigationScrimFraction(position))
+            }.toTypedArray(),
+            endY = fadeEnd,
+        ),
+    )
 }
 
 /** Source and consumers must be separate draw subtrees. No captures in the Padrão preset. */
@@ -98,15 +113,15 @@ internal fun Modifier.progressiveBackdrop(
             alpha(intensityState.value)
             blurRadius(
                 when (role) {
-                    ProgressiveBackdropRole.ACTION -> 16.dp
                     ProgressiveBackdropRole.NAVIGATION -> 8.dp
+                    ProgressiveBackdropRole.ACTION -> 10.dp
+                    ProgressiveBackdropRole.TOOLBAR -> 12.dp
                     ProgressiveBackdropRole.MENU, ProgressiveBackdropRole.MODAL -> 12.dp
-                    else -> 24.dp
                 },
             )
-            val effectTint = if (role == ProgressiveBackdropRole.NAVIGATION) Color.Transparent else tint
-            colorEffects(listOf(HazeColorEffect.tint(effectTint)))
-            fallbackColorEffect(HazeColorEffect.tint(effectTint))
+            // The same contrast paint is drawn outside the effect on every surface.
+            colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))
+            fallbackColorEffect(HazeColorEffect.tint(Color.Transparent))
             if (role == ProgressiveBackdropRole.NAVIGATION) {
                 progressive(
                     HazeProgressive.verticalGradient(
@@ -122,5 +137,11 @@ internal fun Modifier.progressiveBackdrop(
         input = HazeInput.Sources(state = state, retention = HazeSourceRetention.ClearWhenUnavailable),
         style = style,
         performanceMode = HazePerformanceMode.Balanced,
+    ).then(
+        if (role == ProgressiveBackdropRole.NAVIGATION) {
+            Modifier
+        } else {
+            Modifier.background(tint.copy(alpha = tint.alpha * intensity))
+        },
     )
 }

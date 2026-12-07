@@ -193,6 +193,32 @@ class AmbientAppearanceTest {
     }
 
     @Test
+    fun `navigation protection starts gently and reaches the full material at the bar`() {
+        navigationScrimFraction(0f) shouldBe 0f
+        navigationScrimFraction(0.125f) shouldBe 0f
+        navigationScrimFraction(1f) shouldBe 1f
+        val ramp = (0..16).map { navigationScrimFraction(it / 16f) }
+        ramp.zipWithNext().all { (before, after) -> before <= after } shouldBe true
+        (navigationScrimFraction(0.25f) < 0.1f) shouldBe true
+        (navigationScrimFraction(0.875f) > 0.9f) shouldBe true
+    }
+
+    @Test
+    fun `elevated backdrop references share the same material pigments`() {
+        for (light in listOf(true, false)) {
+            val base = defaultSkinPalette(isLight = light)
+            val roles = AmbientColorPolicy.applyTo(base, AmbientPalette(), light)
+            val toolbar = progressiveBackdropTint(roles, ProgressiveBackdropRole.TOOLBAR)
+            val menu = progressiveBackdropTint(roles, ProgressiveBackdropRole.MENU)
+            val modal = progressiveBackdropTint(roles, ProgressiveBackdropRole.MODAL)
+            toolbar.copy(alpha = 1f) shouldBe roles.surface.compositeOver(roles.canvas)
+            menu.copy(alpha = 1f) shouldBe roles.surfaceMuted.compositeOver(roles.canvas)
+            modal.copy(alpha = 1f) shouldBe roles.surfaceOverlay
+            (toolbar.alpha < menu.alpha && menu.alpha < modal.alpha) shouldBe true
+        }
+    }
+
+    @Test
     fun `work details retain artwork color through the viewport with accessible shared materials`() {
         val bases = listOf(
             defaultSkinPalette(isLight = true),

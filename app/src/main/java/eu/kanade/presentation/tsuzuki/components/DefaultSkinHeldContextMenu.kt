@@ -363,7 +363,13 @@ internal fun <T : Any> HeldContextMenu(
                             Modifier.background(plate)
                         },
                     )
-                    .border(0.5.dp, hairline, menuShape)
+                    .then(
+                        if (colors.isProgressive) {
+                            Modifier
+                        } else {
+                            Modifier.border(0.5.dp, hairline, menuShape)
+                        },
+                    )
                     .verticalScroll(rememberScrollState())
                     .testTag("held-context-actions"),
             ) {

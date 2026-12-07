@@ -184,17 +184,18 @@ private fun Modifier.drawSkinCanvas(colors: DefaultSkinColors): Modifier =
             val firstField = Brush.radialGradient(
                 colors = listOf(primary, primary.copy(alpha = 0f)),
                 center = Offset(size.width * 0.18f, 0f),
-                radius = (size.height * 0.72f).coerceAtLeast(1f),
+                radius = (size.height * 0.82f).coerceAtLeast(1f),
             )
             val secondField = Brush.radialGradient(
                 colors = listOf(secondary, secondary.copy(alpha = 0f)),
                 center = Offset(size.width * 0.88f, size.height * 0.28f),
-                radius = (size.height * 0.55f).coerceAtLeast(1f),
+                radius = (size.height * 0.64f).coerceAtLeast(1f),
             )
             val fade = Brush.verticalGradient(
                 0f to Color.Transparent,
-                0.58f to Color.Transparent,
-                0.94f to colors.canvas,
+                0.56f to Color.Transparent,
+                0.76f to colors.canvas.copy(alpha = 0.35f),
+                0.92f to colors.canvas.copy(alpha = 0.84f),
                 1f to colors.canvas,
             )
             onDrawBehind {
@@ -375,7 +376,11 @@ fun DefaultSkinChoiceChip(
             shape = DefaultSkinShape.Pill,
             color = if (selected) colors.accent else colors.surfaceMuted,
             contentColor = if (selected) colors.onAccent else colors.foreground,
-            border = BorderStroke(1.dp, if (selected) colors.accent else colors.outline),
+            border = if (colors.isProgressive) {
+                null
+            } else {
+                BorderStroke(1.dp, if (selected) colors.accent else colors.outline)
+            },
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
@@ -409,7 +414,7 @@ fun DefaultSkinTag(
         shape = DefaultSkinShape.Pill,
         color = colors.surfaceMuted,
         contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.8f)),
+        border = if (colors.isProgressive) null else BorderStroke(1.dp, colors.outline.copy(alpha = 0.8f)),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {

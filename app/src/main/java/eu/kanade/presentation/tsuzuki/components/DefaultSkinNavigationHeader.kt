@@ -55,6 +55,7 @@ internal fun DefaultSkinToolbarAction(
         targetValue = when {
             !filled -> Color.Transparent
             emphasized && enabled -> colors.accent
+            colors.isProgressive -> colors.surface
             else -> colors.surfaceMuted
         },
         label = "toolbarActionBackground",

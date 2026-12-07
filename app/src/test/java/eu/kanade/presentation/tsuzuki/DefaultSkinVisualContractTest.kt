@@ -1817,7 +1817,9 @@ class DefaultSkinVisualContractTest {
         heldMenu shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)"
         heldMenu shouldContain "Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.MENU)"
         heldMenu shouldContain "colors.surfaceOverlay.copy(alpha = 1f)"
-        menu shouldContain "border = if (colors.isAmoledDark) BorderStroke(1.dp, colors.outline) else null"
+        menu shouldContain "border = if (colors.isAmoledDark && !colors.isProgressive)"
+        menu shouldContain "colors.isProgressive -> 8.dp"
+        heldMenu shouldContain "Modifier.border(0.5.dp, hairline, menuShape)"
         menu shouldContain "AnimatedVisibility("
         menuItem shouldContain "gate?.consumeOnce()"
         menuItem shouldContain ".heightIn(min = 48.dp)"
@@ -2206,8 +2208,10 @@ class DefaultSkinVisualContractTest {
         )
         backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 8.dp"
         backdrop shouldContain "ProgressiveBackdropRole.NAVIGATION -> 0.82f"
-        backdrop shouldContain
-            "val effectTint = if (role == ProgressiveBackdropRole.NAVIGATION) Color.Transparent else tint"
+        backdrop shouldContain "internal val ProgressiveNavigationFadeHeight = 40.dp"
+        backdrop shouldContain "navigationScrimFraction(position)"
+        backdrop shouldContain "colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))"
+        backdrop shouldContain "Modifier.background(tint.copy(alpha = tint.alpha * intensity))"
         root shouldContain ".progressiveNavigationScrim(colors)"
         backdrop shouldContain "endY = navigationFadeEnd"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
