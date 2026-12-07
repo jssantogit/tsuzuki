@@ -196,6 +196,7 @@ private fun LoadedDetails(
     onEditionDismiss: () -> Unit,
     onChapterSortMeasured: (Long, Int) -> Unit,
 ) {
+    val colors = defaultSkinColors()
     var requestedMode by rememberSaveable(state.title.id) { mutableStateOf(CanonicalDetailsLowerMode.COMPACT) }
     val hasChapters = state.hasReadableChapters
     val hasEditorial = state.hasRenderableEditorialDetails()
@@ -358,7 +359,6 @@ private fun LoadedDetails(
         )
     }
     sheet?.let { current ->
-        val colors = defaultSkinColors()
         DefaultSkinSheet(
             onDismissRequest = {
                 if (current == DetailsSheet.EDITION) onEditionDismiss()
