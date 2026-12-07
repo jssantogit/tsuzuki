@@ -3,6 +3,7 @@ package eu.kanade.presentation.theme.ambient
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.DefaultAmoledPalette
@@ -158,6 +159,9 @@ class AmbientAppearanceTest {
                     (AmbientColorPolicy.contrast(painted, colors.foreground) >= 4.5f) shouldBe true
                     val minimumSecondary = if (role == ProgressiveBackdropRole.NAVIGATION) 3f else 4.5f
                     (AmbientColorPolicy.contrast(painted, colors.secondary) >= minimumSecondary) shouldBe true
+                    val nested = AmbientColorPolicy.applyTo(colors, AmbientPalette(), colors.canvas.luminance() > 0.5f)
+                        .surfaceMuted.compositeOver(painted)
+                    (AmbientColorPolicy.contrast(nested, colors.foreground) >= 4.5f) shouldBe true
                 }
             }
         }

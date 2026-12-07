@@ -2197,6 +2197,9 @@ class DefaultSkinVisualContractTest {
         root shouldContain ".progressiveBackdropSource(colors, backdrop)"
         root shouldContain ".progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.NAVIGATION)"
         root shouldContain "visibleState = visibility"
+        val held = readSource("components/DefaultSkinHeldMenuHost.kt")
+        held shouldContain "active != null || menuPresent"
+        held shouldContain "bottomChromeClearance = LocalProgressiveNavigationInset.current"
         root shouldContain "NavigationSuiteScaffoldLayout("
         root shouldContain "LocalProgressiveNavigationInset provides navigationInset"
         listOf(

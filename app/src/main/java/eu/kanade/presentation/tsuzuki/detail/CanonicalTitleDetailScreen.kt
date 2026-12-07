@@ -352,7 +352,7 @@ private fun LoadedDetails(
             onProviders = onProviders,
             onImportEpub = onImportEpub,
             background = if (mode == CanonicalDetailsLowerMode.FULL) {
-                if (colors.isProgressive) colors.surface else background
+                if (colors.isProgressive) colors.surfaceOverlay else background
             } else {
                 (if (colors.isProgressive) colors.surfaceOverlay else background).copy(
                     alpha = detailsToolbarFraction(
@@ -1021,15 +1021,20 @@ private fun DetailsToolbar(
 ) {
     val colors = defaultSkinColors()
     var expanded by remember { mutableStateOf(false) }
+    val backdrop = LocalProgressiveBackdrop.current
+    val toolbarStrength = if (colors.isProgressive) background.alpha else 0f
+    val actionModifier = if (colors.isProgressive) {
+        Modifier.clip(DefaultSkinShape.Action)
+            .progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.ACTION, strength = 1f - toolbarStrength)
+            .background(colors.surfaceMuted)
+    } else {
+        Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
+    }
     Row(
         Modifier.fillMaxWidth()
             .then(
-                if (colors.isProgressive && background.alpha > 0.01f) {
-                    Modifier.progressiveBackdrop(
-                        colors,
-                        LocalProgressiveBackdrop.current,
-                        ProgressiveBackdropRole.TOOLBAR,
-                    )
+                if (colors.isProgressive) {
+                    Modifier.progressiveBackdrop(colors, backdrop, ProgressiveBackdropRole.TOOLBAR, toolbarStrength)
                 } else {
                     Modifier.background(background)
                 },
@@ -1040,12 +1045,7 @@ private fun DetailsToolbar(
     ) {
         IconButton(
             onClick = onBack,
-            modifier = if (colors.isProgressive) {
-                Modifier.clip(DefaultSkinShape.Action)
-                    .progressiveBackdrop(colors, LocalProgressiveBackdrop.current, ProgressiveBackdropRole.ACTION)
-            } else {
-                Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
-            },
+            modifier = actionModifier,
         ) {
             Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
         }
@@ -1054,12 +1054,7 @@ private fun DetailsToolbar(
                 onClick = {
                     expanded = true
                 },
-                modifier = if (colors.isProgressive) {
-                    Modifier.clip(DefaultSkinShape.Action)
-                        .progressiveBackdrop(colors, LocalProgressiveBackdrop.current, ProgressiveBackdropRole.ACTION)
-                } else {
-                    Modifier.background(colors.surface.copy(alpha = 0.94f), DefaultSkinShape.Action)
-                },
+                modifier = actionModifier,
             ) {
                 Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
             }

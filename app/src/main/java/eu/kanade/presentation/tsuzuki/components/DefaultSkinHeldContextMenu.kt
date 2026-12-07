@@ -133,10 +133,9 @@ internal fun heldContextScrimFadeDurationMillis(
  * null once anything has closed it. The last pair is kept here so the menu can
  * play its way back into the list after the caller has already let go of it.
  *
- * Both of the app's accessibility switches are honoured: "Reduce animation"
- * (or the system's animator scale at zero) turns the lift into a short fade
- * with nothing moving, and "Reduce dynamic blur" swaps the blurred page for a
- * plain dimming scrim, which is also the cost that setting exists to remove.
+ * The system animator scale at zero turns the lift into a short fade
+ * with nothing moving. Progressive uses a separate backdrop source for the
+ * action plate; the original item and spotlight mask remain unmodified.
  */
 @Composable
 internal fun <T : Any> HeldContextMenu(
@@ -147,6 +146,7 @@ internal fun <T : Any> HeldContextMenu(
     onPreviewClick: ((T) -> Unit)?,
     /** Actual app mini-player + tab chrome; never place actions behind them. */
     bottomChromeClearance: Dp = 0.dp,
+    onPresenceChanged: (Boolean) -> Unit = {},
     actions: @Composable (T) -> Unit,
 ) {
     val requested = if (item != null && held != null) item to held else null
@@ -155,6 +155,10 @@ internal fun <T : Any> HeldContextMenu(
         SideEffect { last = requested }
     }
     val shown = requested ?: last ?: return
+    DisposableEffect(Unit) {
+        onPresenceChanged(true)
+        onDispose { onPresenceChanged(false) }
+    }
     val (menuItem, heldItem) = shown
     // If the list changes or the overlay is removed mid-animation, release
     // its recording rather than leaving a graphics layer active on that row.

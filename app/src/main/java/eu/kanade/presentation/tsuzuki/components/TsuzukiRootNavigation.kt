@@ -204,7 +204,9 @@ fun TsuzukiRootNavigationScaffold(
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },
                 ) {
-                    navigation()
+                    CompositionLocalProvider(LocalProgressiveBackdrop provides backdrop) {
+                        navigation()
+                    }
                 }
             }
         } else {
@@ -281,8 +283,17 @@ fun TsuzukiRootNavigationItem(
                 ),
             ) {
                 Surface(
+                    modifier = if (colors.isProgressive) {
+                        Modifier.clip(DefaultSkinShape.Pill).progressiveBackdrop(
+                            colors,
+                            LocalProgressiveBackdrop.current,
+                            ProgressiveBackdropRole.MENU,
+                        )
+                    } else {
+                        Modifier
+                    },
                     shape = DefaultSkinShape.Pill,
-                    color = colors.surfaceMuted,
+                    color = if (colors.isProgressive) Color.Transparent else colors.surfaceMuted,
                     contentColor = colors.foreground,
                     shadowElevation = 4.dp,
                 ) {

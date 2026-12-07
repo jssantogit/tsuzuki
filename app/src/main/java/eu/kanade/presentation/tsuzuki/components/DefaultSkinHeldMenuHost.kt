@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
 
 internal data class DefaultSkinHeldAction(
@@ -36,7 +37,12 @@ private val LocalDefaultSkinHeldMenu = compositionLocalOf<((DefaultSkinHeldReque
 internal fun DefaultSkinHeldMenuHost(content: @Composable () -> Unit) {
     var active by remember { mutableStateOf<DefaultSkinHeldRequest?>(null) }
     val colors = defaultSkinColors()
-    val backdrop = if (colors.isProgressive) rememberHazeState() else null
+    var menuPresent by remember { mutableStateOf(false) }
+    val inheritedBackdrop = LocalProgressiveBackdrop.current
+    // A nested held menu needs its own capture only while visible; independent routes
+    // also expose a source for their window-level menus and dialogs.
+    val capture = colors.isProgressive && (inheritedBackdrop == null || active != null || menuPresent)
+    val backdrop = if (capture) rememberHazeState() else null
     val openMenu: (DefaultSkinHeldRequest) -> Unit = { request ->
         active?.origin?.releaseLift()
         active = request
@@ -51,7 +57,9 @@ internal fun DefaultSkinHeldMenuHost(content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             if (colors.isProgressive) {
                 Box(Modifier.fillMaxSize().progressiveBackdropSource(colors, backdrop)) {
-                    content()
+                    CompositionLocalProvider(LocalProgressiveBackdrop provides (inheritedBackdrop ?: backdrop)) {
+                        content()
+                    }
                 }
             } else {
                 content()
@@ -62,6 +70,8 @@ internal fun DefaultSkinHeldMenuHost(content: @Composable () -> Unit) {
                     held = active?.origin,
                     onDismiss = { active = null },
                     onPreviewClick = { request -> activate(request, request.onOpen) },
+                    bottomChromeClearance = LocalProgressiveNavigationInset.current,
+                    onPresenceChanged = { menuPresent = it },
                 ) { request ->
                     request.actions.forEach { action ->
                         DefaultSkinContextMenuItem(

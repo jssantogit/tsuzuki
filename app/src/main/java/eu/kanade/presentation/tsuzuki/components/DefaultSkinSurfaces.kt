@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.progressiveBackdropTint
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.ExpandMore
@@ -205,7 +207,11 @@ internal fun DefaultSkinFeedbackHost(
             snackbarData = data,
             modifier = Modifier.padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 8.dp),
             shape = DefaultSkinShape.Card,
-            containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surfaceMuted,
+            containerColor = if (colors.isProgressive) {
+                progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)
+            } else {
+                colors.surfaceMuted
+            },
             contentColor = colors.foreground,
             actionColor = colors.foreground,
             actionContentColor = colors.foreground,

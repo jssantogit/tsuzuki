@@ -67,7 +67,8 @@ class DefaultSkinF6HContractTest {
         toolbar shouldContain "DefaultSkinContextMenu("
         val menu = source("presentation/tsuzuki/components/DefaultSkinSurfaces.kt")
         menu shouldContain "shape = DefaultSkinShape.Card"
-        menu shouldContain "containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surfaceMuted"
+        menu shouldContain "progressiveBackdropTint(colors, ProgressiveBackdropRole.MENU)"
+        menu shouldContain "colors.surfaceMuted"
         toolbar shouldContain "colors.surface.copy(alpha = 0.94f)"
         toolbar shouldNotContain "MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)"
     }
