@@ -1,19 +1,17 @@
 package eu.kanade.presentation.tsuzuki.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +19,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldState
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
@@ -34,22 +39,17 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldState
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -64,23 +64,26 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import dev.chrisbanes.haze.rememberHazeState
 import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
 import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
 import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
-import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
-import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
 import eu.kanade.presentation.theme.ambient.progressiveBackdrop
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
 import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
+import eu.kanade.presentation.theme.ambient.ProgressiveNavigationFadeHeight
+import eu.kanade.presentation.theme.ambient.ProgressiveNavigationOutlineAlpha
+import eu.kanade.presentation.theme.ambient.ProgressiveNavigationSurfaceStrength
 import kotlin.math.roundToInt
 
 @Composable
@@ -111,10 +114,30 @@ fun TsuzukiRootNavigationScaffold(
                 }
             }
         } else {
+            val navigationShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
             Surface(
-                modifier = Modifier.onSizeChanged { navigationBarHeight = it.height },
+                modifier = Modifier.onSizeChanged { navigationBarHeight = it.height }
+                    .then(
+                        if (overlay) {
+                            Modifier.clip(navigationShape)
+                                .progressiveBackdrop(
+                                    colors,
+                                    backdrop,
+                                    ProgressiveBackdropRole.NAVIGATION_SURFACE,
+                                    strength = ProgressiveNavigationSurfaceStrength,
+                                )
+                                .testTag("progressive_navigation_surface")
+                        } else {
+                            Modifier
+                        },
+                    ),
                 color = if (overlay) Color.Transparent else colors.surface,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                shape = navigationShape,
+                border = if (overlay) {
+                    BorderStroke(0.75.dp, colors.secondary.copy(alpha = ProgressiveNavigationOutlineAlpha))
+                } else {
+                    null
+                },
                 shadowElevation = 0.dp,
                 tonalElevation = 0.dp,
             ) {
@@ -202,18 +225,22 @@ fun TsuzukiRootNavigationScaffold(
                     CompositionLocalProvider(LocalProgressiveBackdrop provides backdrop) {
                         val barHeight = with(LocalDensity.current) { navigationBarHeight.toDp() }
                         val effectHeight = barHeight + ProgressiveNavigationFadeHeight
-                        Box(contentAlignment = Alignment.BottomCenter) {
-                            // Decorative only: this field extends above the hit targets without
-                            // reserving scroll space or intercepting touch input.
+                        Box(
+                            modifier = Modifier.height(effectHeight),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            // This transition field ends at the menu's top edge. It never
+                            // replaces the navigation surface or reserves additional scroll space.
                             if (barHeight > 0.dp) {
                                 Box(
-                                    Modifier.fillMaxWidth().height(effectHeight)
+                                    Modifier.fillMaxWidth()
+                                        .padding(bottom = barHeight)
+                                        .height(ProgressiveNavigationFadeHeight)
                                         .testTag("progressive_navigation_field")
                                         .progressiveBackdrop(
                                             colors,
                                             backdrop,
                                             ProgressiveBackdropRole.NAVIGATION,
-                                            fadeFraction = ProgressiveNavigationFadeHeight.value / effectHeight.value,
                                         ),
                                 )
                             }

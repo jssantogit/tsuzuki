@@ -1148,7 +1148,13 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
         }
 
-        val tags = listOf("shared_root", "shared_content", "shared_nav", "progressive_navigation_field")
+        val tags = listOf(
+            "shared_root",
+            "shared_content",
+            "shared_nav",
+            "progressive_navigation_field",
+            "progressive_navigation_surface",
+        )
         fun capture(suffix: String): Map<String, PixelProbe> {
             val nodes = awaitSemantics(activity) { observed ->
                 tags.all { tag -> observed.any { it.tag == tag } } &&
@@ -1169,6 +1175,8 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 val nav = nodes.singleNode("shared_nav").bounds
                 val content = nodes.singleNode("shared_content").bounds
                 val field = nodes.singleNode("progressive_navigation_field").bounds
+                val navSurface = nodes.singleNode("progressive_navigation_surface").bounds
+                assertTrue("Transition field must remain above the navigation surface", field.bottom <= navSurface.top + 1f)
                 assertTrue("Effect must start above the navigation hit targets", field.top < nav.top - nav.height)
                 fun sample(x: Float, y: Float): PixelProbe {
                     val px = (origin[0] + x).toInt()
@@ -1185,7 +1193,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                         put("nav-$index", sample(x, nav.center.y))
                         put("source-$index", sample(x, content.top + content.height * 0.78f))
                         put("fade-start-$index", sample(x, field.top + 1f))
-                        put("fade-end-$index", sample(x, nav.top - 2f))
+                        put("fade-end-$index", sample(x, field.bottom - 2f))
                     }
                 }
             }
@@ -1221,8 +1229,12 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertTrue("Upper edge of the field must preserve sharp artwork", fadeStartRange > sourceRange * 0.7f)
         assertTrue("Artwork should soften before reaching navigation", fadeEndRange < fadeStartRange * 0.6f)
         assertTrue(
-            "Blur must suppress sharp stripes beyond the effect of the translucent tint alone",
-            navRange < sourceRange * 0.12f,
+            "The navigation surface must retain more detail than the stronger transition field",
+            navRange > fadeEndRange,
+        )
+        assertTrue(
+            "Navigation blur must remain subtle instead of erasing the material's identity",
+            navRange > sourceRange * 0.15f && navRange < sourceRange * 0.9f,
         )
 
         instrumentation.runOnMainSync { phase.intValue = 2 }

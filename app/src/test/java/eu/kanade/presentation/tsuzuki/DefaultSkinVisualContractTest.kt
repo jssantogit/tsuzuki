@@ -2196,9 +2196,15 @@ class DefaultSkinVisualContractTest {
         root shouldContain "val overlay = colors.isProgressive && !rail"
         root shouldContain ".progressiveBackdropSource(colors, backdrop)"
         root shouldContain "ProgressiveBackdropRole.NAVIGATION"
+        root shouldContain "ProgressiveBackdropRole.NAVIGATION_SURFACE"
+        root shouldContain "strength = ProgressiveNavigationSurfaceStrength"
+        root shouldContain "border = if (overlay)"
         root shouldContain "val effectHeight = barHeight + ProgressiveNavigationFadeHeight"
-        root shouldContain "fadeFraction = ProgressiveNavigationFadeHeight.value / effectHeight.value"
+        root shouldContain ".padding(bottom = barHeight)"
+        root shouldContain ".height(ProgressiveNavigationFadeHeight)"
         root shouldContain ".testTag(\"progressive_navigation_field\")"
+        root shouldContain ".testTag(\"progressive_navigation_surface\")"
+        root shouldNotContain "fadeFraction"
         val details = readSource("detail/CanonicalTitleDetailScreen.kt")
         details shouldContain ".then(if (colors.isProgressive) Modifier.defaultSkinCanvas(colors) else Modifier)"
         val modal = readSource("components/DefaultSkinDialog.kt")
