@@ -65,6 +65,7 @@ import eu.kanade.presentation.theme.LocalVisualAmoled
 import eu.kanade.presentation.theme.LocalVisualPreset
 import eu.kanade.presentation.theme.LocalWorkCardShape
 import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
+import eu.kanade.presentation.theme.ambient.AmbientPalette
 import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
 import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import mihon.app.di.appGraph
@@ -102,12 +103,11 @@ fun defaultSkinColors(): DefaultSkinColors {
     val light = scheme.surface.luminance() > 0.5f
     val appTheme = (LocalVisualPreset.current ?: uiPreferences.appTheme.get()).supported()
     val amoled = LocalVisualAmoled.current ?: uiPreferences.themeDarkAmoled.get()
-    val ambient = LocalAmbientPalette.current
     val hosted = LocalAmbientBackdropHosted.current
-    return remember(scheme, light, appTheme, amoled, ambient, hosted) {
+    return remember(scheme, light, appTheme, amoled, hosted) {
         val base = defaultSkinPalette(isLight = light, appTheme = appTheme, scheme = scheme, amoled = amoled)
         if (appTheme == AppTheme.PROGRESSIVE_BLUR) {
-            AmbientColorPolicy.applyTo(base, ambient, light).copy(atmosphereHosted = hosted)
+            AmbientColorPolicy.applyTo(base, AmbientPalette(), light).copy(atmosphereHosted = hosted)
         } else {
             base
         }
@@ -162,10 +162,21 @@ internal fun defaultSkinPalette(
     )
 }
 
+/** Only a viewport painter observes animated artwork colors; component materials remain stable. */
+@Composable
+internal fun Modifier.defaultSkinCanvas(colors: DefaultSkinColors): Modifier {
+    if (colors.atmosphereHosted) return this
+    if (!colors.isProgressive || colors.canvasGradient.isNotEmpty()) return drawSkinCanvas(colors)
+    val palette = LocalAmbientPalette.current
+    val resolved = remember(colors, palette) {
+        AmbientColorPolicy.applyTo(colors, palette, light = colors.canvas.luminance() > 0.5f)
+    }
+    return drawSkinCanvas(resolved)
+}
+
 /** The caller owns geometry; only the canvas paint changes between presets. */
-internal fun Modifier.defaultSkinCanvas(colors: DefaultSkinColors): Modifier =
+private fun Modifier.drawSkinCanvas(colors: DefaultSkinColors): Modifier =
     when {
-        colors.atmosphereHosted -> this
         colors.canvasGradient.isEmpty() -> background(colors.canvas)
         else -> drawWithCache {
             val primary = colors.canvasGradient.first()

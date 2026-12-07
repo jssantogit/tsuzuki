@@ -94,7 +94,8 @@ fun ReaderDefaultSkinChrome(
     if (!visible) return
 
     val colors = defaultSkinColors()
-    val surface = colors.surface
+    // Reader pages are arbitrary artwork, not the controlled atmospheric backdrop.
+    val surface = if (colors.isProgressive) colors.surfaceOverlay else colors.surface
     val outline = colors.outline
     val pageProgress = readerPageProgress(currentPage, totalPages)
     val pillShape = DefaultSkinShape.Pill
@@ -365,7 +366,11 @@ private fun ChromeIconButton(
     val colors = defaultSkinColors()
     Surface(
         shape = DefaultSkinShape.Action,
-        color = if (selected) colors.accent else colors.surfaceMuted,
+        color = when {
+            selected -> colors.accent
+            colors.isProgressive -> colors.surfaceOverlay
+            else -> colors.surfaceMuted
+        },
         contentColor = if (selected) colors.onAccent else colors.foreground,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

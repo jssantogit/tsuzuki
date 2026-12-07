@@ -92,6 +92,7 @@ fun ReaderContextCard(
                     .fillMaxWidth()
                     .heightIn(max = maxHeight),
                 outlineAlpha = 1f,
+                overlay = true,
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),

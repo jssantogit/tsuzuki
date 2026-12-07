@@ -44,13 +44,18 @@ internal fun DefaultSkinCardSurface(
     outlineAlpha: Float? = if (selected) 1f else null,
     shadowElevation: Dp = 0.dp,
     shape: Shape = DefaultSkinShape.Card,
+    overlay: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = defaultSkinColors()
     Surface(
         modifier = modifier,
         shape = shape,
-        color = if (selected) colors.surfaceMuted else colors.surface,
+        color = when {
+            overlay && colors.isProgressive -> colors.surfaceOverlay
+            selected -> colors.surfaceMuted
+            else -> colors.surface
+        },
         contentColor = colors.foreground,
         border = outlineAlpha?.let { BorderStroke(1.dp, colors.outline.copy(alpha = it)) },
         shadowElevation = shadowElevation,

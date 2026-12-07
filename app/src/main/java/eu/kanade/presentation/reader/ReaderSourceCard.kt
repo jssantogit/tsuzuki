@@ -344,7 +344,7 @@ fun ColumnScope.ReaderBindingCard(
                         items(state.enabled, key = { it.id.value }) { addon ->
                             ListItem(
                                 colors = ListItemDefaults.colors(
-                                    containerColor = colors.surface,
+                                    containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surface,
                                     headlineColor = colors.foreground,
                                     supportingColor = colors.secondary,
                                 ),
@@ -376,7 +376,7 @@ fun ColumnScope.ReaderBindingCard(
                             val candidate = scored.candidate
                             ListItem(
                                 colors = ListItemDefaults.colors(
-                                    containerColor = colors.surface,
+                                    containerColor = if (colors.isProgressive) colors.surfaceOverlay else colors.surface,
                                     headlineColor = colors.foreground,
                                     supportingColor = colors.secondary,
                                 ),

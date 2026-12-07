@@ -2172,8 +2172,9 @@ class DefaultSkinVisualContractTest {
         val navigation = readSource("components/TsuzukiRootNavigation.kt")
         val hero = readSource("detail/CanonicalDetailsHero.kt")
         val home = readSource("home/TsuzukiHomeScreen.kt")
-        primitives shouldContain "colors.atmosphereHosted -> this"
+        primitives shouldContain "if (colors.atmosphereHosted) return this"
         primitives shouldContain "Brush.radialGradient("
+        primitives.substringAfter("fun defaultSkinColors()").substringBefore("internal fun defaultSkinPalette(") shouldNotContain "LocalAmbientPalette.current"
         navigation shouldContain "LocalAmbientBackdropHosted provides colors.isProgressive"
         navigation shouldContain "Modifier.defaultSkinCanvas(colors)"
         hero shouldContain ".progressiveArtworkMask(skinColors.isProgressive, skinColors.isAmoledDark)"
@@ -2181,5 +2182,4 @@ class DefaultSkinVisualContractTest {
         hero.substringAfter("CatalogClearLogoTitle(") shouldNotContain "progressiveArtworkMask("
         home.substringAfter("HomeHeroTitle(item, customTitlesEnabled)") shouldNotContain "progressiveArtworkMask("
     }
-
 }
