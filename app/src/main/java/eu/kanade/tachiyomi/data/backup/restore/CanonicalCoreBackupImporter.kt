@@ -323,6 +323,11 @@ class CanonicalCoreBackupImporter(
                     createdAt = it.createdAt,
                     updatedAt = it.updatedAt,
                     deletedAt = it.deletedAt,
+                    coverAssetId = null,
+                    pinnedOnHome = false,
+                    displayMode = "ROWS",
+                    showAllTab = true,
+                    landscapeMode = false,
                 )
             }
             // Folder parents have foreign keys. Insert them before descendants
@@ -347,6 +352,9 @@ class CanonicalCoreBackupImporter(
                         createdAt = it.createdAt,
                         updatedAt = it.updatedAt,
                         deletedAt = it.deletedAt,
+                        coverAssetId = null,
+                        tileFormat = "WIDE",
+                        hideTitle = false,
                     )
                     insertedFolders += it.id
                 }

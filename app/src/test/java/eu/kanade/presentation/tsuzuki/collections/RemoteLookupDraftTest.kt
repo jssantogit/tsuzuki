@@ -1,5 +1,6 @@
 package eu.kanade.presentation.tsuzuki.collections
 
+import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -16,6 +17,57 @@ import tachiyomi.domain.tsuzuki.collections.query.QueryOperator
 import tachiyomi.domain.tsuzuki.collections.query.QueryValue
 
 class RemoteLookupDraftTest {
+
+    @Test
+    fun `localized lookup maps exact aliases without mutating provider values`() {
+        val aliases = listOf("action" to "Ação", "adventure" to "Aventura", "romance" to "Romance")
+        nativeLookupQuery("Ação", aliases) shouldBe "action"
+        nativeLookupQuery("ACAO", aliases) shouldBe "action"
+        nativeLookupQuery("Aventura", aliases) shouldBe "adventure"
+        nativeLookupQuery("romance", aliases) shouldBe "romance"
+        nativeLookupQuery("action", aliases) shouldBe "action"
+        nativeLookupQuery("custom provider genre", aliases) shouldBe "custom provider genre"
+        nativeLookupQuery("ação", aliases + ("other" to "Ação")) shouldBe "ação"
+        nativeLookupQuery("aç", aliases) shouldBe "aç"
+    }
+
+    @Test
+    fun `localized lookup supports unique prefixes and preserves ambiguous searches`() {
+        val aliases = listOf(
+            "action" to "Ação",
+            "adventure" to "Aventura",
+            "supernatural" to "Sobrenatural",
+            "science fiction" to "Ficção científica",
+            "slice of life" to "Fatia da vida",
+            "fantasy" to "Fantasia",
+        )
+        nativeLookupQuery("AVENT", aliases) shouldBe "adventure"
+        nativeLookupQuery("Sobrenat", aliases) shouldBe "supernatural"
+        nativeLookupQuery("ficcao", aliases) shouldBe "science fiction"
+        nativeLookupQuery("act", aliases) shouldBe "action"
+        nativeLookupQuery("fa", aliases) shouldBe "fa"
+        nativeLookupQuery("fat", aliases) shouldBe "slice of life"
+        nativeLookupQuery("fan", aliases) shouldBe "fantasy"
+        val ambiguous = aliases + ("adventure fiction" to "Aventura fantástica")
+        nativeLookupQuery("avent", ambiguous) shouldBe "avent"
+        lookupAliasCandidates("avent", ambiguous) shouldContainExactly listOf("adventure", "adventure fiction")
+        nativeLookupQuery("Aventura", ambiguous) shouldBe "adventure"
+        nativeLookupQuery("adventure", ambiguous) shouldBe "adventure"
+        nativeLookupQuery("unknown", aliases) shouldBe "unknown"
+        nativeLookupQuery("avent", emptyList()) shouldBe "avent"
+        lookupAliasCandidates("  ", aliases) shouldBe emptyList()
+    }
+
+    @Test
+    fun `only results matching the current search can be selected`() {
+        val ready = CollectionFilterLookupState.Ready("action", emptyList())
+        val error = CollectionFilterLookupState.Error("action", "offline")
+        ready.forCurrentQuery("action") shouldBe ready
+        ready.forCurrentQuery("romance") shouldBe null
+        error.forCurrentQuery("romance") shouldBe null
+        CollectionFilterLookupState.Loading("romance").forCurrentQuery("romance") shouldBe
+            CollectionFilterLookupState.Loading("romance")
+    }
 
     @Test
     fun `opening copies applied include and exclude values into the local draft`() {

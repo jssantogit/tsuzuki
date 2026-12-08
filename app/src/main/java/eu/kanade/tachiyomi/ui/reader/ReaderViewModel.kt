@@ -78,6 +78,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import logcat.LogPriority
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
@@ -113,6 +114,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.SourceMappingAvailability
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
@@ -124,7 +126,9 @@ import tachiyomi.domain.tsuzuki.reader.model.CanonicalChapterDirection
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalReaderPreparation
 import tachiyomi.domain.tsuzuki.reader.model.PreparedChapterContent
 import tachiyomi.domain.tsuzuki.reader.repository.CanonicalReadingRepository
+import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import tachiyomi.domain.tsuzuki.repository.SourceTitleMappingRepository
+import tachiyomi.i18n.MR
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
 import java.util.Date
@@ -156,6 +160,7 @@ class ReaderViewModel(
     private val upsertHistory: UpsertHistory,
     private val updateChapter: UpdateChapter,
     private val canonicalChapterRepository: CanonicalChapterRepository,
+    private val canonicalTitleRepository: CanonicalTitleRepository,
     private val sourceTitleMappingRepository: SourceTitleMappingRepository,
     private val refreshCanonicalChapters: RefreshCanonicalChapters,
     private val repairZeroPlaceholderChapterSemantics: RepairZeroPlaceholderChapterSemantics,
@@ -197,6 +202,19 @@ class ReaderViewModel(
     private var canonicalPreferredLanguage = savedState.get<String>("canonical_language")
 
     init {
+        viewModelScope.launchIO {
+            state.map { it.canonicalTitleId }.distinctUntilChanged().collectLatest { titleId ->
+                if (titleId == null) {
+                    mutableState.update { it.copy(canonicalTitle = null) }
+                } else {
+                    canonicalTitleRepository.getByIdAsFlow(titleId).collect { title ->
+                        mutableState.update { current ->
+                            if (current.canonicalTitleId == titleId) current.copy(canonicalTitle = title) else current
+                        }
+                    }
+                }
+            }
+        }
         viewModelScope.launchIO {
             state.map { it.canonicalTitleId }.distinctUntilChanged().collectLatest { titleId ->
                 if (titleId != null) {
@@ -439,6 +457,7 @@ class ReaderViewModel(
                                 target = preparation.target,
                                 resetPage = false,
                                 selectedOption = preparation.selectedOption,
+                                selectedProviderOption = preparation.selectedProviderOption,
                             )
                         }
                         is CanonicalReaderPreparation.SelectionRequired -> {
@@ -586,6 +605,7 @@ class ReaderViewModel(
         target: PreparedChapterContent,
         resetPage: Boolean,
         selectedOption: ContentOption? = null,
+        selectedProviderOption: ProviderChapterReadingOption? = null,
         recordPreviousHistory: Boolean = false,
     ) {
         canonicalChapterRepository.getById(canonicalChapterId)
@@ -652,6 +672,7 @@ class ReaderViewModel(
                             nextInitialChapterId = plan.chapterId,
                             nextIncognitoMode = nextIncognitoMode,
                             selectedOption = selectedOption,
+                            selectedProviderOption = selectedProviderOption,
                             previous = navigation.first,
                             next = navigation.second,
                             recordPreviousHistory = recordPreviousHistory,
@@ -716,6 +737,7 @@ class ReaderViewModel(
                             nextInitialChapterId = -1L,
                             nextIncognitoMode = nextIncognitoMode,
                             selectedOption = selectedOption,
+                            selectedProviderOption = selectedProviderOption,
                             previous = navigation.first,
                             next = navigation.second,
                             recordPreviousHistory = recordPreviousHistory,
@@ -780,6 +802,7 @@ class ReaderViewModel(
                             nextInitialChapterId = -1L,
                             nextIncognitoMode = nextIncognitoMode,
                             selectedOption = selectedOption,
+                            selectedProviderOption = selectedProviderOption,
                             previous = navigation.first,
                             next = navigation.second,
                             recordPreviousHistory = recordPreviousHistory,
@@ -800,6 +823,7 @@ class ReaderViewModel(
         nextInitialChapterId: Long,
         nextIncognitoMode: Boolean,
         selectedOption: ContentOption?,
+        selectedProviderOption: ProviderChapterReadingOption?,
         previous: CanonicalChapter?,
         next: CanonicalChapter?,
         recordPreviousHistory: Boolean,
@@ -844,9 +868,17 @@ class ReaderViewModel(
                             it.copy(
                                 manga = nextManga,
                                 source = nextSource,
-                                activeContentLabel = canonicalContentLabel(nextSource?.name, selectedOption),
+                                activeContentLabel = selectedProviderOption?.let {
+                                    readerProviderOptionLabel(it, context.resources.configuration.locales[0])
+                                } ?: canonicalContentLabel(
+                                    nextSource?.name,
+                                    selectedOption,
+                                    fallbackLabel = context.stringResource(
+                                        MR.strings.tsuzuki_reader_unidentified_source,
+                                    ),
+                                ),
                                 activeContentOptionKey = selectedOption?.key,
-                                activeProviderSourceKey = null,
+                                activeProviderSourceKey = selectedProviderOption?.readerSourceKey,
                                 activeCanonicalChapterId = session.canonicalChapterId,
                                 recovery = null,
                                 sessionPresentation = it.sessionPresentation.dismiss(),
@@ -1111,25 +1143,11 @@ class ReaderViewModel(
                     canonicalChapterId = option.canonicalChapterId,
                     target = prepared,
                     resetPage = false,
+                    selectedProviderOption = option,
                     recordPreviousHistory = hadActiveSession,
                 )
                 canonicalPreferredLanguage = null
                 savedState.remove<String>("canonical_language")
-                withUIContext {
-                    mutableState.update { state ->
-                        state.copy(
-                            activeContentLabel = listOfNotNull(
-                                "MangaAll",
-                                option.contentSourceId,
-                                option.facetId,
-                                option.scanlationGroup,
-                            ).joinToString(" · "),
-                            activeContentOptionKey = null,
-                            activeProviderSourceKey = option.readerSourceKey,
-                            recovery = null,
-                        )
-                    }
-                }
                 trace.event(
                     subsystem = DiagnosticSubsystem.READER,
                     name = DiagnosticEventName.READER_SOURCE_SELECTED,
@@ -1198,6 +1216,7 @@ class ReaderViewModel(
                             target = preparation.target,
                             resetPage = false,
                             selectedOption = selection.option,
+                            selectedProviderOption = preparation.selectedProviderOption,
                             recordPreviousHistory = hadActiveSession,
                         )
                         // A user-selected different content option supersedes the
@@ -1789,6 +1808,7 @@ class ReaderViewModel(
                         target = preparation.target,
                         resetPage = true,
                         selectedOption = preparation.selectedOption,
+                        selectedProviderOption = preparation.selectedProviderOption,
                         recordPreviousHistory = true,
                     )
                     true
@@ -2240,6 +2260,7 @@ class ReaderViewModel(
         val manga: Manga? = null,
         val source: Source? = null,
         val canonicalTitleId: String? = null,
+        val canonicalTitle: CanonicalTitle? = null,
         val activeContentLabel: String? = null,
         val activeContentOptionKey: String? = null,
         val activeProviderSourceKey: String? = null,

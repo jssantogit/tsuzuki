@@ -3,7 +3,7 @@ package eu.kanade.tachiyomi.ui.tsuzuki.home
 import eu.kanade.presentation.more.settings.screen.SettingsTsuzukiIntegrationsScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.library.LibraryTab
-import eu.kanade.tachiyomi.ui.tsuzuki.collections.FolderCatalogScreen
+import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.profile.TsuzukiProfileTab
 import eu.kanade.tachiyomi.ui.tsuzuki.search.TsuzukiSearchTab
 import eu.kanade.tachiyomi.ui.tsuzuki.search.searchIntegrationsDestination
@@ -41,6 +41,6 @@ class TsuzukiNavigationContractTest {
 
     @Test
     fun `Home folder uses the shared Collections consumption destination`() {
-        homeFolderDestination("collection-1", "folder-1")::class shouldBe FolderCatalogScreen::class
+        homeFolderDestination("collection-1", "folder-1")::class shouldBe CollectionBrowseScreen::class
     }
 }

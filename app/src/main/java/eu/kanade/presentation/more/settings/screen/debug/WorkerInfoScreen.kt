@@ -3,9 +3,12 @@ package eu.kanade.presentation.more.settings.screen.debug
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,8 +31,9 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.domain.ui.UiPreferences
-import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.more.settings.components.SettingsPageHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.util.lang.toDateTimestampString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -64,31 +68,31 @@ class WorkerInfoScreen : Screen() {
         val finished by viewModel.finished.collectAsState()
         val running by viewModel.running.collectAsState()
 
+        val colors = defaultSkinColors()
         Scaffold(
             topBar = {
-                AppBar(
+                SettingsPageHeader(
                     title = TITLE,
+                    modifier = Modifier.statusBarsPadding(),
                     navigateUp = navigator::pop,
                     actions = {
-                        AppBarActions(
-                            listOf(
-                                AppBar.Action(
-                                    title = stringResource(MR.strings.action_copy_to_clipboard),
-                                    icon = MaterialSymbols.Rounded.ContentCopy,
-                                    onClick = {
-                                        context.copyToClipboard(TITLE, enqueued + finished + running)
-                                    },
-                                ),
-                            ),
-                        )
+                        DefaultSkinToolbarAction(
+                            onClick = { context.copyToClipboard(TITLE, enqueued + finished + running) },
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.ContentCopy,
+                                contentDescription = stringResource(MR.strings.action_copy_to_clipboard),
+                            )
+                        }
                     },
-                    scrollBehavior = it,
                 )
             },
+            containerColor = colors.canvas,
+            contentColor = colors.foreground,
         ) { contentPadding ->
             LazyColumn(
                 contentPadding = contentPadding + PaddingValues(horizontal = 16.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 item { SectionTitle(title = "Enqueued") }
                 item { SectionText(text = enqueued) }
@@ -107,6 +111,7 @@ class WorkerInfoScreen : Screen() {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
+            color = defaultSkinColors().foreground,
             modifier = Modifier.padding(vertical = 8.dp),
         )
     }
@@ -115,8 +120,10 @@ class WorkerInfoScreen : Screen() {
     private fun SectionText(text: String) {
         Text(
             text = text,
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             softWrap = false,
             fontFamily = FontFamily.Monospace,
+            color = defaultSkinColors().secondary,
         )
     }
 

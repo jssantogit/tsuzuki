@@ -1,8 +1,11 @@
 package eu.kanade.presentation.more.settings.screen.debug
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -12,8 +15,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.more.settings.components.SettingsPageHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -37,34 +41,36 @@ class BackupSchemaScreen : Screen() {
 
         val schema = remember { ProtoBufSchemaGenerator.generateSchemaText(Backup.serializer().descriptor) }
 
+        val colors = defaultSkinColors()
         Scaffold(
             topBar = {
-                AppBar(
+                SettingsPageHeader(
                     title = TITLE,
+                    modifier = Modifier.statusBarsPadding(),
                     navigateUp = navigator::pop,
                     actions = {
-                        AppBarActions(
-                            listOf(
-                                AppBar.Action(
-                                    title = stringResource(MR.strings.action_copy_to_clipboard),
-                                    icon = MaterialSymbols.Rounded.ContentCopy,
-                                    onClick = {
-                                        context.copyToClipboard(TITLE, schema)
-                                    },
-                                ),
-                            ),
-                        )
+                        DefaultSkinToolbarAction(
+                            onClick = { context.copyToClipboard(TITLE, schema) },
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.ContentCopy,
+                                contentDescription = stringResource(MR.strings.action_copy_to_clipboard),
+                            )
+                        }
                     },
-                    scrollBehavior = it,
                 )
             },
+            containerColor = colors.canvas,
+            contentColor = colors.foreground,
         ) { contentPadding ->
             Text(
                 text = schema,
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(contentPadding)
-                    .padding(16.dp),
+                    .padding(16.dp)
+                    .horizontalScroll(rememberScrollState()),
+                softWrap = false,
                 fontFamily = FontFamily.Monospace,
             )
         }

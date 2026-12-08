@@ -94,6 +94,7 @@ internal fun PreferenceItem(
                     icon = item.icon,
                     entries = item.entries,
                     testTag = item.testTag,
+                    segmented = item.segmented,
                     onValueChange = { newValue ->
                         scope.launch {
                             if (item.internalOnValueChanged(newValue!!)) {

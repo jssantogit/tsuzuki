@@ -23,23 +23,18 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,19 +45,42 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.rememberHazeState
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
+import eu.kanade.presentation.theme.ambient.AmbientPalette
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
+import eu.kanade.presentation.theme.ambient.LocalProgressiveBackdrop
+import eu.kanade.presentation.theme.ambient.ProgressiveBackdropRole
+import eu.kanade.presentation.theme.ambient.fadeChromeEdge
+import eu.kanade.presentation.theme.ambient.progressiveBackdrop
+import eu.kanade.presentation.theme.ambient.progressiveBackdropSource
+import eu.kanade.presentation.theme.ambient.progressiveDetailsCanvas
+import eu.kanade.presentation.theme.ambient.progressiveHeroActionTint
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenu
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextMenuItem
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalChapterDetailItem
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
@@ -73,7 +91,12 @@ import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.automirroredrounded.Sort
+import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.chapter.inventory.IndependentInventorySnapshot
 import tachiyomi.domain.tsuzuki.chapter.inventory.IndependentInventorySourceSnapshot
@@ -113,44 +136,59 @@ fun CanonicalTitleDetailScreen(
     onChapterSortMeasured: (Long, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    val colors = defaultSkinColors()
-    val background = colors.canvas
-    Box(
-        modifier.fillMaxSize().background(background)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).navigationBarsPadding(),
-    ) {
-        when (state) {
-            CanonicalTitleScreenState.Loading -> {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = colors.accent)
-                DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
-            }
-            is CanonicalTitleScreenState.Error -> {
-                Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        stringResource(MR.strings.tsuzuki_details_load_error),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.foreground,
+    val artworkKey = (state as? CanonicalTitleScreenState.Loaded)?.title?.id
+    AmbientArtworkScope(artworkKey ?: "details-empty", isolated = true, onlyArtworkKey = artworkKey) {
+        val colors = defaultSkinColors()
+        val background = colors.canvas
+        val backdrop = if (colors.isProgressive) rememberHazeState() else null
+        CompositionLocalProvider(LocalProgressiveBackdrop provides backdrop) {
+            Box(
+                modifier
+                    .fillMaxSize()
+                    .then(
+                        if (colors.isProgressive && state is CanonicalTitleScreenState.Loaded) {
+                            Modifier
+                        } else {
+                            Modifier.defaultSkinCanvas(colors)
+                        },
                     )
-                    DefaultSkinTextAction(
-                        text = stringResource(MR.strings.action_retry),
-                        onClick = onAtualizar,
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding(),
+            ) {
+                when (state) {
+                    CanonicalTitleScreenState.Loading -> {
+                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = colors.accent)
+                        DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
+                    }
+                    is CanonicalTitleScreenState.Error -> {
+                        Column(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                stringResource(MR.strings.tsuzuki_details_load_error),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = colors.foreground,
+                            )
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.action_retry),
+                                onClick = onAtualizar,
+                            )
+                        }
+                        DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
+                    }
+                    is CanonicalTitleScreenState.Loaded -> LoadedDetails(
+                        state, background, navigateUp, onAtualizar, onAddToLibrary, onRemoveFromLibrary,
+                        onReadTitle, onOpenChapter, onBaixarChapter, onOpenProvidersSettings,
+                        onImportEpub, onReviewCandidates, inventoryRefresh,
+                        editionPicker, onChooseEdition, onEditionSearch, onEditionConfirm,
+                        onEditionInspect, onEditionSourceSelect,
+                        onEditionDismiss,
+                        onChapterSortMeasured,
                     )
                 }
-                DetailsToolbar(navigateUp, onAtualizar, onOpenProvidersSettings)
             }
-            is CanonicalTitleScreenState.Loaded -> LoadedDetails(
-                state, background, navigateUp, onAtualizar, onAddToLibrary, onRemoveFromLibrary,
-                onReadTitle, onOpenChapter, onBaixarChapter, onOpenProvidersSettings,
-                onImportEpub, onReviewCandidates, inventoryRefresh,
-                editionPicker, onChooseEdition, onEditionSearch, onEditionConfirm,
-                onEditionInspect, onEditionSourceSelect,
-                onEditionDismiss,
-                onChapterSortMeasured,
-            )
         }
     }
 }
@@ -179,7 +217,15 @@ private fun LoadedDetails(
     onEditionDismiss: () -> Unit,
     onChapterSortMeasured: (Long, Int) -> Unit,
 ) {
-    var mode by rememberSaveable(state.title.id) { mutableStateOf(CanonicalDetailsLowerMode.COMPACT) }
+    val colors = defaultSkinColors()
+    var requestedMode by rememberSaveable(state.title.id) { mutableStateOf(CanonicalDetailsLowerMode.COMPACT) }
+    val hasChapters = state.hasReadableChapters
+    val hasEditorial = state.hasRenderableEditorialDetails()
+    val mode = availableDetailsMode(requestedMode, hasChapters, hasEditorial)
+    LaunchedEffect(mode, state.isRefreshing) {
+        // Do not persist a temporary fallback while progressive results are still arriving.
+        if (!state.isRefreshing && mode != null) requestedMode = mode
+    }
     var sort by rememberSaveable(state.title.id) { mutableStateOf(CanonicalChapterSort.ORIGINAL) }
     var sheet by remember { mutableStateOf<DetailsSheet?>(null) }
     var editionQuery by remember(state.title.id) { mutableStateOf(state.title.displayTitle) }
@@ -206,12 +252,29 @@ private fun LoadedDetails(
     val density = LocalDensity.current
     var heroVisualHeight by remember(state.title.id) { mutableIntStateOf(0) }
     val toolbarOffset = WindowInsets.statusBars.getTop(density) + with(density) { 56.dp.roundToPx() }
+    val atmosphereFraction = if (colors.isProgressive && colors.isAmoledDark) {
+        AmbientColorPolicy.detailsAtmosphereFraction(
+            listState.firstVisibleItemIndex,
+            listState.firstVisibleItemScrollOffset,
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.size ?: heroVisualHeight,
+            mode == CanonicalDetailsLowerMode.FULL,
+        )
+    } else {
+        0f
+    }
     val moveMode: (CanonicalDetailsLowerAction) -> Unit = { action ->
-        val target = detailsModeAfterAction(mode, action)
+        val target = when (action) {
+            CanonicalDetailsLowerAction.BACK -> {
+                if (detailsBackRestoresPanel(mode, hasChapters)) CanonicalDetailsLowerMode.COMPACT else null
+            }
+            CanonicalDetailsLowerAction.VIEW_ALL -> if (hasChapters) CanonicalDetailsLowerMode.FULL else mode
+            CanonicalDetailsLowerAction.CHAPTERS -> if (hasChapters) CanonicalDetailsLowerMode.COMPACT else mode
+            CanonicalDetailsLowerAction.EDITORIAL -> if (hasEditorial) CanonicalDetailsLowerMode.EDITORIAL else mode
+        }
         if (target == null) {
-            navigateUp()
-        } else {
-            mode = target
+            if (action == CanonicalDetailsLowerAction.BACK) navigateUp()
+        } else if (target != mode) {
+            requestedMode = target
             scope.launch {
                 listState.scrollToItem(
                     if (target == CanonicalDetailsLowerMode.FULL) 0 else 1,
@@ -220,14 +283,19 @@ private fun LoadedDetails(
             }
         }
     }
-    BackHandler(enabled = mode != CanonicalDetailsLowerMode.COMPACT) { moveMode(CanonicalDetailsLowerAction.BACK) }
+    BackHandler(enabled = detailsBackRestoresPanel(mode, hasChapters)) {
+        moveMode(CanonicalDetailsLowerAction.BACK)
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
+            modifier = Modifier.then(if (colors.isProgressive) Modifier.fillMaxSize() else Modifier)
+                .progressiveBackdropSource(colors, LocalProgressiveBackdrop.current)
+                .then(if (colors.isProgressive) Modifier.progressiveDetailsCanvas(colors) else Modifier),
             state = listState,
             contentPadding = if (mode == CanonicalDetailsLowerMode.FULL) {
                 PaddingValues(top = with(density) { toolbarOffset.toDp() }, bottom = 24.dp)
             } else {
-                PaddingValues(bottom = 24.dp)
+                PaddingValues(bottom = if (mode == null) 0.dp else 24.dp)
             },
         ) {
             if (mode != CanonicalDetailsLowerMode.FULL) {
@@ -242,15 +310,23 @@ private fun LoadedDetails(
                         onVisualHeightChanged = { heroVisualHeight = it },
                     )
                 }
-                item(key = "modes") { DetailsModes(mode, moveMode) }
+                item(key = "modes") {
+                    DetailsModes(
+                        mode = mode,
+                        onAction = moveMode,
+                        refreshing = state.isRefreshing,
+                        hasChapters = hasChapters,
+                        hasEditorial = hasEditorial,
+                    )
+                }
             }
             when (mode) {
+                null -> Unit
                 CanonicalDetailsLowerMode.COMPACT -> {
                     item(key = "context") {
                         ContextualChapterRail(
                             state,
                             onOpenChapter,
-                            onProviders,
                             onAll = { moveMode(CanonicalDetailsLowerAction.VIEW_ALL) },
                         )
                     }
@@ -268,28 +344,18 @@ private fun LoadedDetails(
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleLarge,
                             )
-                            IconButton(onClick = { sheet = DetailsSheet.SORT }) {
+                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.SORT }) {
                                 Icon(
                                     MaterialSymbols.AutoMirroredRounded.Sort,
                                     stringResource(MR.strings.tsuzuki_details_sort),
                                 )
                             }
-                            IconButton(onClick = { sheet = DetailsSheet.JUMP }) {
+                            DefaultSkinToolbarAction(onClick = { sheet = DetailsSheet.JUMP }) {
                                 Icon(MaterialSymbols.Rounded.Search, stringResource(MR.strings.tsuzuki_details_jump))
                             }
                         }
                     }
-                    if (chapters.isEmpty()) {
-                        item(key = "empty-chapters") {
-                            ContextualChapterRail(
-                                state,
-                                onOpenChapter,
-                                onProviders,
-                                onAll = {},
-                            )
-                        }
-                    }
-                    items(chapters, key = { it.chapter.id }) { item ->
+                    itemsIndexed(chapters, key = { _, item -> item.chapter.id }) { index, item ->
                         DetailsChapterRow(
                             item,
                             state.activeChapterId == item.chapter.id,
@@ -297,6 +363,8 @@ private fun LoadedDetails(
                             onOpenChapter,
                             onDownload,
                             modifier = Modifier.padding(horizontal = 16.dp),
+                            first = index == 0,
+                            last = index == chapters.lastIndex,
                         )
                     }
                 }
@@ -307,10 +375,11 @@ private fun LoadedDetails(
             onRefresh = onRefresh,
             onProviders = onProviders,
             onImportEpub = onImportEpub,
+            atmosphereFraction = atmosphereFraction,
             background = if (mode == CanonicalDetailsLowerMode.FULL) {
-                background
+                if (colors.isProgressive) colors.surfaceOverlay else background
             } else {
-                background.copy(
+                (if (colors.isProgressive) colors.surfaceOverlay else background).copy(
                     alpha = detailsToolbarFraction(
                         heroVisualHeight,
                         toolbarOffset,
@@ -325,25 +394,10 @@ private fun LoadedDetails(
         )
     }
     sheet?.let { current ->
-        val colors = defaultSkinColors()
-        ModalBottomSheet(
+        DefaultSkinSheet(
             onDismissRequest = {
                 if (current == DetailsSheet.EDITION) onEditionDismiss()
                 sheet = null
-            },
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = colors.surface,
-            contentColor = colors.foreground,
-            scrimColor = colors.canvas.copy(alpha = 0.55f),
-            tonalElevation = 0.dp,
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 8.dp)
-                        .heightIn(min = 4.dp)
-                        .fillMaxWidth(0.08f)
-                        .background(colors.outline, DefaultSkinShape.Pill),
-                )
             },
         ) {
             when (current) {
@@ -354,12 +408,7 @@ private fun LoadedDetails(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        stringResource(MR.strings.tsuzuki_details_sort),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.foreground,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+                    DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_details_sort))
                     CanonicalChapterSort.entries.forEach { value ->
                         val isSelected = sort == value
                         Row(
@@ -415,36 +464,19 @@ private fun LoadedDetails(
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            stringResource(MR.strings.tsuzuki_edition_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.foreground,
-                        )
+                        DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_edition_title))
                         Text(
                             stringResource(MR.strings.tsuzuki_edition_description),
                             color = colors.secondary,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        OutlinedTextField(
+                        DefaultSkinTextField(
                             value = editionQuery,
                             onValueChange = { editionQuery = it },
-                            label = { Text(stringResource(MR.strings.tsuzuki_edition_search)) },
-                            singleLine = true,
+                            label = stringResource(MR.strings.tsuzuki_edition_search),
                             modifier = Modifier.fillMaxWidth(),
-                            shape = DefaultSkinShape.Control,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.accent,
-                                unfocusedBorderColor = colors.outline,
-                                focusedTextColor = colors.foreground,
-                                unfocusedTextColor = colors.foreground,
-                                focusedLabelColor = colors.secondary,
-                                unfocusedLabelColor = colors.secondary,
-                                cursorColor = colors.accent,
-                                focusedContainerColor = colors.surfaceMuted,
-                                unfocusedContainerColor = colors.surfaceMuted,
-                            ),
                         )
-                        DefaultSkinTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_edition_find),
                             onClick = {
                                 selectedEdition = null
@@ -467,6 +499,7 @@ private fun LoadedDetails(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
+                                    .clip(DefaultSkinShape.Card)
                                     .background(
                                         if (selected) colors.surfaceMuted else colors.surface,
                                         DefaultSkinShape.Card,
@@ -502,8 +535,11 @@ private fun LoadedDetails(
                                     )
                                     Text(
                                         candidate.providerName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.secondary,
+                                        modifier = Modifier.defaultSkinValuePill(
+                                            if (selected) colors.surface else colors.surfaceMuted,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.foreground,
                                     )
                                     editionCandidateMetadata(candidate).forEach { description ->
                                         Text(
@@ -516,7 +552,7 @@ private fun LoadedDetails(
                                         if (editionPicker.inspectedRef == candidate.ref) {
                                             if (editionPicker.inspecting) {
                                                 Text(
-                                                    "Consultando os capítulos desta edição...",
+                                                    stringResource(MR.strings.tsuzuki_editorial_skin_inspecting),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = colors.secondary,
                                                 )
@@ -542,7 +578,14 @@ private fun LoadedDetails(
                                         }
                                     }
                                 }
-                                if (selected) Text("✓", color = colors.accent)
+                                if (selected) {
+                                    Icon(
+                                        MaterialSymbols.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.defaultSkinValuePill(colors.surface),
+                                        tint = colors.foreground,
+                                    )
+                                }
                             }
                         }
                         // A MangaAll work can have multiple content sources
@@ -552,7 +595,7 @@ private fun LoadedDetails(
                             it.ref.providerId.value == "app.tsuzuki.mangaall" &&
                                 it in editionPicker.candidates
                         }?.let { candidate ->
-                            DefaultSkinTextAction(
+                            DefaultSkinSecondaryButton(
                                 text = stringResource(MR.strings.tsuzuki_mangaall_source_prefer),
                                 onClick = { onEditionSourceSelect(candidate) },
                                 enabled = !editionPicker.searching && !editionPicker.confirming,
@@ -622,13 +665,23 @@ private fun LoadedDetails(
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        stringResource(MR.strings.tsuzuki_details_metadata_sources),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.foreground,
-                    )
-                    state.metadataSources.forEach {
-                        Text(it, color = colors.secondary, style = MaterialTheme.typography.bodyMedium)
+                    DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_details_metadata_sources))
+                    DefaultSkinListSurface {
+                        state.metadataSources.forEachIndexed { index, source ->
+                            if (index > 0) HorizontalDivider(color = colors.outline)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(MaterialSymbols.Rounded.Info, null, tint = colors.secondary)
+                                Text(
+                                    source,
+                                    color = colors.foreground,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -645,13 +698,9 @@ private fun IndependentInventoryInfo(
     val colors = defaultSkinColors()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            stringResource(MR.strings.tsuzuki_inventory_title),
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.foreground,
-        )
+        DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_inventory_title))
         Text(
             stringResource(MR.strings.tsuzuki_inventory_offline_note),
             style = MaterialTheme.typography.bodySmall,
@@ -745,12 +794,28 @@ private fun IndependentInventoryInfo(
             color = colors.secondary,
         )
         snapshot.sources.forEach { source ->
+            InventorySourceCard(source, onReviewCandidates)
+        }
+    }
+}
+
+@Composable
+private fun InventorySourceCard(
+    source: IndependentInventorySourceSnapshot,
+    onReviewCandidates: (IndependentInventorySourceSnapshot) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             val providerName = when (source.scope.producerId) {
                 "mangadex" -> "MangaDex"
                 "mangaupdates" -> "MangaUpdates"
                 else -> source.scope.producerId
             }
-            Text(providerName, style = MaterialTheme.typography.labelMedium, color = colors.foreground)
+            Text(providerName, style = MaterialTheme.typography.titleMedium, color = colors.foreground)
             val editionKey = source.scope.editionKey?.takeIf(String::isNotBlank)
             Text(
                 stringResource(
@@ -895,8 +960,8 @@ private fun IndependentInventoryInfo(
                 !source.scope.editionKey.isNullOrBlank() &&
                 !source.scope.language.isNullOrBlank()
             ) {
-                DefaultSkinTextAction(
-                    text = "Revisar capítulos desta edição",
+                DefaultSkinSecondaryButton(
+                    text = stringResource(MR.strings.tsuzuki_editorial_skin_review_edition),
                     onClick = { onReviewCandidates(source) },
                 )
             }
@@ -939,50 +1004,33 @@ private fun InventoryFailureReasonText(reason: InventoryFetchFailureReason) {
 }
 
 @Composable
-private fun DetailsModes(mode: CanonicalDetailsLowerMode, onAction: (CanonicalDetailsLowerAction) -> Unit) {
-    val colors = defaultSkinColors()
-    Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            listOf(CanonicalDetailsLowerAction.CHAPTERS, CanonicalDetailsLowerAction.EDITORIAL).forEach { action ->
-                val selected = if (action ==
-                    CanonicalDetailsLowerAction.EDITORIAL
-                ) {
-                    mode == CanonicalDetailsLowerMode.EDITORIAL
-                } else {
-                    mode !=
-                        CanonicalDetailsLowerMode.EDITORIAL
-                }
-                Column(
-                    Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onAction(action) }),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(
-                            if (action ==
-                                CanonicalDetailsLowerAction.EDITORIAL
-                            ) {
-                                MR.strings.tsuzuki_details_editorial
-                            } else {
-                                MR.strings.tsuzuki_details_chapters
-                            },
-                        ),
-                        Modifier.heightIn(min = 48.dp).padding(vertical = 14.dp),
-                        color = if (selected) {
-                            colors.foreground
-                        } else {
-                            colors.secondary
-                        },
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    )
-                    HorizontalDivider(
-                        thickness = 2.dp,
-                        color = if (selected) colors.foreground else Color.Transparent,
-                    )
-                }
-            }
-        }
-        HorizontalDivider(color = colors.outline)
-    }
+private fun DetailsModes(
+    mode: CanonicalDetailsLowerMode?,
+    onAction: (CanonicalDetailsLowerAction) -> Unit,
+    refreshing: Boolean,
+    hasChapters: Boolean,
+    hasEditorial: Boolean,
+) {
+    DefaultSkinPanelTabs(
+        labels = listOf(
+            stringResource(MR.strings.tsuzuki_details_chapters),
+            stringResource(MR.strings.tsuzuki_details_editorial),
+        ),
+        selectedIndex = when (mode) {
+            null -> -1
+            CanonicalDetailsLowerMode.EDITORIAL -> 1
+            else -> 0
+        },
+        enabled = hasChapters || hasEditorial,
+        disabledIndices = buildSet {
+            if (!hasChapters) add(0)
+            if (!hasEditorial) add(1)
+        },
+        refreshing = refreshing,
+        onSelect = { index ->
+            onAction(if (index == 1) CanonicalDetailsLowerAction.EDITORIAL else CanonicalDetailsLowerAction.CHAPTERS)
+        },
+    )
 }
 
 @Composable
@@ -991,6 +1039,7 @@ private fun DetailsToolbar(
     onRefresh: () -> Unit,
     onProviders: () -> Unit,
     background: Color = Color.Transparent,
+    atmosphereFraction: Float = 0f,
     onSources: (() -> Unit)? = null,
     onInventory: (() -> Unit)? = null,
     onChooseEdition: (() -> Unit)? = null,
@@ -998,96 +1047,129 @@ private fun DetailsToolbar(
 ) {
     val colors = defaultSkinColors()
     var expanded by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().background(
-            background,
-        ).statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.background(
-                colors.surface.copy(alpha = 0.94f),
-                DefaultSkinShape.Control,
-            ),
-        ) {
-            Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
+    val backdrop = LocalProgressiveBackdrop.current
+    val toolbarStrength = if (colors.isProgressive) background.alpha else 0f
+    val artworkPalette = LocalAmbientPalette.current
+    val atmosphereStops = remember(colors, artworkPalette) {
+        AmbientColorPolicy.detailsCanvasStops(colors, artworkPalette)
+    }
+    val toolbarTint = AmbientColorPolicy.detailsAtmosphereColor(colors.canvas, atmosphereStops, atmosphereFraction)
+        .copy(alpha = 0.88f)
+    val actionPalette = if (colors.isAmoledDark && atmosphereFraction >= 1f) AmbientPalette() else artworkPalette
+    val actionTint = remember(colors, actionPalette) { progressiveHeroActionTint(colors, actionPalette) }
+    Box(Modifier.fillMaxWidth()) {
+        if (colors.isProgressive && toolbarStrength > 0f) {
+            Box(
+                Modifier.matchParentSize()
+                    .fadeChromeEdge()
+                    .progressiveBackdrop(
+                        colors,
+                        backdrop,
+                        ProgressiveBackdropRole.TOOLBAR,
+                        toolbarStrength,
+                        tintOverride = toolbarTint,
+                        fadeBottom = true,
+                    ),
+            )
         }
-        Box {
-            IconButton(
-                onClick = {
-                    expanded = true
-                },
-                modifier = Modifier.background(
-                    colors.surface.copy(alpha = 0.94f),
-                    DefaultSkinShape.Control,
-                ),
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (colors.isProgressive) Modifier else Modifier.background(background))
+                .statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DefaultSkinToolbarAction(
+                onClick = onBack,
+                compact = false,
+                floating = true,
+                floatingTint = actionTint,
+                blurStrength = (1f - toolbarStrength).coerceAtLeast(0.42f),
+                legacyBackground = colors.surface.copy(alpha = 0.94f),
             ) {
-                Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
+                Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, stringResource(MR.strings.tsuzuki_details_back))
             }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                shape = DefaultSkinShape.Card,
-                containerColor = colors.surface,
-                tonalElevation = 0.dp,
-            ) {
-                DropdownMenuItem(text = {
-                    Text(stringResource(MR.strings.tsuzuki_details_refresh), color = colors.foreground)
-                }, onClick = {
-                    expanded =
-                        false
-                    onRefresh()
-                })
-                DropdownMenuItem(text = {
-                    Text(stringResource(MR.strings.tsuzuki_details_providers), color = colors.foreground)
-                }, onClick = {
-                    expanded =
-                        false
-                    onProviders()
-                })
-                onChooseEdition?.let { action ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(MR.strings.tsuzuki_edition_choose), color = colors.foreground)
-                        },
+            Box {
+                DefaultSkinToolbarAction(
+                    onClick = { expanded = true },
+                    compact = false,
+                    floating = true,
+                    floatingTint = actionTint,
+                    blurStrength = (1f - toolbarStrength).coerceAtLeast(0.42f),
+                    legacyBackground = colors.surface.copy(alpha = 0.94f),
+                ) {
+                    Icon(MaterialSymbols.Rounded.MoreVert, stringResource(MR.strings.tsuzuki_details_actions))
+                }
+                DefaultSkinContextMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    backdropCanvas = toolbarTint.copy(alpha = 1f),
+                ) {
+                    DefaultSkinContextMenuItem(
+                        title = stringResource(MR.strings.tsuzuki_details_refresh),
+                        icon = MaterialSymbols.Rounded.Refresh,
                         onClick = {
                             expanded = false
-                            action()
+                            onRefresh()
                         },
                     )
-                }
-                onImportEpub?.let { action ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(MR.strings.tsuzuki_epub_import_action), color = colors.foreground)
-                        },
+                    DefaultSkinContextMenuItem(
+                        title = stringResource(MR.strings.tsuzuki_details_providers),
+                        icon = MaterialSymbols.Rounded.Folder,
                         onClick = {
                             expanded = false
-                            action()
+                            onProviders()
                         },
                     )
-                }
-                onSources?.let { action ->
-                    DropdownMenuItem(text = {
-                        Text(stringResource(MR.strings.tsuzuki_details_metadata_sources), color = colors.foreground)
-                    }, onClick = {
-                        expanded =
-                            false
-                        action()
-                    })
-                }
-                onInventory?.let { action ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(MR.strings.tsuzuki_inventory_title), color = colors.foreground)
-                        },
-                        onClick = {
-                            expanded = false
-                            action()
-                        },
-                    )
+                    onChooseEdition?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_edition_choose),
+                            icon = MaterialSymbols.Rounded.Search,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
+                    onImportEpub?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_epub_import_action),
+                            icon = MaterialSymbols.Rounded.Download,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
+                    if (onSources != null || onInventory != null) {
+                        HorizontalDivider(color = colors.outline)
+                        Text(
+                            stringResource(MR.strings.tsuzuki_editorial_skin_advanced),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.secondary,
+                        )
+                    }
+                    onSources?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_details_metadata_sources),
+                            icon = MaterialSymbols.Rounded.Info,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
+                    onInventory?.let { action ->
+                        DefaultSkinContextMenuItem(
+                            title = stringResource(MR.strings.tsuzuki_inventory_title),
+                            icon = MaterialSymbols.Rounded.Folder,
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1096,48 +1178,22 @@ private fun DetailsToolbar(
 
 @Composable
 private fun ChapterJumpSheet(chapters: List<CanonicalChapterDetailItem>, onJump: (CanonicalChapterDetailItem) -> Unit) {
-    val colors = defaultSkinColors()
     var input by rememberSaveable { mutableStateOf("") }
     var notFound by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Column(Modifier.fillMaxWidth().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(MR.strings.tsuzuki_details_jump),
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.foreground,
-        )
-        OutlinedTextField(
+        DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_details_jump))
+        DefaultSkinTextField(
             value = input,
             onValueChange = {
                 input = it
                 notFound = false
             },
-            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-            label = { Text(stringResource(MR.strings.tsuzuki_details_jump_label)) },
-            singleLine = true,
-            isError = notFound,
-            shape = DefaultSkinShape.Control,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.accent,
-                unfocusedBorderColor = colors.outline,
-                focusedTextColor = colors.foreground,
-                unfocusedTextColor = colors.foreground,
-                focusedLabelColor = colors.secondary,
-                unfocusedLabelColor = colors.secondary,
-                cursorColor = colors.accent,
-                focusedContainerColor = colors.surfaceMuted,
-                unfocusedContainerColor = colors.surfaceMuted,
-            ),
-            supportingText = if (notFound) {
-                (
-                    {
-                        Text(stringResource(MR.strings.tsuzuki_details_jump_not_found))
-                    }
-                    )
-            } else {
-                null
-            },
+            modifier = Modifier.fillMaxWidth(),
+            inputModifier = Modifier.focusRequester(focusRequester),
+            label = stringResource(MR.strings.tsuzuki_details_jump_label),
+            errorMessage = if (notFound) stringResource(MR.strings.tsuzuki_details_jump_not_found) else null,
         )
         eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton(
             text = stringResource(MR.strings.tsuzuki_details_jump_go),

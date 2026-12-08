@@ -12,6 +12,7 @@ import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortDirection
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortKey
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
 import tachiyomi.domain.tsuzuki.collections.query.QueryField
@@ -76,6 +77,37 @@ class CollectionsSyncAdapterTest {
             )
         }
         target.getCollection("system:discover") shouldBe null
+    }
+
+    @Test
+    fun `legacy cloud document cannot erase or export local cover references`() = runBlocking {
+        val source = FakeCollectionStore()
+        source.upsertCollection(collection("collection-1", "Updated").copy(coverAssetId = "a".repeat(64)))
+        source.upsertFolder(
+            folder("folder-1", "collection-1", null, "Updated folder").copy(coverAssetId = "b".repeat(64)),
+        )
+        val exported = adapter(source).exportDocument()
+        exported.records.getValue(collectionRecordId("collection-1")).fields.containsKey("coverAssetId") shouldBe false
+        exported.records.getValue(folderRecordId("folder-1")).fields.containsKey("coverAssetId") shouldBe false
+
+        val target = FakeCollectionStore()
+        target.upsertCollection(
+            collection("collection-1", "Old").copy(coverAssetId = "c".repeat(64), showAllTab = false),
+        )
+        target.upsertFolder(
+            folder("folder-1", "collection-1", null, "Old folder").copy(
+                coverAssetId = "d".repeat(64),
+                tileFormat = CollectionTileFormat.POSTER,
+                hideTitle = true,
+            ),
+        )
+        adapter(target).applyDocument(exported)
+        target.getCollection("collection-1")!!.coverAssetId shouldBe "c".repeat(64)
+        target.getCollection("collection-1")!!.showAllTab shouldBe false
+        target.getFolder("folder-1")!!.coverAssetId shouldBe "d".repeat(64)
+        target.getFolder("folder-1")!!.tileFormat shouldBe CollectionTileFormat.POSTER
+        target.getFolder("folder-1")!!.hideTitle shouldBe true
+        target.getCollection("collection-1")!!.title shouldBe "Updated"
     }
 
     @Test

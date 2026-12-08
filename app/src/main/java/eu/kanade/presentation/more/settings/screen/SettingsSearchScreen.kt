@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,7 +21,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,13 +52,17 @@ import eu.kanade.presentation.more.settings.components.SettingsNavigationRow
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
+import java.text.Normalizer
+import java.util.Locale
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
 
 class SettingsSearchScreen : Screen() {
@@ -94,14 +98,14 @@ class SettingsSearchScreen : Screen() {
         SettingsCanvas {
             Column(modifier = Modifier.fillMaxSize()) {
                 SettingsPageHeader(
-                    title = stringResource(MR.strings.action_search_settings),
+                    title = stringResource(MR.strings.label_settings),
                     navigateUp = navigateUp,
                 )
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = DefaultSkinShape.Control,
+                        .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+                    shape = DefaultSkinShape.Field,
                     color = colors.surface,
                     border = BorderStroke(1.dp, colors.outline),
                     shadowElevation = 0.dp,
@@ -110,11 +114,17 @@ class SettingsSearchScreen : Screen() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .padding(start = 16.dp, end = 4.dp),
+                            .heightIn(min = 48.dp)
+                            .padding(start = 12.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = colors.secondary,
+                        )
                         BasicTextField(
                             state = textFieldState,
                             modifier = Modifier
@@ -139,10 +149,10 @@ class SettingsSearchScreen : Screen() {
                             },
                         )
                         if (textFieldState.text.isNotEmpty()) {
-                            IconButton(onClick = { textFieldState.clearText() }) {
+                            DefaultSkinToolbarAction(onClick = { textFieldState.clearText() }, filled = false) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Close,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(MR.strings.tsuzuki_search_clear),
                                     tint = colors.secondary,
                                 )
                             }
@@ -153,6 +163,10 @@ class SettingsSearchScreen : Screen() {
                     modifier = Modifier.weight(1f),
                     searchKey = textFieldState.text.toString(),
                     listState = listState,
+                    onDestinationClick = { route ->
+                        SearchableSettings.highlightKey = null
+                        navigator.replace(route)
+                    },
                 ) { result ->
                     SearchableSettings.highlightKey = result.highlightKey
                     navigator.replace(result.route)
@@ -167,15 +181,38 @@ private fun SearchResult(
     searchKey: String,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    onDestinationClick: (VoyagerScreen) -> Unit,
     onItemClick: (SearchResultItem) -> Unit,
 ) {
-    if (searchKey.isEmpty()) return
+    val term = searchKey.trim()
+    val visibleGroups = SettingsMainScreen.settingsGroups.mapNotNull { group ->
+        val groupMatches = settingsSearchMatches(stringResource(group.titleRes), term)
+        val items = group.items.filter { item ->
+            groupMatches || settingsSearchMatches(stringResource(item.titleRes), term) ||
+                settingsSearchMatches(item.formatSubtitle().orEmpty(), term)
+        }
+        group.copy(items = items).takeIf { items.isNotEmpty() }
+    }
+    if (term.isEmpty()) {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(vertical = DefaultSkinSpacing.Group),
+        ) {
+            visibleGroups.forEach { group ->
+                item(key = "section_${group.key}") {
+                    SettingsMainGroupCard(group = group, onNavigate = onDestinationClick)
+                }
+            }
+        }
+        return
+    }
 
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val colors = defaultSkinColors()
 
     val index = getIndex()
-    val result by produceState<List<SearchResultItem>?>(initialValue = null, searchKey) {
+    val result by produceState<List<SearchResultItem>?>(initialValue = null, term) {
         value = index.asSequence()
             .flatMap { settingsData ->
                 settingsData.contents.asSequence()
@@ -196,8 +233,8 @@ private fun SearchResult(
                     }
                     .filterNot { it.second is Preference.PreferenceItem.InfoPreference }
                     .filter { (_, p) ->
-                        val inTitle = p.title.contains(searchKey, true)
-                        val inSummary = p.subtitle?.contains(searchKey, true) ?: false
+                        val inTitle = settingsSearchMatches(p.title, term)
+                        val inSummary = settingsSearchMatches(p.subtitle.orEmpty(), term)
                         inTitle || inSummary
                     }
                     .map { (categoryTitle, p) ->
@@ -224,7 +261,7 @@ private fun SearchResult(
     ) { results ->
         when {
             results == null -> {}
-            results.isEmpty() -> {
+            results.isEmpty() && visibleGroups.isEmpty() -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -244,17 +281,24 @@ private fun SearchResult(
                         vertical = DefaultSkinSpacing.Group,
                     ),
                 ) {
-                    item(key = "settings_search_results") {
-                        SettingsGroup {
-                            results.forEachIndexed { index, item ->
-                                SettingsNavigationRow(
-                                    title = item.title,
-                                    subtitle = item.breadcrumbs,
-                                    showChevron = false,
-                                    onClick = { onItemClick(item) },
-                                )
-                                if (index < results.lastIndex) {
-                                    SettingsGroupDivider()
+                    visibleGroups.forEach { group ->
+                        item(key = "section_${group.key}") {
+                            SettingsMainGroupCard(group = group, onNavigate = onDestinationClick)
+                        }
+                    }
+                    if (results.isNotEmpty()) {
+                        item(key = "settings_search_results") {
+                            SettingsGroup {
+                                results.forEachIndexed { index, item ->
+                                    SettingsNavigationRow(
+                                        title = item.title,
+                                        subtitle = item.breadcrumbs,
+                                        showChevron = false,
+                                        onClick = { onItemClick(item) },
+                                    )
+                                    if (index < results.lastIndex) {
+                                        SettingsGroupDivider()
+                                    }
                                 }
                             }
                         }
@@ -293,7 +337,7 @@ private val settingScreens = listOf(
     SettingsLibraryScreen,
     SettingsReaderScreen,
     SettingsDownloadScreen,
-    SettingsTrackingScreen,
+    SettingsTsuzukiTrackingBehaviorScreen,
     SettingsDataScreen,
     SettingsSecurityScreen,
     SettingsTsuzukiLogsScreen,
@@ -312,3 +356,10 @@ private data class SearchResultItem(
     val breadcrumbs: String,
     val highlightKey: String,
 )
+
+internal fun settingsSearchMatches(value: String, query: String): Boolean {
+    fun normalize(text: String): String = Normalizer.normalize(text.trim(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .lowercase(Locale.ROOT)
+    return normalize(value).contains(normalize(query))
+}

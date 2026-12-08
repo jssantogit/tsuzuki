@@ -144,10 +144,60 @@ class CollectionProviderSwitchPlannerTest {
         unsupported.removedExpressions shouldBe listOf(query)
     }
 
+    @Test
+    fun `native score scales cannot silently cross providers even for an overlapping value`() {
+        val score = QueryExpression.Predicate(QueryField.SCORE, QueryOperator.GREATER_OR_EQUAL, QueryValue.of(8.0))
+        val source = targetCapabilities(
+            scoreScale = CollectionNumericScale(0, 100),
+        ).descriptor.copy(providerId = "kitsu")
+        val result = CollectionProviderSwitchPlanner.plan(
+            sourceProviderId = source.providerId,
+            sourceDescriptor = source,
+            target = targetCapabilities(scoreScale = CollectionNumericScale(0, 10, 10)),
+            query = score,
+            sort = CollectionSortSelection.DEFAULT,
+        ).shouldBeInstanceOf<CollectionProviderSwitchPlan.Ready>()
+
+        result.query shouldBe null
+        result.removedExpressions shouldBe listOf(score)
+        result.requiresConfirmation shouldBe true
+    }
+
+    @Test
+    fun `matching native scale survives even when slider precision differs`() {
+        val score = QueryExpression.Predicate(QueryField.SCORE, QueryOperator.GREATER_OR_EQUAL, QueryValue.of(8.0))
+        val source = targetCapabilities(scoreScale = CollectionNumericScale(0, 10)).descriptor.copy(providerId = "mal")
+        val result = CollectionProviderSwitchPlanner.plan(
+            sourceProviderId = source.providerId,
+            sourceDescriptor = source,
+            target = targetCapabilities(scoreScale = CollectionNumericScale(0, 10, 10)),
+            query = score,
+            sort = CollectionSortSelection.DEFAULT,
+        ).shouldBeInstanceOf<CollectionProviderSwitchPlan.Ready>()
+
+        result.query shouldBe score
+        result.removedExpressions shouldBe emptyList()
+    }
+
     private fun targetCapabilities(
         includeGenreExclusion: Boolean = false,
+        scoreScale: CollectionNumericScale? = null,
     ): ProviderQueryCapabilities {
         val filters = buildList {
+            if (scoreScale != null) {
+                add(
+                    CollectionFilterCapability(
+                        id = "rating",
+                        field = QueryField.SCORE,
+                        placement = FilterPlacement.QUICK,
+                        operators = setOf(QueryOperator.GREATER_OR_EQUAL),
+                        execution = setOf(FilterExecutionMode.REMOTE_EXACT),
+                        valueSource = FilterValueSource.DecimalRange,
+                        multiValueMode = MultiValueMode.SINGLE,
+                        numericScale = scoreScale,
+                    ),
+                )
+            }
             add(
                 staticFilter(
                     id = "status",

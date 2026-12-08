@@ -1,29 +1,25 @@
 package eu.kanade.presentation.reader.settings
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.core.graphics.alpha
 import androidx.core.graphics.blue
 import androidx.core.graphics.green
 import androidx.core.graphics.red
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.Companion.ColorFilterMode
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.SettingsChipRow
-import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
 internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
     val customBrightness by viewModel.preferences.customBrightness.collectAsState()
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_custom_brightness),
         pref = viewModel.preferences.customBrightness,
     )
@@ -36,24 +32,23 @@ internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
      */
     if (customBrightness) {
         val customBrightnessValue by viewModel.preferences.customBrightnessValue.collectAsState()
-        SliderItem(
+        ReaderSettingsSlider(
             value = customBrightnessValue,
             valueRange = -75..100,
             steps = 0,
             label = stringResource(MR.strings.pref_custom_brightness),
             onChange = { viewModel.preferences.customBrightnessValue.set(it) },
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
     }
 
     val colorFilter by viewModel.preferences.colorFilter.collectAsState()
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_custom_color_filter),
         pref = viewModel.preferences.colorFilter,
     )
     if (colorFilter) {
         val colorFilterValue by viewModel.preferences.colorFilterValue.collectAsState()
-        SliderItem(
+        ReaderSettingsSlider(
             value = colorFilterValue.red,
             valueRange = 0..255,
             steps = 0,
@@ -63,9 +58,8 @@ internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
                     getColorValue(it, newRValue, RED_MASK, 16)
                 }
             },
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        SliderItem(
+        ReaderSettingsSlider(
             value = colorFilterValue.green,
             valueRange = 0..255,
             steps = 0,
@@ -75,9 +69,8 @@ internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
                     getColorValue(it, newGValue, GREEN_MASK, 8)
                 }
             },
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        SliderItem(
+        ReaderSettingsSlider(
             value = colorFilterValue.blue,
             valueRange = 0..255,
             steps = 0,
@@ -87,9 +80,8 @@ internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
                     getColorValue(it, newBValue, BLUE_MASK, 0)
                 }
             },
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        SliderItem(
+        ReaderSettingsSlider(
             value = colorFilterValue.alpha,
             valueRange = 0..255,
             steps = 0,
@@ -99,26 +91,25 @@ internal fun ColumnScope.ColorFilterPage(viewModel: ReaderSettingsViewModel) {
                     getColorValue(it, newAValue, ALPHA_MASK, 24)
                 }
             },
-            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
 
         val colorFilterMode by viewModel.preferences.colorFilterMode.collectAsState()
         SettingsChipRow(MR.strings.pref_color_filter_mode) {
             ColorFilterMode.mapIndexed { index, it ->
-                FilterChip(
+                DefaultSkinChoiceChip(
                     selected = colorFilterMode == index,
                     onClick = { viewModel.preferences.colorFilterMode.set(index) },
-                    label = { Text(stringResource(it.first)) },
+                    text = stringResource(it.first),
                 )
             }
         }
     }
 
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_grayscale),
         pref = viewModel.preferences.grayscale,
     )
-    CheckboxItem(
+    ReaderSettingsSwitch(
         label = stringResource(MR.strings.pref_inverted_colors),
         pref = viewModel.preferences.invertedColors,
     )

@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
@@ -24,8 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinAdaptiveSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTag
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
+import eu.kanade.presentation.tsuzuki.integration.ratingSummaryEntries
 import eu.kanade.tachiyomi.ui.tsuzuki.catalog.LibraryActionState
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.BookmarkAdd
@@ -43,7 +48,7 @@ fun CatalogItemDetailSheet(
     onAddToLibrary: () -> Unit = {},
     onDismissRequest: () -> Unit,
 ) {
-    AdaptiveSheet(
+    DefaultSkinAdaptiveSheet(
         onDismissRequest = onDismissRequest,
     ) {
         Column(
@@ -91,14 +96,12 @@ fun CatalogItemDetailSheet(
                         )
                     }
 
-                    item.score?.let { score ->
-                        Text(
-                            text = "Score: ${score.value.toInt()}% (${score.provider})",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    TsuzukiRatingSummary(
+                        tsuzukiRating = item.tsuzukiRating,
+                        providerRatings = item.ratingSummaryEntries(),
+                        modifier = Modifier.padding(top = 6.dp),
+                        stateKey = "catalog-sheet:${item.provider}:${item.providerId}",
+                    )
 
                     if (item.chapterCount != null) {
                         Text(
@@ -112,51 +115,44 @@ fun CatalogItemDetailSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Button(
+            val colors = defaultSkinColors()
+            DefaultSkinPrimaryButton(
+                text = when (libraryActionState) {
+                    is LibraryActionState.Saving -> "Adding to Library…"
+                    is LibraryActionState.Saved -> "In Library"
+                    is LibraryActionState.Error -> "Retry Add to Library"
+                    is LibraryActionState.Idle -> "Add to Library"
+                },
                 onClick = onAddToLibrary,
-                enabled =
-                libraryActionState !is LibraryActionState.Saving && libraryActionState !is LibraryActionState.Saved,
+                enabled = libraryActionState !is LibraryActionState.Saving &&
+                    libraryActionState !is LibraryActionState.Saved,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                when (libraryActionState) {
-                    is LibraryActionState.Saving -> {
+                legacyNative = true,
+                leadingContent = {
+                    if (libraryActionState is LibraryActionState.Saving) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = if (colors.isProgressive) {
+                                LocalContentColor.current
+                            } else {
+                                MaterialTheme.colorScheme.onPrimary
+                            },
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Adding to Library…")
-                    }
-                    is LibraryActionState.Saved -> {
+                    } else {
                         Icon(
-                            imageVector = MaterialSymbols.Rounded.Check,
+                            imageVector = if (libraryActionState is LibraryActionState.Saved) {
+                                MaterialSymbols.Rounded.Check
+                            } else {
+                                MaterialSymbols.Rounded.BookmarkAdd
+                            },
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "In Library")
                     }
-                    is LibraryActionState.Error -> {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.BookmarkAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Retry Add to Library")
-                    }
-                    is LibraryActionState.Idle -> {
-                        Icon(
-                            imageVector = MaterialSymbols.Rounded.BookmarkAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Add to Library")
-                    }
-                }
-            }
+                    if (!colors.isProgressive) Spacer(modifier = Modifier.width(8.dp))
+                },
+            )
 
             if (libraryActionState is LibraryActionState.Error) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -174,10 +170,14 @@ fun CatalogItemDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     item.genres.forEach { genre ->
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text(text = genre, style = MaterialTheme.typography.labelSmall) },
-                        )
+                        if (colors.isProgressive) {
+                            DefaultSkinTag(text = genre)
+                        } else {
+                            SuggestionChip(
+                                onClick = {},
+                                label = { Text(text = genre, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
                     }
                 }
             }

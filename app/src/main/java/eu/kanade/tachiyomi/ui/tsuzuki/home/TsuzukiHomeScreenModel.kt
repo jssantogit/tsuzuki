@@ -10,7 +10,6 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -39,6 +38,7 @@ data class TsuzukiHomeScreenState(
     val heroes: List<CatalogItem> = emptyList(),
     val continueReading: List<HomeContinueReadingItem> = emptyList(),
     val sections: List<HomeSection> = emptyList(),
+    val isLoading: Boolean = true,
 )
 
 sealed interface TsuzukiHomeEvent {
@@ -51,7 +51,7 @@ sealed interface TsuzukiHomeEvent {
 class TsuzukiHomeScreenModel(
     observeHomeContinueReading: ObserveHomeContinueReading,
     getConfiguredHomeSections: GetConfiguredHomeSections,
-    private val getHomeHero: GetHomeHero,
+    getHomeHero: GetHomeHero,
     private val visibilityRepository: ContinueReadingVisibilityRepository,
     private val observeCanonicalLibrary: ObserveCanonicalLibrary,
     private val historyRepository: HistoryRepository,
@@ -65,7 +65,10 @@ class TsuzukiHomeScreenModel(
     val events = eventChannel.receiveAsFlow()
 
     private val importedLegacyProgressTitles = mutableSetOf<String>()
-    private val heroes = MutableStateFlow<List<CatalogItem>>(emptyList())
+    private val heroes = getHomeHero.subscribeWithLoading(
+        limit = HOME_HERO_DISCOVERY_LIMIT,
+        count = HOME_HERO_COUNT,
+    ).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val state: StateFlow<TsuzukiHomeScreenState> = combine(
         heroes,
@@ -77,9 +80,10 @@ class TsuzukiHomeScreenModel(
         getConfiguredHomeSections.subscribe(),
     ) { heroItems, continueReading, sections ->
         TsuzukiHomeScreenState(
-            heroes = heroItems,
+            heroes = heroItems.orEmpty(),
             continueReading = continueReading,
             sections = sections,
+            isLoading = heroItems == null,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -88,19 +92,6 @@ class TsuzukiHomeScreenModel(
     )
 
     init {
-        viewModelScope.launch {
-            heroes.value = try {
-                getHomeHero.await(
-                    limit = HOME_HERO_DISCOVERY_LIMIT,
-                    count = HOME_HERO_COUNT,
-                )
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Throwable) {
-                emptyList()
-            }
-        }
-
         viewModelScope.launch {
             combine(
                 observeCanonicalLibrary.subscribe(),

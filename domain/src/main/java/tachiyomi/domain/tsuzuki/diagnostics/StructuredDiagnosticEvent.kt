@@ -46,6 +46,7 @@ enum class DiagnosticSubsystem {
     DATABASE,
     DIAGNOSTICS,
     COLLECTIONS,
+    CATALOG,
 }
 
 enum class DiagnosticWorkflow {
@@ -59,9 +60,13 @@ enum class DiagnosticWorkflow {
     READER_SOURCE_SWITCH,
     DOWNLOAD_CHAPTER,
     ARTWORK_RESOLUTION,
+    HOME_HERO_DISCOVERY,
     METADATA_RESOLUTION,
     DIAGNOSTIC_CAPTURE,
     COLLECTION_EXECUTION,
+    CATALOG_SEARCH,
+    CATALOG_DISCOVER,
+    CATALOG_RATING_ENRICHMENT,
 }
 
 enum class DiagnosticEventName {
@@ -84,6 +89,9 @@ enum class DiagnosticEventName {
     ARTWORK_CANDIDATES_BUILT,
     ARTWORK_LOAD_ATTEMPT,
     ARTWORK_LOAD_COMPLETED,
+    HOME_HERO_REGISTRY_READY,
+    HOME_HERO_PROVIDER_COUNT,
+    HOME_HERO_PROVIDER_RESULT,
 
     METADATA_RESOLVE_STARTED,
     METADATA_PROVIDER_RESULT,
@@ -143,6 +151,14 @@ enum class DiagnosticEventName {
 
     COLLECTION_QUERY_PLANNED,
     COLLECTION_EXECUTION_COMPLETED,
+
+    CATALOG_PROVIDER_SELECTED,
+    CATALOG_PROVIDER_RESULT,
+    CATALOG_ITEM_SNAPSHOT,
+    CATALOG_IDENTITY_LINK,
+    CATALOG_PRESENTATION_PROJECTED,
+    CATALOG_PROJECTION_MEMBER,
+    CATALOG_RENDER_READY,
 }
 
 enum class DiagnosticStage {
@@ -263,6 +279,17 @@ enum class DiagnosticAttribute {
     ADDON_ID,
     CANONICAL_TITLE_REF,
     MIHON_MANGA_REF,
+    CATALOG_ITEM_REF,
+    CATALOG_IDENTITY_REF,
+    REPRESENTATIVE_ITEM_REF,
+    EXTERNAL_ID_COUNT,
+    IDENTITY_CONFLICT,
+    RATING_EVIDENCE_DROPPED,
+    DROPPED_RATING_SOURCE_COUNT,
+    DROPPED_VERIFIED_SOURCE_COUNT,
+    DROPPED_CORROBORATED_SOURCE_COUNT,
+    DROPPED_TSUZUKI_RATING_PRESENT,
+    TSUZUKI_RATING_SOURCE_COUNT,
     CONFIDENCE_SCORE,
     CONFIDENCE_BUCKET,
     AUTO_CONFIRM_ATTEMPTED,
@@ -509,6 +536,8 @@ enum class DiagnosticProviderDetailOutcome : DiagnosticSafeCode {
 /** Sanitized per-HID work/edition assessment codes, not source-authored text. */
 enum class DiagnosticProviderWorkVerification : DiagnosticSafeCode {
     AUTHOR_CORROBORATED,
+    CATALOG_CORROBORATED,
+    CATALOG_REFERENCE_CONFLICT,
     CANONICAL_METADATA_UNVERIFIED,
     SOURCE_DETAIL_UNVERIFIED,
     MISSING_AUTHOR_EVIDENCE,
@@ -793,6 +822,11 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.QUERY_INDEX,
         DiagnosticAttribute.PROVIDER_WORK_CHAPTER_COUNT,
         DiagnosticAttribute.PROVIDER_COVERAGE_OBSERVED_COUNT,
+        DiagnosticAttribute.EXTERNAL_ID_COUNT,
+        DiagnosticAttribute.DROPPED_RATING_SOURCE_COUNT,
+        DiagnosticAttribute.DROPPED_VERIFIED_SOURCE_COUNT,
+        DiagnosticAttribute.DROPPED_CORROBORATED_SOURCE_COUNT,
+        DiagnosticAttribute.TSUZUKI_RATING_SOURCE_COUNT,
         DiagnosticAttribute.PARTIAL_EVIDENCE_COUNT,
         DiagnosticAttribute.PROVIDER_READER_ELIGIBLE_SOURCE_COUNT,
         DiagnosticAttribute.PROVIDER_READER_OBSERVED_EVIDENCE_COUNT,
@@ -868,6 +902,9 @@ object StructuredDiagnosticSanitizer {
 
         DiagnosticAttribute.BROADENED,
         DiagnosticAttribute.MAPPING_REUSED,
+        DiagnosticAttribute.IDENTITY_CONFLICT,
+        DiagnosticAttribute.RATING_EVIDENCE_DROPPED,
+        DiagnosticAttribute.DROPPED_TSUZUKI_RATING_PRESENT,
         DiagnosticAttribute.AUTO_CONFIRM_ATTEMPTED,
         DiagnosticAttribute.AMBIGUOUS,
         DiagnosticAttribute.COVER_PRESENT,
@@ -966,6 +1003,9 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { providerErrorCodePattern.matches(it.value) }
         DiagnosticAttribute.CANONICAL_TITLE_REF,
         DiagnosticAttribute.MIHON_MANGA_REF,
+        DiagnosticAttribute.CATALOG_ITEM_REF,
+        DiagnosticAttribute.CATALOG_IDENTITY_REF,
+        DiagnosticAttribute.REPRESENTATIVE_ITEM_REF,
         -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { pseudonymousReferencePattern.matches(it.value) }
 

@@ -12,17 +12,40 @@ import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -35,8 +58,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import cafe.adriel.voyager.navigator.Navigator
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.ThemeMode
+import eu.kanade.presentation.library.components.MangaGridCover
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
 import eu.kanade.presentation.more.settings.components.SettingsCanvas
 import eu.kanade.presentation.more.settings.components.SettingsGroup
@@ -44,6 +69,21 @@ import eu.kanade.presentation.more.settings.screen.IntegrationSettingRow
 import eu.kanade.presentation.more.settings.screen.IntegrationToggleRow
 import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
+import eu.kanade.presentation.theme.LocalWorkCardShape
+import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.AmbientNavigationState
+import eu.kanade.presentation.theme.ambient.AmbientPalette
+import eu.kanade.presentation.theme.ambient.AmbientTabScope
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
+import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
+import eu.kanade.presentation.tsuzuki.catalog.CatalogItemCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.TsuzukiRootNavigationScaffold
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsHero
 import eu.kanade.presentation.tsuzuki.search.SearchCompactCard
@@ -52,8 +92,6 @@ import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationAuthState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationConfigState
 import eu.kanade.tachiyomi.ui.tsuzuki.settings.TsuzukiIntegrationSettingsItem
-import eu.kanade.tachiyomi.util.system.DeviceUtil
-import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import mihon.app.di.appGraph
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,9 +102,13 @@ import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.interactor.ComputeTsuzukiRating
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.i18n.MR
@@ -100,6 +142,230 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     }
 
     @Test
+    fun globalWorkCardRadiusPreferenceUpdatesOnlyWorkCardShape() = withHost { activity ->
+        val preference = activity.appGraph.uiPreferences.workCardCornerRadius
+        val previous = preference.get()
+        val observedShapes = AtomicReference<List<Shape>>(emptyList())
+        try {
+            instrumentation.runOnMainSync {
+                preference.set(12)
+                activity.setValidationContent(sceneId = "global-work-card-radius-interaction") {
+                    TachiyomiTheme {
+                        val shapes = listOf(
+                            DefaultSkinShape.WorkCard,
+                            DefaultSkinShape.Card,
+                            DefaultSkinShape.Control,
+                            CardDefaults.shape,
+                            MaterialTheme.shapes.medium,
+                        )
+                        SideEffect { observedShapes.set(shapes) }
+                        Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
+                            SettingsAppearanceScreen.Content()
+                        }
+                    }
+                }
+            }
+            awaitSemantics(activity) { snapshot ->
+                snapshot.any { it.tag == "appearance_theme_mode" } &&
+                    observedShapes.get().size == 5
+            }
+            val initialShapes = observedShapes.get()
+            assertEquals(RoundedCornerShape(12.dp), initialShapes[0])
+            assertEquals(RoundedCornerShape(18.dp), initialShapes[1])
+            assertEquals(RoundedCornerShape(14.dp), initialShapes[2])
+            assertEquals(initialShapes[3], initialShapes[4])
+            val sceneGeneration = activity.validationSceneGeneration
+            val location = screenLocation(activity)
+            val centerX = location[0] + activity.composeView.width / 2
+            val device = UiDevice.getInstance(instrumentation)
+            device.swipe(
+                centerX,
+                location[1] + (activity.composeView.height * 0.90f).toInt(),
+                centerX,
+                location[1] + (activity.composeView.height * 0.10f).toInt(),
+                16,
+            )
+            val radii = listOf(0, 4, 8, 12, 16)
+            fun radiusOptions(nodes: List<NodeSnapshot>): List<NodeSnapshot> =
+                nodes.filter { node -> radii.any { node.tag == "appearance_work_card_radius_$it" } }
+            var nodes = awaitSemantics(activity) { snapshot ->
+                radiusOptions(snapshot).size == radii.size &&
+                    radiusOptions(snapshot).all { it.bounds.width > 0f && it.bounds.height > 0f }
+            }
+            for (radius in listOf(0, 4, 8, 16, 12)) {
+                val tag = "appearance_work_card_radius_$radius"
+                val option = nodes.singleNode(tag)
+                assertTrue(
+                    "Radius preset $radius accepts a real tap",
+                    device.click(
+                        location[0] + option.bounds.center.x.toInt(),
+                        location[1] + option.bounds.center.y.toInt(),
+                    ),
+                )
+                val expectedShape = RoundedCornerShape(radius.dp)
+                nodes = awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == tag && it.selected == true } &&
+                        observedShapes.get().firstOrNull() == expectedShape
+                }
+                assertEquals("Selection must persist to the real preference", radius, preference.get())
+                assertEquals("Exactly one preset is selected", 1, radiusOptions(nodes).count { it.selected == true })
+                assertEquals(expectedShape, observedShapes.get().first())
+                assertEquals(
+                    "Generic cards, controls and Material shapes must not change",
+                    initialShapes.drop(1),
+                    observedShapes.get().drop(1),
+                )
+                assertEquals(
+                    "No fixture recreation between selections",
+                    sceneGeneration,
+                    activity.validationSceneGeneration,
+                )
+            }
+        } finally {
+            instrumentation.runOnMainSync { preference.set(previous) }
+        }
+    }
+
+    @Test
+    fun searchAndCatalogCardsRenderAndExpandTheSameAggregate() = withHost { activity ->
+        val item = CatalogItem(
+            provider = "mal",
+            providerId = "rating-fixture",
+            title = "Rating fixture",
+            scores = listOf(
+                CatalogScore(provider = "mal", value = 8.4, maxValue = 10.0),
+                CatalogScore(provider = "kitsu", value = 80.0, maxValue = 100.0),
+            ),
+            tsuzukiRating = requireNotNull(
+                ComputeTsuzukiRating(
+                    listOf(
+                        TsuzukiRatingSource("mal", value = 8.4, maxValue = 10.0),
+                        TsuzukiRatingSource("kitsu", value = 80.0, maxValue = 100.0),
+                    ),
+                ),
+            ),
+        )
+        val workClicks = AtomicInteger()
+        val device = UiDevice.getInstance(instrumentation)
+        val fixtures = listOf(AppTheme.DEFAULT, AppTheme.PROGRESSIVE_BLUR).flatMap { preset ->
+            listOf(false, true).map { catalog -> preset to catalog }
+        }
+        for ((preset, catalog) in fixtures) {
+            val screen = if (catalog) "rating-catalog" else "rating-search"
+            instrumentation.runOnMainSync {
+                activity.setValidationContent(sceneId = "$screen-${preset.name}") {
+                    TachiyomiTheme(appTheme = preset, amoled = false) {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (catalog) {
+                                CatalogItemCard(item = item, onClick = { workClicks.incrementAndGet() })
+                            } else {
+                                SearchCompactCard(item = item, onClick = { workClicks.incrementAndGet() })
+                            }
+                        }
+                    }
+                }
+            }
+            val collapsed = awaitSemantics(activity) { nodes ->
+                nodes.any { "8.2/10" in it.text } && nodes.any { "+2" in it.text } &&
+                    nodes.none { it.tag == "tsuzuki_rating_details" }
+            }
+            val aggregate = collapsed.first { "8.2/10" in it.text }
+            val summary = collapsed.singleNode("tsuzuki_rating_summary")
+            val density = activity.resources.displayMetrics.density
+            assertTrue("Rating summary must remain independently actionable", summary.hasClickAction)
+            assertTrue("Rating touch target must retain 48 dp", summary.layoutBounds.height / density >= 47.5f)
+            val location = screenLocation(activity)
+            fun tapAggregate() {
+                assertTrue(
+                    device.click(
+                        location[0] + aggregate.bounds.center.x.toInt(),
+                        location[1] + aggregate.bounds.center.y.toInt(),
+                    ),
+                )
+            }
+            tapAggregate()
+            val expanded = awaitSemantics(activity) { nodes ->
+                nodes.any { it.tag == "tsuzuki_rating_details" } &&
+                    nodes.any { "8.4/10" in it.text } && nodes.any { "80%" in it.text }
+            }
+            val panel = expanded.singleNode("tsuzuki_rating_details")
+            assertTrue(
+                "Expanded compact ratings must occupy less than 72 dp",
+                panel.layoutBounds.height / density < 72f,
+            )
+            assertEquals("Rating expansion must not open the work", 0, workClicks.get())
+            tapAggregate()
+            awaitSemantics(activity) { nodes ->
+                nodes.none { it.tag == "tsuzuki_rating_details" } && nodes.any { "8.2/10" in it.text }
+            }
+            assertEquals("Rating collapse must not open the work", 0, workClicks.get())
+        }
+    }
+
+    @Test
+    fun gridCoverClipsArtworkAndOverlayAtEveryCorner() = withHost { activity ->
+        val background = AndroidColor.rgb(240, 240, 240)
+        val artwork = AndroidColor.rgb(200, 30, 30)
+        val overlay = AndroidColor.rgb(30, 60, 200)
+        for (radius in listOf(0, 8, 16)) {
+            val scene = "grid-cover-radius-$radius"
+            instrumentation.runOnMainSync {
+                activity.setValidationContent(sceneId = scene) {
+                    CompositionLocalProvider(LocalWorkCardShape provides RoundedCornerShape(radius.dp)) {
+                        Box(
+                            Modifier.width(120.dp).background(Color(background)).testTag("grid_cover_fixture"),
+                        ) {
+                            MangaGridCover(
+                                cover = { Box(Modifier.fillMaxSize().background(Color(artwork))) },
+                                content = {
+                                    Box(
+                                        Modifier.align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(0.33f)
+                                            .background(Color(overlay)),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            val pixels = captureRenderedState(
+                activity = activity,
+                destination = File(artifactDirectory(), "$scene.png"),
+                expectedTheme = "light",
+                fixtureId = scene,
+                expectedSceneId = scene,
+                targetTag = "grid_cover_fixture",
+                identityTags = listOf("grid_cover_fixture"),
+            ) { bitmap, origin, bounds ->
+                val left = origin[0] + bounds.left.toInt()
+                val top = origin[1] + bounds.top.toInt()
+                val right = origin[0] + bounds.right.toInt() - 1
+                val bottom = origin[1] + bounds.bottom.toInt() - 1
+                val center = (left + right) / 2
+                fun probe(x: Int, y: Int) = PixelProbe(x, y, bitmap.getPixel(x, y))
+                mapOf(
+                    "top-left" to probe(left + 1, top + 1),
+                    "top-right" to probe(right - 1, top + 1),
+                    "bottom-left" to probe(left + 1, bottom - 1),
+                    "bottom-right" to probe(right - 1, bottom - 1),
+                    "top-center" to probe(center, top + 1),
+                    "bottom-center" to probe(center, bottom - 1),
+                )
+            }
+            val cornerArtwork = if (radius == 0) artwork else background
+            val cornerOverlay = if (radius == 0) overlay else background
+            assertEquals(cornerArtwork, pixels.getValue("top-left").color)
+            assertEquals(cornerArtwork, pixels.getValue("top-right").color)
+            assertEquals(cornerOverlay, pixels.getValue("bottom-left").color)
+            assertEquals(cornerOverlay, pixels.getValue("bottom-right").color)
+            assertEquals(artwork, pixels.getValue("top-center").color)
+            assertEquals(overlay, pixels.getValue("bottom-center").color)
+        }
+    }
+
+    @Test
     fun searchArtworkFixturesKeepTheForegroundInsideOneStableMeasuredFrame() = withHost { activity ->
         val fixtures = listOf(
             ArtworkFixture("two-thirds", 300, 450, whitespace = false),
@@ -121,8 +387,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 createFixture(activity.cacheDir, fixture, markerBands = fixture.name == "wide").toURI().toString()
             }
             val foregroundEvents = Collections.synchronizedList(mutableListOf<MangaCoverLoadEvent>())
-            val atmosphereEvents = Collections.synchronizedList(mutableListOf<MangaCoverLoadEvent>())
-            val terminalLoadEvents = CountDownLatch(if (data == null) 0 else 2)
+            val terminalLoadEvents = CountDownLatch(if (data == null) 0 else 1)
             val cardClicks = AtomicInteger()
             instrumentation.runOnMainSync {
                 activity.setValidationContent(sceneId = "search-${fixture.name}") {
@@ -137,12 +402,6 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                             onClick = { cardClicks.incrementAndGet() },
                             onForegroundLoadEvent = { event ->
                                 foregroundEvents += event
-                                if (event is MangaCoverLoadEvent.Succeeded || event is MangaCoverLoadEvent.Failed) {
-                                    terminalLoadEvents.countDown()
-                                }
-                            },
-                            onAtmosphereLoadEvent = { event ->
-                                atmosphereEvents += event
                                 if (event is MangaCoverLoadEvent.Succeeded || event is MangaCoverLoadEvent.Failed) {
                                     terminalLoadEvents.countDown()
                                 }
@@ -171,12 +430,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             if (fixture.name == "failed") {
                 assertTrue(foregroundEvents.any { it is MangaCoverLoadEvent.Failed && !it.willFallback })
-                assertTrue(atmosphereEvents.any { it is MangaCoverLoadEvent.Failed && !it.willFallback })
             } else if (fixture.name == "missing") {
                 assertTrue(foregroundEvents.any { it is MangaCoverLoadEvent.Attempt && !it.requestDataPresent })
             } else {
                 assertTrue(foregroundEvents.any { it is MangaCoverLoadEvent.Succeeded })
-                assertTrue(atmosphereEvents.any { it is MangaCoverLoadEvent.Succeeded })
             }
 
             val card = nodes.singleNode("search_compact_card")
@@ -237,10 +494,15 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             if (fixture.name == "wide") {
                 val leftMarker = AndroidColor.rgb(246, 49, 166)
                 val rightMarker = AndroidColor.rgb(25, 221, 242)
+                val centeredCropBackground = AndroidColor.rgb(246, 207, 218)
                 assertEquals(
-                    "Fit must preserve the complete source's left and right markers",
-                    listOf(leftMarker, rightMarker),
+                    "Crop must keep the centered poster region and exclude both side marker bands",
+                    listOf(centeredCropBackground, centeredCropBackground),
                     markerPixels.values.map { it.color },
+                )
+                assertTrue(
+                    "The cropped poster must not expose either discarded side marker",
+                    markerPixels.values.none { it.color == leftMarker || it.color == rightMarker },
                 )
             }
             measurements += listOf(
@@ -435,61 +697,139 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     }
 
     @Test
+    fun ownedPresetsShareIdenticalRenderedGeometryAndActions() = withHost { activity ->
+        val tags = listOf("parity_canvas", "parity_surface", "parity_primary", "parity_secondary")
+        val clicks = AtomicInteger(0)
+        val device = UiDevice.getInstance(instrumentation)
+        for (dark in listOf(false, true)) {
+            for (amoled in listOf(false, true)) {
+                var baseline: List<NodeSnapshot>? = null
+                for (preset in listOf(AppTheme.DEFAULT, AppTheme.PROGRESSIVE_BLUR)) {
+                    val scene = "preset-parity-$dark-$amoled-${preset.name}"
+                    instrumentation.runOnMainSync {
+                        activity.setValidationContent(sceneId = scene, dark = dark) {
+                            TachiyomiTheme(appTheme = preset, amoled = amoled) {
+                                CompositionLocalProvider(
+                                    LocalAmbientPalette provides AmbientPalette(Color.Red, Color.Blue),
+                                ) {
+                                    SettingsCanvas(modifier = Modifier.testTag("parity_canvas")) {
+                                        SettingsGroup(surfaceTestTag = "parity_surface") {
+                                            DefaultSkinPrimaryButton(
+                                                text = "Primary",
+                                                onClick = { clicks.incrementAndGet() },
+                                                modifier = Modifier.fillMaxWidth().testTag("parity_primary"),
+                                            )
+                                            DefaultSkinSecondaryButton(
+                                                text = "Secondary",
+                                                onClick = { clicks.incrementAndGet() },
+                                                modifier = Modifier.fillMaxWidth().testTag("parity_secondary"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val nodes = awaitSemantics(activity) { observed ->
+                        tags.all { tag -> observed.any { it.tag == tag } }
+                    }
+                    val measurements = tags.map { nodes.singleNode(it) }
+                    baseline?.let { expected ->
+                        assertEquals("Preset must not change shared geometry or semantics", expected, measurements)
+                    } ?: run { baseline = measurements }
+                    val before = clicks.get()
+                    val location = screenLocation(activity)
+                    val button = measurements.first { it.tag == "parity_primary" }
+                    assertTrue(
+                        device.click(
+                            location[0] + button.bounds.center.x.toInt(),
+                            location[1] + button.bounds.center.y.toInt(),
+                        ),
+                    )
+                    instrumentation.waitForIdleSync()
+                    assertEquals("Primary action must execute exactly once", before + 1, clicks.get())
+                }
+            }
+        }
+    }
+
+    @Test
     fun defaultSkinCanvasAndGroupSurfaceRenderSemanticLightAndDarkRoles() = withHost { activity ->
         val artifactDirectory = artifactDirectory()
         val paletteMeasurements = mutableListOf<String>()
-        listOf(
-            PaletteFixture("light", false, 0xFFF7F7F8.toInt(), 0xFFFFFFFF.toInt()),
-            PaletteFixture("dark", true, 0xFF0B0C0D.toInt(), 0xFF1C1E1F.toInt()),
-        ).forEach { fixture ->
-            instrumentation.runOnMainSync {
-                activity.setValidationContent(sceneId = "palette-${fixture.name}", dark = fixture.dark) {
-                    SettingsCanvas(modifier = Modifier.testTag("palette_canvas")) {
-                        SettingsGroup(surfaceTestTag = "palette_surface") {
-                            androidx.compose.foundation.layout.Box(
-                                Modifier.fillMaxWidth().height(140.dp).testTag("palette_surface_probe"),
-                            )
+        val preferences = activity.appGraph.uiPreferences
+        val previousAmoled = preferences.themeDarkAmoled.get()
+        val previousTheme = preferences.appTheme.get()
+        try {
+            preferences.appTheme.set(AppTheme.DEFAULT)
+            listOf(
+                PaletteFixture("light", false, 0xFFF7F7F8.toInt(), 0xFFFFFFFF.toInt()),
+                PaletteFixture("dark", true, 0xFF0B0C0D.toInt(), 0xFF1C1E1F.toInt()),
+                PaletteFixture("amoled", true, 0xFF000000.toInt(), 0xFF101112.toInt(), amoled = true),
+            ).forEach { fixture ->
+                instrumentation.runOnMainSync {
+                    preferences.themeDarkAmoled.set(fixture.amoled)
+                    activity.setValidationContent(sceneId = "palette-${fixture.name}", dark = fixture.dark) {
+                        TachiyomiTheme(appTheme = AppTheme.DEFAULT, amoled = fixture.amoled) {
+                            val material = MaterialTheme.colorScheme
+                            val skin = defaultSkinColors()
+                            SideEffect {
+                                if (fixture.amoled) {
+                                    assertEquals(skin.canvas, material.background)
+                                    assertEquals(skin.surface, material.surfaceContainer)
+                                    assertEquals(skin.surfaceMuted, material.surfaceContainerHigh)
+                                    assertEquals(skin.foreground, material.onSurface)
+                                }
+                            }
+                            SettingsCanvas(modifier = Modifier.testTag("palette_canvas")) {
+                                SettingsGroup(surfaceTestTag = "palette_surface") {
+                                    Box(Modifier.fillMaxWidth().height(140.dp).testTag("palette_surface_probe"))
+                                }
+                            }
                         }
                     }
                 }
+                val nodes = awaitSemantics(activity) { it.any { node -> node.tag == "palette_surface_probe" } }
+                val canvas = nodes.singleNode("palette_canvas").bounds
+                val surface = nodes.singleNode("palette_surface").bounds
+                val screenshot = File(artifactDirectory, "palette-${fixture.name}.png")
+                val pixels = captureRenderedState(
+                    activity = activity,
+                    destination = screenshot,
+                    expectedTheme = if (fixture.dark) "dark" else "light",
+                    fixtureId = "semantic-palette-roles",
+                    expectedSceneId = "palette-${fixture.name}",
+                    targetTag = "palette_canvas",
+                    identityTags = listOf("palette_canvas", "palette_surface", "palette_surface_probe"),
+                ) { bitmap, windowOrigin, _ ->
+                    val canvasX = windowOrigin[0] + canvas.left.toInt() + 2
+                    val canvasY = windowOrigin[1] + canvas.center.y.toInt()
+                    val surfaceX = windowOrigin[0] + surface.right.toInt() - 3
+                    val surfaceY = windowOrigin[1] + surface.center.y.toInt()
+                    mapOf(
+                        "canvas" to PixelProbe(canvasX, canvasY, bitmap.getPixel(canvasX, canvasY)),
+                        "surface" to PixelProbe(surfaceX, surfaceY, bitmap.getPixel(surfaceX, surfaceY)),
+                    )
+                }
+                val canvasProbe = pixels.getValue("canvas")
+                val surfaceProbe = pixels.getValue("surface")
+                val canvasPixel = canvasProbe.color
+                val surfacePixel = surfaceProbe.color
+                paletteMeasurements += listOf(
+                    fixture.name,
+                    Integer.toHexString(canvasPixel),
+                    Integer.toHexString(surfacePixel),
+                    canvas.toCsv(),
+                    surface.toCsv(),
+                    "${canvasProbe.x};${canvasProbe.y}",
+                    "${surfaceProbe.x};${surfaceProbe.y}",
+                ).joinToString(",")
+                assertEquals("${fixture.name} canvas sample", fixture.canvasColor, canvasPixel)
+                assertEquals("${fixture.name} surface sample", fixture.surfaceColor, surfacePixel)
             }
-            val nodes = awaitSemantics(activity) { it.any { node -> node.tag == "palette_surface_probe" } }
-            val canvas = nodes.singleNode("palette_canvas").bounds
-            val surface = nodes.singleNode("palette_surface").bounds
-            val screenshot = File(artifactDirectory, "palette-${fixture.name}.png")
-            val pixels = captureRenderedState(
-                activity = activity,
-                destination = screenshot,
-                expectedTheme = fixture.name,
-                fixtureId = "semantic-palette-roles",
-                expectedSceneId = "palette-${fixture.name}",
-                targetTag = "palette_canvas",
-                identityTags = listOf("palette_canvas", "palette_surface", "palette_surface_probe"),
-            ) { bitmap, windowOrigin, _ ->
-                val canvasX = windowOrigin[0] + canvas.left.toInt() + 2
-                val canvasY = windowOrigin[1] + canvas.center.y.toInt()
-                val surfaceX = windowOrigin[0] + surface.right.toInt() - 3
-                val surfaceY = windowOrigin[1] + surface.center.y.toInt()
-                mapOf(
-                    "canvas" to PixelProbe(canvasX, canvasY, bitmap.getPixel(canvasX, canvasY)),
-                    "surface" to PixelProbe(surfaceX, surfaceY, bitmap.getPixel(surfaceX, surfaceY)),
-                )
-            }
-            val canvasProbe = pixels.getValue("canvas")
-            val surfaceProbe = pixels.getValue("surface")
-            val canvasPixel = canvasProbe.color
-            val surfacePixel = surfaceProbe.color
-            paletteMeasurements += listOf(
-                fixture.name,
-                Integer.toHexString(canvasPixel),
-                Integer.toHexString(surfacePixel),
-                canvas.toCsv(),
-                surface.toCsv(),
-                "${canvasProbe.x};${canvasProbe.y}",
-                "${surfaceProbe.x};${surfaceProbe.y}",
-            ).joinToString(",")
-            assertEquals("${fixture.name} canvas sample", fixture.canvasColor, canvasPixel)
-            assertEquals("${fixture.name} surface sample", fixture.surfaceColor, surfacePixel)
+        } finally {
+            preferences.themeDarkAmoled.set(previousAmoled)
+            preferences.appTheme.set(previousTheme)
         }
         val paletteHeader = listOf(
             "theme",
@@ -507,259 +847,836 @@ class DefaultSkinRenderedValidationInstrumentedTest {
     }
 
     @Test
-    fun appearanceUsesCompactAccessibleThemeSamplesAndKeepsThemeModeSeparate() = withHost { activity ->
-        val artifactDirectory = artifactDirectory()
-        val observedPreviewProperties = linkedMapOf<String, NodeSnapshot>()
-        listOf(false, true).forEach { dark ->
-            instrumentation.runOnMainSync {
-                activity.setValidationContent(
-                    sceneId = "appearance-theme-previews-${if (dark) "dark" else "light"}",
-                    dark = dark,
-                ) {
-                    Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
-                        SettingsAppearanceScreen.Content()
+    fun visualPresetMigrationPersistsWithAndroidPreferenceStore() {
+        val context = instrumentation.targetContext
+        val storage = context.getSharedPreferences("visual-preset-migration-${UUID.randomUUID()}", 0)
+        try {
+            val preferences = UiPreferences(AndroidPreferenceStore(storage))
+            preferences.themeDarkAmoled.set(true)
+            preferences.workCardCornerRadius.set(16)
+            val retired = AppTheme.entries.filter { it.titleRes == null }.map { it.name } + "INVALID"
+            retired.forEach { value ->
+                assertTrue(storage.edit().putString("pref_app_theme", value).commit())
+                assertEquals(AppTheme.DEFAULT, preferences.appTheme.get())
+            }
+            preferences.appTheme.set(AppTheme.PROGRESSIVE_BLUR)
+            assertEquals("PROGRESSIVE_BLUR", storage.getString("pref_app_theme", null))
+            val reopened = UiPreferences(AndroidPreferenceStore(storage))
+            assertEquals(AppTheme.PROGRESSIVE_BLUR, reopened.appTheme.get())
+            assertTrue(reopened.themeDarkAmoled.get())
+            assertEquals(16, reopened.workCardCornerRadius.get())
+            reopened.appTheme.set(AppTheme.MONET)
+            assertEquals("DEFAULT", storage.getString("pref_app_theme", null))
+            assertEquals(AppTheme.DEFAULT, preferences.appTheme.get())
+        } finally {
+            storage.edit().clear().commit()
+        }
+    }
+
+    @Test
+    fun progressiveBlurAmoledCompositesTheSameMaterialOverDistinctBackdrops() = withHost { activity ->
+        verifyProgressiveMaterialComposition(activity, amoled = true)
+    }
+
+    @Test
+    fun progressiveBlurConventionalDarkCompositesTheSameMaterialOverDistinctBackdrops() = withHost { activity ->
+        verifyProgressiveMaterialComposition(activity, amoled = false)
+    }
+
+    @Test
+    fun progressiveBlurLightCompositesTheSameMaterialOverDistinctBackdrops() = withHost { activity ->
+        verifyProgressiveMaterialComposition(activity, amoled = false, dark = false)
+    }
+
+    private fun verifyProgressiveMaterialComposition(
+        activity: DefaultSkinValidationActivity,
+        amoled: Boolean,
+        dark: Boolean = true,
+    ) {
+        val observedPalette = AtomicReference<List<Int>>(emptyList())
+        val navigation = AmbientNavigationState()
+        val artwork = navigation.contextStore("progressive-material").stateFor("screen")
+        check(artwork.reserve("fixture-artwork"))
+        artwork.complete("fixture-artwork", listOf(Color(0xFF8C2222), Color(0xFFAA70D0)))
+        val warm = if (dark) Color(0xFF401B19) else Color(0xFFF1D8D2)
+        val cool = if (dark) Color(0xFF192438) else Color(0xFFD2DEF1)
+        val sceneId = when {
+            amoled -> "progressive-amoled-material"
+            dark -> "progressive-dark-material"
+            else -> "progressive-light-material"
+        }
+
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = sceneId, dark = dark) {
+                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = amoled) {
+                    AmbientTabScope(navigation, "progressive-material") {
+                        AmbientArtworkScope("screen") {
+                            val colors = defaultSkinColors()
+                            val material = MaterialTheme.colorScheme
+                            SideEffect {
+                                observedPalette.set(
+                                    listOf(
+                                        colors.surface.compositeOver(warm).toArgb(),
+                                        colors.surface.compositeOver(cool).toArgb(),
+                                        colors.canvas.toArgb(),
+                                        colors.surface.toArgb(),
+                                        colors.surface.compositeOver(colors.canvas).toArgb(),
+                                        material.surfaceContainerLow.toArgb(),
+                                    ),
+                                )
+                            }
+                            SettingsCanvas(modifier = Modifier.testTag("progressive_canvas")) {
+                                Column(Modifier.fillMaxSize()) {
+                                    Box(
+                                        Modifier.weight(1f).fillMaxWidth().testTag("progressive_top"),
+                                    )
+                                    Box(Modifier.fillMaxWidth().height(72.dp).background(warm)) {
+                                        DefaultSkinListSurface(Modifier.fillMaxSize().testTag("progressive_warm")) {
+                                            Box(Modifier.fillMaxSize())
+                                        }
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(72.dp).background(cool)) {
+                                        DefaultSkinListSurface(Modifier.fillMaxSize().testTag("progressive_cool")) {
+                                            Box(Modifier.fillMaxSize())
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.weight(1f).fillMaxWidth().testTag("progressive_bottom"),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-            val nodes = awaitSemantics(activity) { snapshot ->
-                snapshot.count { it.tag.startsWith("appearance_theme_preview_") } >= 2
-            }
-            val previews = nodes.filter { it.tag.startsWith("appearance_theme_preview_") }
-            assertTrue("Appearance should offer multiple real themes", previews.size >= 2)
-            previews.forEach { preview ->
-                observedPreviewProperties[preview.tag] = preview
-                val ratio = preview.layoutBounds.width / preview.layoutBounds.height
-                assertTrue("Theme sample ${preview.tag} should be compact landscape, ratio=$ratio", ratio > 1f)
-                assertTrue(
-                    "Theme sample must not dominate the viewport: ${preview.tag}",
-                    preview.layoutBounds.height < activity.composeView.height * 0.30f,
-                )
-                assertEquals(
-                    "Theme preview ${preview.tag} role=${preview.role} selected=${preview.selected} " +
-                        "click=${preview.hasClickAction} name=${preview.contentDescription}",
-                    Role.RadioButton,
-                    preview.role,
-                )
-                assertTrue(
-                    "Theme preview ${preview.tag} must remain selectable; " +
-                        "role=${preview.role} selected=${preview.selected} name=${preview.contentDescription}",
-                    preview.hasClickAction,
-                )
-                assertNotNull(
-                    "Theme preview ${preview.tag} must expose selected state; role=${preview.role}",
-                    preview.selected,
-                )
-                assertTrue(
-                    "Theme preview must announce a real theme name",
-                    preview.contentDescription.isNotEmpty(),
-                )
-            }
-            val selectedChoices = previews.filter { it.selected == true }
-            assertEquals("Exactly one real theme should be selected", 1, selectedChoices.size)
-            val themeModeTag = nodes.singleNode("appearance_theme_mode")
-            assertTrue(
-                "Theme Mode must remain a separate single-choice preference",
-                nodes.any {
-                    it.role == Role.Button && it.hasClickAction &&
-                        rectsOverlap(it.layoutBounds, themeModeTag.layoutBounds)
-                },
-            )
-            assertTrue(
-                "Appearance must retain its real switch preferences, including AMOLED",
-                nodes.any { it.role == Role.Switch },
-            )
-            val selectedPreview = previews.single { it.selected == true }
-            captureRenderedState(
-                activity = activity,
-                destination = File(artifactDirectory, if (dark) "appearance-dark.png" else "appearance-light.png"),
-                expectedTheme = if (dark) "dark" else "light",
-                fixtureId = "appearance-theme-previews",
-                expectedSceneId = "appearance-theme-previews-${if (dark) "dark" else "light"}",
-                targetTag = selectedPreview.tag,
-                identityTags = listOf(selectedPreview.tag, "appearance_theme_mode", "appearance_amoled"),
-            )
+        }
 
-            val availableThemes = AppTheme.entries
-                .filterNot { it.titleRes == null || (it == AppTheme.MONET && !DeviceUtil.isDynamicColorAvailable) }
-            val expectedThemeKeys = availableThemes.map { it.name.lowercase() }.toSet()
-            val observedThemeKeys = mutableSetOf<String>()
-            availableThemes.forEachIndexed { index, theme ->
-                val previewTag = "appearance_theme_preview_${theme.name.lowercase()}"
-                assertTrue(
-                    "Appearance theme rail must expose indexed horizontal scrolling",
-                    scrollHorizontalThemeRailToIndex(activity, index),
-                )
-                val previewNodes = awaitSemantics(activity) { snapshot ->
-                    snapshot.any { it.tag == previewTag }
-                }
-                val preview = previewNodes.singleNode(previewTag)
-                observedPreviewProperties[preview.tag] = preview
-                observedThemeKeys += theme.name.lowercase()
-                assertEquals(
-                    "Preview ${preview.tag} must expose radio-button semantics",
-                    Role.RadioButton,
-                    preview.role,
-                )
-                assertTrue("Preview ${preview.tag} must remain clickable", preview.hasClickAction)
-                assertNotNull("Preview ${preview.tag} must expose selected state", preview.selected)
-                assertTrue("Preview ${preview.tag} must announce its theme", preview.contentDescription.isNotEmpty())
+        val tags = listOf(
+            "progressive_canvas",
+            "progressive_top",
+            "progressive_warm",
+            "progressive_cool",
+            "progressive_bottom",
+        )
+        val nodes = awaitSemantics(activity) { observed ->
+            tags.all { tag -> observed.any { it.tag == tag } } && observedPalette.get().size == 6
+        }
+        SystemClock.sleep(450)
+        instrumentation.waitForIdleSync()
+
+        val pixels = captureRenderedState(
+            activity = activity,
+            destination = File(artifactDirectory(), "$sceneId.png"),
+            expectedTheme = if (dark) "dark" else "light",
+            fixtureId = sceneId,
+            expectedSceneId = sceneId,
+            targetTag = "progressive_canvas",
+            identityTags = tags,
+        ) { bitmap, origin, _ ->
+            fun sample(tag: String, y: Float): PixelProbe {
+                val bounds = nodes.singleNode(tag).bounds
+                val x = (origin[0] + bounds.center.x).toInt()
+                val py = (origin[1] + bounds.top + bounds.height * y).toInt()
+                return PixelProbe(x, py, bitmap.getPixel(x, py))
             }
-            assertEquals(
-                "Every available real theme must remain represented/selectable",
-                expectedThemeKeys,
-                observedThemeKeys,
+            mapOf(
+                "warm" to sample("progressive_warm", 0.5f),
+                "cool" to sample("progressive_cool", 0.5f),
+                "top" to sample("progressive_top", 0.1f),
+                "bottom" to sample("progressive_bottom", 0.98f),
             )
-            if (!dark) {
-                val tealTag = "appearance_theme_preview_tealturquoise"
-                val tealPreview = observedPreviewProperties[tealTag]
-                    ?: throw AssertionError("The real Teal Turquoise preview was never exposed: $tealTag")
-                assertEquals(
-                    "Exact Teal Turquoise preview semantics; selected=${tealPreview.selected}, " +
-                        "click=${tealPreview.hasClickAction}, name=${tealPreview.contentDescription}",
-                    Role.RadioButton,
-                    tealPreview.role,
+        }
+        fun distance(first: Int, second: Int): Int =
+            kotlin.math.abs(AndroidColor.red(first) - AndroidColor.red(second)) +
+                kotlin.math.abs(AndroidColor.green(first) - AndroidColor.green(second)) +
+                kotlin.math.abs(AndroidColor.blue(first) - AndroidColor.blue(second))
+
+        val expected = observedPalette.get()
+        val warmPixel = pixels.getValue("warm").color
+        val coolPixel = pixels.getValue("cool").color
+        assertTrue(
+            "Warm backdrop must remain visible through the shared material",
+            distance(warmPixel, expected[0]) <= 8,
+        )
+        assertTrue(
+            "Cool backdrop must remain visible through the shared material",
+            distance(coolPixel, expected[1]) <= 8,
+        )
+        assertTrue("Identical material must reveal distinct backdrops", distance(warmPixel, coolPixel) > 20)
+        assertTrue("Material pigment must be translucent", AndroidColor.alpha(expected[3]) in 1..254)
+        assertEquals(expected[4], expected[5])
+        assertTrue(
+            "Artwork atmosphere must remain visible near the top",
+            distance(pixels.getValue("top").color, expected[2]) > 4,
+        )
+        assertTrue(
+            "Atmosphere must converge to the neutral base",
+            distance(pixels.getValue("bottom").color, expected[2]) <= 4,
+        )
+        if (amoled) assertEquals(Color.Black.toArgb(), expected[2])
+    }
+
+    @Test
+    fun progressiveArtworkMaskRevealsBackdropWithoutFadingForeground() = withHost { activity ->
+        val sceneId = "progressive-artwork-mask"
+        val backdrop = Color(0xFF18273D)
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = sceneId, dark = true) {
+                Box(Modifier.fillMaxSize().background(backdrop).testTag("mask_canvas")) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .progressiveArtworkMask(enabled = true, amoled = false)
+                            .background(Color.Red)
+                            .testTag("mask_art"),
+                    )
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                            .size(24.dp).background(Color.White).testTag("mask_foreground"),
+                    )
+                }
+            }
+        }
+        val tags = listOf("mask_canvas", "mask_art", "mask_foreground")
+        val nodes = awaitSemantics(activity) { observed ->
+            tags.all { tag -> observed.any { it.tag == tag } }
+        }
+        val pixels = captureRenderedState(
+            activity = activity,
+            destination = File(artifactDirectory(), "$sceneId.png"),
+            expectedTheme = "dark",
+            fixtureId = sceneId,
+            expectedSceneId = sceneId,
+            targetTag = "mask_canvas",
+            identityTags = tags,
+        ) { bitmap, origin, _ ->
+            fun sample(tag: String, x: Float, y: Float): PixelProbe {
+                val bounds = nodes.singleNode(tag).bounds
+                val px = (origin[0] + bounds.left + bounds.width * x).toInt()
+                val py = (origin[1] + bounds.top + bounds.height * y).toInt()
+                return PixelProbe(px, py, bitmap.getPixel(px, py))
+            }
+            mapOf(
+                "art-top" to sample("mask_art", 0.25f, 0.10f),
+                "art-bottom" to sample("mask_art", 0.25f, 0.97f),
+                "foreground" to sample("mask_foreground", 0.5f, 0.5f),
+            )
+        }
+        assertEquals(Color.Red.toArgb(), pixels.getValue("art-top").color)
+        assertEquals(backdrop.toArgb(), pixels.getValue("art-bottom").color)
+        assertEquals(Color.White.toArgb(), pixels.getValue("foreground").color)
+    }
+
+    @Test
+    fun productionRootSharesAtmosphereBetweenContentAndNavigation() = withHost { activity ->
+        val sceneId = "progressive-root-composition"
+        val childHosted = AtomicReference(false)
+        val baseCanvas = AtomicInteger(0)
+        val reservedInset = AtomicInteger(0)
+        val phase = mutableIntStateOf(0)
+        val settledPhase = AtomicInteger(0)
+
+        fun Modifier.stripes(color: Color): Modifier = drawBehind {
+            val stripe = 4.dp.toPx()
+            var left = 0f
+            var index = 0
+            while (left < size.width) {
+                drawRect(
+                    color = if (index % 2 == 0) color else Color.Black,
+                    topLeft = Offset(left, 0f),
+                    size = Size(minOf(stripe, size.width - left), size.height),
                 )
-                assertTrue("Exact Teal Turquoise preview must remain selectable", tealPreview.hasClickAction)
-                assertNotNull("Exact Teal Turquoise preview must expose selection", tealPreview.selected)
-                assertTrue(
-                    "Exact Teal Turquoise preview must announce its real name",
-                    tealPreview.contentDescription.isNotEmpty(),
-                )
+                left += stripe
+                index++
             }
         }
 
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = sceneId, dark = true) {
+                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = false) {
+                    CompositionLocalProvider(
+                        LocalAmbientPalette provides AmbientPalette(Color(0xFFC02020), Color(0xFF7040A0)),
+                    ) {
+                        val colors = defaultSkinColors()
+                        SideEffect { baseCanvas.set(colors.canvas.toArgb()) }
+                        Box(Modifier.fillMaxSize().testTag("shared_root")) {
+                            TsuzukiRootNavigationScaffold(
+                                navigationSuiteType = NavigationSuiteType.NavigationBar,
+                                state = rememberNavigationSuiteScaffoldState(),
+                                navigationItems = { itemModifier ->
+                                    Box(itemModifier.height(36.dp).testTag("shared_nav"))
+                                },
+                            ) {
+                                val hosted = defaultSkinColors().atmosphereHosted
+                                val inset = LocalProgressiveNavigationInset.current
+                                SideEffect {
+                                    childHosted.set(hosted)
+                                    reservedInset.set(inset.value.toInt())
+                                }
+                                SettingsCanvas {
+                                    BoxWithConstraints(Modifier.fillMaxSize().testTag("shared_content")) {
+                                        val viewport = maxHeight
+                                        val scroll = rememberScrollState()
+                                        LaunchedEffect(phase.intValue, scroll.maxValue) {
+                                            if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+                                                when (phase.intValue) {
+                                                    1 -> scroll.scrollTo(scroll.maxValue / 2)
+                                                    2 -> scroll.scrollTo(scroll.maxValue)
+                                                }
+                                                settledPhase.set(phase.intValue)
+                                            }
+                                        }
+                                        Column(
+                                            Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = inset),
+                                        ) {
+                                            Box(Modifier.fillMaxWidth().height(viewport / 2))
+                                            Box(
+                                                Modifier.fillMaxWidth().height(viewport / 2)
+                                                    .stripes(Color(0xFFFF2020)),
+                                            )
+                                            Box(
+                                                Modifier.fillMaxWidth().height(viewport)
+                                                    .stripes(Color(0xFF2020FF)),
+                                            )
+                                            Box(Modifier.fillMaxWidth().height(24.dp).testTag("shared_last"))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val tags = listOf(
+            "shared_root",
+            "shared_content",
+            "shared_nav",
+            "progressive_navigation_field",
+            "progressive_navigation_surface",
+        )
+        fun capture(suffix: String): Map<String, PixelProbe> {
+            val nodes = awaitSemantics(activity) { observed ->
+                tags.all { tag -> observed.any { it.tag == tag } } &&
+                    childHosted.get() && reservedInset.get() > 0 &&
+                    settledPhase.get() == phase.intValue
+            }
+            instrumentation.waitForIdleSync()
+            SystemClock.sleep(450)
+            return captureRenderedState(
+                activity = activity,
+                destination = File(artifactDirectory(), "$sceneId$suffix.png"),
+                expectedTheme = "dark",
+                fixtureId = sceneId,
+                expectedSceneId = sceneId,
+                targetTag = "shared_root",
+                identityTags = tags,
+            ) { bitmap, origin, _ ->
+                val nav = nodes.singleNode("shared_nav").bounds
+                val content = nodes.singleNode("shared_content").bounds
+                val field = nodes.singleNode("progressive_navigation_field").bounds
+                val navSurface = nodes.singleNode("progressive_navigation_surface").bounds
+                assertTrue(
+                    "Transition field must continue beneath the rounded navigation surface",
+                    field.top < navSurface.top && field.bottom >= navSurface.bottom - 1f,
+                )
+                assertTrue("Effect must start above the navigation surface", field.top < navSurface.top)
+                assertTrue(
+                    "Floating dock must have side margins",
+                    navSurface.left > field.left && navSurface.right < field.right,
+                )
+                assertTrue("Floating dock must have a bottom margin", navSurface.bottom < field.bottom)
+                assertTrue(
+                    "Transition must stay near the navigation instead of obscuring the list",
+                    navSurface.top - field.top <= nav.height * 1.25f,
+                )
+                fun sample(x: Float, y: Float): PixelProbe {
+                    val px = (origin[0] + x).toInt()
+                    val py = (origin[1] + y).toInt()
+                    return PixelProbe(px, py, bitmap.getPixel(px, py))
+                }
+                buildMap {
+                    put(
+                        "atmosphere",
+                        sample(content.left + content.width * 0.18f, content.top + content.height * 0.08f),
+                    )
+                    for ((side, edgeX) in listOf("left" to navSurface.left + 2f, "right" to navSurface.right - 3f)) {
+                        put("corner-$side-above", sample(edgeX, navSurface.top - 2f))
+                        put("corner-$side-below", sample(edgeX, navSurface.top + 2f))
+                    }
+                    for (index in 0 until 48) {
+                        val x = nav.center.x + index - 24
+                        put("nav-$index", sample(x, nav.center.y))
+                        put("source-$index", sample(x, content.top + content.height * 0.78f))
+                        put("fade-start-$index", sample(x, field.top + 1f))
+                        put("fade-end-$index", sample(x, navSurface.top - 2f))
+                    }
+                }
+            }
+        }
+
+        val initial = capture("")
+        instrumentation.runOnMainSync { phase.intValue = 1 }
+        val scrolled = capture("-scrolled")
+        fun red(probe: PixelProbe): Int = AndroidColor.red(probe.color)
+        fun blue(probe: PixelProbe): Int = AndroidColor.blue(probe.color)
+        val initialNav = (0 until 48).map { initial.getValue("nav-$it") }
+        val scrolledNav = (0 until 48).map { scrolled.getValue("nav-$it") }
+        val initialSource = (0 until 48).map { initial.getValue("source-$it") }
+        assertTrue(
+            "Content must reveal the root atmosphere rather than repainting a solid canvas",
+            initial.getValue("atmosphere").color != baseCanvas.get(),
+        )
+        assertTrue(
+            "Red source must be visible through the navigation material",
+            initialNav.map(::red).average() > initialNav.map(::blue).average() + 6,
+        )
+        assertTrue(
+            "Scrolling the real content must change the sampled navigation hue",
+            scrolledNav.map(::blue).average() > scrolledNav.map(::red).average() + 6,
+        )
+        val sourceRange = initialSource.maxOf(::red) - initialSource.minOf(::red)
+        val navRange = initialNav.maxOf(::red) - initialNav.minOf(::red)
+        assertTrue("Fixture must contain high-frequency source detail", sourceRange > 150)
+        val fadeStart = (0 until 48).map { initial.getValue("fade-start-$it") }
+        val fadeEnd = (0 until 48).map { initial.getValue("fade-end-$it") }
+        val fadeStartRange = fadeStart.maxOf(::red) - fadeStart.minOf(::red)
+        val fadeEndRange = fadeEnd.maxOf(::red) - fadeEnd.minOf(::red)
+        assertTrue("Upper edge of the field must preserve sharp artwork", fadeStartRange > sourceRange * 0.7f)
+        assertTrue("Artwork should soften before reaching navigation", fadeEndRange < fadeStartRange * 0.6f)
+        assertTrue("The navigation backdrop must soften content", navRange < sourceRange * 0.9f)
+        for (pixels in listOf(initial, scrolled)) {
+            for (side in listOf("left", "right")) {
+                val above = pixels.getValue("corner-$side-above").color
+                val below = pixels.getValue("corner-$side-below").color
+                val difference = maxOf(
+                    kotlin.math.abs(AndroidColor.red(above) - AndroidColor.red(below)),
+                    kotlin.math.abs(AndroidColor.green(above) - AndroidColor.green(below)),
+                    kotlin.math.abs(AndroidColor.blue(above) - AndroidColor.blue(below)),
+                )
+                assertTrue("The $side rounded corner must not interrupt the continuous backdrop", difference <= 32)
+            }
+        }
+
+        instrumentation.runOnMainSync { phase.intValue = 2 }
+        val finalNodes = awaitSemantics(activity) { observed ->
+            settledPhase.get() == 2 && observed.any { it.tag == "shared_last" && it.bounds.height > 0f }
+        }
+        assertTrue(
+            "The final item must be scrollable completely above navigation",
+            finalNodes.singleNode("shared_last").bounds.bottom <= finalNodes.singleNode("shared_nav").bounds.top,
+        )
+    }
+
+    @Test
+    fun productionDetailsHeroRevealsBackdropAtItsLowerEdge() = withHost { activity ->
+        val sceneId = "progressive-production-hero"
+        val backdrop = Color(0xFF18273D)
+        val artwork = createFixture(
+            activity.cacheDir,
+            ArtworkFixture("progressive-hero", 300, 450, whitespace = false, darkArtwork = false),
+        ).toURI().toString()
+        val loaded = CountDownLatch(1)
+        val state = CanonicalTitleScreenState.Loaded(
+            title = CanonicalTitle(
+                id = "progressive-hero-fixture",
+                displayTitle = "Fixture Hero",
+                identityState = CanonicalIdentityState.SOURCE_ONLY,
+                createdAt = 0,
+                updatedAt = 0,
+            ),
+            libraryEntry = null,
+            chapters = emptyList(),
+            coverUrl = artwork,
+            startDate = "1997",
+            editorialFormat = "Manga",
+            editorialStatus = "Ongoing",
+        )
+        instrumentation.runOnMainSync {
+            activity.setValidationContent(sceneId = sceneId, dark = true) {
+                TachiyomiTheme(appTheme = AppTheme.PROGRESSIVE_BLUR, amoled = false) {
+                    Column(
+                        Modifier.fillMaxSize().background(backdrop).verticalScroll(rememberScrollState())
+                            .testTag("progressive_hero_host"),
+                    ) {
+                        CanonicalDetailsHero(
+                            state = state,
+                            background = defaultSkinColors().canvas,
+                            onReadTitle = {},
+                            onAddToLibrary = {},
+                            onRemoveFromLibrary = {},
+                            onRefresh = {},
+                            onArtworkLoadEvent = { event ->
+                                if (event is MangaCoverLoadEvent.Succeeded) loaded.countDown()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        assertTrue("Production Hero must load its local artwork fixture", loaded.await(10, TimeUnit.SECONDS))
+        instrumentation.waitForIdleSync()
+        val tags = listOf(
+            "progressive_hero_host",
+            "canonical_details_hero_content",
+            "canonical_details_hero_visual",
+            "canonical_details_hero_title",
+        )
+        val nodes = awaitSemantics(activity) { observed -> tags.all { tag -> observed.any { it.tag == tag } } }
+        val frame = nodes.singleNode("canonical_details_hero_visual").layoutBounds
+        val pixels = captureRenderedState(
+            activity = activity,
+            destination = File(artifactDirectory(), "$sceneId.png"),
+            expectedTheme = "dark",
+            fixtureId = sceneId,
+            expectedSceneId = sceneId,
+            targetTag = "progressive_hero_host",
+            identityTags = tags,
+        ) { bitmap, origin, _ ->
+            fun sample(x: Float, y: Float): PixelProbe {
+                val px = (origin[0] + frame.left + frame.width * x).toInt()
+                val py = (origin[1] + frame.top + frame.height * y).toInt()
+                return PixelProbe(px, py, bitmap.getPixel(px, py))
+            }
+            mapOf(
+                "artwork" to sample(0.5f, 0.12f),
+                "lower-edge" to sample(0.015f, 0.97f),
+            )
+        }
+        assertTrue("Upper Hero must still paint artwork", pixels.getValue("artwork").color != backdrop.toArgb())
+        assertEquals(
+            "Lower Hero must reveal the actual backdrop, not a solid fade",
+            backdrop.toArgb(),
+            pixels.getValue("lower-edge").color,
+        )
+    }
+
+    @Test
+    fun appearanceExposesThemeModeAndGlobalCatalogControls() = withHost { activity ->
+        val artifactDirectory = artifactDirectory()
         val preferences = activity.appGraph.uiPreferences
         val previousThemeMode = preferences.themeMode.get()
         val previousAmoled = preferences.themeDarkAmoled.get()
-        val availableThemes = AppTheme.entries
-            .filterNot { it.titleRes == null || (it == AppTheme.MONET && !DeviceUtil.isDynamicColorAvailable) }
-        val selectedAppTheme = preferences.appTheme.get()
-        val selectedThemeIndex = availableThemes.indexOf(selectedAppTheme)
-        assertTrue("Current theme must be present in the real theme choices", selectedThemeIndex >= 0)
-        val selectedThemeTag = "appearance_theme_preview_${selectedAppTheme.name.lowercase()}"
+        val previousRadius = preferences.workCardCornerRadius.get()
         val modeLabels = mapOf(
             ThemeMode.SYSTEM to activity.stringResource(MR.strings.theme_system),
             ThemeMode.LIGHT to activity.stringResource(MR.strings.theme_light),
             ThemeMode.DARK to activity.stringResource(MR.strings.theme_dark),
         )
         val themeModeTitle = activity.stringResource(MR.strings.tsuzuki_theme_mode_title)
+        val radiusLabel = activity.stringResource(MR.strings.tsuzuki_appearance_card_radius)
+        val appearanceMeasurements = mutableListOf<String>()
         try {
+            preferences.workCardCornerRadius.set(12)
             preferences.themeDarkAmoled.set(true)
             instrumentation.runOnMainSync {
-                activity.setValidationContent(sceneId = "appearance-mode-system-light") {
+                activity.setValidationContent(sceneId = "appearance-theme-mode-system") {
                     Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
                         SettingsAppearanceScreen.Content()
                     }
                 }
             }
-            awaitSemantics(activity) { snapshot ->
-                snapshot.any { it.tag == "appearance_theme_mode" } &&
-                    snapshot.any { it.tag.startsWith("appearance_theme_preview_") }
-            }
-            assertTrue(
-                "Appearance theme rail must expose indexed horizontal scrolling",
-                scrollHorizontalThemeRailToIndex(activity, selectedThemeIndex),
-            )
-            val selectedThemeNodes = awaitSemantics(activity) { snapshot ->
-                snapshot.any { it.tag == selectedThemeTag }
-            }
-            val selectedThemePreview = selectedThemeNodes.singleNode(selectedThemeTag)
-            assertEquals("Theme Mode previews the currently selected real theme", true, selectedThemePreview.selected)
-            ThemeMode.entries.forEach { mode ->
+            ThemeMode.entries.forEachIndexed { index, mode ->
                 instrumentation.runOnMainSync {
                     preferences.themeMode.set(mode)
-                    activity.markValidationScene("appearance-mode-${mode.name.lowercase()}")
+                    activity.markValidationScene("appearance-theme-mode-${mode.name.lowercase()}")
                 }
                 val modeNodes = awaitSemantics(activity) { snapshot ->
                     snapshot.any { it.tag == "appearance_theme_mode" } &&
-                        snapshot.any { modeLabels.getValue(mode) in it.text }
+                        snapshot.any {
+                            it.role == Role.RadioButton && snapshot.textWithin(it).contains(modeLabels.getValue(mode))
+                        }
                 }
                 val modeTag = modeNodes.singleNode("appearance_theme_mode")
-                val modeRow = modeNodes.singleOrNull { it.tag == "appearance_theme_mode" && it.role == Role.Button }
-                    ?: modeNodes.single {
-                        it.role == Role.Button && rectsOverlap(it.layoutBounds, modeTag.layoutBounds)
-                    }
-                assertTrue(
-                    "Theme Mode is a single-choice setting",
-                    modeRow.role == Role.Button && modeRow.hasClickAction,
-                )
                 val modeTitle = modeNodes.single { themeModeTitle in it.text }
                 assertRectContains(modeTag.layoutBounds, modeTitle.layoutBounds)
-                val currentValue = modeNodes.single { modeLabels.getValue(mode) in it.text }
-                assertRectContains(modeTag.layoutBounds, currentValue.layoutBounds)
+                val modeOptions = modeNodes.filter {
+                    it.role == Role.RadioButton &&
+                        modeNodes.textWithin(it).any { text -> text in modeLabels.values }
+                }
+                assertEquals("Theme Mode exposes three segmented options", 3, modeOptions.size)
+                assertEquals("Exactly one Theme Mode is selected", 1, modeOptions.count { it.selected == true })
+                assertTrue("Theme Mode options remain selectable", modeOptions.all { it.hasClickAction })
+                val selectedOption = modeOptions.single { it.selected == true }
+                assertTrue(
+                    "Selected option reflects the displayed Theme Mode",
+                    modeNodes.textWithin(selectedOption).contains(modeLabels.getValue(mode)),
+                )
+                assertRectContains(modeTag.layoutBounds, selectedOption.layoutBounds)
 
                 val amoledTag = modeNodes.singleNode("appearance_amoled")
-                val amoled = modeNodes.singleOrNull { it.tag == "appearance_amoled" && it.role == Role.Switch }
-                    ?: modeNodes.single {
-                        it.role == Role.Switch && rectsOverlap(it.layoutBounds, amoledTag.layoutBounds)
-                    }
-                assertTrue("AMOLED remains an accessible preference switch", amoled.role == Role.Switch)
+                val amoled = modeNodes.singleOrNull {
+                    it.tag == "appearance_amoled" && it.role == Role.Switch
+                } ?: modeNodes.single {
+                    it.role == Role.Switch && rectsOverlap(it.layoutBounds, amoledTag.layoutBounds)
+                }
+                assertEquals(Role.Switch, amoled.role)
                 assertEquals(
                     "AMOLED's stored value survives disabled state",
                     ToggleableState.On,
                     amoled.toggleableState,
                 )
                 assertEquals("AMOLED is disabled only for Light mode", mode != ThemeMode.LIGHT, amoled.enabled)
+
+                val modeName = mode.name.lowercase()
                 captureRenderedState(
                     activity = activity,
-                    destination = File(artifactDirectory, "appearance-mode-${mode.name.lowercase()}.png"),
+                    destination = File(artifactDirectory, "appearance-mode-$modeName.png"),
                     expectedTheme = "light",
-                    fixtureId = "theme-mode-${mode.name.lowercase()}",
-                    expectedSceneId = "appearance-mode-${mode.name.lowercase()}",
+                    fixtureId = "theme-mode-$modeName",
+                    expectedSceneId = "appearance-theme-mode-$modeName",
                     targetTag = "appearance_theme_mode",
-                    identityTags = listOf("appearance_theme_mode", "appearance_amoled", selectedThemeTag),
+                    identityTags = listOf("appearance_theme_mode"),
                     requiredSemanticText = modeLabels.getValue(mode),
                 )
 
+                val nextMode = ThemeMode.entries[(index + 1) % ThemeMode.entries.size]
+                val nextOption = modeOptions.single {
+                    modeNodes.textWithin(it).contains(modeLabels.getValue(nextMode))
+                }
                 val location = screenLocation(activity)
-                UiDevice.getInstance(instrumentation).click(
-                    location[0] + modeRow.bounds.center.x.toInt(),
-                    location[1] + modeRow.bounds.center.y.toInt(),
-                )
-                val options = awaitSemantics(activity) { snapshot ->
-                    snapshot.count {
-                        it.role == Role.RadioButton && snapshot.textWithin(it).any { text -> text in modeLabels.values }
-                    } == 3
-                }
-                val modeOptions = options.filter {
-                    it.role == Role.RadioButton && options.textWithin(it).any { text -> text in modeLabels.values }
-                }
-                assertEquals("Theme Mode offers System, Light, and Dark", 3, modeOptions.size)
-                assertEquals("Exactly one Theme Mode is selected", 1, modeOptions.count { it.selected == true })
-                val selectedOption = modeOptions.single { it.selected == true }
                 assertTrue(
-                    "Selected option reflects the displayed Theme Mode",
-                    options.textWithin(selectedOption).contains(modeLabels.getValue(mode)),
+                    "Segmented Theme Mode option accepts selection",
+                    UiDevice.getInstance(instrumentation).click(
+                        location[0] + nextOption.bounds.center.x.toInt(),
+                        location[1] + nextOption.bounds.center.y.toInt(),
+                    ),
                 )
-                assertTrue("Theme Mode options remain selectable", modeOptions.all { it.hasClickAction })
-                UiDevice.getInstance(instrumentation).pressBack()
-                awaitSemantics(activity) { snapshot -> snapshot.any { it.tag == "appearance_theme_mode" } }
+                awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == "appearance_theme_mode" } &&
+                        snapshot.any {
+                            it.role == Role.RadioButton &&
+                                it.selected == true &&
+                                snapshot.textWithin(it).contains(modeLabels.getValue(nextMode))
+                        }
+                }
+                assertEquals("Selecting a segment persists its Theme Mode", nextMode, preferences.themeMode.get())
             }
+
+            listOf(false, true).forEach { dark ->
+                val sceneId = "appearance-catalog-${if (dark) "dark" else "light"}"
+                instrumentation.runOnMainSync {
+                    preferences.workCardCornerRadius.set(12)
+                    activity.setValidationContent(sceneId = sceneId, dark = dark) {
+                        Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
+                            SettingsAppearanceScreen.Content()
+                        }
+                    }
+                }
+                val nodes = awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == "appearance_theme_mode" } &&
+                        snapshot.any { it.tag == "appearance_amoled" } &&
+                        snapshot.any { it.tag == "appearance_custom_titles" }
+                }
+                val themeModeTag = nodes.singleNode("appearance_theme_mode")
+                val themeModeOptions = nodes.filter {
+                    it.role == Role.RadioButton &&
+                        nodes.textWithin(it).any { text -> text in modeLabels.values }
+                }
+                assertEquals("Theme Mode keeps all three segments", 3, themeModeOptions.size)
+                assertEquals(
+                    "Exactly one Theme Mode segment is selected",
+                    1,
+                    themeModeOptions.count { it.selected == true },
+                )
+                assertTrue("Theme Mode remains independently selectable", themeModeOptions.all { it.hasClickAction })
+                themeModeOptions.forEach { option ->
+                    assertRectContains(themeModeTag.layoutBounds, option.layoutBounds)
+                }
+
+                val customTitlesTag = nodes.singleNode("appearance_custom_titles")
+                val customTitlesSwitch = nodes.singleOrNull {
+                    it.tag == "appearance_custom_titles" && it.role == Role.Switch
+                } ?: nodes.single {
+                    it.role == Role.Switch && rectsOverlap(it.layoutBounds, customTitlesTag.layoutBounds)
+                }
+                assertTrue("Custom titles remain a real preference switch", customTitlesSwitch.hasClickAction)
+
+                assertTrue(
+                    "Landscape mode belongs to each collection",
+                    nodes.none { it.tag == "appearance_catalog_landscape_mode" },
+                )
+                assertTrue(
+                    "Theme Mode and Catalog controls remain separate",
+                    !rectsOverlap(themeModeTag.layoutBounds, customTitlesTag.layoutBounds),
+                )
+
+                val location = screenLocation(activity)
+                val centerX = location[0] + activity.composeView.width / 2
+                UiDevice.getInstance(instrumentation).swipe(
+                    centerX,
+                    location[1] + (activity.composeView.height * 0.90f).toInt(),
+                    centerX,
+                    location[1] + (activity.composeView.height * 0.10f).toInt(),
+                    16,
+                )
+                val catalogNodes = awaitSemantics(activity) { snapshot ->
+                    snapshot.any { it.tag == "appearance_work_card_radius" } &&
+                        snapshot.any { it.tag == "appearance_work_card_radius_preview" } &&
+                        snapshot.any { radiusLabel in it.text } &&
+                        listOf(0, 4, 8, 12, 16).all { radius ->
+                            snapshot.any { it.tag == "appearance_work_card_radius_$radius" }
+                        }
+                }
+                assertTrue(
+                    "Global landscape control must be absent",
+                    catalogNodes.none { it.tag == "appearance_catalog_landscape_mode" },
+                )
+                val radiusNode = catalogNodes.singleNode("appearance_work_card_radius")
+                val radiusPreview = catalogNodes.singleNode("appearance_work_card_radius_preview")
+                val radiusOptions = listOf(0, 4, 8, 12, 16).map { radius ->
+                    catalogNodes.singleNode("appearance_work_card_radius_$radius")
+                }
+                assertTrue(
+                    "Global work-card radius control must have measured bounds",
+                    radiusNode.layoutBounds.height > 0f,
+                )
+                assertTrue("Live preview must be measured", radiusPreview.layoutBounds.height > 0f)
+                assertEquals("All five Nuvio radius presets must be exposed", 5, radiusOptions.size)
+                assertTrue(
+                    "Every radius preset must be selectable",
+                    radiusOptions.all {
+                        it.role == Role.Button &&
+                            it.hasClickAction
+                    },
+                )
+                assertEquals(
+                    "Exactly one radius preset must be selected",
+                    1,
+                    radiusOptions.count {
+                        it.selected == true
+                    },
+                )
+                assertTrue(
+                    "Default radius must match Nuvio's 12 dp preset",
+                    catalogNodes.textWithin(radiusOptions.single { it.selected == true }).contains("12 dp"),
+                )
+                captureRenderedState(
+                    activity = activity,
+                    destination = File(
+                        artifactDirectory,
+                        "appearance-catalog-${if (dark) "dark" else "light"}.png",
+                    ),
+                    expectedTheme = if (dark) "dark" else "light",
+                    fixtureId = "appearance-catalog",
+                    expectedSceneId = sceneId,
+                    targetTag = "appearance_work_card_radius",
+                    identityTags = listOf(
+                        "appearance_work_card_radius",
+                        "appearance_work_card_radius_preview",
+                        "appearance_work_card_radius_0",
+                        "appearance_work_card_radius_4",
+                        "appearance_work_card_radius_8",
+                        "appearance_work_card_radius_12",
+                        "appearance_work_card_radius_16",
+                    ),
+                    requiredSemanticText = radiusLabel,
+                )
+                val (viewportBounds, density) = appearanceViewport(activity)
+                appearanceMeasurements += workCardRadiusMeasurementRows(
+                    theme = if (dark) "dark" else "light",
+                    nodes = catalogNodes,
+                    viewportBounds = viewportBounds,
+                    density = density,
+                )
+            }
+            writeMeasurements(
+                "appearance-measurements.csv",
+                listOf(appearanceMeasurementHeader()) + appearanceMeasurements,
+            )
         } finally {
             instrumentation.runOnMainSync {
                 preferences.themeMode.set(previousThemeMode)
                 preferences.themeDarkAmoled.set(previousAmoled)
+                preferences.workCardCornerRadius.set(previousRadius)
             }
         }
-        writeMeasurements(
-            "appearance-measurements.csv",
-            listOf(
-                "preview,ratio,visible-bounds,unclipped-bounds,viewport-clipped,role,selected,click,accessible-name",
-            ) +
-                observedPreviewProperties.values.map {
-                    listOf(
-                        it.tag,
-                        "${it.layoutBounds.width / it.layoutBounds.height}",
-                        it.bounds.toCsv(),
-                        it.layoutBounds.toCsv(),
-                        (it.bounds != it.layoutBounds).toString(),
-                        it.role,
-                        it.selected,
-                        it.hasClickAction,
-                        it.contentDescription.joinToString("|"),
-                    ).joinToString(",")
-                },
-        )
+    }
+
+    @Test
+    fun appearanceRadiusPresetsRemainAccessibleOnNarrowViewport() = withHost { activity ->
+        val preferences = activity.appGraph.uiPreferences
+        val previousRadius = preferences.workCardCornerRadius.get()
+        val radiusLabel = activity.stringResource(MR.strings.tsuzuki_appearance_card_radius)
+        try {
+            preferences.workCardCornerRadius.set(12)
+            instrumentation.runOnMainSync {
+                activity.setValidationContent(sceneId = "appearance-catalog-narrow") {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(
+                            Modifier
+                                .width(320.dp)
+                                .fillMaxHeight()
+                                .testTag("appearance_narrow_viewport"),
+                        ) {
+                            Navigator(screen = SettingsAppearanceScreen, onBackPressed = null) { _ ->
+                                SettingsAppearanceScreen.Content()
+                            }
+                        }
+                    }
+                }
+            }
+            val initialNodes = awaitSemantics(activity) { nodes ->
+                nodes.any { it.tag == "appearance_narrow_viewport" } &&
+                    nodes.any { it.tag == "appearance_theme_mode" }
+            }
+            val narrowViewport = initialNodes.singleNode("appearance_narrow_viewport")
+            val (fullViewport, density) = appearanceViewport(activity)
+            assertTrue(
+                "Narrow test host must be 320 dp wide",
+                kotlin.math.abs(narrowViewport.layoutBounds.width / density - 320f) < 1f,
+            )
+            val location = screenLocation(activity)
+            val centerX = location[0] + narrowViewport.layoutBounds.center.x.toInt()
+            UiDevice.getInstance(instrumentation).swipe(
+                centerX,
+                location[1] + (activity.composeView.height * 0.90f).toInt(),
+                centerX,
+                location[1] + (activity.composeView.height * 0.10f).toInt(),
+                16,
+            )
+            val catalogNodes = awaitSemantics(activity) { nodes ->
+                nodes.any { it.tag == "appearance_narrow_viewport" } &&
+                    nodes.any { it.tag == "appearance_work_card_radius" } &&
+                    nodes.any { it.tag == "appearance_work_card_radius_preview" } &&
+                    nodes.any { radiusLabel in it.text } &&
+                    listOf(0, 4, 8, 12, 16).all { radius ->
+                        nodes.any { it.tag == "appearance_work_card_radius_$radius" }
+                    }
+            }
+            val measuredViewport = catalogNodes.singleNode("appearance_narrow_viewport").layoutBounds
+            val measurements = workCardRadiusMeasurementRows(
+                theme = "narrow",
+                nodes = catalogNodes,
+                viewportBounds = measuredViewport,
+                density = density,
+            )
+            captureRenderedState(
+                activity = activity,
+                destination = File(artifactDirectory(), "appearance-catalog-narrow.png"),
+                expectedTheme = "light",
+                fixtureId = "appearance-catalog-narrow",
+                expectedSceneId = "appearance-catalog-narrow",
+                targetTag = "appearance_work_card_radius",
+                identityTags = listOf(
+                    "appearance_narrow_viewport",
+                    "appearance_work_card_radius",
+                    "appearance_work_card_radius_preview",
+                    "appearance_work_card_radius_0",
+                    "appearance_work_card_radius_4",
+                    "appearance_work_card_radius_8",
+                    "appearance_work_card_radius_12",
+                    "appearance_work_card_radius_16",
+                ),
+                requiredSemanticText = radiusLabel,
+            )
+            writeMeasurements(
+                "appearance-narrow-measurements.csv",
+                listOf(appearanceMeasurementHeader()) + measurements,
+            )
+        } finally {
+            preferences.workCardCornerRadius.set(previousRadius)
+        }
     }
 
     @Test
@@ -1033,8 +1950,12 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             } else if (data != null) {
                 assertTrue(loadEvents.any { it is MangaCoverLoadEvent.Succeeded })
             }
+            fun hasTitleText(snapshot: List<NodeSnapshot>): Boolean {
+                val titleNode = snapshot.singleOrNull { it.tag == "canonical_details_hero_title" } ?: return false
+                return fixture.title in titleNode.text || fixture.title in snapshot.textWithin(titleNode)
+            }
             var nodes = awaitSemantics(activity) { snapshot ->
-                snapshot.any { it.tag == "canonical_details_hero_title" && fixture.title in it.text } &&
+                hasTitleText(snapshot) &&
                     (
                         fixture.artwork == null || fixture.artwork == "failed" ||
                             snapshot.any { it.tag == "canonical_details_hero_frame" }
@@ -1042,13 +1963,24 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             if (fixture.artwork == "failed") {
                 nodes = awaitSemantics(activity) { snapshot ->
-                    snapshot.any { it.tag == "canonical_details_hero_title" && fixture.title in it.text } &&
-                        snapshot.none { it.tag == "canonical_details_hero_frame" }
+                    hasTitleText(snapshot) && snapshot.none { it.tag == "canonical_details_hero_frame" }
                 }
             }
+            val accessibleTitle = semanticsNodes(activity, mergingEnabled = true)
+                .singleOrNull { it.tag == "canonical_details_hero_title" }
+            assertNotNull(
+                "Hero title must expose its text in merged accessible semantics for ${fixture.name}",
+                accessibleTitle,
+            )
+            val accessibleText = requireNotNull(accessibleTitle).text
+            assertTrue(
+                "Hero title must expose its current text to accessibility for ${fixture.name}. " +
+                    "Expected '${fixture.title}', got '$accessibleText'",
+                fixture.title in accessibleText,
+            )
             val hero = nodes.singleNode("canonical_details_hero_content")
             val title = nodes.singleNode("canonical_details_hero_title")
-            val metadata = nodes.singleNode("canonical_details_hero_metadata")
+            val metadata = nodes.singleNode("canonical_details_editorial_metadata")
             val nextContent = nodes.singleNode("hero_first_post_content")
             assertVerticalFlow(title.layoutBounds, metadata.layoutBounds, "metadata for ${fixture.name}")
             assertVerticalFlow(metadata.layoutBounds, nextContent.layoutBounds, "post-Hero content for ${fixture.name}")
@@ -1085,7 +2017,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
                 identityTags = listOf(
                     "canonical_details_hero_content",
                     "canonical_details_hero_title",
-                    "canonical_details_hero_metadata",
+                    "canonical_details_editorial_metadata",
                 ),
                 requiredSemanticText = fixture.title,
             ) { bitmap, windowOrigin, _ ->
@@ -1139,7 +2071,10 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         }
     }
 
-    private fun semanticsNodes(activity: DefaultSkinValidationActivity): List<NodeSnapshot> {
+    private fun semanticsNodes(
+        activity: DefaultSkinValidationActivity,
+        mergingEnabled: Boolean = false,
+    ): List<NodeSnapshot> {
         var result = emptyList<NodeSnapshot>()
         instrumentation.runOnMainSync {
             if (
@@ -1151,7 +2086,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
             }
             val root = activity.findViewRootForTest()
             root.measureAndLayoutForTest()
-            result = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).map { node ->
+            result = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = mergingEnabled).map { node ->
                 val position = node.positionInRoot
                 val size = node.size
                 NodeSnapshot(
@@ -1796,6 +2731,121 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         assertTrue("Expected measured evidence in $name", output.length() > 0L)
     }
 
+    private fun appearanceViewport(activity: DefaultSkinValidationActivity): Pair<Rect, Float> {
+        var viewport = Rect(0f, 0f, 0f, 0f)
+        var density = 1f
+        instrumentation.runOnMainSync {
+            viewport = Rect(
+                0f,
+                0f,
+                activity.composeView.width.toFloat(),
+                activity.composeView.height.toFloat(),
+            )
+            density = activity.resources.displayMetrics.density
+        }
+        return viewport to density
+    }
+
+    private fun appearanceMeasurementHeader(): String = listOf(
+        "theme",
+        "component",
+        "tag",
+        "role",
+        "selected",
+        "click",
+        "accessible-name",
+        "visible-bounds",
+        "layout-bounds",
+        "section-bounds",
+        "viewport-bounds",
+        "density",
+        "viewport-clipped",
+    ).joinToString(",")
+
+    private fun workCardRadiusMeasurementRows(
+        theme: String,
+        nodes: List<NodeSnapshot>,
+        viewportBounds: Rect,
+        density: Float,
+    ): List<String> {
+        val section = nodes.singleNode("appearance_work_card_radius")
+        val preview = nodes.singleNode("appearance_work_card_radius_preview")
+        val radii = listOf(0, 4, 8, 12, 16)
+        val options = radii.map { nodes.singleNode("appearance_work_card_radius_$it") }
+        val labels = options.map { nodes.textWithin(it).joinToString(" ") }
+
+        assertTrue("Display density must be positive", density > 0f)
+        assertRectContains(viewportBounds, section.layoutBounds)
+        assertRectContains(section.layoutBounds, preview.layoutBounds)
+        assertRectContains(viewportBounds, preview.layoutBounds)
+        assertTrue(
+            "Radius preview must have visible measured bounds",
+            preview.bounds.width > 0f && preview.bounds.height > 0f,
+        )
+        assertEquals("All radius preset labels must remain readable", radii.map { "$it dp" }, labels)
+        assertEquals("Exactly one radius preset must be selected", 1, options.count { it.selected == true })
+        assertEquals(
+            "The default selected preset must be 12 dp",
+            "12 dp",
+            labels[options.indexOfFirst { it.selected == true }],
+        )
+
+        options.forEachIndexed { index, option ->
+            assertEquals("Preset ${radii[index]} dp must be a button", Role.Button, option.role)
+            assertTrue("Preset ${radii[index]} dp must be clickable", option.hasClickAction)
+            val labelNode = nodes.single { node ->
+                node.tag != option.tag &&
+                    labels[index] in node.text &&
+                    rectContains(option.layoutBounds, node.layoutBounds)
+            }
+            assertTrue(
+                "Preset ${radii[index]} dp label must retain 24.5 dp of width on $theme viewport",
+                labelNode.layoutBounds.width / density >= 24.5f,
+            )
+            assertTrue(
+                "Preset ${radii[index]} dp must retain a 48 dp touch target",
+                option.layoutBounds.height / density >= 47.5f,
+            )
+            assertRectContains(section.layoutBounds, option.layoutBounds)
+            assertRectContains(viewportBounds, option.layoutBounds)
+            assertRectContains(option.bounds, option.layoutBounds)
+        }
+        options.zipWithNext().forEach { (previous, next) ->
+            assertTrue(
+                "Radius pills must not overlap horizontally",
+                next.layoutBounds.left >= previous.layoutBounds.right - 1.1f,
+            )
+            assertTrue(
+                "Radius pills must remain on one row",
+                kotlin.math.abs(next.layoutBounds.top - previous.layoutBounds.top) <= 1.1f,
+            )
+        }
+
+        val components = listOf("preview" to preview) + radii.mapIndexed { index, radius ->
+            "preset:$radius" to options[index]
+        }
+        return components.map { (component, node) ->
+            val clipped = !rectContains(viewportBounds, node.layoutBounds) ||
+                !rectContains(node.bounds, node.layoutBounds)
+            assertTrue("Appearance radius component $component must not be clipped", !clipped)
+            listOf(
+                theme,
+                component,
+                node.tag,
+                node.role?.toString().orEmpty(),
+                node.selected?.toString().orEmpty(),
+                node.hasClickAction.toString(),
+                nodes.textWithin(node).joinToString(" "),
+                node.bounds.toCsv(),
+                node.layoutBounds.toCsv(),
+                section.layoutBounds.toCsv(),
+                viewportBounds.toCsv(),
+                "%.3f".format(java.util.Locale.ROOT, density),
+                clipped.toString(),
+            ).joinToString(",")
+        }
+    }
+
     private fun createFixture(directory: File, fixture: ArtworkFixture, markerBands: Boolean = false): File {
         val bitmap = Bitmap.createBitmap(fixture.width, fixture.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -1849,6 +2899,7 @@ class DefaultSkinRenderedValidationInstrumentedTest {
         val dark: Boolean,
         val canvasColor: Int,
         val surfaceColor: Int,
+        val amoled: Boolean = false,
     )
 
     private data class NodeSnapshot(

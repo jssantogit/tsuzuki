@@ -6,17 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,10 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -42,6 +34,7 @@ import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.more.settings.components.SettingsCanvas
 import eu.kanade.presentation.more.settings.components.SettingsGroup
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
+import eu.kanade.presentation.more.settings.widget.PreferenceOptionRow
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
@@ -143,40 +136,17 @@ class CreateBackupScreen : Screen() {
         state: CreateBackupViewModel.State,
         model: CreateBackupViewModel,
     ) {
-        val colors = defaultSkinColors()
-        options.forEach { option ->
+        options.forEachIndexed { index, option ->
             val checked = option.getter(state.options)
             val enabled = option.enabled(state.options)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .toggleable(
-                        value = checked,
-                        enabled = enabled,
-                        role = Role.Checkbox,
-                        onValueChange = { model.toggle(option.setter, it) },
-                    )
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Checkbox(
-                    checked = checked,
-                    onCheckedChange = null,
-                    enabled = enabled,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colors.accent,
-                        uncheckedColor = colors.outline,
-                        checkmarkColor = colors.onAccent,
-                    ),
-                )
-                Text(
-                    text = stringResource(option.label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) colors.foreground else colors.secondary,
-                )
-            }
+            PreferenceOptionRow(
+                label = stringResource(option.label),
+                selected = checked,
+                toggleable = true,
+                enabled = enabled,
+                showDivider = index < options.lastIndex,
+                onSelectionChange = { model.toggle(option.setter, it) },
+            )
         }
     }
 }

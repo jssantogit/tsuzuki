@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.personalTokenSessionActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -51,6 +52,8 @@ interface BangumiIntegrationApi {
         BangumiCollectionPage(emptyList(), total = 0)
 
     suspend fun getMangaDetails(id: Int): TrackSearch
+
+    suspend fun getCreatorAliases(id: Int): List<CatalogCreatorAliasEvidence> = emptyList()
 }
 
 class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
@@ -83,6 +86,8 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
 
         override suspend fun getMangaDetails(id: Int): TrackSearch =
             api.getMangaDetails(id) ?: error("Bangumi title not found: $id")
+
+        override suspend fun getCreatorAliases(id: Int): List<CatalogCreatorAliasEvidence> = api.getCreatorAliases(id)
     }
 
     override val supportsPrivateTracking: Boolean = true

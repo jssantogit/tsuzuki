@@ -1,9 +1,6 @@
 package eu.kanade.presentation.tsuzuki.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,35 +8,26 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,10 +39,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -63,15 +53,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.theme.ambient.AmbientArtworkScope
+import eu.kanade.presentation.theme.ambient.LocalProgressiveNavigationInset
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinContextHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinHeldMenuHost
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSearchSurface
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
 import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
+import eu.kanade.presentation.tsuzuki.components.defaultSkinCanvas
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinHeldMenuClickable
 import eu.kanade.presentation.tsuzuki.components.defaultSkinWorkGridColumnCount
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
 import eu.kanade.tachiyomi.R
@@ -80,7 +81,10 @@ import eu.kanade.tachiyomi.ui.tsuzuki.library.CanonicalLibraryScreenState
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -109,86 +113,91 @@ fun CanonicalLibraryScreen(
     onProviderListFilterChange: (String?) -> Unit = {},
     onToggleFormatFilter: (CatalogItemFormat) -> Unit = {},
     onClearAdvancedFilters: () -> Unit = {},
-    onRead: (CanonicalLibraryCardModel) -> Unit = {},
+    onRead: ((CanonicalLibraryCardModel) -> Unit)? = null,
     onOpenItem: (CanonicalLibraryCardModel) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var filterSheetVisible by remember { mutableStateOf(false) }
-    val colors = defaultSkinColors()
     val successState = state as? CanonicalLibraryScreenState.Success
-    val advancedFilterCount = successState?.filters?.let { filters ->
-        (if (filters.origin != null) 1 else 0) +
-            (if (filters.listKey != null) 1 else 0) +
-            filters.formats.size +
-            (if (filters.categoryId != null) 1 else 0)
-    } ?: 0
+    AmbientArtworkScope(listOf("library", successState?.filters, successState?.searchQuery)) {
+        val colors = defaultSkinColors()
+        val advancedFilterCount = successState?.filters?.let { filters ->
+            (if (filters.origin != null) 1 else 0) +
+                (if (filters.listKey != null) 1 else 0) +
+                filters.formats.size +
+                (if (filters.categoryId != null) 1 else 0)
+        } ?: 0
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvas),
-    ) {
-        CanonicalLibraryHeader(
-            title = title,
-            query = successState?.searchQuery,
-            navigateUp = navigateUp,
-            onQueryChange = onSearchQueryChange,
-            advancedFilterCount = advancedFilterCount,
-            onShowFilters = { filterSheetVisible = true },
-        )
-
-        when (state) {
-            CanonicalLibraryScreenState.Loading -> Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) { LoadingScreen() }
-
-            is CanonicalLibraryScreenState.Success -> {
-                CanonicalLibraryStatusFilters(
-                    selectedStatus = state.filters.status,
-                    onStatusFilterChange = onStatusFilterChange,
-                    searchMode = successState?.searchQuery != null,
+        DefaultSkinHeldMenuHost {
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .defaultSkinCanvas(colors),
+            ) {
+                CanonicalLibraryHeader(
+                    title = title,
+                    query = successState?.searchQuery,
+                    navigateUp = navigateUp,
+                    onQueryChange = onSearchQueryChange,
+                    advancedFilterCount = advancedFilterCount,
+                    onShowFilters = { filterSheetVisible = true },
                 )
-                CanonicalLibraryActiveFilters(
-                    state = state,
-                    categories = categories,
-                    onClearOrigin = { onOriginFilterChange(null) },
-                    onClearProviderList = { onProviderListFilterChange(null) },
-                    onToggleFormat = onToggleFormatFilter,
-                    onClearCategory = { onCategoryFilterChange(null) },
-                    onShowAll = { filterSheetVisible = true },
-                )
-                if (state.items.isEmpty()) {
-                    LibraryEmptyState(
-                        state = state,
-                        advancedFilterCount = advancedFilterCount,
-                        onSearchQueryChange = onSearchQueryChange,
-                        onClearAdvancedFilters = onClearAdvancedFilters,
-                        onStatusFilterChange = onStatusFilterChange,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    CanonicalLibraryList(
-                        items = state.items,
-                        onOpenItem = onOpenItem,
-                        modifier = Modifier.weight(1f),
-                    )
+
+                when (state) {
+                    CanonicalLibraryScreenState.Loading -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) { LoadingScreen() }
+
+                    is CanonicalLibraryScreenState.Success -> {
+                        CanonicalLibraryStatusFilters(
+                            selectedStatus = state.filters.status,
+                            onStatusFilterChange = onStatusFilterChange,
+                            searchMode = successState?.searchQuery != null,
+                        )
+                        CanonicalLibraryActiveFilters(
+                            state = state,
+                            categories = categories,
+                            onClearOrigin = { onOriginFilterChange(null) },
+                            onClearProviderList = { onProviderListFilterChange(null) },
+                            onToggleFormat = onToggleFormatFilter,
+                            onClearCategory = { onCategoryFilterChange(null) },
+                            onShowAll = { filterSheetVisible = true },
+                        )
+                        if (state.items.isEmpty()) {
+                            LibraryEmptyState(
+                                state = state,
+                                advancedFilterCount = advancedFilterCount,
+                                onSearchQueryChange = onSearchQueryChange,
+                                onClearAdvancedFilters = onClearAdvancedFilters,
+                                onStatusFilterChange = onStatusFilterChange,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            CanonicalLibraryList(
+                                items = state.items,
+                                onOpenItem = onOpenItem,
+                                onRead = onRead,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             }
-        }
-    }
 
-    if (filterSheetVisible && successState != null) {
-        CanonicalLibraryFilterSheet(
-            state = successState,
-            categories = categories,
-            onDismiss = { filterSheetVisible = false },
-            onOriginFilterChange = onOriginFilterChange,
-            onProviderListFilterChange = onProviderListFilterChange,
-            onToggleFormatFilter = onToggleFormatFilter,
-            onCategoryFilterChange = onCategoryFilterChange,
-            onClearAdvancedFilters = onClearAdvancedFilters,
-        )
+            if (filterSheetVisible && successState != null) {
+                CanonicalLibraryFilterSheet(
+                    state = successState,
+                    categories = categories,
+                    onDismiss = { filterSheetVisible = false },
+                    onOriginFilterChange = onOriginFilterChange,
+                    onProviderListFilterChange = onProviderListFilterChange,
+                    onToggleFormatFilter = onToggleFormatFilter,
+                    onCategoryFilterChange = onCategoryFilterChange,
+                    onClearAdvancedFilters = onClearAdvancedFilters,
+                )
+            }
+        }
     }
 }
 
@@ -203,21 +212,52 @@ private fun CanonicalLibraryHeader(
 ) {
     val colors = defaultSkinColors()
     BackHandler(enabled = query != null) { onQueryChange(null) }
-    Row(
+    if (query == null && navigateUp != null) {
+        DefaultSkinSecondaryHeader(
+            title = title,
+            onBack = navigateUp,
+            modifier = Modifier.statusBarsPadding().padding(horizontal = DefaultSkinSpacing.PageHorizontal),
+        ) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = colors.isProgressive) {
+                Icon(
+                    painterResource(R.drawable.ic_search_24dp),
+                    stringResource(MR.strings.tsuzuki_library_search),
+                    tint = colors.foreground,
+                )
+            }
+            DefaultSkinToolbarAction(onClick = onShowFilters) {
+                BadgedBox(
+                    badge = {
+                        if (advancedFilterCount > 0) {
+                            Badge(
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent,
+                            ) { Text(advancedFilterCount.toString()) }
+                        }
+                    },
+                ) {
+                    Icon(
+                        MaterialSymbols.Rounded.FilterList,
+                        stringResource(MR.strings.tsuzuki_library_filters),
+                        tint = colors.foreground,
+                    )
+                }
+            }
+        }
+        return
+    }
+    DefaultSkinContextHeader(
         modifier = Modifier
             .statusBarsPadding()
-            .fillMaxWidth()
             .padding(
                 start = DefaultSkinSpacing.PageHorizontal,
                 end = DefaultSkinSpacing.PageHorizontal,
                 top = 14.dp,
                 bottom = 12.dp,
             ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (query != null || navigateUp != null) {
-            IconButton(onClick = { if (query != null) onQueryChange(null) else navigateUp?.invoke() }) {
+            DefaultSkinToolbarAction(onClick = { if (query != null) onQueryChange(null) else navigateUp?.invoke() }) {
                 Icon(
                     MaterialSymbols.AutoMirroredRounded.ArrowBack,
                     stringResource(MR.strings.action_close),
@@ -227,7 +267,7 @@ private fun CanonicalLibraryHeader(
         }
         if (query == null) {
             DefaultSkinPageTitle(title, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onQueryChange("") }) {
+            DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = colors.isProgressive) {
                 Icon(
                     painterResource(R.drawable.ic_search_24dp),
                     stringResource(MR.strings.tsuzuki_library_search),
@@ -237,15 +277,12 @@ private fun CanonicalLibraryHeader(
         } else {
             val searchLabel = stringResource(MR.strings.tsuzuki_library_search)
             val focusRequester = remember { FocusRequester() }
+            var fieldFocused by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
-            Surface(
+            DefaultSkinSearchSurface(
+                focused = fieldFocused,
                 modifier = Modifier.weight(1f),
-                shape = DefaultSkinShape.Control,
-                color = colors.surface,
-                contentColor = colors.foreground,
-                border = BorderStroke(1.dp, colors.outline),
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp,
+                legacyOutline = colors.outline,
             ) {
                 Row(
                     modifier = Modifier
@@ -267,6 +304,7 @@ private fun CanonicalLibraryHeader(
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(focusRequester)
+                            .onFocusChanged { fieldFocused = it.isFocused }
                             .semantics { contentDescription = searchLabel },
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
@@ -288,7 +326,7 @@ private fun CanonicalLibraryHeader(
                         },
                     )
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                        DefaultSkinToolbarAction(onClick = { onQueryChange("") }, filled = false) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_close_24dp),
                                 contentDescription = stringResource(MR.strings.tsuzuki_library_clear_search),
@@ -299,7 +337,7 @@ private fun CanonicalLibraryHeader(
                 }
             }
         }
-        IconButton(onClick = onShowFilters) {
+        DefaultSkinToolbarAction(onClick = onShowFilters) {
             BadgedBox(
                 badge = {
                     if (advancedFilterCount > 0) {
@@ -326,57 +364,27 @@ private fun CanonicalLibraryStatusFilters(
     onStatusFilterChange: (LibraryStatus?) -> Unit,
     searchMode: Boolean,
 ) {
-    val colors = defaultSkinColors()
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(
-                    start = DefaultSkinSpacing.PageHorizontal,
-                    end = 32.dp,
-                    top = if (searchMode) DefaultSkinSpacing.Row else 0.dp,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            val statuses = listOf<LibraryStatus?>(null) + LibraryStatus.entries
-            statuses.forEach { status ->
-                val selected = selectedStatus == status
-                Column(
-                    modifier = Modifier
-                        .width(IntrinsicSize.Min)
-                        .heightIn(min = 48.dp)
-                        .selectable(
-                            selected = selected,
-                            role = Role.Tab,
-                            onClick = { onStatusFilterChange(status) },
-                        ),
-                    verticalArrangement = Arrangement.Bottom,
-                ) {
-                    Text(
-                        text = status?.libraryLabel() ?: stringResource(MR.strings.all),
-                        modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                        style = if (searchMode) {
-                            MaterialTheme.typography.labelMedium
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        },
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (selected) colors.foreground else colors.secondary,
-                        maxLines = 1,
-                    )
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(
-                                if (selected) colors.foreground else androidx.compose.ui.graphics.Color.Transparent,
-                            ),
-                    )
-                }
-            }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup()
+            .padding(
+                start = DefaultSkinSpacing.PageHorizontal,
+                end = DefaultSkinSpacing.PageHorizontal,
+                top = if (searchMode) DefaultSkinSpacing.Row else 0.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val statuses = listOf<LibraryStatus?>(null) + LibraryStatus.entries
+        statuses.forEach { status ->
+            DefaultSkinChoiceChip(
+                text = status?.libraryLabel() ?: stringResource(MR.strings.all),
+                selected = selectedStatus == status,
+                onClick = { onStatusFilterChange(status) },
+            )
         }
-        HorizontalDivider(color = colors.outline.copy(alpha = 0.65f))
     }
 }
 
@@ -452,33 +460,26 @@ private fun CanonicalLibraryFilterSheet(
     onCategoryFilterChange: (Long?) -> Unit,
     onClearAdvancedFilters: () -> Unit,
 ) {
-    val colors = defaultSkinColors()
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = colors.surface,
-        contentColor = colors.foreground,
-        scrimColor = colors.canvas.copy(alpha = 0.55f),
-        tonalElevation = 0.dp,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .background(colors.outline, DefaultSkinShape.Pill),
-            )
-        },
-    ) {
+    DefaultSkinSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = DefaultSkinSpacing.PageHorizontal)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Section),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
         ) {
-            DefaultSkinPageTitle(stringResource(MR.strings.tsuzuki_library_filters))
+            DefaultSkinSheetHeader(stringResource(MR.strings.tsuzuki_library_filters)) {
+                DefaultSkinToolbarAction(onClick = onClearAdvancedFilters, filled = false) {
+                    Icon(
+                        MaterialSymbols.Rounded.Refresh,
+                        stringResource(MR.strings.tsuzuki_library_clear_filters),
+                    )
+                }
+                DefaultSkinToolbarAction(onClick = onDismiss) {
+                    Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_library_done))
+                }
+            }
 
             FilterSection(stringResource(MR.strings.tsuzuki_library_origin)) {
                 DefaultSkinChoiceChip(
@@ -541,21 +542,6 @@ private fun CanonicalLibraryFilterSheet(
                     )
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DefaultSkinTextAction(
-                    text = stringResource(MR.strings.tsuzuki_library_clear_filters),
-                    onClick = onClearAdvancedFilters,
-                )
-                DefaultSkinTextAction(
-                    text = stringResource(MR.strings.tsuzuki_library_done),
-                    onClick = onDismiss,
-                )
-            }
         }
     }
 }
@@ -602,19 +588,19 @@ private fun LibraryEmptyState(
         )
         if (state.totalItemCount > 0) {
             if (!state.searchQuery.isNullOrEmpty()) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_library_clear_search),
                     onClick = { onSearchQueryChange("") },
                 )
             }
             if (advancedFilterCount > 0) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_library_clear_filters),
                     onClick = onClearAdvancedFilters,
                 )
             }
             if (state.filters.status != null) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.all),
                     onClick = { onStatusFilterChange(null) },
                 )
@@ -627,6 +613,7 @@ private fun LibraryEmptyState(
 private fun CanonicalLibraryList(
     items: List<CanonicalLibraryCardModel>,
     onOpenItem: (CanonicalLibraryCardModel) -> Unit,
+    onRead: ((CanonicalLibraryCardModel) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
@@ -635,7 +622,12 @@ private fun CanonicalLibraryList(
         LazyVerticalGrid(
             columns = GridCells.Fixed(defaultSkinWorkGridColumnCount(maxWidth)),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = 16.dp + LocalProgressiveNavigationInset.current,
+            ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -648,8 +640,18 @@ private fun CanonicalLibraryList(
                         subsystem = DiagnosticSubsystem.IMAGE,
                     )
                 }
+                val readLabel = stringResource(MR.strings.tsuzuki_library_read_action)
+                val readIcon = ImageVector.vectorResource(R.drawable.ic_book_24dp)
+                val detailsLabel = stringResource(MR.strings.tsuzuki_details_title)
                 Column(
-                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onOpenItem(item) },
+                    modifier = Modifier.fillMaxWidth().defaultSkinHeldMenuClickable(
+                        onClick = { onOpenItem(item) },
+                        longClickLabel = detailsLabel,
+                        actions = buildList {
+                            onRead?.let { read -> add(DefaultSkinHeldAction(readLabel, readIcon) { read(item) }) }
+                            add(DefaultSkinHeldAction(detailsLabel, MaterialSymbols.Rounded.Info) { onOpenItem(item) })
+                        },
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -660,6 +662,7 @@ private fun CanonicalLibraryList(
                     ) {
                         TsuzukiDefaultSkinCover(
                             data = item.coverUrl ?: item.sourceCover ?: item.localCoverUrl,
+                            ambientArtworkKey = item.canonicalTitleId,
                             fallbackData = listOf(item.sourceCover, item.sourceCover?.url, item.localCoverUrl),
                             contentDescription = item.title,
                             size = TsuzukiDefaultSkinCoverSize.Grid,

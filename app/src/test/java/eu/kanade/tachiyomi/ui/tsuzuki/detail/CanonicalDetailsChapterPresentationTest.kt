@@ -5,10 +5,13 @@ import eu.kanade.presentation.tsuzuki.detail.CanonicalChapterSort
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsLowerAction
 import eu.kanade.presentation.tsuzuki.detail.CanonicalDetailsLowerMode
 import eu.kanade.presentation.tsuzuki.detail.availableDetailChapters
+import eu.kanade.presentation.tsuzuki.detail.availableDetailsMode
 import eu.kanade.presentation.tsuzuki.detail.chapterAtScrubberPosition
 import eu.kanade.presentation.tsuzuki.detail.chapterProgressState
 import eu.kanade.presentation.tsuzuki.detail.contextualChapters
+import eu.kanade.presentation.tsuzuki.detail.detailsBackRestoresPanel
 import eu.kanade.presentation.tsuzuki.detail.detailsModeAfterAction
+import eu.kanade.presentation.tsuzuki.detail.hasRenderableEditorialDetails
 import eu.kanade.presentation.tsuzuki.detail.resolveChapterJump
 import eu.kanade.presentation.tsuzuki.detail.restoreDetailsMode
 import eu.kanade.presentation.tsuzuki.detail.showChapterScrubber
@@ -16,6 +19,8 @@ import eu.kanade.presentation.tsuzuki.detail.sortDetailChapters
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
+import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
+import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalChapterProgress
 
 class CanonicalDetailsChapterPresentationTest {
@@ -82,6 +87,52 @@ class CanonicalDetailsChapterPresentationTest {
         resolveChapterJump(outline, "11") shouldBe null
         chapterAtScrubberPosition(outline, 0.5f) shouldBe observed[2]
         sortDetailChapters(outline, CanonicalChapterSort.ORIGINAL) shouldBe observed
+    }
+
+    @Test
+    fun `editorial availability follows the facts actually rendered by the panel`() {
+        val empty = CanonicalTitleScreenState.Loaded(
+            title = CanonicalTitle("work", "Title", CanonicalIdentityState.RESOLVED, 0L, 0L),
+            libraryEntry = null,
+            chapters = emptyList(),
+        )
+        empty.hasRenderableEditorialDetails() shouldBe false
+        empty.copy(description = "Hero synopsis", editorialStatus = "ONGOING").hasRenderableEditorialDetails() shouldBe
+            false
+        empty.copy(
+            editorialFormat = "UNKNOWN",
+            tags = listOf(" "),
+            genres = listOf(" "),
+        ).hasRenderableEditorialDetails() shouldBe
+            false
+        empty.copy(author = "Author").hasRenderableEditorialDetails() shouldBe true
+        empty.copy(artists = listOf("Artist")).hasRenderableEditorialDetails() shouldBe true
+        empty.copy(genres = listOf("Action")).hasRenderableEditorialDetails() shouldBe true
+        empty.copy(tags = listOf("Adventure")).hasRenderableEditorialDetails() shouldBe true
+        empty.copy(startDate = "2020").hasRenderableEditorialDetails() shouldBe true
+        empty.copy(endDate = "2024").hasRenderableEditorialDetails() shouldBe true
+        empty.copy(editorialFormat = "MANGA").hasRenderableEditorialDetails() shouldBe true
+        empty.copy(editorialVolumeCount = 2).hasRenderableEditorialDetails() shouldBe true
+        empty.copy(chapters = chapters("1").map { it.copy(inferredFromCount = true) }).hasReadableChapters shouldBe
+            false
+        empty.copy(chapters = chapters("1")).hasReadableChapters shouldBe true
+    }
+
+    @Test
+    fun `only available panels can be selected and empty content renders no panel`() {
+        val chapters = CanonicalDetailsLowerMode.COMPACT
+        val editorial = CanonicalDetailsLowerMode.EDITORIAL
+        val full = CanonicalDetailsLowerMode.FULL
+        for (requested in CanonicalDetailsLowerMode.entries) {
+            availableDetailsMode(requested, false, false) shouldBe null
+            availableDetailsMode(requested, false, true) shouldBe editorial
+            availableDetailsMode(requested, true, false) shouldBe if (requested == full) full else chapters
+            availableDetailsMode(requested, true, true) shouldBe requested
+        }
+        detailsBackRestoresPanel(editorial, false) shouldBe false
+        detailsBackRestoresPanel(null, false) shouldBe false
+        detailsBackRestoresPanel(editorial, true) shouldBe true
+        detailsBackRestoresPanel(full, true) shouldBe true
     }
 
     @Test

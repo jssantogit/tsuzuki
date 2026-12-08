@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,13 +17,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.app.di.appGraph
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
+import tachiyomi.presentation.core.util.collectAsState
 import eu.kanade.presentation.tsuzuki.collections.CollectionsScreen as CollectionsScreenContent
 
 class CollectionsScreen(
     private val initialCollectionId: String? = null,
     private val initialFolderId: String? = null,
+    private val initialCreateCollection: Boolean = false,
 ) : Screen() {
 
     @Composable
@@ -40,6 +44,8 @@ class CollectionsScreen(
         val state by screenModel.state.collectAsStateWithLifecycle()
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
+        val layoutPreference = remember { context.appGraph.uiPreferences.collectionsGrid }
+        val showGrid by layoutPreference.collectAsState()
 
         val exportLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -121,6 +127,9 @@ class CollectionsScreen(
             onExportRequest = screenModel::prepareExport,
             onDismissTransferState = screenModel::clearTransferState,
             onOpenCollection = { navigator.push(CollectionBrowseScreen(it)) },
+            initialCreateCollection = initialCreateCollection,
+            showGrid = showGrid,
+            onLayoutChange = layoutPreference::set,
         )
     }
 

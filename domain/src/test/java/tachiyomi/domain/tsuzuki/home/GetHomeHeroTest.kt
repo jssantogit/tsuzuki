@@ -1,6 +1,15 @@
 package tachiyomi.domain.tsuzuki.home
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -15,6 +24,7 @@ import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class GetHomeHeroTest {
 
     @Test
@@ -91,6 +101,113 @@ class GetHomeHeroTest {
         GetHomeHero(registry(provider)).await() shouldBe emptyList()
     }
 
+    @Test
+    fun `hero waits for integration readiness before discovery`() = runTest {
+        val ready = CompletableDeferred<Unit>()
+        val provider = FakeDiscoveryProvider(page(item("1", coverUrl = "https://example/1.jpg")))
+        val interactor = GetHomeHero(registry(provider, ready = ready))
+        val result = async { interactor.await() }
+        runCurrent()
+        provider.trendingCalls shouldBe 0
+        ready.complete(Unit)
+        result.await().map(CatalogItem::providerId) shouldBe listOf("1")
+    }
+
+    @Test
+    fun `failed and artwork free providers do not prevent fallback`() = runTest {
+        val failed = FakeDiscoveryProvider(Result.failure(IllegalStateException("offline")))
+        val empty = FakeDiscoveryProvider(page(item("0", bannerUrl = " ")))
+        val usable = FakeDiscoveryProvider(page(item("1", coverUrl = "https://example/1.jpg")))
+        GetHomeHero(registry(failed, empty, usable)).await().map(CatalogItem::providerId) shouldBe listOf("1")
+        failed.trendingCalls shouldBe 1
+        empty.trendingCalls shouldBe 1
+        usable.trendingCalls shouldBe 1
+    }
+
+    @Test
+    fun `temporary discovery failure is retried once`() = runTest {
+        val provider = FakeDiscoveryProvider(Result.failure(IllegalStateException("offline")))
+        val result = async { GetHomeHero(registry(provider)).await() }
+        runCurrent()
+        provider.trendingCalls shouldBe 1
+        provider.trendingResult = page(item("1", coverUrl = "https://example/1.jpg"))
+        result.await().map(CatalogItem::providerId) shouldBe listOf("1")
+        provider.trendingCalls shouldBe 2
+    }
+
+    @Test
+    fun `configuration changes clear previous highlights and load current provider`() = runTest {
+        val first = FakeDiscoveryProvider(page(item("1", coverUrl = "https://example/1.jpg")))
+        val second = FakeDiscoveryProvider(page(item("2", coverUrl = "https://example/2.jpg")))
+        val providers = MutableStateFlow<List<DiscoveryProvider>>(listOf(first))
+        val emissions = mutableListOf<List<String>>()
+        backgroundScope.launch {
+            GetHomeHero(registry(providers = providers)).subscribe().collect { items ->
+                emissions += items.map(CatalogItem::providerId)
+            }
+        }
+        runCurrent()
+        emissions.last() shouldBe listOf("1")
+        providers.value = listOf(second)
+        runCurrent()
+        emissions.takeLast(2) shouldBe listOf(emptyList(), listOf("2"))
+        providers.value = emptyList()
+        runCurrent()
+        emissions.last() shouldBe emptyList()
+    }
+
+    @Test
+    fun `loading signal is distinct from a completed empty discovery`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val provider = FakeDiscoveryProvider(page(), beforeTrending = { gate.await() })
+        val emissions = mutableListOf<List<CatalogItem>?>()
+        backgroundScope.launch {
+            GetHomeHero(registry(provider)).subscribeWithLoading().collect { emissions += it }
+        }
+        runCurrent()
+        emissions shouldBe listOf(null)
+        gate.complete(Unit)
+        runCurrent()
+        emissions shouldBe listOf(null, emptyList<CatalogItem>())
+    }
+
+    @Test
+    fun `slow provider times out and next provider can supply artwork`() = runTest {
+        val slow = FakeDiscoveryProvider(page(), beforeTrending = { delay(60_000) })
+        val usable = FakeDiscoveryProvider(page(item("2", coverUrl = "https://example/2.jpg")))
+        GetHomeHero(registry(slow, usable)).await().map(CatalogItem::providerId) shouldBe listOf("2")
+        slow.trendingCalls shouldBe 1
+        usable.trendingCalls shouldBe 1
+    }
+
+    @Test
+    fun `configuration switch cancels an outstanding lookup`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val old = FakeDiscoveryProvider(
+            page(item("1", coverUrl = "https://example/1.jpg")),
+            beforeTrending = { gate.await() },
+        )
+        val current = FakeDiscoveryProvider(page(item("2", coverUrl = "https://example/2.jpg")))
+        val providers = MutableStateFlow<List<DiscoveryProvider>>(listOf(old))
+        val emissions = mutableListOf<List<String>>()
+        backgroundScope.launch {
+            GetHomeHero(registry(providers = providers)).subscribe().collect { items ->
+                emissions += items.map(CatalogItem::providerId)
+            }
+        }
+        runCurrent()
+        old.trendingCalls shouldBe 1
+        providers.value = listOf(current)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        emissions.last() shouldBe listOf("2")
+        emissions.any { "1" in it } shouldBe false
+    }
+
+    private fun page(vararg items: CatalogItem): Result<CatalogPage> =
+        Result.success(CatalogPage(items.toList(), hasNextPage = false))
+
     private fun item(
         id: String,
         coverUrl: String? = null,
@@ -104,10 +221,14 @@ class GetHomeHeroTest {
     )
 
     private fun registry(
-        provider: DiscoveryProvider? = null,
+        vararg provider: DiscoveryProvider,
+        ready: CompletableDeferred<Unit> = CompletableDeferred(Unit),
+        providers: MutableStateFlow<List<DiscoveryProvider>> = MutableStateFlow(provider.toList()),
     ) = object : IntegrationRegistry {
+        override suspend fun awaitReady() = ready.await()
+        override fun observeChanges() = providers.drop(1).map { Unit }
         override fun searchProviders(): List<SearchProvider> = emptyList()
-        override fun discoveryProviders(): List<DiscoveryProvider> = listOfNotNull(provider)
+        override fun discoveryProviders(): List<DiscoveryProvider> = providers.value
         override fun metadataProviders(): List<MetadataProvider> = emptyList()
         override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
         override fun ratingsProviders(): List<RatingsProvider> = emptyList()
@@ -115,7 +236,8 @@ class GetHomeHeroTest {
     }
 
     private class FakeDiscoveryProvider(
-        private val trendingResult: Result<CatalogPage>,
+        var trendingResult: Result<CatalogPage>,
+        private val beforeTrending: suspend () -> Unit = {},
     ) : DiscoveryProvider {
         override val integrationId = IntegrationId("kitsu")
         var trendingCalls = 0
@@ -125,6 +247,7 @@ class GetHomeHeroTest {
         override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> {
             trendingCalls += 1
             lastTrendingLimit = limit
+            beforeTrending()
             return trendingResult
         }
 

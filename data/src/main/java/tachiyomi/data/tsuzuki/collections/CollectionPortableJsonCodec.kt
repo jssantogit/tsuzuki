@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
@@ -17,10 +18,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.portable.CURRENT_PORTABLE_COLLECTIONS_SCHEMA_VERSION
 import tachiyomi.domain.tsuzuki.collections.portable.CollectionPortableCodec
@@ -103,6 +106,10 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
         put("title", collection.title)
         put("origin", collection.origin.name)
         put("sortOrder", collection.sortOrder)
+        put("pinnedOnHome", collection.pinnedOnHome)
+        put("displayMode", collection.displayMode.name)
+        put("showAllTab", collection.showAllTab)
+        put("landscapeMode", collection.landscapeMode)
         put("schemaVersion", collection.schemaVersion)
         put("revision", collection.revision)
         put("createdAt", collection.createdAt)
@@ -121,6 +128,11 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
             createdAt = jsonObject.long("createdAt"),
             updatedAt = jsonObject.long("updatedAt"),
             deletedAt = jsonObject.longOrNull("deletedAt"),
+            pinnedOnHome = jsonObject["pinnedOnHome"]?.jsonPrimitive?.booleanOrNull ?: false,
+            displayMode = jsonObject.stringOrNull("displayMode")?.let(CollectionDisplayMode::valueOf)
+                ?: CollectionDisplayMode.ROWS,
+            showAllTab = jsonObject["showAllTab"]?.jsonPrimitive?.booleanOrNull ?: true,
+            landscapeMode = jsonObject["landscapeMode"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
 
@@ -129,6 +141,8 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
         put("collectionId", folder.collectionId)
         folder.parentFolderId?.let { put("parentFolderId", it) }
         put("title", folder.title)
+        put("tileFormat", folder.tileFormat.name)
+        put("hideTitle", folder.hideTitle)
         put("origin", folder.origin.name)
         put("sortOrder", folder.sortOrder)
         put("schemaVersion", folder.schemaVersion)
@@ -151,6 +165,9 @@ class CollectionPortableJsonCodec : CollectionPortableCodec {
             createdAt = jsonObject.long("createdAt"),
             updatedAt = jsonObject.long("updatedAt"),
             deletedAt = jsonObject.longOrNull("deletedAt"),
+            tileFormat = jsonObject.stringOrNull("tileFormat")?.let(CollectionTileFormat::valueOf)
+                ?: CollectionTileFormat.WIDE,
+            hideTitle = jsonObject["hideTitle"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
 

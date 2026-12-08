@@ -20,15 +20,26 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,11 +55,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.theme.DefaultAmoledPalette
+import eu.kanade.presentation.theme.LocalVisualAmoled
+import eu.kanade.presentation.theme.LocalVisualPreset
+import eu.kanade.presentation.theme.LocalWorkCardShape
+import eu.kanade.presentation.theme.ambient.AmbientColorPolicy
+import eu.kanade.presentation.theme.ambient.AmbientPalette
+import eu.kanade.presentation.theme.ambient.LocalAmbientBackdropHosted
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Visibility
+import mihon.icons.materialsymbols.rounded.VisibilityOff
 
 /** Shared visual language for the approved Default Skin. */
 @Immutable
@@ -61,7 +85,16 @@ data class DefaultSkinColors(
     val outline: Color,
     val accent: Color,
     val onAccent: Color,
-)
+    val isAmoledDark: Boolean = false,
+    val canvasGradient: List<Color> = emptyList(),
+    val groupedSurfaceGradient: List<Color> = emptyList(),
+    val surfaceElevated: Color = surfaceMuted,
+    val surfaceOverlay: Color = surfaceMuted,
+    val isProgressive: Boolean = false,
+    val atmosphereHosted: Boolean = false,
+) {
+    val canvasContainer: Color get() = if (isProgressive) Color.Transparent else canvas
+}
 
 @Composable
 fun defaultSkinColors(): DefaultSkinColors {
@@ -69,10 +102,16 @@ fun defaultSkinColors(): DefaultSkinColors {
     val uiPreferences = remember(context) { context.appGraph.uiPreferences }
     val scheme = MaterialTheme.colorScheme
     val light = scheme.surface.luminance() > 0.5f
-    val appTheme = uiPreferences.appTheme.get()
-    val amoled = uiPreferences.themeDarkAmoled.get()
-    return remember(scheme, light, appTheme, amoled) {
-        defaultSkinPalette(isLight = light, appTheme = appTheme, scheme = scheme, amoled = amoled)
+    val appTheme = (LocalVisualPreset.current ?: uiPreferences.appTheme.get()).supported()
+    val amoled = LocalVisualAmoled.current ?: uiPreferences.themeDarkAmoled.get()
+    val hosted = LocalAmbientBackdropHosted.current
+    return remember(scheme, light, appTheme, amoled, hosted) {
+        val base = defaultSkinPalette(isLight = light, appTheme = appTheme, scheme = scheme, amoled = amoled)
+        if (appTheme == AppTheme.PROGRESSIVE_BLUR) {
+            AmbientColorPolicy.applyTo(base, AmbientPalette(), light).copy(atmosphereHosted = hosted)
+        } else {
+            base
+        }
     }
 }
 
@@ -102,45 +141,101 @@ internal fun defaultSkinPalette(isLight: Boolean): DefaultSkinColors =
         )
     }
 
-/**
- * Preserve Ink/Paper for Default; derive themed roles from the selected Material palette for
- * every other preset. This keeps the existing theme preference as the only source of truth.
- */
+/** Both owned presets share the original neutral roles before their appearance policy is applied. */
+@Suppress("UNUSED_PARAMETER")
 internal fun defaultSkinPalette(
     isLight: Boolean,
     appTheme: AppTheme,
     scheme: ColorScheme,
     amoled: Boolean = false,
 ): DefaultSkinColors {
-    val palette = if (appTheme == AppTheme.DEFAULT) {
-        defaultSkinPalette(isLight)
-    } else {
-        DefaultSkinColors(
-            canvas = scheme.background,
-            surface = scheme.surfaceContainerLow,
-            surfaceMuted = scheme.surfaceContainerHigh,
-            foreground = scheme.onBackground,
-            secondary = scheme.onSurfaceVariant,
-            outline = scheme.outlineVariant,
-            accent = scheme.primary,
-            onAccent = scheme.onPrimary,
-        )
-    }
-    return if (!isLight && amoled) palette.copy(canvas = Color.Black) else palette
+    val palette = defaultSkinPalette(isLight)
+    if (isLight || !amoled) return palette
+    return palette.copy(
+        canvas = DefaultAmoledPalette.Canvas,
+        surface = DefaultAmoledPalette.Surface,
+        surfaceMuted = DefaultAmoledPalette.SurfaceMuted,
+        surfaceElevated = DefaultAmoledPalette.SurfaceElevated,
+        surfaceOverlay = DefaultAmoledPalette.SurfaceMuted,
+        outline = DefaultAmoledPalette.Outline,
+        isAmoledDark = true,
+        groupedSurfaceGradient = listOf(DefaultAmoledPalette.SurfaceGradientStart, DefaultAmoledPalette.Surface),
+    )
 }
+
+/** Only a viewport painter observes animated artwork colors; component materials remain stable. */
+@Composable
+internal fun Modifier.defaultSkinCanvas(colors: DefaultSkinColors): Modifier {
+    if (colors.atmosphereHosted) return this
+    if (!colors.isProgressive || colors.canvasGradient.isNotEmpty()) return drawSkinCanvas(colors)
+    val palette = LocalAmbientPalette.current
+    val resolved = remember(colors, palette) {
+        AmbientColorPolicy.applyTo(colors, palette, light = colors.canvas.luminance() > 0.5f)
+    }
+    return drawSkinCanvas(resolved)
+}
+
+/** The caller owns geometry; only the canvas paint changes between presets. */
+private fun Modifier.drawSkinCanvas(colors: DefaultSkinColors): Modifier =
+    when {
+        colors.canvasGradient.isEmpty() -> background(colors.canvas)
+        else -> drawWithCache {
+            val primary = colors.canvasGradient.first()
+            val secondary = colors.canvasGradient[1]
+            val firstRadius = if (colors.isAmoledDark) 0.82f else 1.02f
+            val secondRadius = if (colors.isAmoledDark) 0.64f else 0.86f
+            val firstField = Brush.radialGradient(
+                colors = listOf(primary, primary.copy(alpha = 0f)),
+                center = Offset(size.width * 0.18f, 0f),
+                radius = (size.height * firstRadius).coerceAtLeast(1f),
+            )
+            val secondField = Brush.radialGradient(
+                colors = listOf(secondary, secondary.copy(alpha = 0f)),
+                center = Offset(size.width * 0.88f, size.height * 0.28f),
+                radius = (size.height * secondRadius).coerceAtLeast(1f),
+            )
+            val fade = Brush.verticalGradient(
+                0f to Color.Transparent,
+                0.56f to Color.Transparent,
+                0.76f to colors.canvas.copy(alpha = if (colors.isAmoledDark) 0.35f else 0.18f),
+                0.92f to colors.canvas.copy(alpha = if (colors.isAmoledDark) 0.84f else 0.65f),
+                1f to colors.canvas,
+            )
+            onDrawBehind {
+                drawRect(colors.canvas)
+                drawRect(firstField)
+                drawRect(secondField)
+                drawRect(fade)
+            }
+        }
+    }
 
 object DefaultSkinSpacing {
     val PageHorizontal = 20.dp
-    val Section = 28.dp
-    val Group = 14.dp
+    val Section = 24.dp
+    val Group = 12.dp
     val Row = 12.dp
+    val SheetGap = 12.dp
+    val ActionGap = 8.dp
 }
 
 object DefaultSkinShape {
-    val Card = RoundedCornerShape(18.dp)
+    val Card: Shape = RoundedCornerShape(18.dp)
+    val WorkCard: Shape
+        @Composable get() = LocalWorkCardShape.current
     val Control = RoundedCornerShape(14.dp)
     val Pill = RoundedCornerShape(999.dp)
+    val Action = Pill
+    val Field = RoundedCornerShape(26.dp)
+    val Sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+
+    fun menu(progressive: Boolean): Shape = RoundedCornerShape(if (progressive) 22.dp else 16.dp)
 }
+
+/** Passive value emphasis, not an action or a selection control. */
+internal fun Modifier.defaultSkinValuePill(color: Color): Modifier =
+    background(color, DefaultSkinShape.Pill)
+        .padding(horizontal = 12.dp, vertical = 6.dp)
 
 @Composable
 fun DefaultSkinPageTitle(text: String, modifier: Modifier = Modifier) {
@@ -149,7 +244,7 @@ fun DefaultSkinPageTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         modifier = modifier,
         color = colors.foreground,
-        style = MaterialTheme.typography.displaySmall,
+        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp),
         fontWeight = FontWeight.SemiBold,
     )
 }
@@ -173,16 +268,24 @@ fun DefaultSkinPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
-    minimumHeight: Dp = 52.dp,
+    minimumHeight: Dp = 48.dp,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    legacyNative: Boolean = false,
 ) {
     val colors = defaultSkinColors()
+    if (legacyNative && !colors.isProgressive) {
+        Button(onClick = onClick, modifier = modifier, enabled = enabled) {
+            leadingContent?.invoke(this)
+            Text(text)
+        }
+        return
+    }
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = minimumHeight),
         enabled = enabled,
         contentPadding = contentPadding,
-        shape = DefaultSkinShape.Control,
+        shape = DefaultSkinShape.Action,
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.accent,
             contentColor = colors.onAccent,
@@ -211,21 +314,32 @@ fun DefaultSkinSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    compact: Boolean = true,
+    legacyOutlined: Boolean = false,
 ) {
     val colors = defaultSkinColors()
+    if (legacyOutlined && !colors.isProgressive) {
+        OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled) {
+            Text(text)
+        }
+        return
+    }
     Surface(
         modifier = modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = if (compact) 48.dp else 52.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        shape = DefaultSkinShape.Control,
-        color = if (enabled) colors.surface else colors.surfaceMuted,
+        shape = DefaultSkinShape.Action,
+        color = if (compact || !enabled) colors.surfaceMuted else colors.surface,
         contentColor = if (enabled) colors.foreground else colors.secondary,
-        border = BorderStroke(1.dp, colors.outline),
+        border = if (compact || colors.isProgressive) null else BorderStroke(1.dp, colors.outline),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 16.dp else 20.dp,
+                vertical = if (compact) 10.dp else 14.dp,
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -267,6 +381,7 @@ fun DefaultSkinChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalContentPadding: Dp = 12.dp,
 ) {
     val colors = defaultSkinColors()
     Box(
@@ -279,20 +394,31 @@ fun DefaultSkinChoiceChip(
         Surface(
             modifier = Modifier.heightIn(min = 32.dp),
             shape = DefaultSkinShape.Pill,
-            color = if (selected) colors.accent else colors.surface,
+            color = if (selected) colors.accent else colors.surfaceMuted,
             contentColor = if (selected) colors.onAccent else colors.foreground,
-            border = BorderStroke(1.dp, if (selected) colors.accent else colors.outline),
+            border = if (colors.isProgressive) {
+                null
+            } else {
+                BorderStroke(1.dp, if (selected) colors.accent else colors.outline)
+            },
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
-            Text(
-                text = text,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .padding(horizontal = horizontalContentPadding, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -308,7 +434,7 @@ fun DefaultSkinTag(
         shape = DefaultSkinShape.Pill,
         color = colors.surfaceMuted,
         contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.8f)),
+        border = if (colors.isProgressive) null else BorderStroke(1.dp, colors.outline.copy(alpha = 0.8f)),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -333,39 +459,84 @@ fun DefaultSkinTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     supportingText: String? = null,
+    showLabel: Boolean = true,
+    placeholder: String? = null,
+    inputModifier: Modifier = Modifier,
+    errorMessage: String? = null,
+    minLines: Int = 1,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = defaultSkinColors()
+    val errorColor = MaterialTheme.colorScheme.error
+    var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            color = colors.secondary,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-        )
+        if (showLabel) {
+            Text(
+                text = label,
+                color = if (errorMessage == null) colors.secondary else errorColor,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+            )
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = DefaultSkinShape.Control,
+            shape = DefaultSkinShape.Field,
             color = colors.surfaceMuted,
-            border = BorderStroke(1.dp, colors.outline),
+            border = if (colors.isProgressive && !focused && errorMessage == null) {
+                null
+            } else {
+                BorderStroke(
+                    if (focused) 2.dp else 1.dp,
+                    when {
+                        errorMessage != null -> errorColor
+                        focused -> colors.foreground
+                        else -> colors.outline
+                    },
+                )
+            },
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
         ) {
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier
+                modifier = inputModifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .semantics {
+                        contentDescription = label
+                        errorMessage?.let { error(it) }
+                    },
                 singleLine = singleLine,
+                minLines = if (singleLine) 1 else minLines,
                 keyboardOptions = keyboardOptions,
                 visualTransformation = visualTransformation,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.foreground),
                 cursorBrush = SolidColor(colors.foreground),
+                decorationBox = { innerTextField ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        leadingContent?.invoke()
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (value.isEmpty() && placeholder != null) {
+                                Text(placeholder, color = colors.secondary, style = MaterialTheme.typography.bodyLarge)
+                            }
+                            innerTextField()
+                        }
+                    }
+                },
             )
         }
-        supportingText?.takeIf(String::isNotBlank)?.let {
-            Text(text = it, color = colors.secondary, style = MaterialTheme.typography.bodySmall)
+        (errorMessage ?: supportingText)?.takeIf(String::isNotBlank)?.let {
+            Text(
+                text = it,
+                color = if (errorMessage == null) colors.secondary else errorColor,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
@@ -386,6 +557,7 @@ fun DefaultSkinFormField(
 ) {
     val colors = defaultSkinColors()
     val errorColor = MaterialTheme.colorScheme.error
+    var focused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -399,11 +571,22 @@ fun DefaultSkinFormField(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp),
-            shape = DefaultSkinShape.Control,
+                .heightIn(min = 48.dp),
+            shape = DefaultSkinShape.Field,
             color = colors.surface,
             contentColor = colors.foreground,
-            border = BorderStroke(1.dp, if (error == null) colors.outline else errorColor),
+            border = if (colors.isProgressive && !focused && error == null) {
+                null
+            } else {
+                BorderStroke(
+                    if (focused || error != null) 2.dp else 1.dp,
+                    when {
+                        error != null -> errorColor
+                        focused -> colors.foreground
+                        else -> colors.outline
+                    },
+                )
+            },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
@@ -416,6 +599,9 @@ fun DefaultSkinFormField(
                     onValueChange = onValueChange,
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 12.dp)
+                        .onFocusChanged { focused = it.isFocused }
                         .semantics {
                             contentDescription = label
                             if (error != null) this.error(error)
@@ -432,12 +618,21 @@ fun DefaultSkinFormField(
                     },
                 )
                 if (isPassword && passwordToggleLabel != null) {
-                    DefaultSkinTextAction(
-                        text = passwordToggleLabel,
+                    IconButton(
                         onClick = onTogglePassword,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.size(48.dp),
                         enabled = enabled,
-                    )
+                    ) {
+                        Icon(
+                            imageVector = if (passwordVisible) {
+                                MaterialSymbols.Rounded.VisibilityOff
+                            } else {
+                                MaterialSymbols.Rounded.Visibility
+                            },
+                            contentDescription = passwordToggleLabel,
+                            tint = if (enabled) colors.foreground else colors.secondary,
+                        )
+                    }
                 }
             }
         }
@@ -459,9 +654,9 @@ fun DefaultSkinCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    shape: Shape = DefaultSkinShape.Card,
     content: @Composable () -> Unit,
 ) {
-    val colors = defaultSkinColors()
     val clickableModifier = if (onClick == null) {
         Modifier
     } else {
@@ -472,14 +667,11 @@ fun DefaultSkinCard(
             onClick = onClick,
         )
     }
-    Surface(
+    DefaultSkinCardSurface(
         modifier = modifier.then(clickableModifier),
-        shape = DefaultSkinShape.Card,
-        color = if (selected) colors.surfaceMuted else colors.surface,
-        contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline.copy(alpha = if (selected) 1f else 0.65f)),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
+        selected = selected,
+        outlineAlpha = if (selected) 1f else null,
+        shape = shape,
         content = content,
     )
 }

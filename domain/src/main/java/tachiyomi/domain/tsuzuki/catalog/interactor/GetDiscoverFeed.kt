@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.DiscoverFeed
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -71,6 +72,10 @@ class GetDiscoverFeed(
             popular = popularDeferred.await(),
         )
     }
+
+    /** Rebuild aggregate ratings after a presentation projection merges source scores. */
+    fun refreshProjectedRatings(items: List<CatalogItem>): List<CatalogItem> =
+        searchIntegrations.refreshProjectedRatings(items)
 
     private suspend fun enrichRatings(result: Result<CatalogPage>): Result<CatalogPage> {
         val error = result.exceptionOrNull()

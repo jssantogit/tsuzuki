@@ -457,7 +457,27 @@ jobs:
           cache-read-only: true
 
       - name: Assemble release package
-        run: ./gradlew :app:assembleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log="$(mktemp "$RUNNER_TEMP/tsuzuki-native-package.XXXXXX")"
+          trap 'rm -f "$build_log"' EXIT
+          delays=(60 120)
+          for attempt in 0 1 2; do
+            if ./gradlew :app:assembleRelease 2>&1 | tee "$build_log"; then
+              exit 0
+            else
+              status=$?
+            fi
+            if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+              exit "$status"
+            fi
+            if (( attempt == 2 )); then
+              exit "$status"
+            fi
+            echo "::warning::Maven Central HTTP 429; retrying after ${delays[$attempt]} seconds"
+            sleep "${delays[$attempt]}"
+          done
 
       - name: Verify native ABI and 16 KiB compatibility
         shell: bash
@@ -495,7 +515,16 @@ jobs:
 
   default-skin-rendered:
     name: Default Skin rendered validation
-    if: ${{ inputs.default_skin_rendered }}
+    # Explicit owner-authorized smoke substitution is limited to a marked push on the owned presets candidate.
+    # Unmarked pushes and opt-in manual rendered runs retain the normal visual gate.
+    if: >-
+      ${{ inputs.default_skin_rendered ||
+      (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/tsuzuki/home-collections-ui-refinement-20261204' ||
+      github.ref == 'refs/heads/tsuzuki/catalog-rating-diagnostics-20261206' ||
+      github.ref == 'refs/heads/tsuzuki/default-amoled-refinement-20261206' ||
+      (github.ref == 'refs/heads/tsuzuki/owned-visual-presets-20261206' &&
+      !contains(github.event.head_commit.message, '[visual-smoke-only]')))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     steps:

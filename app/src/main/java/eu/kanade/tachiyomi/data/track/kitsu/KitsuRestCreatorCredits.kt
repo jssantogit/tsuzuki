@@ -1,0 +1,66 @@
+package eu.kanade.tachiyomi.data.track.kitsu
+
+import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaff
+import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+@Serializable
+internal data class KitsuRestCreatorDocument(
+    val data: KitsuRestCreatorResource,
+    val included: List<KitsuRestCreatorResource> = emptyList(),
+    val errors: List<JsonObject> = emptyList(),
+) {
+    fun toPublicCredits(expectedId: String): KitsuPublicMangaCredits? {
+        if (errors.isNotEmpty() || data.type != "manga" || data.id != expectedId) return null
+        val subtype = data.attributes?.string("subtype") ?: return null
+        val staff = data.relationships?.get("staff") as? JsonObject ?: return null
+        val refs = staff["data"] as? JsonArray ?: return null
+        if (refs.size > 32 || (staff["links"] as? JsonObject)?.get("next")?.let { it != JsonNull } == true) {
+            return null
+        }
+        val resources = included.groupBy { it.type to it.id }
+        val seen = mutableSetOf<Pair<String, String>>()
+        val nodes = mutableListOf<KitsuMangaStaff>()
+        for (ref in refs) {
+            val link = ref as? JsonObject ?: return null
+            val type = link.string("type") ?: return null
+            val id = link.string("id") ?: return null
+            if (type !in setOf("mediaStaff", "mangaStaff", "manga-staff") || !seen.add(type to id)) return null
+            val credit = resources[type to id]?.singleOrNull() ?: return null
+            val role = credit.attributes?.string("role") ?: return null
+            val owner = (credit.relationships?.get("manga") as? JsonObject)?.get("data")
+            if (owner != null && owner != JsonNull) {
+                val ownerRef = owner as? JsonObject ?: return null
+                if (ownerRef.string("type") != "manga" || ownerRef.string("id") != expectedId) return null
+            }
+            val personRef = (credit.relationships?.get("person") as? JsonObject)?.get("data") as? JsonObject
+                ?: return null
+            val personId = personRef.string("id") ?: return null
+            if (personRef.string("type") != "people") return null
+            val person = resources["people" to personId]?.singleOrNull() ?: return null
+            val name = person.attributes?.string("name") ?: return null
+            if (name.isBlank() || name.length > 128) return null
+            nodes += KitsuMangaStaff(role, KitsuMangaStaffPerson(name))
+        }
+        return KitsuPublicMangaCredits(
+            expectedId,
+            subtype,
+            KitsuPublicStaffConnection(nodes, KitsuPublicStaffPageInfo(false)),
+        )
+    }
+}
+
+@Serializable
+internal data class KitsuRestCreatorResource(
+    val id: String,
+    val type: String,
+    val attributes: JsonObject? = null,
+    val relationships: JsonObject? = null,
+)
+
+private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull

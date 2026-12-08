@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,14 +34,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPageTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
@@ -120,22 +119,10 @@ class SettingsTsuzukiTrackingServiceScreen(
                 .background(colors.canvas)
                 .statusBarsPadding(),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DefaultSkinSpacing.PageHorizontal, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DefaultSkinTextAction(
-                    text = stringResource(MR.strings.tsuzuki_navigation_back),
-                    onClick = navigator::pop,
-                )
-                DefaultSkinPageTitle(
-                    text = tracker?.name ?: stringResource(MR.strings.tsuzuki_tracking_account),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            SettingsPageHeader(
+                title = tracker?.name ?: stringResource(MR.strings.tsuzuki_tracking_account),
+                navigateUp = navigator::pop,
+            )
 
             if (tracker == null) {
                 Box(
@@ -187,9 +174,9 @@ private fun TrackingServiceContent(
         )
     }
     if (logoutDialog) {
-        AlertDialog(
+        DefaultSkinDialog(
             onDismissRequest = { logoutDialog = false },
-            title = { Text(stringResource(MR.strings.tsuzuki_tracking_disconnect_confirm, tracker.name)) },
+            title = stringResource(MR.strings.tsuzuki_tracking_disconnect_confirm, tracker.name),
             text = { Text(stringResource(MR.strings.tsuzuki_tracking_disconnect_summary)) },
             confirmButton = {
                 DefaultSkinPrimaryButton(
@@ -210,9 +197,6 @@ private fun TrackingServiceContent(
                     onClick = { logoutDialog = false },
                 )
             },
-            containerColor = colors.surface,
-            titleContentColor = colors.foreground,
-            textContentColor = colors.secondary,
         )
     }
 
@@ -228,18 +212,15 @@ private fun TrackingServiceContent(
         contentPadding = PaddingValues(
             start = DefaultSkinSpacing.PageHorizontal,
             end = DefaultSkinSpacing.PageHorizontal,
-            bottom = 32.dp,
+            bottom = DefaultSkinSpacing.Section,
         ),
         verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Row),
     ) {
-        item(key = "account_label") {
-            DefaultSkinSectionLabel(stringResource(MR.strings.tsuzuki_tracking_account))
-        }
         item(key = "account") {
             DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TrackLogoIcon(tracker)
@@ -254,16 +235,26 @@ private fun TrackingServiceContent(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (isLoggedIn) {
-                                tracker.getDisplayUsername().ifBlank {
-                                    stringResource(MR.strings.tsuzuki_tracking_connected)
-                                }
-                            } else {
-                                stringResource(MR.strings.tsuzuki_tracking_not_connected)
-                            },
+                            text = stringResource(
+                                if (isLoggedIn) {
+                                    MR.strings.tsuzuki_tracking_connected
+                                } else {
+                                    MR.strings.tsuzuki_tracking_not_connected
+                                },
+                            ),
                             color = colors.secondary,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelMedium,
                         )
+                        if (isLoggedIn) {
+                            val name = tracker.getDisplayUsername()
+                            if (name.isNotBlank() && '@' !in name) {
+                                Text(
+                                    text = name,
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -271,14 +262,16 @@ private fun TrackingServiceContent(
         item(key = "connection") {
             DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
                 ) {
-                    Text(
-                        text = stringResource(loginDescriptionRes(tracker)),
-                        color = colors.secondary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    if (!isLoggedIn) {
+                        Text(
+                            text = stringResource(loginDescriptionRes(tracker)),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                     DefaultSkinPrimaryButton(
                         text = stringResource(
                             if (isLoggedIn) {
@@ -331,8 +324,8 @@ private fun TrackingServiceContent(
                 item(key = "accepted_source_missing") {
                     DefaultSkinCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = stringResource(MR.strings.tsuzuki_tracking_source_missing),
@@ -348,7 +341,7 @@ private fun TrackingServiceContent(
                                 color = colors.secondary,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            DefaultSkinTextAction(
+                            DefaultSkinSecondaryButton(
                                 text = stringResource(MR.strings.tsuzuki_providers_title),
                                 onClick = onOpenProviders,
                             )
@@ -370,7 +363,7 @@ private fun TrackingServiceContent(
                             onClick = { onConfigureSource(source) },
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -391,11 +384,6 @@ private fun TrackingServiceContent(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                Text(
-                                    text = stringResource(MR.strings.tsuzuki_tracking_configure_source),
-                                    color = colors.foreground,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
                             }
                         }
                     }
@@ -421,9 +409,9 @@ private fun TrackerCredentialLoginDialog(
     var processing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    DefaultSkinDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(MR.strings.tsuzuki_tracking_connect) + " " + tracker.name) },
+        title = stringResource(MR.strings.tsuzuki_tracking_connect) + " " + tracker.name,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!tokenOnly) {
@@ -501,9 +489,6 @@ private fun TrackerCredentialLoginDialog(
                 onClick = onDismiss,
             )
         },
-        containerColor = colors.surface,
-        titleContentColor = colors.foreground,
-        textContentColor = colors.foreground,
     )
 }
 

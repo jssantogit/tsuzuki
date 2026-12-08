@@ -4,8 +4,11 @@ import eu.kanade.tachiyomi.provider.torrent.ProviderTorrentAcquisitionException
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.provider.torrent.TorrentAcquisitionFailure
 import java.io.IOException
+import java.util.Locale
 
 class ReaderSessionPresentationTest {
     private val chapters = listOf(
@@ -64,6 +67,46 @@ class ReaderSessionPresentationTest {
     }
 
     @Test
+    fun `toolbar keeps every supported action reachable without duplicate protection`() {
+        for (canonical in listOf(false, true)) {
+            for (fit in listOf(false, true)) {
+                val toolbar = readerToolbarTools(canonical, fit)
+                val all = toolbar.primary + toolbar.secondary + ReaderSessionTool.VISUAL_PROTECTION
+                all.toSet() shouldBe availableReaderTools(canonical, fit).toSet()
+                all.distinct() shouldBe all
+                toolbar.primary.size shouldBe if (canonical) 3 else 2
+                toolbar.primary.contains(ReaderSessionTool.PREVIOUS) shouldBe true
+                toolbar.primary.contains(ReaderSessionTool.NEXT) shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun `language labels are localized without modifying source identifiers`() {
+        val locale = Locale.forLanguageTag("pt-BR")
+        readerLanguageLabel("en", locale) shouldBe "Inglês"
+        readerLanguageLabel("pt-BR", locale) shouldBe "Português (Brasil)"
+        readerLanguageLabel("es", locale) shouldBe "Espanhol"
+        readerLanguageLabel("unknown-facet", locale) shouldBe "unknown-facet"
+        readerLanguageLabel(null, locale) shouldBe null
+    }
+
+    @Test
+    fun `prepared provider attribution stays available even without alternative source results`() {
+        val option = ProviderChapterReadingOption(
+            canonicalChapterId = "chapter-1",
+            bindingId = "verified",
+            providerId = ProviderId("app.tsuzuki.mangaall"),
+            facetId = "en",
+            externalWorkId = "mangafire:verified",
+            providerChapterId = "mangafire:chapter-one",
+            scanlationGroup = "Example group",
+        )
+        readerProviderOptionLabel(option, Locale.forLanguageTag("pt-BR")) shouldBe "MangaFire · Inglês · Example group"
+        readerProviderSourceName("unrecognized") shouldBe null
+    }
+
+    @Test
     fun `progress preserves runtime one based page and total`() {
         readerPageProgress(1, 17) shouldBe ReaderPageProgress(1, 17)
         readerPageProgress(17, 17) shouldBe ReaderPageProgress(17, 17)
@@ -75,6 +118,19 @@ class ReaderSessionPresentationTest {
         readerPageProgress(0, 0) shouldBe null
         readerPageProgress(0, 17) shouldBe null
         readerPageProgress(18, 17) shouldBe null
+    }
+
+    @Test
+    fun `reader header uses factual chapter numbers rather than source titles or stale legacy values`() {
+        readerHeaderChapterNumber(true, chapters[0], 99f) shouldBe "12"
+        readerHeaderChapterNumber(true, chapters[1], 12f) shouldBe "12.5"
+        readerHeaderChapterNumber(true, chapters[2], 12f) shouldBe "12a"
+        readerHeaderChapterNumber(true, chapters[3], 0f) shouldBe null
+        readerHeaderChapterNumber(true, null, 99f) shouldBe null
+        readerHeaderChapterNumber(false, null, 1f) shouldBe "1"
+        readerHeaderChapterNumber(false, null, 3.1f) shouldBe "3.1"
+        readerHeaderChapterNumber(false, null, -1f) shouldBe null
+        readerHeaderChapterNumber(false, null, Float.NaN) shouldBe null
     }
 
     @Test

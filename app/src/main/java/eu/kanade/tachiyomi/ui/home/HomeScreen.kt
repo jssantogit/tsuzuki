@@ -8,6 +8,7 @@ import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.util.fastForEach
@@ -15,6 +16,9 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
+import eu.kanade.presentation.theme.ambient.AmbientNavigationState
+import eu.kanade.presentation.theme.ambient.AmbientTabScope
+import eu.kanade.presentation.theme.ambient.LocalAmbientPalette
 import eu.kanade.presentation.tsuzuki.components.TsuzukiRootNavigationItem
 import eu.kanade.presentation.tsuzuki.components.TsuzukiRootNavigationScaffold
 import eu.kanade.presentation.util.Screen
@@ -77,25 +81,30 @@ object HomeScreen : Screen() {
                     }
                 }
 
-                TsuzukiRootNavigationScaffold(
-                    navigationSuiteType = navigationSuiteType,
-                    state = navigationSuiteState,
-                    navigationItems = { itemModifier ->
-                        tabs.fastForEach { RootNavigationItem(it, navigationSuiteType, itemModifier) }
-                    },
-                ) {
-                    AnimatedContent(
-                        targetState = tabNavigator.current,
-                        transitionSpec = {
-                            materialFadeThroughIn(
-                                initialScale = 1f,
-                                durationMillis = TabFadeDuration,
-                            ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
+                val ambientNavigation = remember { AmbientNavigationState() }
+                CompositionLocalProvider(LocalAmbientPalette provides ambientNavigation.palette(tabNavigator.current)) {
+                    TsuzukiRootNavigationScaffold(
+                        navigationSuiteType = navigationSuiteType,
+                        state = navigationSuiteState,
+                        navigationItems = { itemModifier ->
+                            tabs.fastForEach { RootNavigationItem(it, navigationSuiteType, itemModifier) }
                         },
-                        label = "tabContent",
                     ) {
-                        tabNavigator.saveableState(key = "currentTab", it) {
-                            it.Content()
+                        AnimatedContent(
+                            targetState = tabNavigator.current,
+                            transitionSpec = {
+                                materialFadeThroughIn(
+                                    initialScale = 1f,
+                                    durationMillis = TabFadeDuration,
+                                ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
+                            },
+                            label = "tabContent",
+                        ) {
+                            tabNavigator.saveableState(key = "currentTab", it) {
+                                AmbientTabScope(ambientNavigation, it) {
+                                    it.Content()
+                                }
+                            }
                         }
                     }
                 }

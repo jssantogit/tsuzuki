@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -8,6 +9,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
 resolve_lane = MODULE.resolve_lane
+ROOT = MODULE_PATH.resolve().parents[2]
 
 
 class ApkLaneTest(unittest.TestCase):
@@ -34,6 +36,11 @@ class ApkLaneTest(unittest.TestCase):
             "design/default-skin-consolidation",
             "tsuzuki/default-skin-apk-device-acceptance",
             "tsuzuki/default-skin-final-verify-4",
+            "tsuzuki/default-skin-1.0-signed-smoke-20261201",
+            "tsuzuki/default-skin-fourth-audit-20261201",
+            "tsuzuki/home-collections-ui-refinement-20261204",
+            "tsuzuki/default-amoled-refinement-20261206",
+            "tsuzuki/owned-visual-presets-20261206",
         ):
             lane = resolve_lane(branch)
             self.assertEqual(lane["lane"], "release")
@@ -43,6 +50,13 @@ class ApkLaneTest(unittest.TestCase):
                 "app/build/outputs/apk/release/app-arm64-v8a-release.apk",
             )
             self.assertEqual(lane["flags"], "-Penable-updater")
+
+    def test_catalog_rating_diagnostics_branch_uses_signed_release_lane(self):
+        lane = resolve_lane("tsuzuki/catalog-rating-diagnostics-20261206")
+        self.assertEqual(lane["lane"], "release")
+        self.assertEqual(lane["task"], "assembleRelease")
+        self.assertEqual(lane["apk"], "app/build/outputs/apk/release/app-arm64-v8a-release.apk")
+        self.assertEqual(lane["flags"], "-Penable-updater")
 
     def test_runtime_v2_dev_branches_use_isolated_variants(self):
         self.assertEqual(resolve_lane("tsuzuki/runtime-v2-dev-a")["task"], "assembleDeva")
@@ -114,6 +128,41 @@ class ApkLaneTest(unittest.TestCase):
     def test_unsupported_branch_is_rejected(self):
         with self.assertRaises(ValueError):
             resolve_lane("tsuzuki/random-experiment")
+
+
+class AppVersionPolicyTest(unittest.TestCase):
+    def test_initial_public_version_is_independent_of_android_counter(self):
+        gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertEqual(
+            ["1.0"],
+            re.findall(r'^\s*versionName\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
+            "Keep the public version at 1.0 until explicit stability approval",
+        )
+        codes = re.findall(r"^\s*versionCode\s*=\s*(\d+)\s*$", gradle, re.MULTILINE)
+        self.assertEqual(len(codes), 1)
+        self.assertGreaterEqual(int(codes[0]), 31, "Preserve the first public release's update counter")
+        self.assertEqual(
+            ["app.tsuzuki"],
+            re.findall(r'^\s*applicationId\s*=\s*"([^"]+)"\s*$', gradle, re.MULTILINE),
+        )
+
+    def test_release_apk_workflow_pins_signer_and_checks_manifest_and_abi(self):
+        workflow = (ROOT / ".github/workflows/apk.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "578c48213dc08e54761444eb581bb586cec6a3c9c0760149c5831e795fb18f92",
+            workflow,
+        )
+        self.assertIn('verify --verbose --print-certs "$apk"', workflow)
+        self.assertIn('dump badging "$apk"', workflow)
+        self.assertIn("assert actual.groups() == expected", workflow)
+        self.assertIn('assert abis == ["arm64-v8a"]', workflow)
+
+    def test_about_does_not_declare_stability_from_the_release_variant(self):
+        about = (
+            ROOT / "app/src/main/java/eu/kanade/presentation/more/settings/screen/about/AboutScreen.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"v${BuildConfig.VERSION_NAME}"', about)
+        self.assertNotIn('"Stable"', about)
 
 
 if __name__ == "__main__":

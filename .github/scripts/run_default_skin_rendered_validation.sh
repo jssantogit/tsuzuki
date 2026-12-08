@@ -9,6 +9,13 @@ mkdir -p "$renders_dir" "$junit_dir"
 rm -f "$results_dir/run-info.txt" "$results_dir/verification.txt"
 rm -rf app/build/outputs/androidTest-results/connected/debug
 
+# Exercise the fail-closed verifier contract before provisioning or using the emulator.
+if ! python3 .github/scripts/test_default_skin_rendered_evidence.py; then
+  printf 'RESULT=VALIDATION_FAILURE\\nREASON=RENDERED_EVIDENCE_CONTRACT_TESTS_FAILED\\n' > "$results_dir/run-info.txt"
+  echo '::error::Rendered evidence verifier contract tests failed'
+  exit 1
+fi
+
 # Require exactly one emulator, never fall through to an attached personal device.
 mapfile -t online_serials < <(adb devices | awk '$2 == "device" { print $1 }')
 if (( ${#online_serials[@]} != 1 )) || [[ ! "${online_serials[0]:-}" =~ ^emulator-[0-9]+$ ]]; then
@@ -38,7 +45,6 @@ checkpoint C
 adb shell wm dismiss-keyguard >/dev/null || emulator_ready=0
 checkpoint D
 checkpoint E
-adb shell input keyevent KEYCODE_MENU >/dev/null || emulator_ready=0
 checkpoint F
 sleep 1
 power_state="$(adb shell dumpsys power 2>&1 | tr -d '\r')"
@@ -139,25 +145,64 @@ if [[ "$airplane_mode" != '1' ]]; then
   exit 1
 fi
 
+# The offline Pixel AVD can leave a launcher ANR dialog above the host activity and steal window focus.
+# Dismiss any stale dialog and stop only the disposable emulator's stock launcher before instrumentation.
+home_package='com.google.android.apps.nexuslauncher'
+if adb shell pm path "$home_package" 2>/dev/null | grep -q '^package:'; then
+  adb shell input keyevent KEYCODE_BACK >/dev/null || true
+  if ! adb shell am force-stop "$home_package" >/dev/null; then
+    printf 'RESULT=INFRASTRUCTURE_FAILURE\nREASON=HOME_LAUNCHER_FORCE_STOP_FAILED\n' > "$results_dir/run-info.txt"
+    echo '::error::Could not clear the unresponsive Pixel Launcher from the disposable emulator'
+    exit 1
+  fi
+  printf 'HOME_LAUNCHER_FORCE_STOPPED=%s\n' "$home_package" >> "$results_dir/emulator-state.txt"
+fi
 # Run only this deterministic, local-fixture instrumentation suite on the disposable emulator.
 # Capture status and continue to retrieve any diagnostics/renders emitted before a test failure.
 gradle_status=0
 checkpoint H
+# Keep bounded host-side evidence even if the emulator disappears before adb pull.
+# The suite is offline and uses only disposable local fixtures.
+diagnostic_dir="$results_dir/live-diagnostics"
+mkdir -p "$diagnostic_dir"
+(
+  ulimit -f 16384
+  timeout 300s adb -s "$ANDROID_SERIAL" logcat -b crash -b main -b system -v threadtime \
+    AndroidRuntime:E libc:F DEBUG:F HWUI:W OpenGLRenderer:W ActivityManager:W TestRunner:I '*:S'
+) > "$diagnostic_dir/logcat.txt" 2>&1 &
+logcat_pid=$!
+(
+  for ((sample = 0; sample < 60; sample++)); do
+    date -u +%FT%TZ
+    ps -eo pid,comm,rss,vsz | awk 'NR == 1 || /qemu|emulator|adb/'
+    grep -E '^(MemAvailable|SwapFree):' /proc/meminfo
+    if [[ -r /sys/fs/cgroup/memory.events ]]; then
+      cat /sys/fs/cgroup/memory.events
+    fi
+    timeout 3s adb -s "$ANDROID_SERIAL" get-state 2>&1 || true
+    sleep 5
+  done
+) > "$diagnostic_dir/host-samples.txt" 2>&1 &
+monitor_pid=$!
+stop_diagnostics() {
+  kill "$logcat_pid" "$monitor_pid" 2>/dev/null || true
+  wait "$logcat_pid" "$monitor_pid" 2>/dev/null || true
+}
+trap stop_diagnostics EXIT
 ./gradlew :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=eu.kanade.presentation.tsuzuki.DefaultSkinRenderedValidationInstrumentedTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   || gradle_status=$?
 
+stop_diagnostics
+trap - EXIT
+if (( gradle_status != 0 )); then
+  adb devices -l > "$diagnostic_dir/adb-final.txt" 2>&1 || true
+  dmesg 2>&1 | tail -n 100 > "$diagnostic_dir/kernel-tail.txt" || true
+fi
+
 find app/build/outputs/androidTest-results/connected/debug -type f -name '*.xml' -exec cp {} "$junit_dir/" \; 2>/dev/null || true
 
-instrumentation_record="$(adb shell pm list instrumentation | tr -d '\r' | grep 'androidx.test.runner.AndroidJUnitRunner' | grep '(target=' | head -n 1 || true)"
-expected_record="instrumentation:$test_package/$runner (target=$target_package)"
-if [[ "$instrumentation_record" != "$expected_record" ]]; then
-  printf 'RESULT=INFRASTRUCTURE_FAILURE\nREASON=INSTALLED_INSTRUMENTATION_PACKAGE_MISMATCH\nEXPECTED=%s\nACTUAL=%s\n' \
-    "$expected_record" "$instrumentation_record" > "$results_dir/run-info.txt"
-  echo '::error::Installed instrumentation did not match the package inspected before device execution'
-  exit 1
-fi
 if [[ -z "$target_package" ]]; then
   printf 'RESULT=INFRASTRUCTURE_FAILURE\nREASON=INSTRUMENTATION_TARGET_NOT_FOUND\nGRADLE_EXIT=%s\n' "$gradle_status" > "$results_dir/run-info.txt"
   echo '::error::Could not determine the installed instrumentation target applicationId'

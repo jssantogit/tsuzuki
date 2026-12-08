@@ -199,7 +199,11 @@ class StructuredDiagnosticHistoryTest {
             releaseBlocker.await(5, TimeUnit.SECONDS)
         }
         blockerStarted.await(5, TimeUnit.SECONDS) shouldBe true
-        val history = history(temporaryDirectory.resolve("overflow").toFile(), executor = executor)
+        val history = history(
+            temporaryDirectory.resolve("overflow").toFile(),
+            executor = executor,
+            maxPendingEvents = 1,
+        )
 
         history.submit(safeEvent(timestamp = 10))
         history.submit(safeEvent(timestamp = 11))
@@ -210,6 +214,29 @@ class StructuredDiagnosticHistoryTest {
         val snapshot = history.snapshot()
         snapshot.contains("dropped_events") shouldBe true
         snapshot.contains("\"count\":2") shouldBe true
+        history.close()
+        executor.shutdownNow()
+    }
+
+    @Test
+    fun `bounded writer batches a burst without dropping accepted events`() {
+        val directory = temporaryDirectory.resolve("batch-burst").toFile()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = singleThreadExecutor(queueCapacity = 1)
+        executor.execute {
+            started.countDown()
+            release.await(5, TimeUnit.SECONDS)
+        }
+        started.await(5, TimeUnit.SECONDS) shouldBe true
+        val history = history(directory, executor = executor, maxPendingEvents = 256)
+        repeat(200) { index -> history.submit(safeEvent(timestamp = index.toLong() + 1)) }
+        release.countDown()
+
+        history.flush() shouldBe true
+        val snapshot = history.snapshot()
+        snapshot.lineSequence().count { it.contains("\"recordType\":\"event\"") } shouldBe 200
+        snapshot.contains("dropped_events") shouldBe false
         history.close()
         executor.shutdownNow()
     }
@@ -421,6 +448,7 @@ class StructuredDiagnosticHistoryTest {
         executor: ThreadPoolExecutor? = null,
         clockMillis: () -> Long = { now },
         lockTimeoutMillis: Long = 250L,
+        maxPendingEvents: Int = 128,
     ): StructuredDiagnosticHistory = if (executor == null) {
         StructuredDiagnosticHistory(
             directory = directory,
@@ -431,6 +459,7 @@ class StructuredDiagnosticHistoryTest {
             maxAgeMillis = maxAgeMillis,
             clockMillis = clockMillis,
             lockTimeoutMillis = lockTimeoutMillis,
+            maxPendingEvents = maxPendingEvents,
         )
     } else {
         StructuredDiagnosticHistory(
@@ -442,6 +471,7 @@ class StructuredDiagnosticHistoryTest {
             maxAgeMillis = maxAgeMillis,
             clockMillis = clockMillis,
             lockTimeoutMillis = lockTimeoutMillis,
+            maxPendingEvents = maxPendingEvents,
         )
     }
 

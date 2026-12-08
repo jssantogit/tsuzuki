@@ -23,6 +23,8 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.tsuzuki.addon.repository.AddonRepository
 import tachiyomi.domain.tsuzuki.artwork.ResolveCanonicalArtwork
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.catalogTitleIdentityFromMetadata
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticEvent
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticLabels
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticOutcome
@@ -101,6 +103,7 @@ sealed interface CanonicalTitleScreenState {
         val tags: List<String> = emptyList(),
         val editorialStatus: String? = null,
         val editorialFormat: String? = null,
+        val titleLogoIdentity: CatalogTitleIdentity? = null,
         val ratingValue: Double? = null,
         val ratingMaxValue: Double? = null,
         val ratingVoteCount: Int? = null,
@@ -960,6 +963,11 @@ class CanonicalTitleScreenModel(
             tags = metadata.tags?.value ?: tags,
             editorialStatus = metadata.status?.value ?: editorialStatus,
             editorialFormat = metadata.format?.value ?: editorialFormat,
+            titleLogoIdentity = catalogTitleIdentityFromMetadata(
+                metadata.format?.value,
+                metadata.externalIds.mapKeys { (integrationId, _) -> integrationId.value },
+            )
+                .takeIf { it.clearLogoLookupKey() != null } ?: titleLogoIdentity,
             ratingValue = integrationRatings.firstOrNull()?.value ?: ratingValue,
             ratingMaxValue = integrationRatings.firstOrNull()?.maxValue ?: ratingMaxValue,
             ratingVoteCount = integrationRatings.firstOrNull()?.voteCount ?: ratingVoteCount,
@@ -987,6 +995,7 @@ class CanonicalTitleScreenModel(
             tags = tags.ifEmpty { previous.tags },
             editorialStatus = editorialStatus ?: previous.editorialStatus,
             editorialFormat = editorialFormat ?: previous.editorialFormat,
+            titleLogoIdentity = titleLogoIdentity ?: previous.titleLogoIdentity,
             ratingValue = ratingValue ?: previous.ratingValue,
             ratingMaxValue = ratingMaxValue ?: previous.ratingMaxValue,
             ratingVoteCount = ratingVoteCount ?: previous.ratingVoteCount,

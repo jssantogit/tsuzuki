@@ -1,0 +1,1 @@
+ALTER TABLE tsuzuki_folders ADD COLUMN tile_format TEXT NOT NULL DEFAULT 'WIDE';

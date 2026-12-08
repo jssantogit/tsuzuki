@@ -33,7 +33,7 @@ internal fun TrackSearch.toIntegrationCatalogItem(providerId: String): CatalogIt
     tags = tags.filter(String::isNotBlank).distinct(),
     status = publishing_status.toCatalogStatus(),
     format = publishing_type.toCatalogFormat(),
-    startDate = start_date.ifBlank { null },
+    startDate = (catalog_start_date ?: start_date).ifBlank { null },
     endDate = end_date.ifBlank { null },
     chapterCount = total_chapters
         .takeIf { it > 0 && it <= Int.MAX_VALUE }

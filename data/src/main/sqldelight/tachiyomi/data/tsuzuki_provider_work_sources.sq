@@ -8,6 +8,7 @@ CREATE TABLE tsuzuki_provider_work_sources(
     work_verification TEXT NOT NULL,
     edition_qualification TEXT NOT NULL,
     observed_at INTEGER NOT NULL,
+    catalog_identity_fingerprint TEXT,
     PRIMARY KEY(provider_id, facet_id, external_work_id),
     FOREIGN KEY(canonical_title_id) REFERENCES tsuzuki_titles(id) ON DELETE CASCADE
 );
@@ -16,7 +17,7 @@ CREATE INDEX tsuzuki_provider_work_sources_title_index
 ON tsuzuki_provider_work_sources(canonical_title_id);
 
 getTsuzukiProviderWorkSource:
-SELECT *
+SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification, observed_at
 FROM tsuzuki_provider_work_sources
 WHERE provider_id = :providerId
 AND facet_id = :facetId
@@ -24,7 +25,7 @@ AND external_work_id = :externalWorkId
 LIMIT 1;
 
 getTsuzukiProviderWorkSourcesByTitle:
-SELECT *
+SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification, observed_at
 FROM tsuzuki_provider_work_sources
 WHERE canonical_title_id = :canonicalTitleId
 ORDER BY provider_id, facet_id, external_work_id;

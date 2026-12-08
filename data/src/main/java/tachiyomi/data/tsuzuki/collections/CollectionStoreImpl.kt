@@ -9,10 +9,12 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.repository.CollectionStore
 
@@ -70,6 +72,11 @@ class CollectionStoreImpl(
             createdAt = collection.createdAt,
             updatedAt = collection.updatedAt,
             deletedAt = collection.deletedAt,
+            coverAssetId = collection.coverAssetId,
+            pinnedOnHome = collection.pinnedOnHome,
+            displayMode = collection.displayMode.name,
+            showAllTab = collection.showAllTab,
+            landscapeMode = collection.landscapeMode,
         )
     }
 
@@ -130,6 +137,9 @@ class CollectionStoreImpl(
                 createdAt = folder.createdAt,
                 updatedAt = folder.updatedAt,
                 deletedAt = folder.deletedAt,
+                coverAssetId = folder.coverAssetId,
+                tileFormat = folder.tileFormat.name,
+                hideTitle = folder.hideTitle,
             )
         }
     }
@@ -245,6 +255,11 @@ class CollectionStoreImpl(
         createdAt: Long,
         updatedAt: Long,
         deletedAt: Long?,
+        coverAssetId: String?,
+        pinnedOnHome: Boolean,
+        displayMode: String,
+        showAllTab: Boolean,
+        landscapeMode: Boolean,
     ): TsuzukiCollection = TsuzukiCollection(
         id = id,
         title = title,
@@ -255,6 +270,11 @@ class CollectionStoreImpl(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        coverAssetId = coverAssetId,
+        pinnedOnHome = pinnedOnHome,
+        displayMode = CollectionDisplayMode.valueOf(displayMode),
+        showAllTab = showAllTab,
+        landscapeMode = landscapeMode,
     )
 
     private fun mapFolder(
@@ -269,6 +289,9 @@ class CollectionStoreImpl(
         createdAt: Long,
         updatedAt: Long,
         deletedAt: Long?,
+        coverAssetId: String?,
+        tileFormat: String,
+        hideTitle: Boolean,
     ): CollectionFolder = CollectionFolder(
         id = id,
         collectionId = collectionId,
@@ -281,6 +304,9 @@ class CollectionStoreImpl(
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        coverAssetId = coverAssetId,
+        tileFormat = CollectionTileFormat.valueOf(tileFormat),
+        hideTitle = hideTitle,
     )
 
     private fun mapList(

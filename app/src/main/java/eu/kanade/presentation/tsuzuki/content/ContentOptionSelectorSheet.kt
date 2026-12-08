@@ -1,6 +1,5 @@
 package eu.kanade.presentation.tsuzuki.content
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,12 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -21,6 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListActionRow
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinListSurface
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentOptionPresentation
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentSelectorScreenState
 import tachiyomi.i18n.MR
@@ -99,18 +103,16 @@ fun ContentOptionSelectorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(MR.strings.tsuzuki_content_selector_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            DefaultSkinSheetHeader(title = stringResource(MR.strings.tsuzuki_content_selector_title))
             activeContentLabel?.takeIf(String::isNotBlank)?.let { label ->
                 Text(
-                    text = "Reading now: $label",
+                    text = stringResource(MR.strings.tsuzuki_content_panel_reading_now_source, label),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = defaultSkinColors().secondary,
                 )
             }
 
@@ -137,32 +139,36 @@ fun ContentOptionSelectorSheet(
                             CircularProgressIndicator()
                             Text(
                                 providerLabels?.searching?.invoke(state.addonCount)
-                                    ?: "Finding available chapters in up to ${state.addonCount} reading Add-ons…",
+                                    ?: stringResource(MR.strings.tsuzuki_content_panel_searching, state.addonCount),
                             )
                         }
                         if (state.failedAttempts > 0) {
                             Text(
-                                "${state.failedAttempts} source attempt(s) could not finish. " +
-                                    "Other sources are still being checked.",
+                                stringResource(MR.strings.tsuzuki_content_panel_failed_attempts, state.failedAttempts),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = defaultSkinColors().secondary,
                             )
                         }
                         if (state.confirmationRequired) {
                             Text(
-                                "A possible edition needs your confirmation before it can be used.",
+                                stringResource(MR.strings.tsuzuki_content_panel_confirm_edition),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            onCancelDiscovery?.let { onCancel ->
-                                OutlinedButton(onClick = onCancel) { Text("Stop searching") }
-                            }
+                        onCancelDiscovery?.let { onCancel ->
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.tsuzuki_content_panel_stop),
+                                onClick = onCancel,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                         sourceDiscoveryAction(state, onFindOrAddSource)?.let { onClick ->
-                            Button(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-                                Text(providerLabels?.choose ?: "Choose a reading Add-on")
-                            }
+                            DefaultSkinPrimaryButton(
+                                text = providerLabels?.choose
+                                    ?: stringResource(MR.strings.tsuzuki_content_panel_choose),
+                                onClick = onClick,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -180,38 +186,40 @@ fun ContentOptionSelectorSheet(
                         if (state.failedProviderCount > 0) {
                             Text(
                                 text = providerLabels?.failed?.invoke(state.failedProviderCount)
-                                    ?: (
-                                        "${state.failedProviderCount} reading Add-on(s) could not be queried. " +
-                                            "Available alternatives are shown below."
-                                        ),
+                                    ?: stringResource(
+                                        MR.strings.tsuzuki_content_panel_failed_sources,
+                                        state.failedProviderCount,
+                                    ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 480.dp),
-                        ) {
-                            items(
-                                items = state.options,
-                                key = { it.option.key },
-                            ) { item ->
-                                ContentOptionRow(
-                                    item = item,
-                                    preferred = state.preferredOptionKey == item.option.key,
-                                    active = activeOptionKey == item.option.key,
-                                    onClick = { onSelect(item) },
-                                )
+                        DefaultSkinListSurface {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 480.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = state.options,
+                                    key = { _, item -> item.option.key },
+                                ) { index, item ->
+                                    ContentOptionRow(
+                                        item = item,
+                                        preferred = state.preferredOptionKey == item.option.key,
+                                        active = activeOptionKey == item.option.key,
+                                        showDivider = index < state.options.lastIndex,
+                                        onClick = { onSelect(item) },
+                                    )
+                                }
                             }
                         }
                         additionalSourcesAction(state, onFindOrAddSource)?.let { onClick ->
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.tsuzuki_content_panel_more),
                                 onClick = onClick,
-                            ) {
-                                Text("Find more reading sources")
-                            }
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -247,6 +255,7 @@ private fun ContentOptionRow(
     item: ContentOptionPresentation,
     preferred: Boolean,
     active: Boolean,
+    showDivider: Boolean,
     onClick: () -> Unit,
 ) {
     val supportingText = remember(item) {
@@ -259,33 +268,37 @@ private fun ContentOptionRow(
         }.joinToString(" · ")
     }
 
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        headlineContent = {
+    val colors = defaultSkinColors()
+    DefaultSkinListActionRow(onClick = onClick, showDivider = showDivider) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = item.addonDisplayName,
                 style = MaterialTheme.typography.titleMedium,
+                color = colors.foreground,
             )
-        },
-        supportingContent = supportingText.takeIf(String::isNotBlank)?.let { text ->
-            { Text(text) }
-        },
-        trailingContent = if (preferred || active) {
-            {
-                Column {
-                    if (active) Text("Reading now", style = MaterialTheme.typography.labelMedium)
-                    if (preferred) {
-                        Text(
-                            stringResource(MR.strings.tsuzuki_content_preferred_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
+            if (supportingText.isNotBlank()) {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondary,
+                )
             }
-        } else {
-            null
-        },
-    )
+            if (active) {
+                Text(
+                    text = stringResource(MR.strings.tsuzuki_content_panel_reading_now),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.foreground,
+                )
+            }
+            if (preferred) {
+                Text(
+                    text = stringResource(MR.strings.tsuzuki_content_preferred_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondary,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -303,26 +316,24 @@ private fun SelectorUnavailableContent(
         Text(
             text = message,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = defaultSkinColors().secondary,
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(onClick = onRetry) {
-                Text(stringResource(MR.strings.action_retry))
-            }
-            OutlinedButton(onClick = onOpenAddonsSettings) {
-                Text(providerLabels?.settings ?: stringResource(MR.strings.tsuzuki_content_open_addons))
-            }
-        }
+        DefaultSkinPrimaryButton(
+            text = stringResource(MR.strings.action_retry),
+            onClick = onRetry,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DefaultSkinSecondaryButton(
+            text = providerLabels?.settings ?: stringResource(MR.strings.tsuzuki_content_open_addons),
+            onClick = onOpenAddonsSettings,
+            modifier = Modifier.fillMaxWidth(),
+        )
         onFindOrAddSource?.let { onClick ->
-            Button(
-                modifier = Modifier.fillMaxWidth(),
+            DefaultSkinSecondaryButton(
+                text = stringResource(MR.strings.tsuzuki_content_panel_find),
                 onClick = onClick,
-            ) {
-                Text("Find or add reading source")
-            }
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

@@ -1,0 +1,667 @@
+package tachiyomi.domain.tsuzuki.catalog.model
+
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
+import java.text.Normalizer
+import java.util.Locale
+
+private val SEARCH_TITLE_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
+
+private fun searchTitleKey(value: String): String =
+    Normalizer.normalize(value, Normalizer.Form.NFKC)
+        .lowercase(Locale.ROOT)
+        .replace(SEARCH_TITLE_SEPARATORS, " ")
+        .trim()
+
+private val LATIN_TITLE_MARKS = Regex("(?<=\\p{IsLatin})\\p{M}+")
+
+private fun compactSearchTitleKey(value: String): String =
+    Normalizer.normalize(value, Normalizer.Form.NFD)
+        .replace(LATIN_TITLE_MARKS, "")
+        .filterNot(Char::isWhitespace)
+
+private fun CatalogItem.searchNames(): List<String> = listOf(title) + titles.values
+
+private fun CatalogItem.searchNameKeys(): Set<String> =
+    searchNames().map(::searchTitleKey).filter(String::isNotBlank).toSet()
+
+private const val UNRELATED_SEARCH_RANK = 6
+
+private fun searchRelevance(key: String, item: CatalogItem): Int {
+    val primary = setOf(searchTitleKey(item.title), searchTitleKey(item.preferredDisplayTitle()))
+    val aliases = item.searchNameKeys() - primary
+    if (key in primary) return 0
+    if (primary.any { it.startsWith("$key ") }) return 1
+    if (key in aliases) return 2
+    if (aliases.any { it.startsWith("$key ") }) return 3
+    val words = key.split(' ').filter(String::isNotBlank)
+    fun matchesWords(name: String): Boolean {
+        val tokens = name.split(' ')
+        return words.isNotEmpty() && words.all { word ->
+            tokens.any { it == word || (word.length >= 3 && it.startsWith(word)) }
+        }
+    }
+    if (primary.any(::matchesWords)) return 4
+    if (aliases.any(::matchesWords)) return 5
+    return UNRELATED_SEARCH_RANK
+}
+
+/** Results without title/alias support stay accessible separately, not mixed with the main list. */
+fun secondaryUnrelatedSearchResults(query: String, items: List<CatalogItem>): List<CatalogItem> {
+    val key = searchTitleKey(query)
+    if (key.isBlank()) return emptyList()
+    return items.filter { searchRelevance(key, it) == UNRELATED_SEARCH_RANK }
+}
+
+/** Stable relevance order. Normalize each row once, not once per sort comparison. */
+fun prioritizeCatalogSearchResults(query: String?, items: List<CatalogItem>): List<CatalogItem> {
+    val key = searchTitleKey(query.orEmpty())
+    if (key.isEmpty()) return items
+    return items.map { searchRelevance(key, it) to it }.sortedBy { it.first }.map { it.second }
+}
+
+private val NUMBERED_SUFFIX = Regex("\\s*\\(\\s*([0-9]{1,3})\\s*\\)\\s*$")
+
+/**
+ * Bangumi exposes individual books beside works. Group repeated numbered candidates only
+ * when a non-numbered exact work result is also visible; no inferred identity is persisted.
+ * Explicit numbered queries, other providers and isolated ambiguous candidates remain visible.
+ */
+fun secondaryNumberedSearchResults(query: String, items: List<CatalogItem>): List<CatalogItem> {
+    val key = searchTitleKey(query)
+    if (key.isBlank() || key.any(Char::isDigit)) return emptyList()
+    val hasExactWork = items.any { item ->
+        item.format == CatalogItemFormat.MANGA &&
+            item.searchNames().any { name -> searchTitleKey(name) == key } &&
+            item.searchNames().none { NUMBERED_SUFFIX.containsMatchIn(it) }
+    }
+    if (!hasExactWork) return emptyList()
+
+    val families = items.asSequence()
+        .filter { it.provider == "bangumi" && it.format == CatalogItemFormat.MANGA }
+        .mapNotNull { item ->
+            val matches = item.searchNames().mapNotNull { name ->
+                val normalized = Normalizer.normalize(name, Normalizer.Form.NFKC)
+                val suffix = NUMBERED_SUFFIX.find(normalized) ?: return@mapNotNull null
+                val stem = searchTitleKey(normalized.substring(0, suffix.range.first))
+                if (stem != key && !stem.startsWith("$key ")) return@mapNotNull null
+                stem to suffix.groupValues[1].toInt()
+            }
+            matches.firstOrNull()?.let { Triple(item, it.first, it.second) }
+        }
+        .groupBy { it.second }
+
+    return families.values.flatMap { family ->
+        if (family.map { it.third }.distinct().size < 2) {
+            emptyList()
+        } else {
+            family.map { it.first }
+        }
+    }
+}
+
+/**
+ * Search presentation only. A corroborated duplicate never contributes inferred external IDs
+ * to the representative. Unknown or conflicting evidence leaves the candidates separate.
+ */
+fun collapseCorroboratedSearchDuplicates(items: List<CatalogItem>): List<CatalogItem> =
+    collapseCorroboratedSearchDuplicatesWithGroups(items).items
+
+fun collapseCorroboratedSearchDuplicatesWithGroups(items: List<CatalogItem>): CatalogPresentationProjection {
+    val suppressed = mutableSetOf<Int>()
+    val groups = mutableListOf<CatalogPresentationGroup>()
+    searchDuplicateCandidateGroups(items).forEach { indices ->
+        val candidates = indices.map(items::get)
+        corroboratedSearchDuplicateClusters(candidates).forEach { cluster ->
+            val representativeIndex = indices[cluster.first()]
+            val suppressedIndices = cluster.drop(1).map(indices::get)
+            suppressed.addAll(suppressedIndices)
+            groups += CatalogPresentationGroup(
+                representative = items[representativeIndex],
+                suppressed = suppressedIndices.map(items::get),
+            )
+        }
+    }
+    return CatalogPresentationProjection(
+        items = items.filterIndexed { index, _ -> index !in suppressed },
+        groups = groups,
+    )
+}
+
+/**
+ * Keep the original all-compatible, directly anchored rule. A date-conflicting outsider may not
+ * veto an independently corroborated subgroup, but an unresolved (merely sparse) outsider
+ * or a competing corroborated association still makes that subgroup ambiguous.
+ */
+private fun corroboratedSearchDuplicateClusters(candidates: List<CatalogItem>): List<List<Int>> {
+    fun compatible(indices: List<Int>): Boolean = indices.all { left ->
+        indices.all { right -> left == right || !contradictsSearchDuplicate(candidates[left], candidates[right]) }
+    }
+    fun anchored(indices: List<Int>): Boolean = indices.any { anchor ->
+        indices.all { peer -> anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer]) }
+    }
+    val all = candidates.indices.toList()
+    if (all.size < 2) return emptyList()
+    if (compatible(all)) return if (anchored(all)) listOf(all) else emptyList()
+
+    val possible = all.map { anchor ->
+        all.filter { peer -> anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer]) }
+    }.distinct().filter { cluster ->
+        cluster.size > 1 && compatible(cluster) && all.filterNot(cluster::contains).all { outsider ->
+            cluster.any { member -> conflictsSearchPublicationDate(candidates[member], candidates[outsider]) } &&
+                cluster.none { member -> corroboratesSearchDuplicate(candidates[member], candidates[outsider]) }
+        }
+    }
+    // Multiple overlapping clusters are not a deterministic identity decision.
+    return possible.filter { cluster ->
+        possible.none { other -> other != cluster && other.any(cluster::contains) }
+    }
+}
+
+private fun CatalogItem.searchYear(): Int? =
+    startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
+
+private fun sharesSearchName(left: CatalogItem, right: CatalogItem): Boolean =
+    left.searchNameKeys().intersect(right.searchNameKeys()).isNotEmpty()
+
+private val SEARCH_TITLE_STOP_WORDS = setOf(
+    "a", "an", "and", "as", "at", "by", "da", "das", "de", "del", "der", "des", "di", "do", "dos",
+    "du", "el", "en", "for", "from", "in", "la", "las", "le", "les", "los", "my", "no", "of", "on",
+    "or", "our", "the", "to", "un", "una", "une", "wa", "with", "your",
+)
+
+private val DISTINCTIVE_SEARCH_SUFFIX_MARKERS = setOf(
+    "0", "1", "2", "3", "4", "5", "another", "arc", "before", "black", "blue", "chapter", "code",
+    "diary", "episode", "film", "gaiden", "gold", "ii", "iii", "iv", "movie", "novel", "part",
+    "re", "red", "season", "side", "smash", "special", "spin", "spinoff", "story", "super",
+    "v", "vigilantes", "volume", "white", "after", "z", "gt", "kai", "shippuden", "brotherhood",
+    "next", "generation", "zero", "final", "reboot", "remake",
+)
+
+private fun searchSimilarityTokens(name: String): Set<String> =
+    name.split(' ').filter { it.length >= 3 && it !in SEARCH_TITLE_STOP_WORDS }.toSet()
+
+private fun hasDistinctiveSearchSuffix(shorter: List<String>, longer: List<String>): Boolean {
+    if (longer.size <= shorter.size || longer.take(shorter.size) != shorter) return false
+    return longer.drop(shorter.size).any { token ->
+        token in DISTINCTIVE_SEARCH_SUFFIX_MARKERS ||
+            (token.length == 4 && token.take(2) in setOf("19", "20") && token.all(Char::isDigit))
+    }
+}
+
+private fun searchTitleEditDistance(left: String, right: String): Int {
+    if (left == right) return 0
+    if (left.isEmpty()) return right.length
+    if (right.isEmpty()) return left.length
+    var previous = IntArray(right.length + 1) { it }
+    for (leftIndex in 1..left.length) {
+        val current = IntArray(right.length + 1)
+        current[0] = leftIndex
+        for (rightIndex in 1..right.length) {
+            val substitutionCost = if (left[leftIndex - 1] == right[rightIndex - 1]) 0 else 1
+            current[rightIndex] = minOf(
+                current[rightIndex - 1] + 1,
+                previous[rightIndex] + 1,
+                previous[rightIndex - 1] + substitutionCost,
+            )
+        }
+        previous = current
+    }
+    return previous[right.length]
+}
+
+/**
+ * Accept spelling/wording variations only when they are genuinely close. A title extended by a
+ * sequel, side-story, episode, volume or adaptation marker is deliberately not treated as an alias.
+ */
+private fun areSimilarSearchNames(left: String, right: String): Boolean {
+    if (left == right) return true
+    val leftTokens = left.split(' ').filter(String::isNotBlank)
+    val rightTokens = right.split(' ').filter(String::isNotBlank)
+    if (hasDistinctiveSearchSuffix(leftTokens, rightTokens) || hasDistinctiveSearchSuffix(rightTokens, leftTokens)) {
+        return false
+    }
+    val leftCompact = compactSearchTitleKey(left)
+    val rightCompact = compactSearchTitleKey(right)
+    val longestLength = maxOf(leftCompact.length, rightCompact.length)
+    if (longestLength == 0) return false
+    val similarity = 1.0 - searchTitleEditDistance(leftCompact, rightCompact).toDouble() / longestLength
+    if (similarity >= 0.85) return true
+    val leftSignificant = searchSimilarityTokens(left)
+    val rightSignificant = searchSimilarityTokens(right)
+    val shared = leftSignificant.intersect(rightSignificant)
+    val shorterTokenCount = minOf(leftSignificant.size, rightSignificant.size)
+    val tokenCoverage = if (shorterTokenCount == 0) 0.0 else shared.size.toDouble() / shorterTokenCount
+    return shared.size >= 2 && tokenCoverage >= 0.65 && similarity >= 0.60
+}
+
+/**
+ * Exact aliases and close title variants form a candidate graph, not an identity decision.
+ * Token buckets avoid comparing every catalog row with every other row; final suppression still
+ * requires compatible work evidence and a pairwise-compatible cluster.
+ */
+internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List<Int>> {
+    val parents = IntArray(items.size) { it }
+    fun root(index: Int): Int {
+        var current = index
+        while (parents[current] != current) {
+            parents[current] = parents[parents[current]]
+            current = parents[current]
+        }
+        return current
+    }
+    fun join(left: Int, right: Int) {
+        val a = root(left)
+        val b = root(right)
+        if (a != b) parents[maxOf(a, b)] = minOf(a, b)
+    }
+
+    val years = items.map { it.searchYear() }
+    val names = items.map { it.searchNameKeys() }
+    val exactBuckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
+    val tokenBuckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
+    items.forEachIndexed { index, item ->
+        if (item.format == CatalogItemFormat.UNKNOWN) return@forEachIndexed
+        val candidatePeers = mutableSetOf<Int>()
+        names[index].forEach { name ->
+            exactBuckets[item.format to name]?.let(candidatePeers::addAll)
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets[item.format to token]?.let(candidatePeers::addAll)
+            }
+        }
+        candidatePeers.forEach { peer ->
+            val year = years[index]
+            val peerYear = years[peer]
+            val yearCompatible = year == null || peerYear == null || year == peerYear
+            val similarName = names[index].any { leftName ->
+                names[peer].any { rightName -> areSimilarSearchNames(leftName, rightName) }
+            }
+            if (yearCompatible && similarName) join(index, peer)
+        }
+        names[index].forEach { name ->
+            exactBuckets.getOrPut(item.format to name) { mutableListOf() } += index
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets.getOrPut(item.format to token) { mutableListOf() } += index
+            }
+        }
+    }
+    return items.indices.groupBy(::root).values.filter { indices ->
+        indices.map { items[it].provider }.distinct().size > 1
+    }
+}
+
+private fun searchCreatorKey(value: String): String =
+    searchTitleKey(value).split(' ').filter(String::isNotBlank).sorted().joinToString(" ")
+
+private fun CatalogItem.searchCreators(): Set<String> =
+    (authors + artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
+
+private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+    if (left.hasIdentityConflict || right.hasIdentityConflict) return true
+    if (left.provider == right.provider || left.format != right.format) return true
+    if (conflictsSearchPublicationDate(left, right)) return true
+    val leftIds = left.externalIds + (left.provider to left.providerId)
+    val rightIds = right.externalIds + (right.provider to right.providerId)
+    if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
+
+    val leftCreators = left.searchCreators()
+    val rightCreators = right.searchCreators()
+    if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() &&
+        leftCreators.intersect(rightCreators).isEmpty()
+    ) {
+        return true
+    }
+    return false
+}
+
+private fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftYear = left.searchYear()
+    val rightYear = right.searchYear()
+    if (leftYear != null && rightYear != null && leftYear != rightYear) return true
+    val leftDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
+    val rightDate = right.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
+    return leftDate != null && rightDate != null && leftDate != rightDate
+}
+
+private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+    if (contradictsSearchDuplicate(left, right) || !sharesSearchName(left, right)) return false
+    val sharedCreator = left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
+    val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
+    val fullDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
+    val sameDate = fullDate != null && fullDate == right.startDate
+    val sameChapters = left.chapterCount?.let { it > 0 && it == right.chapterCount } == true
+    val sameVolumes = left.volumeCount?.let { it > 0 && it == right.volumeCount } == true
+    val sameYear = left.searchYear()?.let { it == right.searchYear() } == true
+    return (sharedCreator && (sameYear || sameCover || sameChapters || sameVolumes)) ||
+        (sameCover && sameYear) || (sameDate && (sameChapters || sameVolumes)) ||
+        (sameChapters && sameVolumes && sameYear)
+}
+
+private val FULL_SEARCH_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+/**
+ * Revalidate native details against the latest group, including late verified mappings.
+ * A contradictory detail blocks presentation-only suppression for the entire group.
+ * Detail crosswalks never become canonical identity through this path.
+ */
+internal fun applySearchDuplicateEvidence(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+    collapse: Boolean,
+    creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
+): List<CatalogItem> = applySearchDuplicateEvidenceWithGroups(
+    items = items,
+    details = details,
+    collapse = collapse,
+    creatorAliases = creatorAliases,
+).items
+
+internal fun applySearchDuplicateEvidenceWithGroups(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+    collapse: Boolean,
+    creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
+): CatalogPresentationProjection {
+    val projected = items.toMutableList()
+    val suppressed = mutableSetOf<Int>()
+    val groups = mutableListOf<CatalogPresentationGroup>()
+    searchDuplicateCandidateGroups(items).forEach { indices ->
+        val candidates = indices.map { items[it] }
+        val responses = candidates.map { details[it.provider to it.providerId] }
+        val invalid = candidates.indices.any { index ->
+            val item = candidates[index]
+            val response = responses[index] ?: return@any false
+            val peers = candidates.filterIndexed { other, _ -> other != index } +
+                responses.filterIndexed { other, _ -> other != index }.filterNotNull()
+            !acceptsNativeSearchEvidence(item, response, peers)
+        }
+        if (invalid) return@forEach
+        val attested = candidates.mapIndexed { index, item ->
+            val response = responses[index] ?: return@mapIndexed item
+            item.copy(
+                authors = item.authors.ifEmpty { response.authors },
+                artists = item.artists.ifEmpty { response.artists },
+                startDate = item.startDate?.takeIf { it.length > 4 } ?: response.startDate ?: item.startDate,
+                chapterCount = item.chapterCount ?: response.chapterCount?.takeIf { it > 0 },
+                volumeCount = item.volumeCount ?: response.volumeCount?.takeIf { it > 0 },
+            )
+        }
+        indices.forEachIndexed { offset, index -> projected[index] = attested[offset] }
+        if (collapse) {
+            val matching = searchCandidatesWithVerifiedCreatorAliases(attested, creatorAliases)
+            corroboratedSearchDuplicateClusters(matching).forEach { cluster ->
+                val suppressedIndices = cluster.drop(1).map(indices::get)
+                suppressed.addAll(suppressedIndices)
+                groups += CatalogPresentationGroup(
+                    representative = attested[cluster.first()],
+                    suppressed = cluster.drop(1).map(attested::get),
+                )
+            }
+        }
+    }
+    return CatalogPresentationProjection(
+        items = projected.filterIndexed { index, _ -> index !in suppressed },
+        groups = groups,
+    )
+}
+
+/**
+ * Exact, work-linked aliases are used only for comparison. A shared published alias may
+ * bridge different scripts or romanization of a credited person; never add these aliases
+ * to displayed author lists or external work identities.
+ */
+private fun searchCandidatesWithVerifiedCreatorAliases(
+    candidates: List<CatalogItem>,
+    aliases: Map<Pair<String, String>, List<Set<String>>>,
+): List<CatalogItem> {
+    val ownGroups = candidates.map { item ->
+        val credited = item.searchCreators()
+        aliases[item.provider to item.providerId].orEmpty().filter { group ->
+            group.size in 1..33 && group.any { searchCreatorKey(it) in credited }
+        }
+    }
+    val allGroups = ownGroups.flatten()
+    return candidates.mapIndexed { index, item ->
+        val own = ownGroups[index].flatten()
+        val known = (item.authors + item.artists + own).map(::searchCreatorKey).toSet()
+        val bridge = allGroups.filter { group -> group.any { searchCreatorKey(it) in known } }.flatten()
+        item.copy(authors = (item.authors + own + bridge).distinct())
+    }
+}
+
+private fun acceptsNativeSearchEvidence(
+    item: CatalogItem,
+    response: CatalogItem,
+    peers: List<CatalogItem>,
+): Boolean {
+    if (item.provider != response.provider || item.providerId != response.providerId) return false
+    if (response.format != CatalogItemFormat.UNKNOWN && response.format != item.format) return false
+    if (!sharesSearchName(item, response)) return false
+    val originalDate = item.startDate
+    val responseDate = response.startDate
+    if (originalDate != null && responseDate != null &&
+        !originalDate.startsWith(responseDate) && !responseDate.startsWith(originalDate)
+    ) {
+        return false
+    }
+
+    val responseIds = response.externalIds + (response.provider to response.providerId)
+    if (response.externalIds[response.provider]?.let { it != response.providerId } == true) return false
+    if ((listOf(item) + peers).any { peer ->
+            val ids = peer.externalIds + (peer.provider to peer.providerId)
+            responseIds.any { (provider, id) -> ids[provider]?.let { it != id } == true }
+        }
+    ) {
+        return false
+    }
+
+    val originalCreators = (item.authors + item.artists).map(::searchCreatorKey).filter(String::isNotBlank)
+    val responseCreators = (response.authors + response.artists).map(::searchCreatorKey).filter(String::isNotBlank)
+    return originalCreators.isEmpty() || responseCreators.isEmpty() ||
+        originalCreators.intersect(responseCreators.toSet()).isNotEmpty()
+}
+
+/**
+ * Token-indexed candidate discovery for title-first presentation grouping.
+ * It deliberately does not require a provider crosswalk or native-detail corroboration.
+ */
+private fun titleSimilarityCandidateGroups(
+    items: List<CatalogItem>,
+    names: List<Set<String>>,
+    years: List<Int?>,
+): List<List<Int>> {
+    if (items.size < 2) return emptyList()
+
+    val parents = IntArray(items.size) { it }
+    fun root(index: Int): Int {
+        if (parents[index] != index) parents[index] = root(parents[index])
+        return parents[index]
+    }
+    fun join(left: Int, right: Int) {
+        val leftRoot = root(left)
+        val rightRoot = root(right)
+        if (leftRoot != rightRoot) parents[rightRoot] = leftRoot
+    }
+
+    val exactBuckets = mutableMapOf<String, MutableList<Int>>()
+    val tokenBuckets = mutableMapOf<String, MutableList<Int>>()
+    val compactBuckets = mutableMapOf<String, MutableList<Int>>()
+    items.forEachIndexed { index, item ->
+        val candidatePeers = mutableSetOf<Int>()
+        names[index].forEach { name ->
+            exactBuckets[name]?.let(candidatePeers::addAll)
+            compactBuckets[compactSearchTitleKey(name)]?.let(candidatePeers::addAll)
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets[token]?.let(candidatePeers::addAll)
+            }
+        }
+        candidatePeers.forEach { peer ->
+            val other = items[peer]
+            val leftYear = years[index]
+            val rightYear = years[peer]
+            val yearCompatible = leftYear == null || rightYear == null || leftYear == rightYear
+            val formatCompatible = item.format == CatalogItemFormat.UNKNOWN ||
+                other.format == CatalogItemFormat.UNKNOWN ||
+                item.format == other.format
+            val similarName = names[index].any { leftName ->
+                names[peer].any { rightName -> areSimilarSearchNames(leftName, rightName) }
+            }
+            if (yearCompatible && formatCompatible && similarName) join(index, peer)
+        }
+
+        names[index].forEach { name ->
+            exactBuckets.getOrPut(name) { mutableListOf() } += index
+            compactBuckets.getOrPut(compactSearchTitleKey(name)) { mutableListOf() } += index
+            searchSimilarityTokens(name).forEach { token ->
+                tokenBuckets.getOrPut(token) { mutableListOf() } += index
+            }
+        }
+    }
+
+    return items.indices.groupBy(::root).values.filter { it.size > 1 }
+}
+
+data class CatalogPresentationGroup(
+    val representative: CatalogItem,
+    val suppressed: List<CatalogItem>,
+    /** Suppressed native rows whose rating evidence was merged through an exact verified crosswalk. */
+    val suppressedEvidenceRetained: Set<Pair<String, String>> = emptySet(),
+)
+
+data class CatalogPresentationProjection(
+    val items: List<CatalogItem>,
+    val groups: List<CatalogPresentationGroup>,
+)
+
+/**
+ * Title-first visual grouping for Search and catalog surfaces.
+ *
+ * Provider IDs, crosswalks, identity-conflict flags, ratings and metadata are never merged or
+ * rewritten. A close title can still be displayed once when provider identity evidence differs;
+ * canonical identity remains governed by the verified reconciliation path. Known format/year
+ * conflicts, incompatible creator credits and distinctive sequel/side-story suffixes stay separate.
+ */
+fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> =
+    collapseFastCatalogPresentationWithGroups(items).items
+
+/**
+ * Same presentation projection as [collapseFastCatalogPresentation], with the exact representative
+ * and suppressed native rows exposed for diagnostics. The visible item list and selection policy
+ * are intentionally identical to the legacy function.
+ */
+fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): CatalogPresentationProjection {
+    if (items.size < 2) return CatalogPresentationProjection(items, emptyList())
+    val suppressed = mutableSetOf<Int>()
+    val groups = mutableListOf<CatalogPresentationGroup>()
+    val names = items.map { it.searchNameKeys() }
+    val years = items.map { it.searchYear() }
+    val creators = items.map { it.searchCreators() }
+
+    fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
+        val left = items[leftIndex]
+        val right = items[rightIndex]
+        if (
+            left.format != CatalogItemFormat.UNKNOWN &&
+            right.format != CatalogItemFormat.UNKNOWN &&
+            left.format != right.format
+        ) {
+            return false
+        }
+        val leftYear = years[leftIndex]
+        val rightYear = years[rightIndex]
+        if (leftYear != null && rightYear != null && leftYear != rightYear) return false
+
+        val leftCreators = creators[leftIndex]
+        val rightCreators = creators[rightIndex]
+        if (
+            leftCreators.isNotEmpty() &&
+            rightCreators.isNotEmpty() &&
+            leftCreators.intersect(rightCreators).isEmpty() &&
+            leftCreators.all { it.all { char -> char.code < 128 } } &&
+            rightCreators.all { it.all { char -> char.code < 128 } }
+        ) {
+            return false
+        }
+
+        return names[leftIndex].any { leftName ->
+            names[rightIndex].any { rightName -> areSimilarSearchNames(leftName, rightName) }
+        }
+    }
+
+    titleSimilarityCandidateGroups(items, names, years).forEach { candidates ->
+        val remaining = candidates.toMutableList()
+        while (remaining.isNotEmpty()) {
+            val anchor = remaining.removeAt(0)
+            val group = mutableListOf(anchor)
+            val peers = remaining.filter { compatible(anchor, it) }
+            peers.forEach { peer ->
+                if (group.all { compatible(it, peer) }) group += peer
+            }
+            if (group.size > 1) {
+                // Keep the richest native row as the visible representative; this is display-only
+                // and never unions IDs, scores, or canonical identity across suppressed peers.
+                val representative = group.maxByOrNull { items[it].externalIds.size } ?: anchor
+                val suppressedIndices = group.filter { it != representative }
+                suppressed += suppressedIndices
+                groups += CatalogPresentationGroup(
+                    representative = items[representative],
+                    suppressed = suppressedIndices.map(items::get),
+                )
+                remaining.removeAll(group.toSet())
+            }
+        }
+    }
+
+    return CatalogPresentationProjection(
+        items = items.filterIndexed { index, _ -> index !in suppressed },
+        groups = groups,
+    )
+}
+
+/**
+ * Recover only native scores from directly corroborated hidden rows for presentation.
+ * Never infer identity mappings, copy another provider's borrowed score, or trust a title-only group.
+ * A second compatible candidate from the same provider makes the association ambiguous.
+ * The caller must recompute the aggregate using the active rating providers.
+ */
+fun retainCorroboratedPresentationScores(
+    projection: CatalogPresentationProjection,
+    inputItems: List<CatalogItem>,
+): List<CatalogItem> {
+    if (projection.groups.isEmpty()) return projection.items
+    val groupsByRepresentative = projection.groups.groupBy {
+        it.representative.provider to it.representative.providerId
+    }
+    val candidatesByProvider = inputItems.groupBy(CatalogItem::provider)
+    return projection.items.map { representative ->
+        val groups = groupsByRepresentative[representative.provider to representative.providerId]
+            ?: return@map representative
+        if (representative.hasIdentityConflict) return@map representative
+        val existing = representative.scores.ifEmpty { listOfNotNull(representative.score) }
+        val recovered = groups.flatMap(CatalogPresentationGroup::suppressed)
+            .groupBy(CatalogItem::provider)
+            .mapNotNull { (provider, hidden) ->
+                if (existing.any { it.provider == provider }) return@mapNotNull null
+                val candidate = hidden.distinctBy(CatalogItem::providerId).singleOrNull()
+                    ?: return@mapNotNull null
+                if (!corroboratesSearchDuplicate(representative, candidate)) return@mapNotNull null
+                val ambiguous = candidatesByProvider[provider].orEmpty().any { other ->
+                    other.providerId != candidate.providerId &&
+                        sharesSearchName(representative, other) &&
+                        !contradictsSearchDuplicate(representative, other)
+                }
+                if (ambiguous) return@mapNotNull null
+                val nativeScore = candidate.scores.ifEmpty { listOfNotNull(candidate.score) }
+                    .singleOrNull {
+                        it.provider == provider && it.identityEvidence == RatingIdentityEvidence.VERIFIED
+                    }
+                    ?: return@mapNotNull null
+                nativeScore.copy(identityEvidence = RatingIdentityEvidence.CORROBORATED_RATING_ONLY)
+            }
+        if (recovered.isEmpty()) {
+            representative
+        } else {
+            val scores = existing + recovered
+            representative.copy(score = scores.firstOrNull(), scores = scores, tsuzukiRating = null)
+        }
+    }
+}

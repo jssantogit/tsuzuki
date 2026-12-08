@@ -4,10 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -18,6 +21,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,8 +35,13 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
-import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.WarningBanner
+import eu.kanade.presentation.more.settings.components.SettingsCanvas
+import eu.kanade.presentation.more.settings.components.SettingsGroup
+import eu.kanade.presentation.more.settings.components.SettingsPageHeader
+import eu.kanade.presentation.more.settings.widget.PreferenceOptionRow
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
@@ -44,11 +53,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.LabeledCheckbox
-import tachiyomi.presentation.core.components.LazyColumnWithAction
-import tachiyomi.presentation.core.components.SectionCard
-import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 class RestoreBackupScreen(
@@ -62,56 +66,61 @@ class RestoreBackupScreen(
             assistedMetroViewModel<RestoreBackupViewModel, RestoreBackupViewModel.Factory> { create(uri = uri) }
         val state by viewModel.state.collectAsState()
 
-        Scaffold(
-            topBar = {
-                AppBar(
-                    title = stringResource(MR.strings.pref_restore_backup),
-                    navigateUp = navigator::pop,
-                    scrollBehavior = it,
-                )
-            },
-        ) { contentPadding ->
-            LazyColumnWithAction(
-                contentPadding = contentPadding,
-                actionLabel = stringResource(MR.strings.action_restore),
-                actionEnabled = state.canRestore && state.options.canRestore(),
-                onClickAction = {
-                    viewModel.startRestore()
-                    navigator.pop()
-                },
-            ) {
-                if (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) {
-                    item {
-                        WarningBanner(MR.strings.restore_miui_warning)
+        val colors = defaultSkinColors()
+        SettingsCanvas {
+            Column(Modifier.fillMaxSize()) {
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    item(key = "restore_header") {
+                        SettingsPageHeader(
+                            title = stringResource(MR.strings.pref_restore_backup),
+                            navigateUp = navigator::pop,
+                        )
                     }
-                }
-
-                if (state.canRestore && state.canonicalOnly) {
-                    item {
-                        SectionCard {
-                            Text(stringResource(MR.strings.tsuzuki_backup_canonical_restore_note))
+                    if (DeviceUtil.isMiui && DeviceUtil.isMiuiOptimizationDisabled()) {
+                        item(key = "miui_warning") {
+                            WarningBanner(MR.strings.restore_miui_warning)
                         }
                     }
-                }
-                if (state.canRestore && !state.canonicalOnly) {
-                    item {
-                        SectionCard {
-                            RestoreOptions.options.forEach { option ->
-                                LabeledCheckbox(
-                                    label = stringResource(option.label),
-                                    checked = option.getter(state.options),
-                                    onCheckedChange = {
-                                        viewModel.toggle(option.setter, it)
-                                    },
+                    if (state.canRestore && state.canonicalOnly) {
+                        item(key = "canonical_restore_note") {
+                            SettingsGroup {
+                                Text(
+                                    text = stringResource(MR.strings.tsuzuki_backup_canonical_restore_note),
+                                    modifier = Modifier.padding(16.dp),
+                                    color = colors.foreground,
                                 )
                             }
                         }
                     }
+                    if (state.canRestore && !state.canonicalOnly) {
+                        item(key = "restore_options") {
+                            SettingsGroup {
+                                RestoreOptions.options.forEachIndexed { index, option ->
+                                    PreferenceOptionRow(
+                                        label = stringResource(option.label),
+                                        selected = option.getter(state.options),
+                                        toggleable = true,
+                                        showDivider = index < RestoreOptions.options.lastIndex,
+                                        onSelectionChange = { viewModel.toggle(option.setter, it) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (state.error != null) {
+                        errorMessageItem(state.error)
+                    }
                 }
-
-                if (state.error != null) {
-                    errorMessageItem(state.error)
-                }
+                HorizontalDivider(color = colors.outline)
+                DefaultSkinPrimaryButton(
+                    text = stringResource(MR.strings.action_restore),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    enabled = state.canRestore && state.options.canRestore(),
+                    onClick = {
+                        viewModel.startRestore()
+                        navigator.pop()
+                    },
+                )
             }
         }
     }
@@ -120,10 +129,10 @@ class RestoreBackupScreen(
         error: Any?,
     ) {
         item {
-            SectionCard {
+            SettingsGroup {
                 Column(
-                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val msg = buildAnnotatedString {
                         when (error) {

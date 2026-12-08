@@ -1,0 +1,3 @@
+import kotlin.Boolean;
+
+ALTER TABLE tsuzuki_folders ADD COLUMN hide_title INTEGER AS Boolean NOT NULL DEFAULT 0;

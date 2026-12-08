@@ -213,7 +213,7 @@ class SettingsTsuzukiProviderDetailDefaultSkinScreen(
                                     descriptor.capabilities
                                         .sortedWith(compareBy({ it.id }, { it.version }))
                                         .forEach { capability ->
-                                            DefaultSkinTag(text = "${capability.id} · v${capability.version}")
+                                            DefaultSkinTag(text = providerCapabilityDisplayName(capability.id))
                                         }
                                 }
                             }

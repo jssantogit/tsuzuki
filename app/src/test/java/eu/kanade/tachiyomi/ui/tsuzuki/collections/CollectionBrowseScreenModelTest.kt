@@ -28,6 +28,7 @@ import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionListReque
 import tachiyomi.domain.tsuzuki.collections.execution.ExecuteCollectionListResult
 import tachiyomi.domain.tsuzuki.collections.execution.LogicalCatalogPage
 import tachiyomi.domain.tsuzuki.collections.execution.ResidualPageCursor
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
@@ -36,6 +37,7 @@ import tachiyomi.domain.tsuzuki.home.model.HomeCollectionBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderBrowse
 import tachiyomi.domain.tsuzuki.home.model.HomeFolderTile
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
+import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 
@@ -91,6 +93,8 @@ class CollectionBrowseScreenModelTest {
                     title = "Romance",
                     childFolders = emptyList(),
                     lists = listOf(disabled, first, second),
+                    displayMode = CollectionDisplayMode.TABS,
+                    showAllTab = false,
                 ),
             )
 
@@ -109,6 +113,7 @@ class CollectionBrowseScreenModelTest {
             getConfiguredHomeSections = interactor,
             executeCollectionList = executor,
             materializeCanonicalTitleFromCatalog = mockk(relaxed = true),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
@@ -133,6 +138,8 @@ class CollectionBrowseScreenModelTest {
                     title = "Romance",
                     childFolders = emptyList(),
                     lists = listOf(first, second),
+                    displayMode = CollectionDisplayMode.TABS,
+                    showAllTab = false,
                 ),
             )
 
@@ -154,6 +161,7 @@ class CollectionBrowseScreenModelTest {
             getConfiguredHomeSections = interactor,
             executeCollectionList = executor,
             materializeCanonicalTitleFromCatalog = mockk(relaxed = true),
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
@@ -188,11 +196,47 @@ class CollectionBrowseScreenModelTest {
             getConfiguredHomeSections = interactor,
             executeCollectionList = mockk(relaxed = true),
             materializeCanonicalTitleFromCatalog = materializer,
+            addCatalogItemToLibrary = mockk(relaxed = true),
         )
         model.openCatalogItem(catalogItem)
         advanceUntilIdle()
 
         model.events.first() shouldBe FolderCatalogEvent.OpenCanonicalTitle("canonical-1")
+    }
+
+    @Test
+    fun `folder work saves through canonical library without navigation`() = runTest(dispatcher) {
+        val save = mockk<AddCatalogItemToLibrary>()
+        val work = item("save-work")
+        coEvery { save.execute(work) } returns mockk()
+        val materializer = mockk<MaterializeCanonicalTitleFromCatalog>()
+        val model = FolderCatalogScreenModel(
+            getConfiguredHomeSections = mockk(relaxed = true),
+            executeCollectionList = mockk(relaxed = true),
+            materializeCanonicalTitleFromCatalog = materializer,
+            addCatalogItemToLibrary = save,
+        )
+        model.saveCatalogItem(work)
+        advanceUntilIdle()
+        model.events.first() shouldBe FolderCatalogEvent.LibraryFeedback(true)
+        coVerify(exactly = 1) { save.execute(work) }
+        coVerify(exactly = 0) { materializer.execute(any()) }
+    }
+
+    @Test
+    fun `folder save failure reports feedback without opening details`() = runTest(dispatcher) {
+        val save = mockk<AddCatalogItemToLibrary>()
+        val work = item("save-failed")
+        coEvery { save.execute(work) } throws IllegalStateException("Unavailable")
+        val model = FolderCatalogScreenModel(
+            getConfiguredHomeSections = mockk(relaxed = true),
+            executeCollectionList = mockk(relaxed = true),
+            materializeCanonicalTitleFromCatalog = mockk(relaxed = true),
+            addCatalogItemToLibrary = save,
+        )
+        model.saveCatalogItem(work)
+        advanceUntilIdle()
+        model.events.first() shouldBe FolderCatalogEvent.LibraryFeedback(false)
     }
 
     @Test
@@ -259,6 +303,99 @@ class CollectionBrowseScreenModelTest {
     }
 
     @Test
+    fun `rows mode uses visible previews and permits direct list execution`() = runTest(dispatcher) {
+        val (model, executor) = folderModel(
+            listOf(list("first", true, 0)),
+            CollectionDisplayMode.ROWS,
+        )
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        val ready = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+        ready.content shouldBe FolderCatalogContent.Idle
+        ready.showListSelector shouldBe false
+        coVerify(exactly = 0) { executor.execute(any()) }
+        model.bind("collection-1", "folder-1", preferredListId = "first")
+        advanceUntilIdle()
+        model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>().selectedListId shouldBe "first"
+        coVerify(exactly = 1) { executor.execute(any()) }
+    }
+
+    @Test
+    fun `all tab interleaves sources with separate cursors and no title-only deduplication`() = runTest(dispatcher) {
+        val first = list("first", true, 0)
+        val second = list("second", true, 1)
+        val (model, executor) = folderModel(listOf(first, second), showAllTab = true)
+        val cursor = ResidualPageCursor(rawOffset = 20)
+        coEvery { executor.execute(any()) } coAnswers {
+            val request = firstArg<ExecuteCollectionListRequest>()
+            when (request.listId) {
+                "first" -> if (request.cursor == cursor) {
+                    ExecuteCollectionListResult.Page(first, LogicalCatalogPage(listOf(item("three")), null))
+                } else {
+                    ExecuteCollectionListResult.Page(first, LogicalCatalogPage(listOf(item("one")), cursor))
+                }
+
+                else -> ExecuteCollectionListResult.Page(second, LogicalCatalogPage(listOf(item("two")), null))
+            }
+        }
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        val firstPage = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+        firstPage.selectedAll shouldBe true
+        firstPage.content.shouldBeInstanceOf<FolderCatalogContent.Content>().items.map(CatalogItem::providerId) shouldBe
+            listOf("one", "two")
+        model.loadMore()
+        advanceUntilIdle()
+        val lastPage = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        lastPage.items.map(CatalogItem::providerId) shouldBe listOf("one", "two", "three")
+        lastPage.hasMore shouldBe false
+        coVerify(exactly = 1) { executor.execute(match { it.listId == "second" }) }
+        coVerify(exactly = 1) { executor.execute(match { it.listId == "first" && it.cursor == cursor }) }
+    }
+
+    @Test
+    fun `all tab retries only failing source and keeps successful data`() = runTest(dispatcher) {
+        val first = list("first", true, 0)
+        val second = list("second", true, 1)
+        val (model, executor) = folderModel(listOf(first, second), showAllTab = true)
+        var secondAttempts = 0
+        coEvery { executor.execute(any()) } coAnswers {
+            val request = firstArg<ExecuteCollectionListRequest>()
+            if (request.listId == first.id) {
+                ExecuteCollectionListResult.Page(first, LogicalCatalogPage(listOf(item("one")), null))
+            } else if (++secondAttempts == 1) {
+                ExecuteCollectionListResult.ProviderFailure(IllegalStateException("temporary"))
+            } else {
+                ExecuteCollectionListResult.Page(second, LogicalCatalogPage(listOf(item("two")), null))
+            }
+        }
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        val partial = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        partial.items.map(CatalogItem::providerId) shouldBe listOf("one")
+        partial.pageLoadFailed shouldBe true
+        model.retry()
+        advanceUntilIdle()
+        val recovered = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        recovered.items.map(CatalogItem::providerId) shouldBe listOf("one", "two")
+        recovered.pageLoadFailed shouldBe false
+        coVerify(exactly = 1) { executor.execute(match { it.listId == "first" }) }
+        secondAttempts shouldBe 2
+    }
+
+    @Test
+    fun `aggregate merges verified crosswalks and keeps unrelated same titles`() {
+        val one = item("one").copy(externalIds = mapOf("mal" to "42"))
+        val matched = item("42").copy(provider = "mal")
+        val unrelated = item("43").copy(provider = "mal")
+        val merged = mergeFolderCatalogPages(listOf(listOf(one), listOf(matched, unrelated)))
+        merged.map { it.provider to it.providerId } shouldBe listOf("kitsu" to "one", "mal" to "43")
+    }
+
+    @Test
     fun `pagination retains existing items and deduplicates provider identity`() = runTest(dispatcher) {
         val only = list("only", true, 0)
         val (model, executor) = folderModel(listOf(only))
@@ -276,6 +413,50 @@ class CollectionBrowseScreenModelTest {
         model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
             .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
             .items.map(CatalogItem::providerId) shouldBe listOf("one", "two")
+    }
+
+    @Test
+    fun `pagination ignores concurrent triggers and keeps loaded items when append fails`() = runTest(dispatcher) {
+        val only = list("only", true, 0)
+        val (model, executor) = folderModel(listOf(only))
+        val cursor = ResidualPageCursor(rawOffset = 20)
+        val release = CompletableDeferred<Unit>()
+        var appendAttempts = 0
+        coEvery { executor.execute(any()) } coAnswers {
+            val request = firstArg<ExecuteCollectionListRequest>()
+            if (request.cursor == cursor) {
+                appendAttempts++
+                if (appendAttempts == 1) {
+                    release.await()
+                    ExecuteCollectionListResult.ProviderFailure(IllegalStateException("temporary"))
+                } else {
+                    ExecuteCollectionListResult.Page(only, LogicalCatalogPage(listOf(item("two")), null))
+                }
+            } else {
+                ExecuteCollectionListResult.Page(only, LogicalCatalogPage(listOf(item("one")), cursor))
+            }
+        }
+        model.bind("collection-1", "folder-1")
+        advanceUntilIdle()
+        model.loadMore()
+        runCurrent()
+        model.loadMore()
+        appendAttempts shouldBe 1
+        release.complete(Unit)
+        advanceUntilIdle()
+        val failed = model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+        failed.items.map(CatalogItem::providerId) shouldBe listOf("one")
+        failed.nextCursor shouldBe cursor
+        failed.pageLoadFailed shouldBe true
+        model.loadMore()
+        appendAttempts shouldBe 1
+        model.retry()
+        advanceUntilIdle()
+        model.state.value.shouldBeInstanceOf<FolderCatalogScreenState.Ready>()
+            .content.shouldBeInstanceOf<FolderCatalogContent.Content>()
+            .items.map(CatalogItem::providerId) shouldBe listOf("one", "two")
+        appendAttempts shouldBe 2
     }
 
     @Test
@@ -307,10 +488,24 @@ class CollectionBrowseScreenModelTest {
         val first = list("first", true, 0)
         val second = list("second", true, 1).copy(folderId = "folder-2")
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-1", "First", emptyList(), listOf(first)),
+            HomeFolderBrowse(
+                "collection-1",
+                "folder-1",
+                "First",
+                emptyList(),
+                listOf(first),
+                CollectionDisplayMode.TABS,
+            ),
         )
         every { interactor.subscribeFolder("collection-1", "folder-2") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-2", "Second", emptyList(), listOf(second)),
+            HomeFolderBrowse(
+                "collection-1",
+                "folder-2",
+                "Second",
+                emptyList(),
+                listOf(second),
+                CollectionDisplayMode.TABS,
+            ),
         )
         val executor = mockk<ExecuteCollectionList>()
         val cancelled = CompletableDeferred<Unit>()
@@ -323,7 +518,7 @@ class CollectionBrowseScreenModelTest {
         }
         coEvery { executor.execute(match { it.listId == "second" }) } returns
             ExecuteCollectionListResult.Page(second, LogicalCatalogPage(listOf(item("second")), null))
-        val model = FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true))
+        val model = FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true), mockk(relaxed = true))
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
         model.bind("collection-1", "folder-2")
@@ -340,7 +535,7 @@ class CollectionBrowseScreenModelTest {
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(null)
         val materializer = mockk<MaterializeCanonicalTitleFromCatalog>()
         coEvery { materializer.execute(any()) } throws IllegalStateException("Unavailable")
-        val model = FolderCatalogScreenModel(interactor, mockk(relaxed = true), materializer)
+        val model = FolderCatalogScreenModel(interactor, mockk(relaxed = true), materializer, mockk(relaxed = true))
         model.bind("collection-1", "folder-1")
         advanceUntilIdle()
         val events = mutableListOf<FolderCatalogEvent>()
@@ -366,17 +561,29 @@ class CollectionBrowseScreenModelTest {
         ready.showListSelector shouldBe false
     }
 
-    private fun folderModel(lists: List<CollectionList>): Pair<FolderCatalogScreenModel, ExecuteCollectionList> {
+    private fun folderModel(
+        lists: List<CollectionList>,
+        mode: CollectionDisplayMode = CollectionDisplayMode.TABS,
+        showAllTab: Boolean = false,
+    ): Pair<FolderCatalogScreenModel, ExecuteCollectionList> {
         val interactor = mockk<GetConfiguredHomeSections>()
         every { interactor.subscribeFolder("collection-1", "folder-1") } returns MutableStateFlow(
-            HomeFolderBrowse("collection-1", "folder-1", "Folder", emptyList(), lists),
+            HomeFolderBrowse(
+                "collection-1",
+                "folder-1",
+                "Folder",
+                emptyList(),
+                lists,
+                displayMode = mode,
+                showAllTab = showAllTab,
+            ),
         )
         val executor = mockk<ExecuteCollectionList>()
         coEvery { executor.execute(any()) } answers {
             val id = firstArg<ExecuteCollectionListRequest>().listId
             ExecuteCollectionListResult.Page(lists.first { it.id == id }, LogicalCatalogPage(listOf(item(id)), null))
         }
-        return FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true)) to executor
+        return FolderCatalogScreenModel(interactor, executor, mockk(relaxed = true), mockk(relaxed = true)) to executor
     }
 
     private fun item(id: String) = CatalogItem(

@@ -47,11 +47,12 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
             }
             probes = {}
             if name == "search-wide.png":
-                pixel_values[(0, 0)] = (246, 49, 166, 255)
-                pixel_values[(1, 0)] = (25, 221, 242, 255)
+                # Center-crop must discard the colored side bands at both sampled edges.
+                pixel_values[(0, 0)] = (246, 207, 218, 255)
+                pixel_values[(1, 0)] = (246, 207, 218, 255)
                 probes = {
-                    "foreground-left-marker": {"x": 0, "y": 0, "color": "fff631a6"},
-                    "foreground-right-marker": {"x": 1, "y": 0, "color": "ff19ddf2"},
+                    "foreground-left-marker": {"x": 0, "y": 0, "color": "fff6cfda"},
+                    "foreground-right-marker": {"x": 1, "y": 0, "color": "fff6cfda"},
                 }
             elif name == "palette-light.png":
                 pixel_values[(0, 0)] = (247, 247, 248, 255)
@@ -66,6 +67,13 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
                 probes = {
                     "canvas": {"x": 0, "y": 0, "color": "ff0b0c0d"},
                     "surface": {"x": 1, "y": 1, "color": "ff1c1e1f"},
+                }
+            elif name == "palette-amoled.png":
+                pixel_values[(0, 0)] = (0, 0, 0, 255)
+                pixel_values[(1, 1)] = (16, 17, 18, 255)
+                probes = {
+                    "canvas": {"x": 0, "y": 0, "color": "ff000000"},
+                    "surface": {"x": 1, "y": 1, "color": "ff101112"},
                 }
             png = valid_png(pixel_values)
             png_path = self.renders / name
@@ -119,11 +127,30 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
             }
             (self.renders / f"{png_path.stem}.json").write_text(json.dumps(metadata), encoding="utf-8")
         for name in REQUIRED_CSVS:
-            if name == "appearance-measurements.csv":
-                content = (
-                    "preview,ratio,visible-bounds,unclipped-bounds,viewport-clipped,role,selected,click,accessible-name\n"
-                    "appearance_theme_preview_tealturquoise,2.5,0;0;2;1,0;0;2;1,false,RadioButton,false,true,Teal Turquoise\n"
-                )
+            if name in {"appearance-measurements.csv", "appearance-narrow-measurements.csv"}:
+                theme = "narrow" if name == "appearance-narrow-measurements.csv" else None
+                section_bounds = "0;0;70;120"
+                viewport_bounds = "0;0;80;200" if theme == "narrow" else "0;0;200;200"
+                rows = [
+                    "theme,component,tag,role,selected,click,accessible-name,visible-bounds,layout-bounds,"
+                    "section-bounds,viewport-bounds,density,viewport-clipped"
+                ]
+                for current_theme in ({"narrow"} if theme else {"light", "dark"}):
+                    preview_bounds = "10;10;30;50"
+                    rows.append(
+                        f"{current_theme},preview,appearance_work_card_radius_preview,,,false,,"
+                        f"{preview_bounds},{preview_bounds},{section_bounds},{viewport_bounds},1.0,false"
+                    )
+                    for index, radius in enumerate((0, 4, 8, 12, 16)):
+                        left = index * 11
+                        bounds = f"{left};60;{left + 10};108"
+                        selected = str(radius == 12).lower()
+                        rows.append(
+                            f"{current_theme},preset:{radius},appearance_work_card_radius_{radius},"
+                            f"Button,{selected},true,{radius} dp,{bounds},{bounds},"
+                            f"{section_bounds},{viewport_bounds},1.0,false"
+                        )
+                content = "\n".join(rows) + "\n"
             else:
                 content = "fixture,bounds\nsample,0;0;1;1\n"
             (self.renders / name).write_text(content, encoding="utf-8")
@@ -135,6 +162,29 @@ class DefaultSkinRenderedEvidenceTest(unittest.TestCase):
 
         self.assertEqual(len(REQUIRED_TESTS), result["tests"])
         self.assertEqual(len(REQUIRED_PNGS), result["pngs"])
+
+    def test_search_wide_probes_reject_discarded_side_marker_colors(self) -> None:
+        self.write_evidence()
+        path = self.renders / "search-wide.json"
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata["pixelProbes"]["foreground-left-marker"]["color"] = "fff631a6"
+        path.write_text(json.dumps(metadata), encoding="utf-8")
+
+        with self.assertRaises(EvidenceError):
+            verify(self.junit, self.renders)
+
+    def test_radius_measurements_reject_a_truncated_narrow_preset_label(self) -> None:
+        self.write_evidence()
+        path = self.renders / "appearance-narrow-measurements.csv"
+        rows = path.read_text(encoding="utf-8").splitlines()
+        rows = [
+            row.replace(",16 dp,", ",16...,") if ",preset:16," in row else row
+            for row in rows
+        ]
+        path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+        with self.assertRaises(EvidenceError):
+            verify(self.junit, self.renders)
 
     def test_zero_test_report_is_rejected(self) -> None:
         (self.junit / "TEST-empty.xml").write_text("<testsuite tests='0' />", encoding="utf-8")
