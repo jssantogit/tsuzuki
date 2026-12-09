@@ -40,7 +40,7 @@ jobs:
           java-version-file: .github/.java-version
           distribution: temurin
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
-      - name: Verify no production or signed release paths were changed
+      - name: Verify reviewed scope and unchanged signed release / HTTP policy
         shell: bash
         env:
           GITHUB_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -53,9 +53,47 @@ jobs:
           # Host HTTP, but the separate future-code11 permission PR now
           # legitimately touches the QuickJs package runtime. Never relax
           # this check for ordinary snapshot changes or unreviewed branches.
-          if grep -E '^(providers/|dist/|app/src/|core/common/src/main/kotlin/tachiyomi/core/provider/runtime/(ProviderHttpProtocol|ProviderHttpHostService)\.kt)' /tmp/mangaall-host-snapshot-changed.txt; then
+          if grep -E '^(providers/|dist/|core/common/src/main/kotlin/tachiyomi/core/provider/runtime/(ProviderHttpProtocol|ProviderHttpHostService)\.kt)' /tmp/mangaall-host-snapshot-changed.txt; then
             echo "::error::Signed Provider or generic production HTTP API touched"
             exit 1
+          fi
+          # Production consolidation has its own exact-package integration lane.
+          # Permit only its explicitly reviewed app paths, from this repository.
+          if grep -q '^app/src/' /tmp/mangaall-host-snapshot-changed.txt; then
+            if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ||
+                  "${GITHUB_HEAD_REF:-}" != "tsuzuki/mangaall-code11-host-consolidation-20261209" ||
+                  "${GITHUB_HEAD_REPO:-}" != "${GITHUB_REPOSITORY}" ]]; then
+              echo "::error::Application changes require the explicit code11 consolidation PR"
+              exit 1
+            fi
+            python3 - "$base" <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          changed = pathlib.Path("/tmp/mangaall-host-snapshot-changed.txt").read_text().splitlines()
+          allowed = {
+              "app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt",
+              "app/src/main/java/mihon/app/di/AppBindings.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGatewayTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt",
+          }
+          actual = {p for p in changed if p.startswith("app/src/")}
+          assert actual <= allowed, "Unreviewed application paths: " + str(actual - allowed)
+          assert allowed <= actual, "Required code11 consolidation source or tests missing"
+          workflow = ".github/workflows/mangaall-code11-package-integration.yml"
+          assert workflow in changed, "Exact package integration gate must accompany migration"
+          bindings = "app/src/main/java/mihon/app/di/AppBindings.kt"
+          prior = subprocess.check_output(["git", "show", sys.argv[1] + ":" + bindings]).decode()
+          expected = prior.replace(
+              "private const val PROVIDER_HOST_API_VERSION = 1",
+              "// Host API 2 adds the manifest-gated MangaALL chapter snapshot service.\n"
+              "internal const val PROVIDER_HOST_API_VERSION = 2",
+          )
+          assert prior != expected
+          assert pathlib.Path(bindings).read_text() == expected, "Unreviewed AppBindings change"
+          print("MANGAALL_HOST_CONSOLIDATION_SCOPE=PASS|HOST_API=2|HTTP_POLICY=UNCHANGED")
+          PY
           fi
           if grep -E '^core/common/src/main/kotlin/tachiyomi/core/provider/runtime/(ProviderQuickJsRuntime|ProviderScriptPackageRuntime)\.kt$' /tmp/mangaall-host-snapshot-changed.txt; then
             if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ||
