@@ -1,0 +1,68 @@
+name: MangaALL multilingual live source metadata audit (opt-in)
+# User authorized this isolated audit on 2026-12-09.
+# Metadata only; no reader/images, no proxy, no MangaFire, no signed publication.
+on:
+  push:
+    branches: ['research/mangaall-four-language-app-contract-20261204']
+    paths: ['.github/workflows/mangaall-four-language-source-audit.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mangaall-four-language-live-source-audit
+  cancel-in-progress: false
+jobs:
+  source-metadata:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [mangadex, mangadot]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require explicit workflow-only authorization commit
+        run: |
+          set -euo pipefail
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = '.github/workflows/mangaall-four-language-source-audit.yml'
+          test "$(git log -1 --format=%s)" = 'audit(mangaall): authorize one bounded multilingual live metadata run'
+          node --check .github/scripts/mangaall_four_language_source_audit.mjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: f25cae4abb5920abeedc5ae1b4991d3b0a9934db
+          path: audit-provider
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify frozen audit matrix and exact unsigned provider
+        run: |
+          set -euo pipefail
+          test "$(git -C audit-provider rev-parse HEAD)" = 'f25cae4abb5920abeedc5ae1b4991d3b0a9934db'
+          gh api "repos/$GH_REPO/actions/runs/48270769823" | jq -e '.head_sha=="668e7cc5f4b6770314f6d49394bea87ca29a02bd" and .conclusion=="success"'
+          gh api "repos/$GH_REPO/actions/artifacts/16267760968" | jq -e '.expired==false and .workflow_run.id==48270769823 and .digest=="sha256:21265388fbc9824dad46de176d09d179a389e7119a833017547933f0eeaf8287"'
+          gh api "repos/$GH_REPO/actions/artifacts/16267760968/zip" > /tmp/audit-matrix.zip
+          echo '21265388fbc9824dad46de176d09d179a389e7119a833017547933f0eeaf8287  /tmp/audit-matrix.zip' | sha256sum -c -
+          unzip -p /tmp/audit-matrix.zip mangaall-four-language-audit-plan.json > /tmp/audit-matrix.json
+          python3 audit-provider/tooling/stage_mangaall_code11_pt_es_research.py "$RUNNER_TEMP/mangaall-candidate"
+      - name: Run bounded direct source metadata audit
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          node .github/scripts/mangaall_four_language_source_audit.mjs \
+            /tmp/audit-matrix.json "$RUNNER_TEMP/mangaall-candidate" "$SOURCE" "audit-$SOURCE.json"
+      - name: Upload source diagnostics (no bodies)
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mangaall-live-metadata-${{ matrix.source }}
+          path: audit-${{ matrix.source }}.json
+          if-no-files-found: warn
+          retention-days: 30
