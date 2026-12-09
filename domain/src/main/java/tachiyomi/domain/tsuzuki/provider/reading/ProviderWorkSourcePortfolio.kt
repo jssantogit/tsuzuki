@@ -17,13 +17,11 @@ import java.text.Normalizer
 object ProviderWorkSourcePortfolio {
 
     /**
-     * Only the actual signed MangaFire implementation, standalone or embedded
-     * inside MangaAll, currently supplies detail/coverage evidence strong enough
-     * for the established provisional work-source portfolio.
-     *
-     * MangaDex/MangaDot still contribute lookup/chapter evidence, but their
-     * similarly named records must not borrow MangaFire's author authority.
-     * MangaFire's standalone facet stays English in this version.
+     * Candidates enter only with source-scoped detail, creator and bounded
+     * coverage evidence. Standalone MangaFire remains English. MangaAll's
+     * embedded MangaDex lane may enter provisionally when its exact HID, verified
+     * authors and requested facet are corroborated; it never inherits MangaFire
+     * authority, and it does not prove edition equivalence.
      */
     fun trustedCandidates(
         providerId: ProviderId,
@@ -35,10 +33,10 @@ object ProviderWorkSourcePortfolio {
             when {
                 facetId == "en" && candidate.externalWorkId.startsWith(MANGAALL_MANGAFIRE_PREFIX) ->
                     MANGAFIRE_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGAFIRE_PREFIX))
-                facetId in setOf("en", "pt-br") &&
+                MangaAllReadingIdentity.supportsSourceLanguage("mangadex", facetId) &&
                     candidate.externalWorkId.startsWith(MANGAALL_MANGADEX_PREFIX) -> {
-                    // Exact detail + expanded authors + observed numeric chapters
-                    // from the requested facet; title-only matches never qualify.
+                    // Exact detail + expanded authors + observed source rows from the requested
+                    // facet; unnumbered rows remain provisional, never fabricated as C1.
                     MANGADEX_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGADEX_PREFIX)) &&
                         candidate.detailOutcome in VERIFIED_SOURCE_DETAILS &&
                         candidate.authors.isNotEmpty() &&
@@ -255,8 +253,9 @@ data class ProviderWorkSourceAssessment(
     val sourceChapterPageAttested: Boolean = false,
 ) {
     /**
-     * A first page with source IDs and numerically valid chapter labels permits
-     * *provisional, per-HID* observation only. No editorial equivalence is asserted.
+     * A first page with valid source chapter IDs permits *provisional, per-HID*
+     * observation, including entries whose source does not provide a number. Such
+     * rows remain unnumbered evidence and never create canonical chapters by themselves.
      */
     val canCollectProvisionalChapters: Boolean
         get() = workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&

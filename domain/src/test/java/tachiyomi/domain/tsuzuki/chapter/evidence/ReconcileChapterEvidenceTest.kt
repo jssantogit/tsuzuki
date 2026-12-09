@@ -249,6 +249,36 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
+    fun `unnumbered provider observation persists without inventing a canonical chapter`() = runTest {
+        val fixture = fixture()
+        val observation = ChapterEvidence(
+            id = "provider-unnumbered-1",
+            canonicalTitleId = "title",
+            producerKind = ProducerKind.PROVIDER,
+            producerId = "mangaall-mangadex-en",
+            externalChapterKey = "mangadex:chapter-unnumbered-1",
+            rawLabel = "Unnumbered source entry",
+            rawNumber = null,
+            volume = null,
+            title = "Prologue",
+            observedAt = 10L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+        )
+
+        fixture.reconciler.execute("title", listOf(observation))
+
+        fixture.chapterRepository.getByCanonicalTitleId("title") shouldBe emptyList()
+        val persisted = fixture.evidenceRepository.getByProducerExternalKey(
+            ProducerKind.PROVIDER,
+            "mangaall-mangadex-en",
+            "mangadex:chapter-unnumbered-1",
+        )
+        persisted?.evidence shouldBe observation
+        persisted?.mappedCanonicalChapterId shouldBe null
+    }
+
+    @Test
     fun `MangaFire code13 partial correction detaches old scene mappings without erasing IDs`() = runTest {
         val fixture = fixture()
         val oldScenes = listOf(

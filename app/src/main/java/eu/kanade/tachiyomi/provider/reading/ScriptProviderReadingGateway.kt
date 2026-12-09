@@ -10,6 +10,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageParser
+import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderNetworkPolicy
 import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
@@ -27,6 +28,7 @@ import tachiyomi.domain.tsuzuki.provider.ProviderOrigin
 import tachiyomi.domain.tsuzuki.provider.ProviderRegistration
 import tachiyomi.domain.tsuzuki.provider.ProviderRegistry
 import tachiyomi.domain.tsuzuki.provider.ProviderRuntimeKind
+import tachiyomi.domain.tsuzuki.provider.reading.MangaAllNativeChapterCoverage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
@@ -137,6 +139,58 @@ class ScriptProviderReadingGateway internal constructor(
         encodeDefaults = true
         explicitNulls = false
         ignoreUnknownKeys = false
+    }
+
+    override suspend fun supportsNativeChapterCoverage(
+        binding: ProviderBindingRef,
+        artifactVersionCode: Long,
+    ): Boolean = MangaAllNativeChapterCoverage.supports(artifactVersionCode, binding) &&
+        supportsNativeMangaDotCoverage(binding.providerId, binding.facetId, artifactVersionCode)
+
+    override suspend fun supportsNativeMangaDotCoverage(
+        providerId: ProviderId,
+        facetId: String?,
+        artifactVersionCode: Long,
+    ): Boolean {
+        if (providerId.value != MANGAALL_PROVIDER_ID ||
+            artifactVersionCode != 11L ||
+            facetId !in setOf("en", "pt-br") ||
+            packageSource !is StoredProviderScriptPackageSource
+        ) {
+            return false
+        }
+        registry.awaitReady()
+        val registration = registry.registration(providerId) ?: return false
+        val capability = tachiyomi.domain.tsuzuki.provider.ProviderCapabilities.ReadingChaptersV1
+        if (registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ||
+            registration.descriptor.runtime != ProviderRuntimeKind.SCRIPT ||
+            registration.descriptor.version.code != artifactVersionCode ||
+            capability !in registration.enabledCapabilities ||
+            capability !in registration.descriptor.capabilities ||
+            registration.facets.none { it.facetId == facetId }
+        ) {
+            return false
+        }
+        return try {
+            val active = packageSource.get(providerId) ?: return false
+            if (!matchesRegistration(registration, active, capability) ||
+                active.repositoryId != MANGAALL_TRUSTED_REPOSITORY ||
+                active.repositoryTrustAnchorSha256 != MANGAALL_TRUST_ANCHOR_SHA256 ||
+                active.installedArtifactSha256 != sha256Hex(active.bytes)
+            ) {
+                return false
+            }
+            val policy = ProviderHostInvocationPolicy.fromManifest(
+                manifest = active.parsed.manifest,
+                invocationId = invocationIdFactory(),
+            ).forCapability(capability.id)
+            ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in policy.allowedHostModules() &&
+                registry.registration(providerId) == registration
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override suspend fun lookup(
@@ -339,6 +393,9 @@ class ScriptProviderReadingGateway internal constructor(
                     cursor = request.cursor?.value,
                 ),
             ),
+            nativeChapterStart = request.cursor == null &&
+                request.binding.facetId in setOf("en", "pt-br") &&
+                request.binding.externalWorkId.matches(Regex("mangadot:[1-9][0-9]{0,15}")),
         ) { value, _ ->
             val decoded = json.decodeFromString<ChaptersPageDto>(value)
             ProviderPage(
@@ -451,6 +508,7 @@ class ScriptProviderReadingGateway internal constructor(
         inputJson: String,
         packageGate: (ActiveProviderScriptPackage) -> Boolean = { true },
         recheckPackageAfterInvocation: Boolean = false,
+        nativeChapterStart: Boolean = false,
         decode: (String, ActiveProviderScriptPackage) -> T,
     ): ProviderCallResult<T> {
         registry.awaitReady()
@@ -487,6 +545,21 @@ class ScriptProviderReadingGateway internal constructor(
             return malformed()
         }
 
+        // The code11 native MangaDot snapshot start includes bounded Host HTTP
+        // parsing and private storage. Give only this explicitly permissioned
+        // initial page a small grace within the collector's seven-second budget.
+        // Continuations, signed code10, other sources and custom limits stay unchanged.
+        val invocationLimits = if (
+            nativeChapterStart &&
+            providerId.value == "app.tsuzuki.mangaall" &&
+            active.versionCode == 11L &&
+            ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in hostPolicy.allowedHostModules() &&
+            limits == ProviderRuntimeLimitsDto()
+        ) {
+            limits.copy(wallClockTimeoutMs = 6_500L, jsExecutionTimeoutMs = 6_000L)
+        } else {
+            limits
+        }
         val runtimeRequest = try {
             ProviderRuntimeInvocationRequest(
                 protocolVersion = ProviderRuntimeProtocol.VERSION,
@@ -498,7 +571,7 @@ class ScriptProviderReadingGateway internal constructor(
                 configurationFingerprint = registration.configurationFingerprint,
                 fileName = active.parsed.manifest.entrypoint,
                 hostModules = hostPolicy.allowedHostModules(),
-                limits = limits,
+                limits = invocationLimits,
             )
         } catch (_: Throwable) {
             return malformed()

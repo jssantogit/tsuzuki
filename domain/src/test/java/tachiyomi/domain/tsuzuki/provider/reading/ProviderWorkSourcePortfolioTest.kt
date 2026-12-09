@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.provider.reading
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 
 class ProviderWorkSourcePortfolioTest {
@@ -300,7 +301,7 @@ class ProviderWorkSourcePortfolioTest {
             coverageMaxMilli = 1_000,
             coverageHasMore = true,
         )
-        for (language in listOf("en", "pt-br")) {
+        for (language in MANGAALL_MANGADEX_LANGUAGES.sorted()) {
             val sources = ProviderWorkSourcePortfolio.trustedCandidates(
                 mangaAll,
                 language,
@@ -332,11 +333,83 @@ class ProviderWorkSourcePortfolioTest {
             assessed.single().canOpenReader shouldBe false
         }
         ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "ja", listOf(verified)) shouldBe emptyList()
+        ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "fr", listOf(verified)) shouldBe emptyList()
+        for (language in listOf("pt", "es")) {
+            ProviderWorkSourcePortfolio.trustedCandidates(
+                mangaAll,
+                language,
+                listOf(verified.copy(externalWorkId = "mangafire:kx1p6")),
+            ) shouldBe emptyList()
+            ProviderWorkSourcePortfolio.trustedCandidates(
+                mangaAll,
+                language,
+                listOf(verified.copy(externalWorkId = "mangadot:317")),
+            ) shouldBe emptyList()
+        }
         ProviderWorkSourcePortfolio.trustedCandidates(
             mangaAll,
             "en",
             listOf(verified.copy(externalWorkId = "mangadot:317")),
         ) shouldBe emptyList()
+    }
+
+    @Test
+    fun `unnumbered source observations pass through the evidence adapter unchanged`() {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val observation = ProviderChapterObservation(
+            providerChapterId = "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            rawLabel = "Unnumbered source entry",
+            rawNumber = null,
+            title = "Prologue",
+            language = "pt",
+        )
+
+        val evidence = ProviderChapterEvidenceAdapter(clock = { 123L }).toEvidence(
+            canonicalTitleId = "title",
+            binding = ProviderBindingRef(
+                providerId = mangaAll,
+                facetId = "pt",
+                externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+            ),
+            observations = listOf(observation),
+        ).single()
+
+        evidence.rawNumber shouldBe null
+        evidence.rawLabel shouldBe "Unnumbered source entry"
+        evidence.title shouldBe "Prologue"
+        evidence.authority shouldBe ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+    }
+
+    @Test
+    fun `MangaDex unnumbered source rows are observable but never promote or open Reader`() {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val unnumbered = original.copy(
+            externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+            title = "Spirit Fingers",
+            url = null,
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            authors = listOf("Han Kyoung Chal"),
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 2,
+            coverageMinMilli = null,
+            coverageMaxMilli = null,
+            coverageHasMore = false,
+        )
+
+        val trusted = ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "en", listOf(unnumbered))
+        trusted shouldBe listOf(unnumbered)
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            mangaAll,
+            "en",
+            "Spirit Fingers",
+            setOf("Han Kyoung Chal"),
+            trusted,
+        ).single()
+
+        assessment.sourceChapterPageAttested shouldBe true
+        assessment.canCollectProvisionalChapters shouldBe true
+        assessment.canPromoteChapters shouldBe false
+        assessment.canOpenReader shouldBe false
     }
 
     @Test

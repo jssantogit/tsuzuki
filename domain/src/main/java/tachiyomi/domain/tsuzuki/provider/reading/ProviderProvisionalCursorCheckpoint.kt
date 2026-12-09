@@ -59,4 +59,23 @@ interface ProviderProvisionalCursorRepository {
      * overwrite a newer cursor, and a finished source only removes its own state.
      */
     suspend fun commit(progress: ProviderProvisionalCursorProgress)
+
+    /**
+     * Remove an invalid operational hint using the same cursor CAS. This
+     * does not advance inventory or detach any durable chapter evidence.
+     */
+    suspend fun discard(checkpoint: ProviderProvisionalCursorCheckpoint, recordedAt: Long) {
+        commit(
+            ProviderProvisionalCursorProgress(
+                canonicalTitleId = checkpoint.canonicalTitleId,
+                ref = checkpoint.ref,
+                providerVersionCode = checkpoint.providerVersionCode,
+                configurationFingerprint = checkpoint.configurationFingerprint,
+                expectedCursor = checkpoint.nextCursor,
+                nextCursor = null,
+                completedPages = checkpoint.completedPages,
+                recordedAt = recordedAt,
+            ),
+        )
+    }
 }

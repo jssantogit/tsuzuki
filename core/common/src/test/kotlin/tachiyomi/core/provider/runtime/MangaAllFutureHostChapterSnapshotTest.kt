@@ -171,6 +171,23 @@ class MangaAllFutureHostChapterSnapshotTest {
     }
 
     @Test
+    fun unnumbered_source_rows_keep_identity_and_title_without_synthesizing_number(): Unit = runBlocking {
+        val raw = """[{"id":172,"chapter_number":null,"language":"en","source":"user","chapter_title":"Prologue"}]"""
+        val (service, calls) = fixture { raw }
+
+        val result = service.start("mangadot:131", "en")
+
+        result.items.size shouldBe 1
+        val item = result.items.single()
+        item["providerChapterId"]!!.jsonPrimitive.content shouldBe "mangadot:uploads:172"
+        item["rawLabel"]!!.jsonPrimitive.content shouldBe "Unnumbered source entry"
+        item["rawNumber"] shouldBe JsonNull
+        item["title"]!!.jsonPrimitive.content shouldBe "Prologue"
+        result.nextCursor shouldBe null
+        calls() shouldBe 1
+    }
+
+    @Test
     fun failed_shared_quota_preflight_keeps_unrelated_storage_and_previous_snapshot(): Unit = runBlocking {
         val shared = FileProviderStorageHostService(
             root = tempDir.resolve("shared-storage").toFile(),

@@ -1,5 +1,8 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+/** Explicit MangaDex facets; MangaDot and MangaFire retain their narrower contracts. */
+internal val MANGAALL_MANGADEX_LANGUAGES = setOf("en", "pt-br", "pt", "es")
+
 /**
  * Closed provenance gate for Reader evidence inside the one MangaAll Provider.
  *
@@ -13,7 +16,7 @@ package tachiyomi.domain.tsuzuki.provider.reading
 object MangaAllReadingIdentity {
     private const val PROVIDER_ID = "app.tsuzuki.mangaall"
     private val supportedLanguages = mapOf(
-        "mangadex" to setOf("en", "pt-br"),
+        "mangadex" to MANGAALL_MANGADEX_LANGUAGES,
         "mangadot" to setOf("en", "pt-br"),
         "mangafire" to setOf("en"),
     )
@@ -32,11 +35,14 @@ object MangaAllReadingIdentity {
         return source.takeIf { it in supportedLanguages && localId.isNotBlank() }
     }
 
+    /** Adapter capability only; the active package and registered facet still govern use. */
+    fun supportsSourceLanguage(source: String, language: String?): Boolean =
+        language?.lowercase() in supportedLanguages[source].orEmpty()
+
     /** A language facet is requested, not evidence that translated pages exist. */
     fun supportsRequestedLanguage(ref: ProviderBindingRef): Boolean {
         val source = sourceId(ref) ?: return false
-        val language = ref.facetId?.lowercase() ?: return false
-        return language in supportedLanguages[source].orEmpty()
+        return supportsSourceLanguage(source, ref.facetId)
     }
 
     fun accepts(
