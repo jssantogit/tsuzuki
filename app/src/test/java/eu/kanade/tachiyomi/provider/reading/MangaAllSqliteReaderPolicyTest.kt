@@ -183,6 +183,47 @@ class MangaAllSqliteReaderPolicyTest {
     }
 
     @Test
+    fun `author conflict survives incomplete metadata and timestamp ties until fresh corroboration`() = runBlocking {
+        MangaAllDisposableSqlite.open().use { sqlite ->
+            sqlite.titleRepository.insert(title())
+            val ref = source()
+            val positive = association(ref, ProviderWorkVerification.AUTHOR_CORROBORATED)
+            val negative = association(ref, ProviderWorkVerification.AUTHOR_CONFLICT)
+            val repository = sqlite.workSourceRepository
+            repository.observe(positive) shouldBe true
+            ReconcileChapterEvidence(
+                ParseCanonicalChapterLabel(),
+                sqlite.chapterRepository,
+                sqlite.evidenceRepository,
+            ).execute(TITLE_ID, listOf(evidence(ref)))
+            val chapter = sqlite.chapterRepository.getChaptersByCanonicalTitleId(TITLE_ID).single()
+            val reader = resolver(sqlite)
+            reader.options(chapter.id).single().bindingRef() shouldBe ref
+
+            // Same observation time: the conflicting author must take precedence.
+            repository.observe(negative) shouldBe true
+            repository.observe(positive) shouldBe true
+            repository.observe(positive.copy(observedAt = 9L)) shouldBe true
+            listOf(
+                ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED,
+                ProviderWorkVerification.SOURCE_DETAIL_UNVERIFIED,
+                ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+                ProviderWorkVerification.TITLE_UNVERIFIED,
+            ).forEach { status ->
+                repository.observe(positive.copy(workVerification = status, observedAt = 11L)) shouldBe true
+                repository.get(ref)?.workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+                reader.options(chapter.id) shouldBe emptyList()
+            }
+            SelectMangaAllSource(repository, sqlite.sourceSelectionRepository)
+                .select(TITLE_ID, ref, at = 100L) shouldBe MangaAllSourceSelectionResult.BLOCKED
+
+            repository.observe(positive.copy(observedAt = 12L)) shouldBe true
+            repository.get(ref)?.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+            reader.options(chapter.id).single().bindingRef() shouldBe ref
+        }
+    }
+
+    @Test
     fun `two corroborated sources for one SQL chapter remain ambiguous instead of choosing first`() = runBlocking {
         MangaAllDisposableSqlite.open().use { sqlite ->
             sqlite.titleRepository.insert(title())
