@@ -365,6 +365,9 @@ sealed interface ProviderCallResult<out T> {
 }
 
 interface ProviderReadingGateway {
+    /** Native source previews require an explicit, revocable installed Host grant. */
+    suspend fun supportsNativeChapterCoverage(binding: ProviderBindingRef, artifactVersionCode: Long): Boolean = false
+
     suspend fun lookup(
         providerId: ProviderId,
         request: ProviderReadingLookupRequest,
