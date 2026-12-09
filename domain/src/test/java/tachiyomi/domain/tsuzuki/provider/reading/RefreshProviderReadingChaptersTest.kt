@@ -458,7 +458,7 @@ class RefreshProviderReadingChaptersTest {
         val id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
         val accepted = mutableListOf<String?>()
         val refresher = RefreshProviderReadingChapters(
-            gateway = gateway { request ->
+            gateway = gateway(expectedProviderId = dexBinding.ref.providerId) { request ->
                 ProviderCallResult.Success(
                     ProviderPage(
                         listOf(
@@ -525,6 +525,7 @@ class RefreshProviderReadingChaptersTest {
     }
 
     private fun gateway(
+        expectedProviderId: ProviderId = providerId,
         chapters: suspend (
             ProviderReadingChaptersRequest,
         ) -> ProviderCallResult<ProviderPage<ProviderChapterObservation>>,
@@ -538,7 +539,7 @@ class RefreshProviderReadingChaptersTest {
             providerId: ProviderId,
             request: ProviderReadingChaptersRequest,
         ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
-            providerId shouldBe this@RefreshProviderReadingChaptersTest.providerId
+            providerId shouldBe expectedProviderId
             return chapters(request)
         }
 
