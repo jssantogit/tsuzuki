@@ -58,6 +58,7 @@ RULES = (
             "tsuzuki/default-amoled-refinement-20261206",
             "tsuzuki/owned-visual-presets-20261206",
             "tsuzuki/ui-consolidation-main-20261208",
+            "tsuzuki/mangaall-code11-host-consolidation-20261209",
             "tsuzuki/runtime-v2-integration*",
             "tsuzuki/runtime-v2-torrent*",
             "tsuzuki/provider-platform-*",
