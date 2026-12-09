@@ -3982,6 +3982,55 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaAll repeated work rows do not multiply candidates or hide contradictory details`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val candidate = ProviderWorkCandidate("mangadot:317", "Dandadan")
+        for (contradiction in listOf(false, true)) {
+            val recorder = CapturingProviderDiagnostics(captureActive = true)
+            val bindings = MemoryBindingRepository()
+            var reads = 0
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        val row = if (request.cursor != null && contradiction) {
+                            candidate.copy(authors = listOf("Different author"))
+                        } else {
+                            candidate
+                        }
+                        ProviderCallResult.Success(
+                            ProviderPage(listOf(row), if (request.cursor == null) ProviderCursor("next") else null),
+                        )
+                    },
+                    chaptersHandler = {
+                        reads++
+                        ProviderCallResult.Success(ProviderPage(emptyList(), null))
+                    },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                diagnostics = recorder,
+            )
+            val result = collector.execute(canonicalTitle.id)
+            val lookup = recorder.events.single {
+                it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT &&
+                    it.outcome != DiagnosticOutcome.STARTED
+            }
+            if (contradiction) {
+                result.complete shouldBe false
+                result.bindingCount shouldBe 0
+                reads shouldBe 0
+                lookup.outcome shouldBe DiagnosticOutcome.FAILED
+            } else {
+                lookup.attributes["candidate_count"] shouldBe DiagnosticAttributeValue.Number(1)
+            }
+        }
+    }
+
+    @Test
     fun `MangaAll incomplete lookup retains provisional chapters without binding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")

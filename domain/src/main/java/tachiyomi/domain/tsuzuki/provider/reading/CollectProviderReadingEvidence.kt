@@ -1637,6 +1637,8 @@ class CollectProviderReadingEvidence private constructor(
         stopWhen: ((List<ProviderWorkCandidate>) -> Boolean)? = null,
     ): ProviderCallResult<LookupSnapshot> {
         val items = mutableListOf<ProviderWorkCandidate>()
+        val mangaAll = providerId.value == "app.tsuzuki.mangaall"
+        val seenWorks = mutableMapOf<String, ProviderWorkCandidate>()
         val seenCursors = mutableSetOf<String>()
         var cursor: ProviderCursor? = null
         var pageCount = 0
@@ -1685,7 +1687,23 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 is ProviderCallResult.Success -> result.value
             }
-            items += page.items
+            if (mangaAll) {
+                for (candidate in page.items) {
+                    val key = if (candidate.externalWorkId.startsWith("mangadex:")) {
+                        candidate.externalWorkId.lowercase()
+                    } else {
+                        candidate.externalWorkId
+                    }
+                    val normalized = candidate.copy(externalWorkId = key)
+                    val previous = seenWorks.putIfAbsent(key, normalized)
+                    // Repeated rows are harmless only when every observed field
+                    // agrees. Never let contradictory duplicate HIDs self-attest.
+                    if (previous != null && previous != normalized) return malformed()
+                    if (previous == null) items += normalized
+                }
+            } else {
+                items += page.items
+            }
             if (items.size > MAX_LOOKUP_ITEMS) {
                 return if (providerId.value == "app.tsuzuki.mangaall") {
                     ProviderCallResult.Success(

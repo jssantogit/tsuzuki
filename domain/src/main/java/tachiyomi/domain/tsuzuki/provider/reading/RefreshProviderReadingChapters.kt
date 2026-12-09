@@ -85,7 +85,11 @@ class RefreshProviderReadingChapters internal constructor(
 
             // Transport success is not a validated page. Report the actual
             // structural error, and do not deliver or checkpoint invalid rows.
-            val pageIds = page.items.map(ProviderChapterObservation::providerChapterId)
+            // MangaDex UUIDs are case-insensitive identities, not separate releases.
+            val mangaDex = MangaAllReadingIdentity.sourceId(binding.ref) == "mangadex"
+            val pageIds = page.items.map { row ->
+                if (mangaDex) row.providerChapterId.lowercase() else row.providerChapterId
+            }
             val next = page.nextCursor
             val pageError = when {
                 pageIds.toSet().size != pageIds.size || pageIds.any(seenChapterIds::contains) ->

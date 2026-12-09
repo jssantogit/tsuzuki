@@ -447,6 +447,41 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
+    fun `MangaDex UUID case variants cannot enter an inventory twice`() = runBlocking {
+        val dexBinding = binding.copy(
+            ref = ProviderBindingRef(
+                ProviderId("app.tsuzuki.mangaall"),
+                "en",
+                "mangadex:11111111-2222-4333-8444-555555555555",
+            ),
+        )
+        val id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        val accepted = mutableListOf<String?>()
+        val refresher = RefreshProviderReadingChapters(
+            gateway = gateway { request ->
+                ProviderCallResult.Success(
+                    ProviderPage(
+                        listOf(
+                            ProviderChapterObservation(
+                                "mangadex:" + if (request.cursor == null) id else id.uppercase(),
+                                "Chapter 1",
+                            ),
+                        ),
+                        nextCursor = if (request.cursor == null) ProviderCursor("second") else null,
+                    ),
+                )
+            },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+            onPageAccepted = { accepted += it?.value },
+        )
+        refresher.execute(dexBinding) shouldBe ProviderCallResult.Failure(
+            ProviderError(ProviderErrorCode.MALFORMED_RESULT, retryable = false),
+        )
+        accepted shouldBe listOf("second")
+    }
+
+    @Test
     fun `structural failures are reported as failed chapter attempts not successful HTTP pages`() = runBlocking {
         for (duplicateChapter in listOf(true, false)) {
             val finished = mutableListOf<Triple<Int, Int?, ProviderErrorCode?>>()

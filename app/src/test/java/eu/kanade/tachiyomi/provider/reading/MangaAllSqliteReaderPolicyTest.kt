@@ -106,7 +106,8 @@ class MangaAllSqliteReaderPolicyTest {
             val restored = ResolveMangaAllSelectedReadingOption(reopened)
             restored.select(TITLE_ID, chapter.id, "en", options) shouldBe chosen
             restored.select(TITLE_ID, chapter.id, "en", options - chosen) shouldBe null
-            restored.remember(TITLE_ID, chosen.copy(providerChapterId = "mangafire:missing"), options, 102L) shouldBe false
+            restored.remember(TITLE_ID, chosen.copy(providerChapterId = "mangafire:missing"), options, 102L) shouldBe
+                false
             reopened.getRelease(TITLE_ID, chapter.id, ref) shouldBe chosen.providerChapterId
         }
     }
