@@ -7,6 +7,7 @@ on:
       - '.github/workflows/mangaall-code11-package-integration.yml'
       - 'app/src/main/java/mihon/app/di/AppBindings.kt'
       - 'app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt'
+      - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshotTest.kt'
   workflow_dispatch:
 
 permissions:
@@ -35,6 +36,7 @@ jobs:
           test "$(git -C code11-provider rev-parse HEAD)" = 'e49c3fd424d986273d16071487f0b5d280e559d6'
           python3 code11-provider/tooling/build_provider.py code11-provider/providers/mangaall "$RUNNER_TEMP/code11.tsz"
           sha="$(sha256sum "$RUNNER_TEMP/code11.tsz" | cut -d' ' -f1)"
+          test "$sha" = '848318c68559a1117755c93a5cc1628da7dafe1da67ea60061d1cb0c714ec28c'
           echo "MANGAALL_CODE11_PACKAGE=$RUNNER_TEMP/code11.tsz" >> "$GITHUB_ENV"
           echo "MANGAALL_CODE11_SHA256=$sha" >> "$GITHUB_ENV"
           echo "CODE11_PACKAGE_SHA256=$sha"
@@ -63,4 +65,21 @@ jobs:
           assert any('CODE11_REAL_PACKAGE_INSTALL=PASS' in ''.join(r.itertext()) and
                      os.environ['MANGAALL_CODE11_SHA256'] in ''.join(r.itertext()) for r in results)
           print('CODE11_REAL_PACKAGE_INTEGRATION=PASS|TEST_SKIPPED=FALSE|OFFLINE|NO_PRODUCTION_SIGNATURE')
+          PY
+      - name: Execute exact package with production QuickJS and native snapshot limits
+        run: |
+          set -euo pipefail
+          ./gradlew :core:common:testDebugUnitTest --tests '*MangaAllFutureHostChapterSnapshotTest.real_code11_package_runs_in_quickjs_at_production_limits' --stacktrace
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path('core/common/build/test-results/testDebugUnitTest').glob('*MangaAllFutureHostChapterSnapshotTest*.xml'))
+          assert reports
+          results = [ET.parse(p).getroot() for p in reports]
+          assert sum(int(r.attrib['tests']) for r in results) == 1
+          assert all(int(r.attrib.get(k, 0)) == 0 for r in results for k in ('failures', 'errors', 'skipped'))
+          assert any('CODE11_REAL_QUICKJS=PASS|ROWS=4341' in ''.join(r.itertext()) and
+                     os.environ['MANGAALL_CODE11_SHA256'] in ''.join(r.itertext()) for r in results)
+          print('CODE11_REAL_QUICKJS_GATE=PASS|JVM|OFFLINE|PRODUCTION_LIMITS')
           PY

@@ -14,8 +14,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.provider.packageformat.ProviderPackageParser
+import tachiyomi.core.provider.supplychain.sha256Hex
+import java.io.File
+import java.net.URI
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -83,6 +88,103 @@ class MangaAllFutureHostChapterSnapshotTest {
             generation = nextNonce,
         )
         return service to { calls }
+    }
+
+    @Test
+    fun real_code11_package_runs_in_quickjs_at_production_limits(): Unit = runBlocking {
+        val archive = System.getenv("MANGAALL_CODE11_PACKAGE")
+        assumeTrue(!archive.isNullOrBlank(), "Requires pinned code11 integration package")
+        val bytes = File(requireNotNull(archive)).readBytes()
+        val digest = sha256Hex(bytes)
+        digest shouldBe requireNotNull(System.getenv("MANGAALL_CODE11_SHA256"))
+        val pkg = ProviderPackageParser().parse(bytes)
+        val runtime = ProviderScriptPackageRuntime()
+        runtime.validateContract(pkg) shouldBe ProviderPackageContract.Valid
+
+        val dexId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        val requests = mutableListOf<String>()
+        val lookupHttp = object : ProviderHttpHostService {
+            override suspend fun getText(url: String): String = error("Unexpected HTTP text request")
+
+            override suspend fun getResource(url: String): ProviderResourceHandle = error("Unexpected HTTP resource")
+
+            override suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse {
+                request.method shouldBe ProviderHttpMethod.GET
+                val url = URI(request.url)
+                requests += url.host
+                return when {
+                    url.host == "api.mangadex.org" && url.path == "/manga" -> ProviderHttpResponse(
+                        statusCode = 200,
+                        body = """{"result":"ok","data":[{"id":"$dexId","type":"manga","attributes":{"title":{"en":"Bleach"},"altTitles":[]}}],"total":1,"offset":0}""",
+                    )
+                    url.host == "mangadot.net" && url.path == "/api/search" -> ProviderHttpResponse(
+                        statusCode = 200,
+                        body = """{"manga_list":[{"manga_id":131,"title":"Bleach"}],"pagination":{"current_page":1,"total_pages":1}}""",
+                    )
+                    url.host == "mangafire.to" -> ProviderHttpResponse(statusCode = 403, body = "")
+                    else -> error("Unexpected offline source route")
+                }
+            }
+        }
+        val body = source(4341)
+        val (snapshot, acquisitionCount) = fixture { body }
+        val services = ProviderHostServices(
+            http = lookupHttp,
+            mangaAllChapterSnapshot = MangaAllFutureChapterSnapshotHostBridge(snapshot),
+        )
+        suspend fun invoke(
+            engine: ProviderScriptPackageRuntime,
+            capability: String,
+            input: String,
+        ): JsonObject {
+            val result = engine.invoke(pkg, capability, 1, input, services)
+            check(result is ProviderPackageExecution.Success) { "Code11 $capability failed: $result" }
+            return Json.parseToJsonElement(result.json).jsonObject
+        }
+        val lookupInput = mapOf("titles" to JsonArray(listOf(JsonPrimitive("Bleach"))), "requestedLanguage" to JsonPrimitive("en"))
+        val lookup = invoke(runtime, "reading.lookup", JsonObject(lookupInput).toString())
+        val ids = lookup["items"]!!.jsonArray.map { it.jsonObject["externalWorkId"]!!.jsonPrimitive.content }
+        ids.toSet() shouldBe setOf("mangadex:$dexId", "mangadot:131")
+        requests.count { it == "mangafire.to" } shouldBe 1
+        acquisitionCount() shouldBe 0
+        val cursor = requireNotNull(lookup["nextCursor"]).jsonPrimitive.content
+        val terminal = invoke(
+            runtime,
+            "reading.lookup",
+            JsonObject(lookupInput + ("cursor" to JsonPrimitive(cursor))).toString(),
+        )
+        terminal["lookupFailureCode"]!!.jsonPrimitive.content shouldBe "CHALLENGE_BLOCKED"
+        terminal["lookupHttpStatus"]!!.jsonPrimitive.content shouldBe "403"
+        requests.count { it == "mangafire.to" } shouldBe 1
+
+        // Mirror the real gateway's initial native grace and ordinary continuation budgets.
+        val startRuntime = ProviderScriptPackageRuntime(
+            limits = ProviderRuntimeLimits(wallClockTimeoutMs = 6_500L, jsExecutionTimeoutMs = 6_000L),
+        )
+        val binding = JsonObject(
+            mapOf(
+                "providerId" to JsonPrimitive(providerId),
+                "externalWorkId" to JsonPrimitive("mangadot:131"),
+                "facetId" to JsonPrimitive("en"),
+            ),
+        )
+        val observed = mutableListOf<String>()
+        var next: String? = null
+        var pages = 0
+        do {
+            val input = JsonObject(
+                mapOf("binding" to binding, "cursor" to (next?.let(::JsonPrimitive) ?: JsonNull)),
+            )
+            val result = invoke(if (pages == 0) startRuntime else runtime, "reading.chapters", input.toString())
+            (result.toString().encodeToByteArray().size <= 48 * 1024) shouldBe true
+            observed += result["items"]!!.jsonArray.map { it.jsonObject["providerChapterId"]!!.jsonPrimitive.content }
+            next = result["nextCursor"]!!.takeUnless { it == JsonNull }?.jsonPrimitive?.content
+            pages++
+            check(pages <= 32)
+        } while (next != null)
+        observed shouldBe (1..4341).map { "mangadot:uploads:" + (13100000 + it) }
+        acquisitionCount() shouldBe 1
+        println("CODE11_REAL_QUICKJS=PASS|ROWS=${observed.size}|PAGES=$pages|SOURCE_GET=1|SHA256=$digest")
     }
 
     @Test
