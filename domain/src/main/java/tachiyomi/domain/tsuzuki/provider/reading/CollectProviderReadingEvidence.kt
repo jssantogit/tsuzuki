@@ -274,7 +274,7 @@ class CollectProviderReadingEvidence private constructor(
                         // Retain it only after those pages entered the provisional evidence buffer.
                         val readyCursors = mutableListOf<ProviderProvisionalCursorProgress>()
                         var activeStage = DiagnosticStage.LOOKUP
-                        var preferredBindingSelected = false
+                        var preferredBinding: ProviderReadingBinding? = null
                         var preferredInventoryEmpty = false
                         val finished = withTimeoutOrNull(MAX_PROVIDER_COLLECTION_MILLIS) {
                             collectTarget(
@@ -283,7 +283,7 @@ class CollectProviderReadingEvidence private constructor(
                                 target = target,
                                 canonicalCreators = canonicalCreators,
                                 onStageChanged = { activeStage = it },
-                                onPreferredBindingSelected = { preferredBindingSelected = true },
+                                onPreferredBindingSelected = { preferredBinding = it },
                                 onPreferredInventoryComplete = { preferredInventoryEmpty = it },
                                 onProvisionalCursorReady = { readyCursors += it },
                                 onPageCollected = { binding, page, observedAt ->
@@ -312,7 +312,7 @@ class CollectProviderReadingEvidence private constructor(
                             finished ?: ProviderReadingEvidenceCollection(
                                 // READ is entered only after a verified binding was selected
                                 // and persisted. A later timeout cannot erase that fact.
-                                bindingCount = if (preferredBindingSelected) 1 else 0,
+                                bindingCount = if (preferredBinding != null) 1 else 0,
                                 complete = false,
                             )
                             ).copy(
@@ -332,13 +332,15 @@ class CollectProviderReadingEvidence private constructor(
                         // A completed preferred snapshot is not contingent on another
                         // internal source being available. Give supplementation its
                         // own bounded lane after the primary deadline has finished.
-                        if (stillEnabled && canonicalCreators != null && primary.snapshots.size == 1) {
+                        val selected = preferredBinding
+                        if (stillEnabled && canonicalCreators != null && selected != null) {
                             collectSupplementarySources(
                                 canonicalTitleId,
                                 queryTitles,
                                 target,
                                 canonicalCreators,
                                 primary,
+                                selected,
                                 preferredInventoryEmpty,
                             )
                         } else {
@@ -427,7 +429,7 @@ class CollectProviderReadingEvidence private constructor(
         target: ReadingTarget,
         canonicalCreators: Set<String>?,
         onStageChanged: (DiagnosticStage) -> Unit,
-        onPreferredBindingSelected: () -> Unit,
+        onPreferredBindingSelected: (ProviderReadingBinding) -> Unit,
         onPreferredInventoryComplete: (Boolean) -> Unit,
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
         onPageCollected: suspend (ProviderBindingRef, List<ProviderChapterObservation>, Long) -> List<ChapterEvidence>,
@@ -470,7 +472,7 @@ class CollectProviderReadingEvidence private constructor(
             if (existing == null) {
                 traceBoundWork(canonicalTitleId, target, binding, DiagnosticOutcome.ACCEPTED)
             }
-            onPreferredBindingSelected()
+            onPreferredBindingSelected(binding)
             onStageChanged(DiagnosticStage.READ)
             var published: ProviderReadingEvidenceSnapshot? = null
             var lastPageNumber = 0
@@ -644,7 +646,7 @@ class CollectProviderReadingEvidence private constructor(
                 target,
                 canonicalCreators,
                 matches,
-                nativePreviews = nativePreviews.takeIf { !lookup.complete || matches.size > 1 },
+                nativePreviews = nativePreviews.takeIf { !lookup.complete },
             ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
             if (!lookup.complete) {
                 // MangaAll can have more upstream source pages than the Host's
@@ -842,6 +844,17 @@ class CollectProviderReadingEvidence private constructor(
                 lookupDecision = decision,
             )
             if (candidate == null) {
+                // Defer native I/O until the preferred-binding decision is
+                // known; a selected binding would otherwise repeat this
+                // preview in the supplementary lane.
+                observeSourcePortfolio(
+                    canonicalTitleId,
+                    title,
+                    target,
+                    canonicalCreators,
+                    matches.filter { it.externalWorkId.startsWith("mangadot:") },
+                    nativePreviews,
+                ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
                 // A verified work may be represented by several HIDs. Once
                 // even one source independently corroborates its author AND an
                 // observed chapter page, record those chapters provisionally
@@ -1122,6 +1135,7 @@ class CollectProviderReadingEvidence private constructor(
         target: ReadingTarget,
         canonicalCreators: Set<String>,
         primary: ProviderReadingEvidenceCollection,
+        selected: ProviderReadingBinding,
         preferredInventoryEmpty: Boolean,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
@@ -1131,14 +1145,13 @@ class CollectProviderReadingEvidence private constructor(
         ) {
             return primary
         }
-        val snapshot = primary.snapshots.single()
         return try {
             val preferred = bindingRepository.get(canonicalTitleId, descriptor.id, target.facetId)
-                ?.takeIf {
-                    it.availability == ProviderBindingAvailability.AVAILABLE &&
-                        it.ref.evidenceProducerId() == snapshot.producerId
-                } ?: return primary
-            val nativeOnly = !preferredInventoryEmpty
+                ?.takeIf { it == selected && it.availability == ProviderBindingAvailability.AVAILABLE }
+                ?: return primary
+            // A failed primary transport is NOT proof of an empty inventory.
+            // Only the explicit native grant can open this independent lane.
+            val nativeOnly = primary.snapshots.isEmpty() || !preferredInventoryEmpty
             if (nativeOnly && (
                     MangaAllReadingIdentity.sourceId(preferred.ref) == "mangadot" ||
                         !gateway.supportsNativeMangaDotCoverage(descriptor.id, target.facetId, descriptor.version.code)
