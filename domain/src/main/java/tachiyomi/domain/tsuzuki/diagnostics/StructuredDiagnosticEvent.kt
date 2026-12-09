@@ -239,6 +239,7 @@ enum class DiagnosticAttribute {
     PROVIDER_READER_MAPPED_MISSING_PROVIDER_FAMILY,
     PROVIDER_READER_NO_MATCH_REASON,
     PROVIDER_READER_IDENTITY_REJECTION_REASON,
+    PROVIDER_READER_OPTION_REJECTION_REASON,
 
     // Source-attested chapter structure for an opt-in selected Reader option.
     PROVIDER_READER_SOURCE_NUMBER_MILLI,
@@ -480,6 +481,15 @@ enum class DiagnosticProviderHttpFailure : DiagnosticSafeCode {
 
 // An allowlisted, content-free source family only for the single MangaAll
 // provider. Never store raw request hosts, paths, tokens, query or response.
+enum class DiagnosticProviderReaderOptionRejectionReason : DiagnosticSafeCode {
+    CHAPTER_IDENTITY_REJECTED,
+    MISSING_CHAPTER_KEY,
+    SOURCE_NOT_AUTHORIZED,
+    SOURCE_LANGUAGE_MISSING,
+    SOURCE_LANGUAGE_MISMATCH,
+    SOURCE_KEY_OR_FACET_REJECTED,
+}
+
 enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {
     MANGADEX,
     MANGADOT,
@@ -952,6 +962,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderNoMatchReason }
         DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderReaderIdentityRejectionReason }
+        DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
         DiagnosticAttribute.MANGAALL_NETWORK_SOURCE -> (value as? DiagnosticAttributeValue.Code)

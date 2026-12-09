@@ -19,6 +19,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderIdentityReje
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderMappedMissingProviderFamily
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderMappedSourceIneligibilityReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderNoMatchReason
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderOptionRejectionReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -92,6 +93,7 @@ class PrepareCanonicalChapterForReader(
             // source, language, cached edition or torrent if the chosen chapter
             // is not verifiably readable.
             if (requestedMangaAllLanguage != null && selectedOption == null) {
+                traceMangaAllOptionRejections(canonicalChapterId, trace)
                 val option = resolveMangaAllSelectedChapter?.execute(
                     canonicalChapterId,
                     requestedMangaAllLanguage,
@@ -257,6 +259,55 @@ class PrepareCanonicalChapterForReader(
         at: Long,
     ): Boolean = resolveMangaAllSelectedChapter?.rememberRelease(option, at) == true
 
+    private suspend fun traceMangaAllOptionRejections(
+        canonicalChapterId: String,
+        trace: DiagnosticTrace,
+    ) {
+        if (!structuredDiagnostics.detailedCaptureActive) return
+        val resolver = resolveProviderChapterReading ?: return
+        val counts = try {
+            resolver.auditMangaAllOptionRejections(canonicalChapterId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return
+        }
+        for ((source, rejections) in counts) {
+            val family = when (source) {
+                "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
+                "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
+                "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
+                else -> continue
+            }
+            for ((rejection, count) in rejections) {
+                trace.event(
+                    subsystem = DiagnosticSubsystem.READER,
+                    name = DiagnosticEventName.CONTENT_BINDING_LOOKUP,
+                    stage = DiagnosticStage.BINDING,
+                    outcome = DiagnosticOutcome.REJECTED,
+                    attributes = buildMap {
+                        put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(family))
+                        put(DiagnosticAttribute.CANDIDATE_COUNT, DiagnosticAttributeValue.Number(count.toLong()))
+                        put(
+                            DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON,
+                            DiagnosticAttributeValue.Code(
+                                DiagnosticProviderReaderOptionRejectionReason.valueOf(rejection.reason.name),
+                            ),
+                        )
+                        rejection.identityReason?.let {
+                            put(
+                                DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON,
+                                DiagnosticAttributeValue.Code(
+                                    DiagnosticProviderReaderIdentityRejectionReason.valueOf(it.name),
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     private suspend fun prepareProviderFallback(
         canonicalChapterId: String,
         trace: DiagnosticTrace,
@@ -288,6 +339,7 @@ class PrepareCanonicalChapterForReader(
 
         if (resolver != null) {
             val options = resolver.options(canonicalChapterId)
+            traceMangaAllOptionRejections(canonicalChapterId, trace)
             // An empty result could mean genuinely absent source chapter,
             // missing canonical mapping, ineligible HID, or rejected identity.
             // Log count-only causes rather than hiding every case as no source.

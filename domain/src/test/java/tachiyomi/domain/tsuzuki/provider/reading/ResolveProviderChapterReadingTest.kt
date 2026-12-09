@@ -1358,6 +1358,15 @@ class ResolveProviderChapterReadingTest {
             "mangafire:729pj" to "mangafire:101",
         )
         options.map { it.contentSourceId } shouldBe listOf("mangafire")
+        reader.auditMangaAllOptionRejections(chapter.id) shouldBe mapOf(
+            "mangadex" to mapOf(
+                ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_KEY_OR_FACET_REJECTED) to 2,
+            ),
+            "mangafire" to mapOf(
+                ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISMATCH) to 1,
+                ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISSING) to 1,
+            ),
+        )
         options.map { it.scanlationGroup } shouldBe listOf("Verified Scans")
         val exact = options.single()
         exact.readerSourceKey shouldBe exact.copy(scanlationGroup = "Corrected Group").readerSourceKey
