@@ -1,0 +1,66 @@
+name: MangaALL code11 exact provider and Host integration
+
+on:
+  push:
+    branches: ['tsuzuki/mangaall-code11-host-consolidation-20261209']
+    paths:
+      - '.github/workflows/mangaall-code11-package-integration.yml'
+      - 'app/src/main/java/mihon/app/di/AppBindings.kt'
+      - 'app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exact-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: e49c3fd424d986273d16071487f0b5d280e559d6
+          path: code11-provider
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Ordinary build from exact provider source
+        run: |
+          set -euo pipefail
+          test "$(git -C code11-provider rev-parse HEAD)" = 'e49c3fd424d986273d16071487f0b5d280e559d6'
+          python3 code11-provider/tooling/build_provider.py code11-provider/providers/mangaall "$RUNNER_TEMP/code11.tsz"
+          sha="$(sha256sum "$RUNNER_TEMP/code11.tsz" | cut -d' ' -f1)"
+          echo "MANGAALL_CODE11_PACKAGE=$RUNNER_TEMP/code11.tsz" >> "$GITHUB_ENV"
+          echo "MANGAALL_CODE11_SHA256=$sha" >> "$GITHUB_ENV"
+          echo "CODE11_PACKAGE_SHA256=$sha"
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Run exact package compatibility test
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testDebugUnitTest --tests '*MangaAllCode11PackageIntegrationTest' --stacktrace
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path('app/build/test-results/testDebugUnitTest').glob('*MangaAllCode11PackageIntegrationTest*.xml'))
+          assert reports, "Expected exact package test report"
+          results = [ET.parse(p).getroot() for p in reports]
+          assert sum(int(r.attrib['tests']) for r in results) == 1
+          assert all(int(r.attrib.get(k, 0)) == 0 for r in results for k in ('failures', 'errors', 'skipped'))
+          assert any('CODE11_REAL_PACKAGE_INSTALL=PASS' in ''.join(r.itertext()) and
+                     os.environ['MANGAALL_CODE11_SHA256'] in ''.join(r.itertext()) for r in results)
+          print('CODE11_REAL_PACKAGE_INTEGRATION=PASS|TEST_SKIPPED=FALSE|OFFLINE|NO_PRODUCTION_SIGNATURE')
+          PY

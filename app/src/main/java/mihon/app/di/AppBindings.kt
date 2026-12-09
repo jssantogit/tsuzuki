@@ -573,4 +573,5 @@ object AppBindings {
         )
 }
 
-private const val PROVIDER_HOST_API_VERSION = 1
+// Host API 2 adds the manifest-gated MangaALL chapter snapshot service.
+internal const val PROVIDER_HOST_API_VERSION = 2
