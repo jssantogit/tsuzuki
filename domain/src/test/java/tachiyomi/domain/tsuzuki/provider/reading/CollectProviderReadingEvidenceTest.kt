@@ -2946,6 +2946,83 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `native MangaDot preview is reused and never selects an ambiguous edition`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        for (authorized in listOf(false, true)) {
+            val bindings = MemoryBindingRepository()
+            val associations = MemoryWorkSourceAssociationRepository()
+            val reads = mutableListOf<ProviderReadingChaptersRequest>()
+            val dot = ProviderWorkCandidate(
+                externalWorkId = "mangadot:317",
+                title = "Dandadan",
+                url = "https://mangadot.net/manga/317",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            )
+            val rival = ProviderWorkCandidate(
+                externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+                title = "Dandadan",
+                authors = listOf("Arakawa Hiromu"),
+            )
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll, versionCode = 11L),
+                gateway = gateway(
+                    lookupHandler = {
+                        ProviderCallResult.Success(ProviderPage(listOf(dot, rival), null))
+                    },
+                    chaptersHandler = { request ->
+                        reads += request
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        providerChapterId = "mangadot:uploads:7",
+                                        rawLabel = "Chapter 1",
+                                        rawNumber = 1.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                nextCursor = null,
+                            ),
+                        )
+                    },
+                    expectedProviderId = mangaAll,
+                    nativeCoverage = { binding, version ->
+                        authorized && version == 11L && binding.externalWorkId == dot.externalWorkId
+                    },
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = associations,
+            )
+
+            val result = collector.execute(canonicalTitle.id)
+
+            reads.size shouldBe if (authorized) 1 else 0
+            result.partialEvidence.size shouldBe if (authorized) 1 else 0
+            result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
+            result.snapshots shouldBe emptyList()
+            result.bindingCount shouldBe 0
+            bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+            result.complete shouldBe false
+        }
+    }
+
+    @Test
     fun `verified provisional HID resumes its next page across refreshes without rebinding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
@@ -3749,14 +3826,14 @@ class CollectProviderReadingEvidenceTest {
         }
     }
 
-    private fun registry(provider: ProviderId = providerId) = DefaultProviderRegistry(
+    private fun registry(provider: ProviderId = providerId, versionCode: Long = 2L) = DefaultProviderRegistry(
         registrations = {
             listOf(
                 ProviderRegistration(
                     descriptor = ProviderDescriptor(
                         id = provider,
                         name = "MangaFire",
-                        version = ProviderVersion("0.1.1", 2),
+                        version = ProviderVersion("0.1.1", versionCode),
                         origin = ProviderOrigin.Repository("app.tsuzuki.providers"),
                         runtime = ProviderRuntimeKind.SCRIPT,
                         capabilities = setOf(
@@ -3783,7 +3860,13 @@ class CollectProviderReadingEvidenceTest {
             ProviderReadingChaptersRequest,
         ) -> ProviderCallResult<ProviderPage<ProviderChapterObservation>>,
         expectedProviderId: ProviderId = providerId,
+        nativeCoverage: suspend (ProviderBindingRef, Long) -> Boolean = { _, _ -> false },
     ) = object : ProviderReadingGateway {
+        override suspend fun supportsNativeChapterCoverage(
+            binding: ProviderBindingRef,
+            artifactVersionCode: Long,
+        ): Boolean = nativeCoverage(binding, artifactVersionCode)
+
         override suspend fun lookup(
             providerId: ProviderId,
             request: ProviderReadingLookupRequest,

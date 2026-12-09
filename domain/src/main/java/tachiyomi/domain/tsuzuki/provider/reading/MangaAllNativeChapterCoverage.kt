@@ -17,23 +17,31 @@ object MangaAllNativeChapterCoverage {
             binding.externalWorkId.startsWith("mangadot:") &&
             WORK_KEY.matches(binding.externalWorkId.removePrefix("mangadot:"))
 
-    internal fun project(
+    internal fun acceptsCandidate(
         version: Long,
         binding: ProviderBindingRef,
         candidate: ProviderWorkCandidate,
-        page: ProviderPage<ProviderChapterObservation>,
-    ): ProviderWorkCandidate? {
+    ): Boolean {
         if (!supports(version, binding) ||
             candidate.externalWorkId != binding.externalWorkId ||
             candidate.detailOutcome !in VERIFIED_DETAILS ||
             candidate.authors.isEmpty() ||
             (candidate.language != null && !candidate.language.equals(binding.facetId, ignoreCase = true))
         ) {
-            return null
+            return false
         }
         val workId = binding.externalWorkId.removePrefix("mangadot:")
         val expectedUrl = "https://mangadot.net/manga/$workId"
-        if (candidate.url != expectedUrl && candidate.url != "$expectedUrl/") return null
+        return candidate.url == expectedUrl || candidate.url == "$expectedUrl/"
+    }
+
+    internal fun project(
+        version: Long,
+        binding: ProviderBindingRef,
+        candidate: ProviderWorkCandidate,
+        page: ProviderPage<ProviderChapterObservation>,
+    ): ProviderWorkCandidate? {
+        if (!acceptsCandidate(version, binding, candidate)) return null
         if (page.items.isEmpty() || page.items.size > MAX_PAGE_ROWS) return null
 
         val seen = mutableSetOf<String>()

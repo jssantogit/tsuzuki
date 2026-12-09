@@ -393,6 +393,11 @@ class CollectProviderReadingEvidence private constructor(
             ) {
                 continue
             }
+            if (MangaAllNativeChapterCoverage.supports(advance.providerVersionCode, advance.ref) &&
+                !gateway.supportsNativeChapterCoverage(advance.ref, advance.providerVersionCode)
+            ) {
+                continue
+            }
             repository.commit(advance)
         }
     }
@@ -433,6 +438,7 @@ class CollectProviderReadingEvidence private constructor(
                             canonicalTitleId = canonicalTitleId,
                             target = target,
                             sources = discovery.value.workSources,
+                            nativePreviews = discovery.value.nativePreviews,
                             onPageCollected = onPageCollected,
                             onProvisionalCursorReady = onProvisionalCursorReady,
                         )
@@ -582,6 +588,7 @@ class CollectProviderReadingEvidence private constructor(
         var ambiguousCandidates: List<ProviderWorkCandidate>? = null
         var unresolved = false
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
+        val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         for ((queryIndex, title) in titles.withIndex()) {
             val queryStarted = System.nanoTime()
             traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
@@ -635,8 +642,14 @@ class CollectProviderReadingEvidence private constructor(
             // Source association is deliberately a shadow work-level portfolio.
             // Multiple corroborated HIDs never become one preferred edition or
             // Reader authority merely because their authors/title match.
-            observeSourcePortfolio(canonicalTitleId, title, target, canonicalCreators, matches)
-                .forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
+            observeSourcePortfolio(
+                canonicalTitleId,
+                title,
+                target,
+                canonicalCreators,
+                matches,
+                nativePreviews = nativePreviews.takeIf { !lookup.complete || matches.size > 1 },
+            ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
             if (!lookup.complete) {
                 // MangaAll can have more upstream source pages than the Host's
                 // bounded lookup permits. Retain verified work evidence, but
@@ -666,6 +679,7 @@ class CollectProviderReadingEvidence private constructor(
                         workSources = collectedWorkSources.values
                             .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
                             .take(MAX_COVERAGE_CONTENDERS),
+                        nativePreviews = nativePreviews.toMap(),
                     ),
                 )
             }
@@ -845,6 +859,7 @@ class CollectProviderReadingEvidence private constructor(
                         BindingDiscovery(
                             unresolved = true,
                             workSources = confirmedSources.take(MAX_COVERAGE_CONTENDERS),
+                            nativePreviews = nativePreviews.toMap(),
                         ),
                     )
                 }
@@ -881,23 +896,99 @@ class CollectProviderReadingEvidence private constructor(
         return ProviderCallResult.Success(BindingDiscovery(unresolved = unresolved))
     }
 
+    private data class NativePreview(
+        val candidate: ProviderWorkCandidate,
+        val page: ProviderPage<ProviderChapterObservation>,
+        val checkpoint: ProviderProvisionalCursorCheckpoint?,
+    )
+
+    private suspend fun nativeCoverageStillAuthorized(
+        target: ReadingTarget,
+        ref: ProviderBindingRef,
+    ): Boolean = providerRegistry.registration(ref.providerId) == target.registration &&
+        gateway.supportsNativeChapterCoverage(ref, target.registration.descriptor.version.code)
+
+    private suspend fun observeNativeSourcePreviews(
+        canonicalTitleId: String,
+        queryTitle: String,
+        target: ReadingTarget,
+        canonicalCreators: Set<String>?,
+        matches: List<ProviderWorkCandidate>,
+        previews: MutableMap<ProviderBindingRef, NativePreview>,
+    ): List<ProviderWorkCandidate> {
+        if (canonicalCreators.isNullOrEmpty()) return emptyList()
+        val descriptor = target.registration.descriptor
+        val contenders = matches.filter { candidate ->
+            MangaAllNativeChapterCoverage.acceptsCandidate(
+                descriptor.version.code,
+                ProviderBindingRef(descriptor.id, target.facetId, candidate.externalWorkId),
+                candidate,
+            )
+        }
+        if (contenders.size > MAX_COVERAGE_CONTENDERS) return emptyList()
+        val observed = mutableListOf<ProviderWorkCandidate>()
+        withTimeoutOrNull(MAX_NATIVE_PREVIEW_MILLIS) {
+            for (candidate in contenders) {
+                val assessment = ProviderWorkSourcePortfolio.assess(
+                    descriptor.id,
+                    target.facetId,
+                    queryTitle,
+                    canonicalCreators,
+                    listOf(candidate),
+                ).single()
+                if (assessment.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
+                    assessment.editionQualification != ProviderSourceEditionQualification.UNRESOLVED
+                ) {
+                    continue
+                }
+                val ref = assessment.ref
+                if (!nativeCoverageStillAuthorized(target, ref)) continue
+                val checkpoint = provisionalCursorRepository?.get(
+                    canonicalTitleId,
+                    ref,
+                    descriptor.version.code,
+                    target.registration.configurationFingerprint,
+                )
+                if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) continue
+                val result = gateway.chapters(
+                    descriptor.id,
+                    ProviderReadingChaptersRequest(ref, checkpoint?.nextCursor),
+                )
+                val page = (result as? ProviderCallResult.Success)?.value ?: continue
+                val projected = MangaAllNativeChapterCoverage.project(
+                    descriptor.version.code,
+                    ref,
+                    candidate,
+                    page,
+                ) ?: continue
+                if (!nativeCoverageStillAuthorized(target, ref)) continue
+                previews[ref] = NativePreview(candidate, page, checkpoint)
+                observed += projected
+            }
+        }
+        return observed
+    }
+
     private suspend fun observeSourcePortfolio(
         canonicalTitleId: String,
         queryTitle: String,
         target: ReadingTarget,
         canonicalCreators: Set<String>?,
         matches: List<ProviderWorkCandidate>,
+        nativePreviews: MutableMap<ProviderBindingRef, NativePreview>? = null,
     ): List<ProviderWorkSourceAssessment> {
         val repository = workSourceAssociationRepository ?: return emptyList()
-        // Preserve the established MangaFire source-detail trust boundary.
-        // MangaAll is a single Provider, but only its internal MangaFire adapter
-        // currently supplies the verified authors/coverage needed for a
-        // provisional source portfolio. Do not promote MangaDex/MangaDot by title.
+        // Native MangaDot coverage comes only from the exact authorized chapter
+        // request, not from untrusted lookup counts or a title match.
         val trusted = ProviderWorkSourcePortfolio.trustedCandidates(
             providerId = target.registration.descriptor.id,
             facetId = target.facetId,
             candidates = matches,
-        )
+        ) + if (nativePreviews != null) {
+            observeNativeSourcePreviews(canonicalTitleId, queryTitle, target, canonicalCreators, matches, nativePreviews)
+        } else {
+            emptyList()
+        }
         if (trusted.isEmpty()) return emptyList()
         val assessed = ProviderWorkSourcePortfolio.assess(
             providerId = target.registration.descriptor.id,
@@ -1026,12 +1117,14 @@ class CollectProviderReadingEvidence private constructor(
                 selected = null,
                 primary = null,
             )
+            val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
             val verified = observeSourcePortfolio(
                 canonicalTitleId,
                 title,
                 target,
                 canonicalCreators,
-                matches,
+                matches.filterNot { it.externalWorkId == preferredRef.externalWorkId },
+                nativePreviews,
             ).filter { assessment ->
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
             }.take(MAX_COVERAGE_CONTENDERS)
@@ -1049,6 +1142,7 @@ class CollectProviderReadingEvidence private constructor(
                     canonicalTitleId = canonicalTitleId,
                     target = target,
                     sources = verified,
+                    nativePreviews = nativePreviews,
                     onPageCollected = onPageCollected,
                     onProvisionalCursorReady = onProvisionalCursorReady,
                 )
@@ -1090,6 +1184,7 @@ class CollectProviderReadingEvidence private constructor(
         canonicalTitleId: String,
         target: ReadingTarget,
         sources: List<ProviderWorkSourceAssessment>,
+        nativePreviews: Map<ProviderBindingRef, NativePreview> = emptyMap(),
         onPageCollected: suspend (ProviderBindingRef, List<ProviderChapterObservation>, Long) -> List<ChapterEvidence>,
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
     ): ProviderReadingEvidenceCollection {
@@ -1117,6 +1212,53 @@ class CollectProviderReadingEvidence private constructor(
                 )
             }
             if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) continue
+            val preview = nativePreviews[source.ref]
+            if (preview != null &&
+                (preview.checkpoint != saved || !nativeCoverageStillAuthorized(target, source.ref))
+            ) {
+                continue
+            }
+            val sourceGateway = if (preview == null) {
+                gateway
+            } else {
+                // The preview already came from this exact HID and cursor.
+                // Reuse it once rather than restarting the native snapshot.
+                object : ProviderReadingGateway by gateway {
+                    private var first = true
+
+                    override suspend fun chapters(
+                        providerId: ProviderId,
+                        request: ProviderReadingChaptersRequest,
+                    ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+                        if (providerId != source.ref.providerId || request.binding != source.ref ||
+                            !nativeCoverageStillAuthorized(target, source.ref)
+                        ) {
+                            return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
+                        }
+                        val result = if (first) {
+                            first = false
+                            if (request.cursor != preview.checkpoint?.nextCursor) return malformed()
+                            ProviderCallResult.Success(preview.page)
+                        } else {
+                            gateway.chapters(providerId, request)
+                        }
+                        if (!nativeCoverageStillAuthorized(target, source.ref)) {
+                            return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
+                        }
+                        if (result is ProviderCallResult.Success &&
+                            MangaAllNativeChapterCoverage.project(
+                                versionCode,
+                                source.ref,
+                                preview.candidate,
+                                result.value,
+                            ) == null
+                        ) {
+                            return malformed()
+                        }
+                        return result
+                    }
+                }
+            }
             val observedAt = clock()
             val sourceBinding = ProviderReadingBinding(
                 // Only an ephemeral transport to the existing paginated fetcher.
@@ -1141,7 +1283,7 @@ class CollectProviderReadingEvidence private constructor(
             var acceptedPages = 0
             val result = withTimeoutOrNull(MAX_WORK_SOURCE_COLLECTION_MILLIS) {
                 RefreshProviderReadingChapters(
-                    gateway = gateway,
+                    gateway = sourceGateway,
                     evidenceAdapter = evidenceAdapter,
                     // A complete technical page sequence is not an editorial
                     // snapshot. Never detach chapters from an unverified edition.
@@ -1235,6 +1377,7 @@ class CollectProviderReadingEvidence private constructor(
                     observed = result.value,
                 )
             }
+            if (preview != null && !nativeCoverageStillAuthorized(target, source.ref)) continue
             trustedPages.forEach { (page, pageObservedAt) ->
                 // Reuse the provisional evidence already built for timeout salvage.
                 // Rehashing the same chapter IDs would allocate a second copy.
@@ -1902,6 +2045,7 @@ class CollectProviderReadingEvidence private constructor(
         val binding: ProviderReadingBinding? = null,
         val unresolved: Boolean = false,
         val workSources: List<ProviderWorkSourceAssessment> = emptyList(),
+        val nativePreviews: Map<ProviderBindingRef, NativePreview> = emptyMap(),
     )
 
     private data class ReadingTarget(
@@ -1926,6 +2070,7 @@ class CollectProviderReadingEvidence private constructor(
         // This small grace never overrides the outer 20 s Provider deadline;
         // incomplete work-source collections remain additive and provisional.
         const val MAX_WORK_SOURCE_COLLECTION_MILLIS = 5_800L
+        const val MAX_NATIVE_PREVIEW_MILLIS = 7_000L
         const val MAX_CONCURRENT_PROVIDERS = 4
         const val MAX_PROVIDER_COLLECTION_MILLIS = 20_000L
 
