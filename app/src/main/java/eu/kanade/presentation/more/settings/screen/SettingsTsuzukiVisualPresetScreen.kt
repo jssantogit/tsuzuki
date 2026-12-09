@@ -37,8 +37,6 @@ import eu.kanade.presentation.more.settings.widget.AppThemePalettePreview
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.util.system.DeviceUtil
-import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
@@ -57,9 +55,7 @@ object SettingsTsuzukiVisualPresetScreen : Screen() {
         val appTheme by appThemePref.collectAsState()
         val amoled by uiPreferences.themeDarkAmoled.collectAsState()
         val availablePresets = remember {
-            AppTheme.entries.filter { theme ->
-                theme.titleRes != null && (theme != AppTheme.MONET || DeviceUtil.isDynamicColorAvailable)
-            }
+            AppTheme.entries.filter { it.titleRes != null }
         }
         val colors = defaultSkinColors()
 
@@ -74,11 +70,7 @@ object SettingsTsuzukiVisualPresetScreen : Screen() {
 
                 items(availablePresets, key = AppTheme::name) { theme ->
                     val selected = appTheme == theme
-                    val title = if (theme == AppTheme.DEFAULT) {
-                        stringResource(MR.strings.tsuzuki_visual_preset_name)
-                    } else {
-                        stringResource(theme.titleRes!!)
-                    }
+                    val title = stringResource(requireNotNull(theme.titleRes))
                     val selectPreset = {
                         if (!selected) {
                             appThemePref.set(theme)
@@ -145,21 +137,7 @@ object SettingsTsuzukiVisualPresetScreen : Screen() {
     }
 }
 
-internal fun presetDescription(theme: AppTheme): StringResource = when (theme) {
-    AppTheme.DEFAULT -> MR.strings.tsuzuki_visual_preset_summary
-    AppTheme.MONET -> MR.strings.tsuzuki_preset_monet_summary
-    AppTheme.CATPPUCCIN -> MR.strings.tsuzuki_preset_catppuccin_summary
-    AppTheme.GREEN_APPLE -> MR.strings.tsuzuki_preset_green_apple_summary
-    AppTheme.LAVENDER -> MR.strings.tsuzuki_preset_lavender_summary
-    AppTheme.MIDNIGHT_DUSK -> MR.strings.tsuzuki_preset_midnight_dusk_summary
-    AppTheme.NORD -> MR.strings.tsuzuki_preset_nord_summary
-    AppTheme.STRAWBERRY_DAIQUIRI -> MR.strings.tsuzuki_preset_strawberry_daiquiri_summary
-    AppTheme.TAKO -> MR.strings.tsuzuki_preset_tako_summary
-    AppTheme.TEALTURQUOISE -> MR.strings.tsuzuki_preset_tealturquoise_summary
-    AppTheme.TIDAL_WAVE -> MR.strings.tsuzuki_preset_tidal_wave_summary
-    AppTheme.YINYANG -> MR.strings.tsuzuki_preset_yinyang_summary
-    AppTheme.YOTSUBA -> MR.strings.tsuzuki_preset_yotsuba_summary
-    AppTheme.TOKYONIGHT -> MR.strings.tsuzuki_preset_tokyonight_summary
-    AppTheme.MONOCHROME -> MR.strings.tsuzuki_preset_monochrome_summary
+internal fun presetDescription(theme: AppTheme): StringResource = when (theme.supported()) {
+    AppTheme.PROGRESSIVE_BLUR -> MR.strings.tsuzuki_preset_progressive_blur_summary
     else -> MR.strings.tsuzuki_visual_preset_summary
 }

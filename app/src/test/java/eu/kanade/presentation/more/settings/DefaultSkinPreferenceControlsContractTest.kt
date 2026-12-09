@@ -71,6 +71,9 @@ class DefaultSkinPreferenceControlsContractTest {
         slider shouldContain "valueRange = valueRange"
         slider shouldContain "steps = steps"
         slider shouldContain "valueString"
+        slider shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
+        slider shouldContain "color = if (enabled) colors.foreground else colors.secondary"
+        slider shouldContain "stateDescription = valueString"
         slider shouldContain "enabled = enabled"
         slider shouldContain "SliderDefaults.colors("
         slider shouldContain "defaultSkinColors()"
@@ -81,6 +84,43 @@ class DefaultSkinPreferenceControlsContractTest {
         slider shouldContain "onValueChange: (Int) -> Unit"
         slider shouldContain "performHapticFeedback(HapticFeedbackType.TextHandleMove)"
         slider shouldNotContain "TextOverflow.Ellipsis"
+    }
+
+    @Test
+    fun `theme mode opts into segmented choices without bypassing preference validation`() {
+        val appearance = readSource("screen/SettingsAppearanceScreen.kt")
+        val dispatcher = readSource("PreferenceItem.kt")
+        val widget = readSource("widget/ListPreferenceWidget.kt")
+        appearance shouldContain "segmented = true"
+        appearance shouldContain "setAppCompatDelegateThemeMode(it)"
+        dispatcher shouldContain "segmented = item.segmented"
+        dispatcher shouldContain "if (item.internalOnValueChanged(newValue!!))"
+        dispatcher shouldContain "item.internalSet(newValue)"
+        widget shouldContain "entries.size in 2..3"
+        widget shouldContain "value in entries.keys"
+        widget shouldContain "DefaultSkinPanelTabs("
+        widget shouldContain "selectionRole = Role.RadioButton"
+        widget shouldContain "if (enabled && chosen != value) onValueChange(chosen)"
+        widget shouldContain "settingsPreferenceHighlightBackground(LocalPreferenceHighlighted.current)"
+        widget shouldContain "PreferenceControlSheet("
+    }
+
+    @Test
+    fun `catalog appearance keeps custom titles beside the global work-card radius presets`() {
+        val appearance = readSource("screen/SettingsAppearanceScreen.kt")
+
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_catalog)"
+        appearance shouldContain "preference = uiPreferences.customCatalogTitles"
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_custom_titles)"
+        appearance shouldContain "title = stringResource(MR.strings.tsuzuki_appearance_card_radius)"
+        appearance shouldContain "Preference.PreferenceItem.CustomPreference("
+        appearance shouldContain "workCardRadiusPresets = listOf(0, 4, 8, 12, 16)"
+        appearance shouldContain "DefaultSkinChoiceChip("
+        appearance shouldContain "uiPreferences.workCardCornerRadius.set(it)"
+        appearance shouldContain "appearance_work_card_radius_preview"
+        appearance shouldNotContain "Preference.PreferenceItem.SliderPreference("
+        appearance shouldNotContain "preference = uiPreferences.catalogLandscapeMode"
+        appearance shouldContain "preference = uiPreferences.collectionPosterWidth"
     }
 
     @Test
@@ -105,7 +145,7 @@ class DefaultSkinPreferenceControlsContractTest {
         multi shouldContain "PreferenceOptionRow("
         multi shouldContain "toggleable = true"
         multi.substringAfter("ScrollbarLazyColumn(") shouldNotContain "onValuesChange("
-        sheet shouldContain "ModalBottomSheet("
+        sheet shouldContain "DefaultSkinSheet("
         sheet shouldContain "defaultSkinColors()"
         sheet shouldContain "Modifier.selectable("
         sheet shouldContain "Modifier.toggleable("
@@ -156,7 +196,7 @@ class DefaultSkinPreferenceControlsContractTest {
         val source = readSource("widget/AppThemePreferenceWidget.kt")
 
         source shouldContain "TachiyomiTheme("
-        source shouldContain ".background(MaterialTheme.colorScheme.background)"
+        source shouldContain ".ambientPresetPreview(MaterialTheme.colorScheme.background)"
         source shouldContain "MaterialTheme.colorScheme.primary"
         source shouldContain "MaterialTheme.colorScheme.tertiary"
     }
@@ -166,8 +206,20 @@ class DefaultSkinPreferenceControlsContractTest {
         val source = readSource("components/SettingsPresentation.kt")
         val preferenceScreen = readSource("PreferenceScreen.kt")
 
-        source shouldContain "internal fun SettingsGroup("
-        source shouldContain "color = colors.surface"
+        val group = source.substringAfter("internal fun SettingsGroup(")
+            .substringBefore("internal fun SettingsGroupDivider(")
+        val surface = readSource("../../tsuzuki/components/DefaultSkinSurfaces.kt")
+            .substringAfter("internal fun DefaultSkinCardSurface(")
+            .substringBefore("internal fun DefaultSkinExpandableSection(")
+
+        group shouldContain "DefaultSkinCardSurface("
+        group shouldContain "outlineAlpha = null"
+        group shouldContain "Column(content = content)"
+        surface shouldContain "selected: Boolean = false"
+        surface shouldContain "overlay && colors.isProgressive -> Color.Transparent"
+        surface shouldContain "selected -> colors.surfaceMuted"
+        surface shouldContain "else -> colors.surface"
+        surface shouldContain "contentColor = if (colors.isProgressive) colors.foreground else legacyContentColor"
         source shouldContain "SettingsGroupDivider("
         source shouldContain "defaultSkinColors()"
         preferenceScreen shouldContain "SettingsGroup("

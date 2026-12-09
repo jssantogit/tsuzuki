@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import eu.kanade.presentation.more.settings.components.SettingsGroupDivider
 import eu.kanade.presentation.more.settings.components.SettingsNavigationRow
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -76,7 +76,10 @@ object SettingsMainScreen : Screen() {
                         title = stringResource(MR.strings.label_settings),
                         navigateUp = navigateUp,
                         actions = {
-                            IconButton(onClick = { navigator.navigate(SettingsSearchScreen(), twoPane) }) {
+                            DefaultSkinToolbarAction(
+                                onClick = { navigator.navigate(SettingsSearchScreen(), twoPane) },
+                                filled = false,
+                            ) {
                                 Icon(
                                     imageVector = MaterialSymbols.Rounded.Search,
                                     contentDescription = stringResource(MR.strings.action_search),
@@ -88,30 +91,11 @@ object SettingsMainScreen : Screen() {
 
                 settingsGroups.forEach { group ->
                     item(key = "section_${group.key}") {
-                        SettingsGroup(
-                            title = stringResource(group.titleRes),
-                            surfaceTestTag = "settings_surface_${group.key}",
-                            headingTestTag = "settings_heading_${group.key}",
-                        ) {
-                            group.items.forEachIndexed { index, item ->
-                                val selected = selectedClass != null && item.screen::class == selectedClass
-                                SettingsNavigationRow(
-                                    title = stringResource(item.titleRes),
-                                    subtitle = item.formatSubtitle(),
-                                    icon = item.icon,
-                                    selected = selected,
-                                    modifier = Modifier.testTag("settings_destination_${item.visualKey}"),
-                                    onClick = { navigator.navigate(item.screen, twoPane) },
-                                )
-                                if (index < group.items.lastIndex) {
-                                    SettingsGroupDivider(
-                                        modifier = Modifier.testTag(
-                                            "settings_divider_${group.key}_after_${item.visualKey}",
-                                        ),
-                                    )
-                                }
-                            }
-                        }
+                        SettingsMainGroupCard(
+                            group = group,
+                            selectedScreen = if (twoPane) navigator.items.firstOrNull() else null,
+                            onNavigate = { navigator.navigate(it, twoPane) },
+                        )
                     }
                 }
             }
@@ -122,7 +106,7 @@ object SettingsMainScreen : Screen() {
         if (twoPane) replaceAll(screen) else push(screen)
     }
 
-    private data class Item(
+    internal data class Item(
         val visualKey: String,
         val titleRes: StringResource,
         val subtitleRes: StringResource? = null,
@@ -131,13 +115,13 @@ object SettingsMainScreen : Screen() {
         val screen: VoyagerScreen,
     )
 
-    private data class SettingsMacroGroup(
+    internal data class SettingsMacroGroup(
         val key: String,
         val titleRes: StringResource,
         val items: List<Item>,
     )
 
-    private val settingsGroups = listOf(
+    internal val settingsGroups = listOf(
         SettingsMacroGroup(
             key = "account",
             titleRes = MR.strings.tsuzuki_settings_group_account,
@@ -152,7 +136,7 @@ object SettingsMainScreen : Screen() {
                     visualKey = "tracking",
                     titleRes = MR.strings.pref_category_tracking,
                     icon = MaterialSymbols.Rounded.Security,
-                    screen = SettingsTrackingScreen,
+                    screen = SettingsTsuzukiMonitoringScreen,
                 ),
             ),
         ),
@@ -259,4 +243,33 @@ object SettingsMainScreen : Screen() {
             ),
         ),
     )
+}
+
+@Composable
+internal fun SettingsMainGroupCard(
+    group: SettingsMainScreen.SettingsMacroGroup,
+    selectedScreen: VoyagerScreen? = null,
+    onNavigate: (VoyagerScreen) -> Unit,
+) {
+    SettingsGroup(
+        title = stringResource(group.titleRes),
+        surfaceTestTag = "settings_surface_${group.key}",
+        headingTestTag = "settings_heading_${group.key}",
+    ) {
+        group.items.forEachIndexed { index, item ->
+            SettingsNavigationRow(
+                title = stringResource(item.titleRes),
+                subtitle = item.formatSubtitle(),
+                icon = item.icon,
+                selected = selectedScreen != null && item.screen::class == selectedScreen::class,
+                modifier = Modifier.testTag("settings_destination_${item.visualKey}"),
+                onClick = { onNavigate(item.screen) },
+            )
+            if (index < group.items.lastIndex) {
+                SettingsGroupDivider(
+                    modifier = Modifier.testTag("settings_divider_${group.key}_after_${item.visualKey}"),
+                )
+            }
+        }
+    }
 }

@@ -5,28 +5,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,13 +49,16 @@ import eu.kanade.presentation.more.settings.components.SettingsGroupDivider
 import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.SettingsPreferenceSwitchIndicator
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinExpandableSection
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPanelTabs
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSectionLabel
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTag
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.CancellationException
@@ -72,7 +68,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.provider.supplychain.EnrolledProviderRepository
 import tachiyomi.core.provider.supplychain.ProviderRepositoryCatalogEntry
 import tachiyomi.core.provider.supplychain.ProviderRepositoryEntryStatus
@@ -83,6 +83,7 @@ import tachiyomi.domain.tsuzuki.provider.ProviderLifecycleStatus
 import tachiyomi.domain.tsuzuki.provider.ProviderOrigin
 import tachiyomi.domain.tsuzuki.provider.ProviderRegistration
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
@@ -194,11 +195,13 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     title = stringResource(MR.strings.tsuzuki_providers_title),
                     navigateUp = navigator::pop,
                     actions = {
-                        DefaultSkinTextAction(
-                            text = stringResource(MR.strings.tsuzuki_providers_repositories),
-                            onClick = { showRepositories = true },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        )
+                        DefaultSkinToolbarAction(onClick = { showRepositories = true }) {
+                            Icon(
+                                MaterialSymbols.Rounded.Folder,
+                                stringResource(MR.strings.tsuzuki_providers_repositories),
+                                tint = colors.foreground,
+                            )
+                        }
                     },
                 )
 
@@ -343,9 +346,9 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
 
         providerToUninstall?.let { registration ->
             val providerId = registration.descriptor.id.value
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { providerToUninstall = null },
-                title = { Text(stringResource(MR.strings.tsuzuki_providers_uninstall)) },
+                title = stringResource(MR.strings.tsuzuki_providers_uninstall),
                 text = {
                     Text(
                         "${registration.descriptor.name}\n\n" +
@@ -353,7 +356,7 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     )
                 },
                 confirmButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinPrimaryButton(
                         text = stringResource(MR.strings.tsuzuki_providers_uninstall),
                         enabled = "uninstall:$providerId" !in operations,
                         onClick = {
@@ -365,26 +368,21 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     )
                 },
                 dismissButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinSecondaryButton(
                         text = stringResource(MR.strings.action_cancel),
                         onClick = { providerToUninstall = null },
                     )
                 },
-                shape = DefaultSkinShape.Card,
-                tonalElevation = 0.dp,
-                containerColor = colors.surface,
-                titleContentColor = colors.foreground,
-                textContentColor = colors.secondary,
             )
         }
 
         repositoryToRemove?.let { repository ->
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { repositoryToRemove = null },
-                title = { Text(stringResource(MR.strings.tsuzuki_providers_repository_remove)) },
+                title = stringResource(MR.strings.tsuzuki_providers_repository_remove),
                 text = { Text(stringResource(MR.strings.tsuzuki_providers_repository_remove_confirm)) },
                 confirmButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinPrimaryButton(
                         text = stringResource(MR.strings.action_remove),
                         onClick = {
                             val repositoryId = repository.enrollment.repositoryId
@@ -401,16 +399,11 @@ class SettingsTsuzukiProvidersDefaultSkinScreen : Screen() {
                     )
                 },
                 dismissButton = {
-                    DefaultSkinTextAction(
+                    DefaultSkinSecondaryButton(
                         text = stringResource(MR.strings.action_cancel),
                         onClick = { repositoryToRemove = null },
                     )
                 },
-                shape = DefaultSkinShape.Card,
-                tonalElevation = 0.dp,
-                containerColor = colors.surface,
-                titleContentColor = colors.foreground,
-                textContentColor = colors.secondary,
             )
         }
     }
@@ -421,44 +414,14 @@ private fun ProviderTabs(
     selectedTab: Int,
     onSelectedTab: (Int) -> Unit,
 ) {
-    val colors = defaultSkinColors()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = DefaultSkinSpacing.PageHorizontal)
-            .selectableGroup(),
-    ) {
-        listOf(
+    DefaultSkinPanelTabs(
+        labels = listOf(
             stringResource(MR.strings.tsuzuki_providers_installed),
             stringResource(MR.strings.tsuzuki_providers_discover),
-        ).forEachIndexed { index, label ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .selectable(
-                        selected = selectedTab == index,
-                        role = Role.Tab,
-                        onClick = { onSelectedTab(index) },
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                Text(
-                    text = label,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    color = colors.foreground,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selectedTab == index) FontWeight.SemiBold else FontWeight.Medium,
-                )
-                if (selectedTab == index) {
-                    HorizontalDivider(color = colors.foreground, thickness = 2.dp)
-                } else {
-                    Spacer(Modifier.height(2.dp))
-                }
-            }
-        }
-    }
+        ),
+        selectedIndex = selectedTab,
+        onSelect = onSelectedTab,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -569,18 +532,16 @@ private fun InstalledProviderRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${descriptor.version.name} · ${providerLifecycleLabelDefaultSkin(
-                            registration.lifecycleStatus,
-                        )}",
+                        text = if (checked) {
+                            descriptor.version.name
+                        } else {
+                            val statusLabel = providerLifecycleLabelDefaultSkin(registration.lifecycleStatus)
+                            "${descriptor.version.name} · $statusLabel"
+                        },
                         color = colors.secondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Icon(
-                    imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
-                    contentDescription = null,
-                    tint = colors.secondary,
-                )
             }
             Box(
                 modifier = Modifier
@@ -596,20 +557,25 @@ private fun InstalledProviderRow(
             ) {
                 SettingsPreferenceSwitchIndicator(checked = checked, enabled = enabled)
             }
-        }
-        if (descriptor.capabilities.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                descriptor.capabilities.take(4).forEach { capability ->
-                    DefaultSkinTag(text = capability.id)
-                }
+            DefaultSkinToolbarAction(onClick = onUninstall, enabled = uninstallEnabled) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Delete,
+                    contentDescription = stringResource(MR.strings.tsuzuki_providers_uninstall),
+                    tint = if (uninstallEnabled) colors.foreground else colors.secondary,
+                )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (descriptor.capabilities.isNotEmpty()) {
+            val capabilityLabels = descriptor.capabilities.map { providerCapabilityDisplayName(it.id) }
+            Text(
+                text = capabilityLabels.joinToString(" · "),
+                color = colors.secondary,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (update != null) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_providers_update),
                     enabled = "install:${update.repositoryId}:${update.descriptor.providerId}" !in operationKeys,
                     onClick = { onUpdate(update) },
@@ -617,19 +583,13 @@ private fun InstalledProviderRow(
                 )
             }
             if (rollbackAvailable) {
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
                     text = stringResource(MR.strings.tsuzuki_providers_rollback),
                     enabled = rollbackEnabled,
                     onClick = onRollback,
                     modifier = Modifier.heightIn(min = 48.dp),
                 )
             }
-            DefaultSkinTextAction(
-                text = stringResource(MR.strings.tsuzuki_providers_uninstall),
-                enabled = uninstallEnabled,
-                onClick = onUninstall,
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
         }
     }
 }
@@ -673,8 +633,8 @@ private fun DiscoverProviderCards(
                         .padding(horizontal = DefaultSkinSpacing.PageHorizontal),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = entry.descriptor.providerId,
@@ -707,8 +667,8 @@ private fun DiscoverProviderCards(
                                     },
                                 ),
                                 enabled = operationKey !in operationKeys,
-                                modifier = Modifier.padding(top = 4.dp).heightIn(min = 40.dp),
-                                minimumHeight = 40.dp,
+                                modifier = Modifier.padding(top = 4.dp).heightIn(min = 48.dp),
+                                minimumHeight = 48.dp,
                                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                 onClick = { onInstall(entry) },
                             )
@@ -731,9 +691,25 @@ private fun DefaultSkinRepositoriesDialog(
     onRemove: (EnrolledProviderRepository) -> Unit,
 ) {
     val colors = defaultSkinColors()
-    AlertDialog(
+    DefaultSkinDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(MR.strings.tsuzuki_providers_repositories)) },
+        title = stringResource(MR.strings.tsuzuki_providers_repositories),
+        titleActions = {
+            DefaultSkinToolbarAction(onClick = onAdd) {
+                Icon(
+                    MaterialSymbols.Rounded.Add,
+                    stringResource(MR.strings.tsuzuki_providers_add_repository),
+                    tint = colors.foreground,
+                )
+            }
+            DefaultSkinToolbarAction(onClick = onDismiss) {
+                Icon(
+                    MaterialSymbols.Rounded.Close,
+                    stringResource(MR.strings.action_close),
+                    tint = colors.foreground,
+                )
+            }
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -755,58 +731,73 @@ private fun DefaultSkinRepositoriesDialog(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Text(repository.displayName, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                repository.enrollment.indexUrl,
-                                color = colors.secondary,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Text(
-                                "${stringResource(
-                                    MR.strings.tsuzuki_providers_repository_fingerprint,
-                                )}: ${repository.keyFingerprintSha256}",
-                                color = colors.secondary,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            snapshots[id]?.let { snapshot ->
+                            var detailsExpanded by remember(id) { mutableStateOf(false) }
+                            DefaultSkinExpandableSection(
+                                title = repository.displayName,
+                                expanded = detailsExpanded,
+                                actionLabel = stringResource(MR.strings.tsuzuki_providers_repository_fingerprint),
+                                onExpandedChange = { detailsExpanded = it },
+                            ) {
                                 Text(
-                                    "${snapshot.entries.size} Providers",
+                                    repository.enrollment.indexUrl,
                                     color = colors.secondary,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text(
+                                    stringResource(MR.strings.tsuzuki_providers_repository_fingerprint),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text(
+                                    repository.keyFingerprintSha256,
+                                    color = colors.foreground,
+                                    style = MaterialTheme.typography.bodySmall,
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                DefaultSkinTextAction(
-                                    text = stringResource(MR.strings.tsuzuki_providers_refresh),
-                                    onClick = { if (!refreshing) onRefresh(id) },
-                                )
-                                DefaultSkinTextAction(
-                                    text = stringResource(MR.strings.action_remove),
-                                    onClick = { onRemove(repository) },
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    snapshots[id]?.let { snapshot ->
+                                        Text(
+                                            pluralStringResource(
+                                                MR.plurals.tsuzuki_providers_repository_entry_count,
+                                                snapshot.entries.size,
+                                                snapshot.entries.size,
+                                            ),
+                                            color = colors.secondary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                                DefaultSkinToolbarAction(
+                                    onClick = { onRefresh(id) },
+                                    enabled = !refreshing,
+                                    filled = false,
+                                ) {
+                                    Icon(
+                                        MaterialSymbols.Rounded.Refresh,
+                                        stringResource(MR.strings.tsuzuki_providers_refresh),
+                                        tint = if (refreshing) colors.secondary else colors.foreground,
+                                    )
+                                }
+                                DefaultSkinToolbarAction(onClick = { onRemove(repository) }, filled = false) {
+                                    Icon(
+                                        MaterialSymbols.Rounded.Delete,
+                                        stringResource(MR.strings.action_remove),
+                                        tint = colors.foreground,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = {
-            DefaultSkinTextAction(
-                text = stringResource(MR.strings.tsuzuki_providers_add_repository),
-                onClick = onAdd,
-            )
-        },
-        dismissButton = {
-            DefaultSkinTextAction(
-                text = stringResource(MR.strings.action_close),
-                onClick = onDismiss,
-            )
-        },
-        shape = DefaultSkinShape.Card,
-        tonalElevation = 0.dp,
-        containerColor = colors.surface,
-        titleContentColor = colors.foreground,
-        textContentColor = colors.foreground,
+        confirmButton = {},
+        bodyForeground = true,
     )
 }
 
@@ -840,9 +831,9 @@ private fun DefaultSkinAddRepositoryDialog(
     val trustConfirmed = trustToken != null && trustToken == confirmedTrustToken
     val canConfirm = candidate != null && trustConfirmed && !isResolving
 
-    AlertDialog(
+    DefaultSkinDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(MR.strings.tsuzuki_providers_add_repository)) },
+        title = stringResource(MR.strings.tsuzuki_providers_add_repository),
         text = {
             Column(
                 modifier = Modifier
@@ -861,7 +852,8 @@ private fun DefaultSkinAddRepositoryDialog(
                     },
                     label = stringResource(MR.strings.tsuzuki_providers_repository_link),
                 )
-                DefaultSkinTextAction(
+                DefaultSkinSecondaryButton(
+                    modifier = Modifier.fillMaxWidth(),
                     text = stringResource(
                         if (isResolving) {
                             MR.strings.tsuzuki_providers_repository_resolving
@@ -954,7 +946,7 @@ private fun DefaultSkinAddRepositoryDialog(
             }
         },
         confirmButton = {
-            DefaultSkinTextAction(
+            DefaultSkinPrimaryButton(
                 text = stringResource(MR.strings.action_add),
                 enabled = canConfirm,
                 onClick = {
@@ -963,17 +955,23 @@ private fun DefaultSkinAddRepositoryDialog(
             )
         },
         dismissButton = {
-            DefaultSkinTextAction(
+            DefaultSkinSecondaryButton(
                 text = stringResource(MR.strings.action_cancel),
                 onClick = onDismiss,
             )
         },
-        shape = DefaultSkinShape.Card,
-        tonalElevation = 0.dp,
-        containerColor = colors.surface,
-        titleContentColor = colors.foreground,
-        textContentColor = colors.foreground,
+        bodyForeground = true,
     )
+}
+
+@Composable
+internal fun providerCapabilityDisplayName(id: String): String = when (id) {
+    "acquisition.p2p" -> stringResource(MR.strings.tsuzuki_provider_capability_p2p)
+    "reading.lookup" -> stringResource(MR.strings.tsuzuki_provider_capability_lookup)
+    "reading.chapters" -> stringResource(MR.strings.tsuzuki_provider_capability_chapters)
+    "reading.pages" -> stringResource(MR.strings.tsuzuki_provider_capability_pages)
+    "torrent.search" -> stringResource(MR.strings.tsuzuki_provider_capability_torrent)
+    else -> id
 }
 
 @Composable

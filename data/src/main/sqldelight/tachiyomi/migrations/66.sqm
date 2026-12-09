@@ -1,0 +1,19 @@
+-- Final idempotent reconciliation for databases upgraded from either divergent v63 branch.
+CREATE TABLE IF NOT EXISTS tsuzuki_clear_logo_cache(
+    identity_key TEXT NOT NULL PRIMARY KEY,
+    status TEXT NOT NULL,
+    wikidata_id TEXT,
+    file_title TEXT,
+    image_path TEXT,
+    source_image_url TEXT,
+    source_page TEXT,
+    license_name TEXT,
+    license_url TEXT,
+    attribution TEXT,
+    trademark_notice INTEGER NOT NULL DEFAULT 0,
+    checked_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS tsuzuki_clear_logo_cache_expiry_index
+ON tsuzuki_clear_logo_cache(expires_at);

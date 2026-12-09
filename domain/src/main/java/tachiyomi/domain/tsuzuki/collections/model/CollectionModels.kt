@@ -7,6 +7,11 @@ enum class CollectionOrigin {
     USER,
 }
 
+enum class CollectionDisplayMode {
+    ROWS,
+    TABS,
+}
+
 data class TsuzukiCollection(
     val id: String,
     val title: String,
@@ -17,14 +22,26 @@ data class TsuzukiCollection(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
+    val coverAssetId: String? = null,
+    val pinnedOnHome: Boolean = false,
+    val displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+    val showAllTab: Boolean = true,
+    val landscapeMode: Boolean = false,
 ) {
     init {
+        require(coverAssetId == null || isCollectionArtworkId(coverAssetId)) { "Invalid collection artwork ID" }
         require(id.isNotBlank()) { "Collection id cannot be blank" }
         require(title.isNotBlank()) { "Collection title cannot be blank" }
         require(sortOrder >= 0) { "Collection sortOrder cannot be negative" }
         require(schemaVersion > 0) { "Collection schemaVersion must be positive" }
         require(revision >= 0) { "Collection revision cannot be negative" }
     }
+}
+
+enum class CollectionTileFormat {
+    WIDE,
+    SQUARE,
+    POSTER,
 }
 
 data class CollectionFolder(
@@ -39,8 +56,12 @@ data class CollectionFolder(
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
+    val coverAssetId: String? = null,
+    val tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+    val hideTitle: Boolean = false,
 ) {
     init {
+        require(coverAssetId == null || isCollectionArtworkId(coverAssetId)) { "Invalid collection artwork ID" }
         require(id.isNotBlank()) { "Folder id cannot be blank" }
         require(collectionId.isNotBlank()) { "Folder collectionId cannot be blank" }
         require(parentFolderId != id) { "Folder cannot be its own parent" }
@@ -83,3 +104,8 @@ data class CollectionList(
 }
 
 const val CURRENT_COLLECTION_SCHEMA_VERSION: Int = 2
+
+/** SHA-256 of the image bytes; never a device URI, path, or expiring signed URL. */
+private val collectionArtworkIdPattern = Regex("[a-f0-9]{64}")
+
+fun isCollectionArtworkId(value: String): Boolean = collectionArtworkIdPattern.matches(value)

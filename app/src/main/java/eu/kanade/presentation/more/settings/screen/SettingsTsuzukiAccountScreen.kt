@@ -1,9 +1,12 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -42,11 +47,16 @@ import eu.kanade.presentation.more.settings.components.SettingsPageHeader
 import eu.kanade.presentation.more.settings.widget.PreferenceControlSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinFormField
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.tsuzuki.account.TsuzukiAccountScreenError
 import eu.kanade.tachiyomi.ui.tsuzuki.account.TsuzukiAccountScreenModel
 import eu.kanade.tachiyomi.ui.tsuzuki.account.TsuzukiAccountScreenState
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Person
 import tachiyomi.domain.tsuzuki.account.model.AccountState
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -221,7 +231,7 @@ private fun AccountAuthGroup(
     val emailError = invalidInput && !email.isValidAccountEmail()
     val passwordError = invalidInput && mode.showsPassword && password.isBlank()
 
-    SettingsGroup(title = stringResource(mode.groupTitleResource())) {
+    SettingsGroup {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -230,11 +240,13 @@ private fun AccountAuthGroup(
         ) {
             confirmationEmail?.let { AccountConfirmationNotice(it) }
 
-            Text(
-                text = stringResource(mode.descriptionResource()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.secondary,
-            )
+            if (mode == SettingsTsuzukiAccountFormMode.RECOVERY) {
+                Text(
+                    text = stringResource(mode.descriptionResource()),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.secondary,
+                )
+            }
 
             DefaultSkinFormField(
                 label = stringResource(MR.strings.tsuzuki_entry_email),
@@ -295,20 +307,16 @@ private fun AccountAuthGroup(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = stringResource(MR.strings.tsuzuki_entry_no_account),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.secondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        AccountTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_entry_create_account),
                             onClick = onCreateAccount,
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !state.isWorking,
                         )
-                        AccountTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_entry_forgot_password),
                             onClick = onForgotPassword,
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = !state.isWorking,
                         )
                     }
@@ -354,25 +362,48 @@ private fun ConnectedAccountContent(
     onSignOut: () -> Unit,
 ) {
     val colors = defaultSkinColors()
+    var showEmail by remember(email) { mutableStateOf(false) }
 
-    SettingsGroup(title = stringResource(MR.strings.tsuzuki_account_title)) {
+    SettingsGroup {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(MR.strings.tsuzuki_entry_email),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.secondary,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(56.dp).clip(DefaultSkinShape.Pill).background(colors.surfaceMuted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(MaterialSymbols.Rounded.Person, null, Modifier.size(30.dp), tint = colors.foreground)
+                }
+                Text(
+                    text = stringResource(MR.strings.tsuzuki_profile_skin_account),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.foreground,
+                )
+            }
+            DefaultSkinSecondaryButton(
+                text = stringResource(
+                    if (showEmail) {
+                        MR.strings.tsuzuki_profile_skin_hide_email
+                    } else {
+                        MR.strings.tsuzuki_profile_skin_show_email
+                    },
+                ),
+                onClick = { showEmail = !showEmail },
+                modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                text = email,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.foreground,
-            )
+            if (showEmail) {
+                Text(
+                    text = email,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.foreground,
+                )
+            }
         }
     }
 
@@ -387,9 +418,10 @@ private fun ConnectedAccountContent(
                 text = stringResource(
                     if (state.isSyncing) MR.strings.drive_sync_running else MR.strings.drive_sync_ready,
                 ),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = colors.foreground,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
 
             AccountFeedback(state)
@@ -489,12 +521,6 @@ private fun TsuzukiAccountScreenError.messageText(): String = when (this) {
     TsuzukiAccountScreenError.ACCOUNT_SCOPE_MISMATCH -> stringResource(MR.strings.drive_sync_failed)
     TsuzukiAccountScreenError.SYNC_FAILED -> stringResource(MR.strings.drive_sync_failed)
     TsuzukiAccountScreenError.UNKNOWN -> stringResource(MR.strings.tsuzuki_entry_error_unknown)
-}
-
-private fun SettingsTsuzukiAccountFormMode.groupTitleResource() = when (this) {
-    SettingsTsuzukiAccountFormMode.LOGIN -> MR.strings.tsuzuki_entry_sign_in
-    SettingsTsuzukiAccountFormMode.REGISTER -> MR.strings.tsuzuki_entry_create_account
-    SettingsTsuzukiAccountFormMode.RECOVERY -> MR.strings.tsuzuki_entry_reset_password
 }
 
 private fun SettingsTsuzukiAccountFormMode.descriptionResource() = when (this) {

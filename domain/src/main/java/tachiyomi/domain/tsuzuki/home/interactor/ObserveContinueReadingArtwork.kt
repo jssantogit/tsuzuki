@@ -31,7 +31,11 @@ class ObserveContinueReadingArtwork(
             } catch (_: Throwable) {
                 null
             }
-            item.copy(coverUrl = artwork?.coverUrl, sourceCover = sourceManga?.asMangaCover())
+            item.copy(
+                coverUrl = artwork?.coverUrl,
+                sourceCover = sourceManga?.asMangaCover(),
+                bannerUrl = artwork?.bannerUrl,
+            )
         }
     }
 }

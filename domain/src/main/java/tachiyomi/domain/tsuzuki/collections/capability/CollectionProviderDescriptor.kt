@@ -113,8 +113,13 @@ data class CollectionFilterCapability(
     val valueSource: FilterValueSource,
     val multiValueMode: MultiValueMode,
     val requiresAuth: Boolean = false,
+    val numericScale: CollectionNumericScale? = null,
 ) {
     init {
+        require(
+            numericScale == null || valueSource == FilterValueSource.IntegerRange ||
+                valueSource == FilterValueSource.DecimalRange,
+        ) { "Numeric slider scales require a numeric filter" }
         require(id.isNotBlank()) { "Collection filter id cannot be blank" }
         require(operators.isNotEmpty()) { "Collection filter $id must support at least one operator" }
         require(execution.isNotEmpty()) { "Collection filter $id must declare at least one execution mode" }
@@ -129,6 +134,23 @@ data class CollectionFilterCapability(
             (executionMode == null || executionMode in execution) &&
             valueSource.accepts(predicate.value)
     }
+}
+
+/** Presentation limits in the same units as the provider query, not a normalized score. */
+data class CollectionNumericScale(
+    val minimum: Int,
+    val maximum: Int,
+    val subdivisionsPerUnit: Int = 1,
+) {
+    init {
+        require(minimum < maximum)
+        require(subdivisionsPerUnit > 0)
+        require((maximum.toLong() - minimum) * subdivisionsPerUnit <= 1_000)
+    }
+
+    val sliderSteps: Int get() = (maximum - minimum) * subdivisionsPerUnit - 1
+
+    fun contains(value: Double): Boolean = value.isFinite() && value >= minimum && value <= maximum
 }
 
 enum class FilterPlacement {

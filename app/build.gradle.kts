@@ -42,8 +42,10 @@ android {
     defaultConfig {
         applicationId = "app.tsuzuki"
 
-        versionCode = 29
-        versionName = "0.20.4"
+        // Android's upgrade/migration counter is independent of Tsuzuki's public version.
+        versionCode = 32
+        // Keep 1.0 throughout initial development; 1.1+ requires explicit stability approval.
+        versionName = "1.0"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")
@@ -271,6 +273,8 @@ dependencies {
     // Compose
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation)
+    implementation(libs.haze.core)
+    implementation(libs.haze.blur)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.animationGraphics)
@@ -373,7 +377,6 @@ dependencies {
     implementation(libs.composeGrid)
     implementation(libs.reorderable)
     implementation(libs.bundles.markdown)
-    implementation(libs.materialKolor)
 
     // Logging
     implementation(libs.logcat)

@@ -48,8 +48,8 @@ class SettingsTsuzukiAccountContractTest {
 
         source shouldContain "SettingsCanvas {"
         source shouldContain "SettingsPageHeader("
-        source shouldContain "SettingsGroup(title = stringResource(mode.groupTitleResource()))"
-        source shouldContain "SettingsGroup(title = stringResource(MR.strings.tsuzuki_account_title))"
+        source shouldNotContain "SettingsGroup(title = stringResource(mode.groupTitleResource()))"
+        source shouldContain "SettingsGroup {"
         source shouldContain "SettingsGroup(title = stringResource(MR.strings.tsuzuki_account_sync_section))"
         source shouldNotContain "SettingsGroup(title = stringResource(MR.strings.drive_sync_status))"
         source shouldContain "defaultSkinColors()"
@@ -80,7 +80,9 @@ class SettingsTsuzukiAccountContractTest {
         source shouldContain "contentColor = colors.foreground"
         source shouldContain "colors.outline"
         source shouldContain "cursorBrush = SolidColor(colors.foreground)"
-        source shouldContain "Modifier.heightIn(min = 48.dp)"
+        source shouldContain "Modifier.size(48.dp)"
+        source shouldContain "MaterialSymbols.Rounded.VisibilityOff"
+        source shouldContain "contentDescription = passwordToggleLabel"
     }
 
     @Test
@@ -88,6 +90,13 @@ class SettingsTsuzukiAccountContractTest {
         val source = readAccountScreenSource()
 
         source shouldContain "email = account.account.email"
+        val connected = source.substringAfter("private fun ConnectedAccountContent(")
+            .substringBefore("private fun AccountFeedback(")
+        connected shouldContain "var showEmail by remember(email) { mutableStateOf(false) }"
+        connected shouldContain "if (showEmail)"
+        connected shouldContain "onClick = { showEmail = !showEmail }"
+        connected shouldContain "MR.strings.tsuzuki_profile_skin_account"
+        connected shouldContain "Modifier.defaultSkinValuePill(colors.surfaceMuted)"
         source shouldContain "state.isSyncing"
         source shouldContain "screenModel::syncNow"
         source shouldNotContain "lastSync"

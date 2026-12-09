@@ -46,6 +46,7 @@ internal fun integrationBrandDrawable(providerId: String): Int? = when (provider
     "mal" -> R.drawable.brand_myanimelist
     "kitsu" -> R.drawable.brand_kitsu
     "mangaupdates" -> R.drawable.brand_mangaupdates
+    "mangadex" -> R.drawable.brand_mangadex
     "bangumi" -> R.drawable.brand_bangumi
     "shikimori" -> R.drawable.brand_shikimori
     "hikka" -> R.drawable.brand_hikka
@@ -57,6 +58,7 @@ internal fun integrationDisplayName(providerId: String): String = when (provider
     "mal" -> "MyAnimeList"
     "kitsu" -> "Kitsu"
     "mangaupdates" -> "MangaUpdates"
+    "mangadex" -> "MangaDex"
     "bangumi" -> "Bangumi"
     "shikimori" -> "Shikimori"
     "hikka" -> "Hikka"

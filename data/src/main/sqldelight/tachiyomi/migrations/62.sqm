@@ -1,0 +1,1 @@
+ALTER TABLE tsuzuki_collections ADD COLUMN show_all_tab INTEGER AS Boolean NOT NULL DEFAULT 1;

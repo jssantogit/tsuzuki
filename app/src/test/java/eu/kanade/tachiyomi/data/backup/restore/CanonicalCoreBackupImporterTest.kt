@@ -307,6 +307,7 @@ class CanonicalCoreBackupImporterTest {
             .getAllTsuzukiCollections().awaitAsList().single()
         restoredCollection.id shouldBe "collection-1"
         restoredCollection.title shouldBe "Favorite manga"
+        restoredCollection.landscape_mode shouldBe false
         val folder = database.tsuzuki_collectionsQueries
             .getAllTsuzukiFoldersByCollection("collection-1").awaitAsList().single()
         folder.id shouldBe "folder-1"
@@ -387,6 +388,11 @@ class CanonicalCoreBackupImporterTest {
             createdAt = 1,
             updatedAt = 1,
             deletedAt = null,
+            coverAssetId = null,
+            pinnedOnHome = false,
+            displayMode = "ROWS",
+            showAllTab = true,
+            landscapeMode = false,
         )
 
         shouldThrow<IllegalStateException> {
@@ -467,6 +473,9 @@ class CanonicalCoreBackupImporterTest {
             createdAt = 10,
             updatedAt = 20,
             deletedAt = null,
+            coverAssetId = null,
+            tileFormat = "WIDE",
+            hideTitle = false,
         )
         val core = coreWithCollectionsAndBindings().copy(
             collections = listOf(system) + coreWithCollectionsAndBindings().collections,
@@ -501,6 +510,11 @@ class CanonicalCoreBackupImporterTest {
             createdAt = collection.createdAt,
             updatedAt = collection.updatedAt,
             deletedAt = collection.deletedAt,
+            coverAssetId = null,
+            pinnedOnHome = false,
+            displayMode = "ROWS",
+            showAllTab = true,
+            landscapeMode = false,
         )
     }
 

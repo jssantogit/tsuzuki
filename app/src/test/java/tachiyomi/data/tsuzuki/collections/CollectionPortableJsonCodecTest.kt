@@ -3,12 +3,14 @@ package tachiyomi.data.tsuzuki.collections
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortDirection
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortKey
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.portable.PortableCollectionsDocument
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
@@ -99,6 +101,32 @@ class CollectionPortableJsonCodecTest {
     }
 
     @Test
+    fun `portable collection exports layout but never includes a device local artwork reference`() {
+        val collection = collection("c").copy(
+            coverAssetId = "a".repeat(64),
+            displayMode = CollectionDisplayMode.TABS,
+            showAllTab = false,
+        )
+        val folder = folder("f", collection.id).copy(
+            coverAssetId = "b".repeat(64),
+            tileFormat = CollectionTileFormat.SQUARE,
+            hideTitle = true,
+        )
+        val document = PortableCollectionsDocument(
+            collections = listOf(collection),
+            folders = listOf(folder),
+            lists = emptyList(),
+        )
+        val restored = codec.decode(codec.encode(document))
+        restored.collections.single().coverAssetId shouldBe null
+        restored.collections.single().displayMode shouldBe CollectionDisplayMode.TABS
+        restored.collections.single().showAllTab shouldBe false
+        restored.folders.single().coverAssetId shouldBe null
+        restored.folders.single().tileFormat shouldBe CollectionTileFormat.SQUARE
+        restored.folders.single().hideTitle shouldBe true
+    }
+
+    @Test
     fun `encoding is deterministic regardless of input order`() {
         val first = collection("a", sortOrder = 1)
         val second = collection("b", sortOrder = 0)
@@ -174,6 +202,8 @@ class CollectionPortableJsonCodecTest {
         val decoded = codec.decode(encoded)
 
         decoded.schemaVersion shouldBe 1
+        decoded.folders.single().tileFormat shouldBe CollectionTileFormat.WIDE
+        decoded.folders.single().hideTitle shouldBe false
         decoded.lists.single().sort shouldBe CollectionSortSelection(
             CollectionSortKey.Standard.RATING,
             CollectionSortDirection.DESC,

@@ -1,0 +1,27 @@
+<resources>
+    <string name="tsuzuki_adoption_skin_select">Selecionar capítulos da edição</string>
+    <string name="tsuzuki_adoption_skin_edition">Edição: %1$s · Idioma: %2$s</string>
+    <string name="tsuzuki_adoption_skin_candidate_notice">Estes são capítulos candidatos, não capítulos oficiais atestados por uma editora.</string>
+    <string name="tsuzuki_adoption_skin_candidate_error">Não foi possível consultar os candidatos locais desta edição.</string>
+    <string name="tsuzuki_adoption_skin_empty">Nenhum candidato disponível nesta página.</string>
+    <string name="tsuzuki_adoption_skin_previous">Anterior</string>
+    <string name="tsuzuki_adoption_skin_next">Próxima</string>
+    <string name="tsuzuki_adoption_skin_page">Página %1$d</string>
+    <string name="tsuzuki_adoption_skin_count">%1$d de %2$d selecionados</string>
+    <string name="tsuzuki_adoption_skin_preview">Ver prévia</string>
+    <string name="tsuzuki_adoption_skin_cancel">Cancelar</string>
+    <string name="tsuzuki_adoption_skin_confirm">Confirmar adoção dos capítulos</string>
+    <string name="tsuzuki_adoption_skin_work">Obra: %1$s</string>
+    <string name="tsuzuki_adoption_skin_origin">Origem: %1$s</string>
+    <string name="tsuzuki_adoption_skin_revision">%1$s · %2$s · revisão %3$s</string>
+    <string name="tsuzuki_adoption_skin_notice">Os capítulos serão considerados adotados por você, não oficiais. Isto não disponibiliza páginas para leitura.</string>
+    <string name="tsuzuki_adoption_skin_ack">Revisei a edição e os capítulos selecionados.</string>
+    <string name="tsuzuki_adoption_skin_registering">Registrando…</string>
+    <string name="tsuzuki_adoption_skin_adopt">Adotar capítulos</string>
+    <string name="tsuzuki_adoption_skin_success">Adoção registrada</string>
+    <string name="tsuzuki_adoption_skin_failure">Adoção não realizada</string>
+    <string name="tsuzuki_adoption_skin_success_body">Os capítulos foram adicionados com recibo de origem e revisão. O conteúdo de leitura dependerá de uma fonte disponível.</string>
+    <string name="tsuzuki_adoption_skin_failure_body">A seleção não passou na validação, pode conflitar com capítulos existentes ou a origem ter mudado desde a prévia. Nenhum capítulo foi gravado.</string>
+    <string name="tsuzuki_adoption_skin_understood">Entendi</string>
+    <string name="tsuzuki_adoption_skin_unspecified">Não informado</string>
+</resources>

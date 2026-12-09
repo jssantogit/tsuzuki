@@ -4,15 +4,18 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import tachiyomi.data.tsuzuki.collections.CollectionQueryJsonCodec
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.repository.CollectionStore
 import tachiyomi.domain.tsuzuki.sync.model.SyncDocumentEnvelope
@@ -115,6 +118,12 @@ class CollectionsSyncAdapter(
                 createdAt = existing?.createdAt ?: record.createdAt,
                 updatedAt = record.updatedAt,
                 deletedAt = null,
+                // The current cloud protocol does not transport image objects yet.
+                coverAssetId = existing?.coverAssetId,
+                pinnedOnHome = existing?.pinnedOnHome ?: false,
+                displayMode = existing?.displayMode ?: CollectionDisplayMode.ROWS,
+                showAllTab = existing?.showAllTab ?: true,
+                landscapeMode = record.landscapeMode ?: existing?.landscapeMode ?: false,
             ),
         )
     }
@@ -141,6 +150,10 @@ class CollectionsSyncAdapter(
                 createdAt = existing?.createdAt ?: record.createdAt,
                 updatedAt = record.updatedAt,
                 deletedAt = null,
+                // The current cloud protocol does not transport image objects yet.
+                coverAssetId = existing?.coverAssetId,
+                tileFormat = existing?.tileFormat ?: CollectionTileFormat.WIDE,
+                hideTitle = existing?.hideTitle ?: false,
             ),
         )
     }
@@ -213,6 +226,7 @@ class CollectionsSyncAdapter(
             put("sortOrder", sortOrder)
             put("schemaVersion", schemaVersion)
             put("createdAt", createdAt)
+            put("landscapeMode", landscapeMode)
         },
     )
 
@@ -269,6 +283,7 @@ class CollectionsSyncAdapter(
                 schemaVersion = fields.requiredLong("schemaVersion").toInt(),
                 createdAt = fields.requiredLong("createdAt"),
                 updatedAt = record.updatedAtEpochMillis,
+                landscapeMode = fields["landscapeMode"]?.jsonPrimitive?.booleanOrNull,
             )
 
             RECORD_TYPE_FOLDER -> ParsedCollectionRecord.Folder(
@@ -362,6 +377,7 @@ class CollectionsSyncAdapter(
             val schemaVersion: Int,
             val createdAt: Long,
             override val updatedAt: Long,
+            val landscapeMode: Boolean?,
         ) : ParsedCollectionRecord
 
         data class Folder(

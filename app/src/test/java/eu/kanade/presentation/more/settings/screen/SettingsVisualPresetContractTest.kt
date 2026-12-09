@@ -1,8 +1,11 @@
 package eu.kanade.presentation.more.settings.screen
 
+import eu.kanade.domain.ui.model.AppTheme
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
+import tachiyomi.i18n.MR
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -22,8 +25,12 @@ class SettingsVisualPresetContractTest {
         source shouldContain "AppTheme.entries"
         source shouldContain "presetDescription("
         source shouldContain "TachiyomiTheme("
-        source shouldContain "AppTheme.DEFAULT"
-        source shouldContain "MR.strings.tsuzuki_visual_preset_name"
+        source shouldContain "AppTheme.entries.filter { it.titleRes != null }"
+        AppTheme.entries.filter { it.titleRes != null } shouldBe listOf(AppTheme.DEFAULT, AppTheme.PROGRESSIVE_BLUR)
+        AppTheme.DEFAULT.titleRes shouldBe MR.strings.tsuzuki_visual_preset_name
+        AppTheme.PROGRESSIVE_BLUR.titleRes shouldBe MR.strings.tsuzuki_preset_progressive_blur_name
+        presetDescription(AppTheme.DEFAULT) shouldBe MR.strings.tsuzuki_visual_preset_summary
+        presetDescription(AppTheme.PROGRESSIVE_BLUR) shouldBe MR.strings.tsuzuki_preset_progressive_blur_summary
         source shouldContain "AppThemePalettePreview("
         source shouldNotContain "AppThemePreferenceWidget("
         source shouldNotContain "Marketplace"

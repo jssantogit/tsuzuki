@@ -3,26 +3,22 @@ package eu.kanade.presentation.reader.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Check
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.SettingsItemsPaddings
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -35,33 +31,30 @@ fun ModeSelectionDialog(
         Column {
             content()
 
-            Row(
-                modifier = Modifier.padding(
-                    horizontal = SettingsItemsPaddings.Horizontal,
-                ),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SettingsItemsPaddings.Horizontal),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 onUseDefault?.let {
-                    OutlinedButton(onClick = it) {
-                        Text(text = stringResource(MR.strings.action_revert_to_default))
-                    }
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.action_revert_to_default),
+                        onClick = it,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                FilledTonalButton(
+                DefaultSkinPrimaryButton(
+                    text = stringResource(MR.strings.action_apply),
                     onClick = onApply,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingContent = {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Check,
                             contentDescription = null,
                         )
-                        Text(text = stringResource(MR.strings.action_apply))
-                    }
-                }
+                    },
+                )
             }
         }
     }

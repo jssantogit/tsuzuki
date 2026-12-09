@@ -17,8 +17,10 @@
 
     <string name="tsuzuki_visual_preset_title">Preset visual</string>
     <string name="tsuzuki_visual_preset_current">Presets visuais</string>
-    <string name="tsuzuki_visual_preset_name">Tsuzuki Default Skin</string>
+    <string name="tsuzuki_visual_preset_name">Padrão</string>
     <string name="tsuzuki_visual_preset_summary">Visual original do Tsuzuki: superfícies neutras que valorizam as capas.</string>
+    <string name="tsuzuki_preset_progressive_blur_name">Blur Progressivo</string>
+    <string name="tsuzuki_preset_progressive_blur_summary">Atmosferas inspiradas nas capas e desfoque progressivo, com a mesma interface.</string>
     <string name="tsuzuki_preset_monet_summary">Cores inspiradas no papel de parede, com adaptação automática.</string>
     <string name="tsuzuki_preset_catppuccin_summary">Tons pastéis suaves e superfícies acolhedoras.</string>
     <string name="tsuzuki_preset_green_apple_summary">Verdes frescos com superfícies claras e serenas.</string>
@@ -61,4 +63,13 @@
     <string name="tsuzuki_logs_clear_confirm_message">Isso remove os diagnósticos do Tsuzuki e o último crash salvo. O logcat do sistema não é apagado.</string>
     <string name="tsuzuki_action_clear">Limpar</string>
     <string name="tsuzuki_logs_share_privacy">O arquivo compartilhado pode conter dados de diagnóstico do dispositivo e do app. Revise o destino antes de enviar.</string>
+    <string name="tsuzuki_appearance_catalog">Catálogo</string>
+    <string name="tsuzuki_appearance_custom_titles">Títulos personalizados</string>
+    <string name="tsuzuki_appearance_custom_titles_summary">Exibir logotipos originais quando a identidade da obra e os direitos de uso puderem ser verificados.</string>
+    <string name="tsuzuki_appearance_card_radius">Arredondamento dos cards de obras</string>
+    <string name="tsuzuki_appearance_card_radius_summary">Aplica-se somente aos cards que representam obras em coleções, biblioteca, busca e catálogos. Menus, cards expansíveis, diálogos e controles mantêm seus próprios formatos.</string>
+    <string name="tsuzuki_appearance_card_radius_value">%1$d dp</string>
+    <string name="tsuzuki_clearlogo_public_domain">Domínio público</string>
+    <string name="tsuzuki_clearlogo_wikimedia_commons">Wikimedia Commons</string>
+    <string name="tsuzuki_clearlogo_trademark_notice">Aviso de marca registrada</string>
 </resources>

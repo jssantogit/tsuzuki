@@ -2,12 +2,14 @@ package tachiyomi.domain.tsuzuki.collections.interactor
 
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.flow.Flow
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortDirection
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortKey
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.query.QueryExpression
 import tachiyomi.domain.tsuzuki.collections.repository.CollectionStore
@@ -88,6 +90,11 @@ class ManageCollectionDefinitions internal constructor(
     suspend fun createUserCollection(
         title: String,
         sortOrder: Long,
+        coverAssetId: String? = null,
+        pinnedOnHome: Boolean = false,
+        displayMode: CollectionDisplayMode = CollectionDisplayMode.ROWS,
+        showAllTab: Boolean = true,
+        landscapeMode: Boolean = false,
     ): TsuzukiCollection {
         val now = clock()
         return TsuzukiCollection(
@@ -97,6 +104,11 @@ class ManageCollectionDefinitions internal constructor(
             sortOrder = sortOrder,
             createdAt = now,
             updatedAt = now,
+            coverAssetId = coverAssetId,
+            pinnedOnHome = pinnedOnHome,
+            displayMode = displayMode,
+            showAllTab = showAllTab,
+            landscapeMode = landscapeMode,
         ).also { store.upsertCollection(it) }
     }
 
@@ -105,6 +117,9 @@ class ManageCollectionDefinitions internal constructor(
         title: String,
         sortOrder: Long,
         parentFolderId: String? = null,
+        coverAssetId: String? = null,
+        tileFormat: CollectionTileFormat = CollectionTileFormat.WIDE,
+        hideTitle: Boolean = false,
     ): CollectionFolder {
         val collection = requireNotNull(store.getCollection(collectionId)) {
             "Collection $collectionId does not exist"
@@ -138,6 +153,9 @@ class ManageCollectionDefinitions internal constructor(
             sortOrder = sortOrder,
             createdAt = now,
             updatedAt = now,
+            coverAssetId = coverAssetId,
+            tileFormat = tileFormat,
+            hideTitle = hideTitle,
         ).also { store.upsertFolder(it) }
     }
 
@@ -420,6 +438,7 @@ class ManageCollectionDefinitions internal constructor(
             createdAt = now,
             updatedAt = now,
             deletedAt = null,
+            coverAssetId = null,
         )
 
         store.upsertCollection(newCollection)

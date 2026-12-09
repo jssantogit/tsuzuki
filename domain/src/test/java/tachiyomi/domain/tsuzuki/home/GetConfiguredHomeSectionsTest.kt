@@ -6,10 +6,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.collections.model.CollectionDisplayMode
 import tachiyomi.domain.tsuzuki.collections.model.CollectionFolder
 import tachiyomi.domain.tsuzuki.collections.model.CollectionList
 import tachiyomi.domain.tsuzuki.collections.model.CollectionOrigin
 import tachiyomi.domain.tsuzuki.collections.model.CollectionSortSelection
+import tachiyomi.domain.tsuzuki.collections.model.CollectionTileFormat
 import tachiyomi.domain.tsuzuki.collections.model.TsuzukiCollection
 import tachiyomi.domain.tsuzuki.collections.repository.CollectionStore
 import tachiyomi.domain.tsuzuki.home.interactor.GetConfiguredHomeSections
@@ -60,6 +62,60 @@ class GetConfiguredHomeSectionsTest {
                 ),
             ),
         )
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
+    fun `Home ignores collection cover but retains folder cover without requesting catalog lists`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
+        val collectionAsset = "a".repeat(64)
+        val folderAsset = "b".repeat(64)
+        store.upsertCollection(requireNotNull(store.getCollection("collection-1")).copy(coverAssetId = collectionAsset))
+        store.upsertFolder(
+            requireNotNull(store.getFolder("folder-1")).copy(
+                coverAssetId = folderAsset,
+                tileFormat = CollectionTileFormat.POSTER,
+                hideTitle = true,
+            ),
+        )
+        val interactor = GetConfiguredHomeSections(store)
+        val expected = HomeSection.CollectionSection(
+            collectionId = "collection-1",
+            title = "My Home",
+            folders = listOf(
+                HomeFolderTile("folder-1", "Rows", folderAsset, CollectionTileFormat.POSTER, hideTitle = true),
+            ),
+        )
+        interactor.execute() shouldBe listOf(expected)
+        interactor.subscribe().first() shouldBe listOf(expected)
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
+    fun `pinned collections precede regular collections while preserving order within each group`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
+        val original = requireNotNull(store.getCollection("collection-1"))
+        store.upsertCollection(original.copy(id = "regular-2", sortOrder = 1))
+        store.upsertCollection(original.copy(id = "pinned-2", sortOrder = 3, pinnedOnHome = true))
+        store.upsertCollection(original.copy(id = "pinned-1", sortOrder = 2, pinnedOnHome = true))
+        val interactor = GetConfiguredHomeSections(store)
+        val expected = listOf("pinned-1", "pinned-2", "collection-1", "regular-2")
+        interactor.execute().filterIsInstance<HomeSection.CollectionSection>().map { it.collectionId } shouldBe expected
+        interactor.subscribe().first().filterIsInstance<HomeSection.CollectionSection>()
+            .map { it.collectionId } shouldBe expected
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
+    fun `collection display mode is projected without executing provider lists`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.USER) }
+        val original = requireNotNull(store.getCollection("collection-1"))
+        store.upsertCollection(original.copy(displayMode = CollectionDisplayMode.TABS))
+        val interactor = GetConfiguredHomeSections(store)
+        interactor.execute().filterIsInstance<HomeSection.CollectionSection>()
+            .single().displayMode shouldBe CollectionDisplayMode.TABS
+        interactor.subscribeCollection(original.id).first()?.displayMode shouldBe CollectionDisplayMode.TABS
+        interactor.subscribeFolder(original.id, "folder-1").first()?.displayMode shouldBe CollectionDisplayMode.TABS
         store.getListsCalls shouldBe 0
     }
 
@@ -117,6 +173,39 @@ class GetConfiguredHomeSectionsTest {
         store.getListsCalls shouldBe 0
         interactor.subscribeFolder("collection-1", "folder-1").first()?.childFolders?.map { it.folderId } shouldBe
             listOf("nested-folder")
+    }
+
+    @Test
+    fun `row projection preserves root order and only enabled list definitions`() = runTest {
+        val store = FakeCollectionStore().apply {
+            addGraph(CollectionOrigin.USER)
+            lists["folder-1"] = listOf(
+                list("later", true, 2),
+                list("disabled", false, 0),
+                list("first", true, 1),
+                list("deleted", true, 0).copy(deletedAt = 2),
+            )
+            addRootFolder("folder-2", "Second", 1, listOf(list("other", true, 0, "folder-2")))
+        }
+        store.upsertFolder(
+            requireNotNull(store.getFolder("folder-1")).copy(
+                id = "nested",
+                parentFolderId = "folder-1",
+            ),
+        )
+        val rows = GetConfiguredHomeSections(store).subscribeCollectionRows("collection-1").first()
+        rows.map { it.folderId } shouldBe listOf("folder-1", "folder-2")
+        rows.map { row -> row.lists.map { it.id } } shouldBe listOf(listOf("first", "later"), listOf("other"))
+        rows.first().childFolders.map { it.folderId } shouldBe listOf("nested")
+        store.getListsCalls shouldBe 0
+    }
+
+    @Test
+    fun `rows do not expose system or missing collection definitions`() = runTest {
+        val store = FakeCollectionStore().apply { addGraph(CollectionOrigin.SYSTEM) }
+        val interactor = GetConfiguredHomeSections(store)
+        interactor.subscribeCollectionRows("collection-1").first() shouldBe emptyList()
+        interactor.subscribeCollectionRows("missing").first() shouldBe emptyList()
     }
 
     private class FakeCollectionStore : CollectionStore {

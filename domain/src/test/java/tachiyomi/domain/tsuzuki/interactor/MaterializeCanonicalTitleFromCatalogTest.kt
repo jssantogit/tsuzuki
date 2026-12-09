@@ -49,6 +49,29 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
+    fun `quarantined catalog item materializes only its native identity`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val materializer = MaterializeCanonicalTitle(
+            repository = repository,
+            idFactory = { "uuid-quarantine" },
+            clock = { 5000L },
+        )
+        val interactor = MaterializeCanonicalTitleFromCatalog(materializer)
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            externalIds = mapOf("mal" to "101", "bangumi" to "fixture-b"),
+            hasIdentityConflict = true,
+        )
+        val title = interactor.execute(item)
+        title.id shouldBe "uuid-quarantine"
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("kitsu" to "fixture-k")
+        interactor.execute(item).id shouldBe title.id
+        repository.identities.size shouldBe 1
+    }
+
+    @Test
     fun `materializing a new manga chooses published romanized name without changing external identity`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val materializer = MaterializeCanonicalTitle(

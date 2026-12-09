@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.LocalPreferenceEnabled
 import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import tachiyomi.presentation.core.components.material.Slider
 
 @Composable
@@ -57,7 +58,8 @@ internal fun SliderPreferenceWidget(
             )
             Text(
                 text = valueString,
-                color = colors.secondary,
+                modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                color = if (enabled) colors.foreground else colors.secondary,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
             )

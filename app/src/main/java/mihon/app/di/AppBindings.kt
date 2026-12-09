@@ -65,6 +65,7 @@ import tachiyomi.data.History
 import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
+import tachiyomi.data.TsuzukiUpgradeSchema
 import tachiyomi.data.UpdateStrategyColumnAdapter
 import tachiyomi.domain.tsuzuki.content.TorrentArtifactEngine
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -103,7 +104,7 @@ object AppBindings {
         return AndroidxSqliteDriver(
             driver = BundledSQLiteDriver(),
             databaseType = AndroidxSqliteDatabaseType.FileProvider(context, "tachiyomi.db"),
-            schema = Database.Schema,
+            schema = TsuzukiUpgradeSchema,
             configuration = AndroidxSqliteConfiguration(
                 isForeignKeyConstraintsEnabled = true,
             ),

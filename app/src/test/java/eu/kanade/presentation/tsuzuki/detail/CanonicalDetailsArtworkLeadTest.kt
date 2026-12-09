@@ -26,4 +26,17 @@ class CanonicalDetailsArtworkLeadTest {
         stops.last().first shouldBe 1f
         stops.last().second shouldBe Color.White
     }
+
+    @Test
+    fun `AMOLED fade reaches pure black without changing the ordinary dark curve`() {
+        val conventional = canonicalDetailsHeroFadeStops(Color.Black)
+        val amoled = canonicalDetailsHeroFadeStops(Color.Black, amoled = true)
+        conventional.map { it.first } shouldBe listOf(0f, 0.44f, 0.58f, 0.72f, 0.88f, 1f)
+        amoled.map { it.first } shouldBe listOf(0f, 0.38f, 0.54f, 0.70f, 0.86f, 1f)
+        amoled.first().second.alpha shouldBe 0f
+        amoled.last().second shouldBe Color.Black
+        amoled.zipWithNext().all { (first, second) ->
+            first.first < second.first && first.second.alpha <= second.second.alpha
+        } shouldBe true
+    }
 }

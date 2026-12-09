@@ -1,0 +1,3 @@
+import kotlin.Boolean;
+
+ALTER TABLE tsuzuki_collections ADD COLUMN pinned_on_home INTEGER AS Boolean NOT NULL DEFAULT 0;

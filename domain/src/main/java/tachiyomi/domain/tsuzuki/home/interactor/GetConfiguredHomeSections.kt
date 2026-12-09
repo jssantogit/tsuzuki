@@ -23,11 +23,13 @@ class GetConfiguredHomeSections(
     suspend fun execute(): List<HomeSection> {
         return store.getCollections()
             .filter { it.origin == CollectionOrigin.USER }
-            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            .sortedWith(compareBy<TsuzukiCollection>({ !it.pinnedOnHome }, { it.sortOrder }, { it.id }))
             .map { collection ->
                 HomeSection.CollectionSection(
                     collectionId = collection.id,
                     title = collection.title,
+                    displayMode = collection.displayMode,
+                    landscapeMode = collection.landscapeMode,
                     folders = store.getFolders(collection.id)
                         .rootFolders()
                         .map { it.asHomeTile() },
@@ -40,7 +42,7 @@ class GetConfiguredHomeSections(
         return store.observeCollections().flatMapLatest { collections ->
             val userCollections = collections
                 .filter { it.origin == CollectionOrigin.USER }
-                .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+                .sortedWith(compareBy<TsuzukiCollection>({ !it.pinnedOnHome }, { it.sortOrder }, { it.id }))
 
             if (userCollections.isEmpty()) {
                 flowOf(emptyList())
@@ -66,14 +68,31 @@ class GetConfiguredHomeSections(
         }
     }
 
+    /** Browse-only projection. Home tiles never subscribe to catalog definitions. */
+    fun subscribeCollectionRows(collectionId: String): Flow<List<HomeFolderBrowse>> =
+        subscribeCollection(collectionId).flatMapLatest { collection ->
+            val folders = collection?.folders.orEmpty()
+            if (folders.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(folders.map { subscribeFolder(collectionId, it.folderId) }) { rows ->
+                    rows.filterNotNull().map { folder ->
+                        folder.copy(lists = folder.lists.filter { it.enabled && it.deletedAt == null })
+                    }
+                }
+            }
+        }
+
     fun subscribeFolder(
         collectionId: String,
         folderId: String,
     ): Flow<HomeFolderBrowse?> {
         return combine(
+            store.observeCollections(),
             store.observeFolders(collectionId),
             store.observeLists(folderId),
-        ) { folders, lists ->
+        ) { collections, folders, lists ->
+            val collection = collections.firstOrNull { it.id == collectionId } ?: return@combine null
             val folder = folders.firstOrNull { it.id == folderId }
                 ?: return@combine null
 
@@ -86,6 +105,8 @@ class GetConfiguredHomeSections(
                     .sortedWith(compareBy({ it.sortOrder }, { it.id }))
                     .map { it.asHomeTile() },
                 lists = lists.sortedWith(compareBy({ it.sortOrder }, { it.id })),
+                displayMode = collection.displayMode,
+                showAllTab = collection.showAllTab,
             )
         }
     }
@@ -97,6 +118,7 @@ class GetConfiguredHomeSections(
             HomeSection.CollectionSection(
                 collectionId = collection.id,
                 title = collection.title,
+                displayMode = collection.displayMode,
                 folders = folders
                     .rootFolders()
                     .map { it.asHomeTile() },
@@ -111,6 +133,7 @@ class GetConfiguredHomeSections(
             HomeCollectionBrowse(
                 collectionId = collection.id,
                 title = collection.title,
+                displayMode = collection.displayMode,
                 folders = folders
                     .rootFolders()
                     .map { it.asHomeTile() },
@@ -126,5 +149,8 @@ class GetConfiguredHomeSections(
     private fun CollectionFolder.asHomeTile() = HomeFolderTile(
         folderId = id,
         title = title,
+        coverAssetId = coverAssetId,
+        tileFormat = tileFormat,
+        hideTitle = hideTitle,
     )
 }

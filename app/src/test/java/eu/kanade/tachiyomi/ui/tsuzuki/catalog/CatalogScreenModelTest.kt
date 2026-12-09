@@ -7,12 +7,14 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -31,6 +33,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -41,6 +45,7 @@ import tachiyomi.domain.tsuzuki.integration.SearchProvider
 import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
+import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibrary
@@ -51,6 +56,7 @@ import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import tachiyomi.domain.tsuzuki.repository.CanonicalLibraryRepository
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CatalogScreenModelTest {
@@ -70,17 +76,20 @@ class CatalogScreenModelTest {
     private fun createScreenModel(
         provider: CatalogCapabilityProvider,
         ratingProviders: List<RatingsProvider> = emptyList(),
+        tsuzukiRatingsEnabled: Boolean = false,
         titleRepository: FakeCanonicalTitleRepository = FakeCanonicalTitleRepository(),
         libraryRepository: CanonicalLibraryRepository = FakeCanonicalLibraryRepository(),
         addCatalogItemToLibrary: AddCatalogItemToLibrary = createFakeAddCatalogItemToLibrary(
             titleRepository = titleRepository,
             libraryRepository = libraryRepository,
         ),
+        computationDispatcher: CoroutineDispatcher = testDispatcher,
     ): CatalogScreenModel {
-        val integrationRegistry = registry(provider, ratingProviders)
+        val integrationRegistry = registry(provider, ratingProviders, tsuzukiRatingsEnabled)
         val searchIntegrations = SearchIntegrations(
-            integrationRegistry,
-            RatingEnrichmentCache(CoroutineScope(testDispatcher)),
+            registry = integrationRegistry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(testDispatcher)),
         )
         return CatalogScreenModel(
             searchCatalog = SearchCatalog(integrationRegistry, searchIntegrations),
@@ -88,6 +97,9 @@ class CatalogScreenModelTest {
             addCatalogItemToLibrary = addCatalogItemToLibrary,
             canonicalTitleRepository = titleRepository,
             canonicalLibraryRepository = libraryRepository,
+            integrationRegistry = integrationRegistry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            computationDispatcher = computationDispatcher,
         )
     }
 
@@ -129,6 +141,72 @@ class CatalogScreenModelTest {
     }
 
     @Test
+    fun `discover collapses close title variants across shelves before publishing`() = runTest(testDispatcher) {
+        val trending = CatalogItem(
+            provider = "mal",
+            providerId = "one-piece",
+            title = "One Piece",
+            format = tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA,
+        )
+        val duplicate = trending.copy(provider = "kitsu", providerId = "one-piece-alt", title = "One Pice")
+        val episode = trending.copy(
+            provider = "bangumi",
+            providerId = "episode-a",
+            title = "One Piece: Episode A",
+            startDate = "2020-01-01",
+        )
+        val fakeProvider = FakeCatalogProvider(
+            trendingResult = Result.success(CatalogPage(listOf(trending), false)),
+            popularResult = Result.success(CatalogPage(listOf(duplicate, episode), false)),
+        )
+        val screenModel = createScreenModel(fakeProvider)
+        advanceUntilIdle()
+
+        val state = screenModel.state.value
+        state.shouldBeInstanceOf<CatalogScreenState.Success>()
+        val feed = requireNotNull(state.discoverFeed)
+        feed.trending.getOrThrow().items.map { it.providerId } shouldBe listOf("one-piece")
+        feed.popular.getOrThrow().items.map { it.providerId } shouldBe listOf("episode-a")
+    }
+
+    @Test
+    fun `discover recomputes aggregate after verified cross shelf merge`() = runTest(testDispatcher) {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "m1",
+            title = "One Piece",
+            score = CatalogScore(provider = "mal", value = 8.4, maxValue = 10.0),
+            externalIds = mapOf("kitsu" to "k1"),
+        )
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "One Piece",
+            score = CatalogScore(provider = "kitsu", value = 80.0, maxValue = 100.0),
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val fakeProvider = FakeCatalogProvider(
+            trendingResult = Result.success(CatalogPage(listOf(mal), false)),
+            popularResult = Result.success(CatalogPage(listOf(kitsu), false)),
+        )
+        val screenModel = createScreenModel(
+            provider = fakeProvider,
+            ratingProviders = listOf(EmptyRatingsProvider("mal"), EmptyRatingsProvider("kitsu")),
+            tsuzukiRatingsEnabled = true,
+        )
+        advanceUntilIdle()
+
+        val state = screenModel.state.value
+        state.shouldBeInstanceOf<CatalogScreenState.Success>()
+        val feed = requireNotNull(state.discoverFeed)
+        val merged = feed.trending.getOrThrow().items.single()
+        merged.scores.map(CatalogScore::provider) shouldBe listOf("mal", "kitsu")
+        merged.tsuzukiRating?.sourceCount shouldBe 2
+        merged.tsuzukiRating?.value shouldBe 8.2
+        feed.popular.getOrThrow().items shouldBe emptyList()
+    }
+
+    @Test
     fun `successful Search transitions to Success with results`() = runTest(testDispatcher) {
         val fakeProvider = FakeCatalogProvider(
             searchResult = Result.success(CatalogPage(listOf(CatalogItem("fake", "10", "Chainsaw Man")), false)),
@@ -144,6 +222,60 @@ class CatalogScreenModelTest {
         state.searchState.shouldBeInstanceOf<SearchState.Success>()
         state.searchResults.size shouldBe 1
         state.searchResults.first().title shouldBe "Chainsaw Man"
+    }
+
+    @Test
+    fun `search collapses compatible works before rating enrichment and keeps distinct titles`() = runTest(
+        testDispatcher,
+    ) {
+        val enrichmentGate = CompletableDeferred<Unit>()
+        val onePiece = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            format = tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat.MANGA,
+            startDate = "1997-07-22",
+            authors = listOf("Eiichiro Oda"),
+            externalIds = mapOf("mal" to "21"),
+        )
+        val duplicate = onePiece.copy(
+            provider = "mal",
+            providerId = "21",
+            title = "ONE PIECE",
+            externalIds = emptyMap(),
+        )
+        val episode = onePiece.copy(
+            provider = "bangumi",
+            providerId = "episode-a",
+            title = "One Piece: Episode A",
+            startDate = "2020-01-01",
+        )
+        val fakeProvider = FakeCatalogProvider(
+            searchResult = Result.success(CatalogPage(listOf(onePiece, duplicate, episode), false)),
+        )
+        val blockingRatings = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> = Result.success(emptyList())
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+                enrichmentGate.await()
+                return Result.success(null)
+            }
+        }
+        val screenModel = createScreenModel(fakeProvider, ratingProviders = listOf(blockingRatings))
+        advanceUntilIdle()
+
+        val searchJob = screenModel.search("One Piece")
+        runCurrent()
+        val immediate = screenModel.state.value
+        immediate.shouldBeInstanceOf<CatalogScreenState.Success>()
+        immediate.searchResults.map { it.providerId } shouldBe listOf("38", "episode-a")
+        searchJob.isCompleted shouldBe false
+
+        enrichmentGate.complete(Unit)
+        advanceUntilIdle()
+        val complete = screenModel.state.value
+        complete.shouldBeInstanceOf<CatalogScreenState.Success>()
+        complete.searchResults.map { it.providerId } shouldBe listOf("38", "episode-a")
     }
 
     @Test
@@ -270,6 +402,47 @@ class CatalogScreenModelTest {
         finalState.searchQuery shouldBe "Beta"
         finalState.searchResults.map { it.title } shouldBe listOf("Beta")
         oldSearch.isCompleted shouldBe true
+    }
+
+    @Test
+    fun `clearing search while initial presentation is queued never restores stale results`() = runTest(
+        testDispatcher,
+    ) {
+        var holdProjection = false
+        val pending = ArrayDeque<Runnable>()
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (holdProjection) {
+                    pending.addLast(block)
+                } else {
+                    testDispatcher.dispatch(context, block)
+                }
+            }
+        }
+        val provider = FakeCatalogProvider(
+            searchResult = Result.success(
+                CatalogPage(listOf(CatalogItem("fake", "a", "Alpha")), false),
+            ),
+        )
+        val screenModel = createScreenModel(provider, computationDispatcher = dispatcher)
+        advanceUntilIdle()
+
+        holdProjection = true
+        val oldSearch = launch { screenModel.executeSearch("Alpha") }
+        runCurrent()
+        pending.size shouldBe 1
+        oldSearch.isCompleted shouldBe false
+
+        screenModel.clearSearch()
+        holdProjection = false
+        pending.removeFirst().run()
+        advanceUntilIdle()
+
+        oldSearch.isCompleted shouldBe true
+        val finalState = screenModel.state.value
+        finalState.searchQuery shouldBe ""
+        finalState.searchState.shouldBeInstanceOf<SearchState.Idle>()
+        (finalState as? CatalogScreenState.Success)?.searchResults.orEmpty() shouldBe emptyList()
     }
 
     @Test
@@ -616,7 +789,16 @@ class CatalogScreenModelTest {
     private fun registry(
         provider: CatalogCapabilityProvider,
         ratingProviders: List<RatingsProvider> = emptyList(),
+        tsuzukiRatingsEnabled: Boolean = false,
     ) = object : IntegrationRegistry {
+        override fun isGlobalCapabilityActive(
+            integrationId: IntegrationId,
+            capability: IntegrationCapability,
+        ): Boolean =
+            tsuzukiRatingsEnabled &&
+                integrationId.value == "tsuzuki" &&
+                capability == IntegrationCapability.RATINGS
+
         override fun searchProviders(): List<SearchProvider> = listOf(provider)
         override fun discoveryProviders(): List<DiscoveryProvider> = listOf(provider)
         override fun metadataProviders(): List<MetadataProvider> = emptyList()
@@ -644,6 +826,13 @@ class CatalogScreenModelTest {
 
         override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
             Result.success(CatalogPage(emptyList(), false))
+    }
+
+    private class EmptyRatingsProvider(id: String) : RatingsProvider {
+        override val integrationId = IntegrationId(id)
+
+        override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+            Result.success(emptyList())
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {

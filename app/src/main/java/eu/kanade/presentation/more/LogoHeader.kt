@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.R
@@ -19,6 +20,7 @@ import eu.kanade.tachiyomi.R
 fun LogoHeader(
     iconPadding: PaddingValues = PaddingValues(),
     showDivider: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -27,7 +29,7 @@ fun LogoHeader(
         Icon(
             painter = painterResource(R.drawable.ic_tsuzuki_lockup),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = tint,
             modifier = Modifier
                 .padding(iconPadding)
                 .size(width = 288.dp, height = 63.dp),

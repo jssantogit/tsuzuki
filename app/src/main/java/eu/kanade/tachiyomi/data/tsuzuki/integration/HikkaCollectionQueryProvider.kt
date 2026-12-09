@@ -12,6 +12,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingMode
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -120,6 +121,7 @@ object HikkaCollectionCapabilities : ProviderQueryCapabilities {
                 execution = setOf(FilterExecutionMode.REMOTE_EXACT),
                 valueSource = FilterValueSource.DecimalRange,
                 multiValueMode = MultiValueMode.SINGLE,
+                numericScale = CollectionNumericScale(0, 10, 10),
             ),
             CollectionFilterCapability(
                 id = "hikka_score",
@@ -129,6 +131,7 @@ object HikkaCollectionCapabilities : ProviderQueryCapabilities {
                 execution = setOf(FilterExecutionMode.REMOTE_EXACT),
                 valueSource = FilterValueSource.DecimalRange,
                 multiValueMode = MultiValueMode.SINGLE,
+                numericScale = CollectionNumericScale(0, 10, 10),
             ),
             CollectionFilterCapability(
                 id = "query",

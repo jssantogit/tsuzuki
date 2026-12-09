@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.reader.model
 
 import tachiyomi.domain.tsuzuki.addon.AddonId
 import tachiyomi.domain.tsuzuki.content.ContentOption
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 
 sealed interface CanonicalReaderPreparation {
 
@@ -10,6 +11,7 @@ sealed interface CanonicalReaderPreparation {
         val target: PreparedChapterContent,
         val usedFallback: Boolean,
         val selectedOption: ContentOption? = null,
+        val selectedProviderOption: ProviderChapterReadingOption? = null,
     ) : CanonicalReaderPreparation
 
     data class SelectionRequired(
@@ -20,7 +22,7 @@ sealed interface CanonicalReaderPreparation {
         val preferredUnavailable: Boolean,
     ) : CanonicalReaderPreparation
 
-    /** Work confirmed, chapter matches several editions; require explicit user intent. */
+    /** Work confirmed; ambiguous or stale saved release requires explicit user intent. */
     data class ProviderEditionConfirmationRequired(
         val canonicalTitleId: String,
         val canonicalChapterId: String,
@@ -29,7 +31,7 @@ sealed interface CanonicalReaderPreparation {
         init {
             require(canonicalTitleId.isNotBlank())
             require(canonicalChapterId.isNotBlank())
-            require(candidateCount >= 2)
+            require(candidateCount >= 1)
         }
     }
 

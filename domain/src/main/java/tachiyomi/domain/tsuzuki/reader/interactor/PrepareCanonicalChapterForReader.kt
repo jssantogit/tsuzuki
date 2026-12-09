@@ -147,6 +147,7 @@ class PrepareCanonicalChapterForReader(
                         canonicalChapterId = canonicalChapterId,
                         target = prepared.value,
                         usedFallback = false,
+                        selectedProviderOption = option,
                     )
                     else -> CanonicalReaderPreparation.Unavailable(canonicalChapterId)
                 }
@@ -532,6 +533,7 @@ class PrepareCanonicalChapterForReader(
                             target = prepared.value,
                             usedFallback = true,
                             selectedOption = null,
+                            selectedProviderOption = option,
                         )
                     }
                 }

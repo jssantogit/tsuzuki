@@ -65,6 +65,7 @@ import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.tsuzuki.account.repository.AccountRepository
 import tachiyomi.domain.tsuzuki.addon.repository.AddonRepository
 import tachiyomi.domain.tsuzuki.addon.repository.AddonSyncIntentRepository
+import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveClearLogo
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.library.interactor.RefreshUserLibraries
 import tachiyomi.domain.tsuzuki.provider.ProviderRegistry
@@ -119,6 +120,7 @@ interface AppGraph : ViewModelGraph {
 
     val crashLogUtil: CrashLogUtil
     val structuredDiagnosticRecorder: StructuredDiagnosticRecorder
+    val resolveClearLogo: ResolveClearLogo
     val diagnosticCaptureSession: DiagnosticCaptureSession
 
     val downloadManager: DownloadManager

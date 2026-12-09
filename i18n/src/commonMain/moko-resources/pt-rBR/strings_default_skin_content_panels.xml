@@ -1,0 +1,25 @@
+<resources>
+    <string name="tsuzuki_content_panel_reading_now">Lendo agora</string>
+    <string name="tsuzuki_content_panel_reading_now_source">Lendo agora: %1$s</string>
+    <string name="tsuzuki_content_panel_searching">Buscando capítulos disponíveis em até %1$d fontes de leitura…</string>
+    <string name="tsuzuki_content_panel_failed_attempts">%1$d tentativa(s) de consulta não foram concluídas. Outras fontes ainda estão sendo verificadas.</string>
+    <string name="tsuzuki_content_panel_confirm_edition">Uma possível edição precisa da sua confirmação antes de ser utilizada.</string>
+    <string name="tsuzuki_content_panel_stop">Interromper busca</string>
+    <string name="tsuzuki_content_panel_choose">Escolher fonte de leitura</string>
+    <string name="tsuzuki_content_panel_failed_sources">Não foi possível consultar %1$d fonte(s) de leitura. As alternativas disponíveis estão abaixo.</string>
+    <string name="tsuzuki_content_panel_more">Buscar mais fontes de leitura</string>
+    <string name="tsuzuki_content_panel_find">Buscar ou adicionar fonte de leitura</string>
+    <string name="tsuzuki_content_panel_link_title">Vincular fonte de leitura</string>
+    <string name="tsuzuki_content_panel_link_empty">Nenhuma fonte de leitura compatível e ativada foi encontrada.</string>
+    <string name="tsuzuki_content_panel_link_choice">Escolha uma fonte de leitura instalada e ativada para buscar esta obra.</string>
+    <string name="tsuzuki_content_panel_link_search">Buscando em %1$s…</string>
+    <string name="tsuzuki_content_panel_link_resolved">Vínculos encontrados nesta busca: %1$d</string>
+    <string name="tsuzuki_content_panel_link_existing">Vínculos anteriores: %1$d. Essa contagem não confirma capítulos disponíveis para leitura.</string>
+    <string name="tsuzuki_content_panel_link_empty_sources">Fontes sem resultados: %1$d</string>
+    <string name="tsuzuki_content_panel_link_no_match">Fontes sem correspondência segura da obra: %1$d</string>
+    <string name="tsuzuki_content_panel_link_failed">Fontes que não puderam ser consultadas: %1$d</string>
+    <string name="tsuzuki_content_panel_link_confirm">Confirme a edição exata antes de vincular. A fonte interna e o idioma identificam apenas a origem da edição candidata.</string>
+    <string name="tsuzuki_content_panel_link_saving">Salvando a edição selecionada…</string>
+    <string name="tsuzuki_content_panel_link_more">Buscar mais fontes (%1$d restantes)</string>
+    <string name="tsuzuki_content_panel_link_another">Escolher outra fonte de leitura</string>
+</resources>

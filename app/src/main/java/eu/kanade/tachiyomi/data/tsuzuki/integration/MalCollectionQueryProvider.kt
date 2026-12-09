@@ -14,6 +14,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingCapability
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionPagingMode
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
@@ -170,6 +171,7 @@ object MalCollectionCapabilities : ProviderQueryCapabilities {
         execution = setOf(FilterExecutionMode.RESIDUAL_EXACT),
         valueSource = source,
         multiValueMode = MultiValueMode.SINGLE,
+        numericScale = if (field == QueryField.SCORE) CollectionNumericScale(0, 10, 10) else null,
     )
 
     private fun option(id: String, label: String, value: String) =

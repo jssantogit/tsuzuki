@@ -8,13 +8,18 @@ import java.io.File
 class CanonicalDetailsEditionVisibilityTest {
 
     @Test
-    fun `empty chapters only offer normal provider settings`() {
+    fun `empty chapter rail stays focused while provider settings remain in the toolbar`() {
         val rail = source("CanonicalDetailsChapterComponents.kt")
             .substringAfter("internal fun ContextualChapterRail(")
             .substringBefore("internal fun")
+        val toolbar = source("CanonicalTitleDetailScreen.kt")
+            .substringAfter("private fun DetailsToolbar(")
+            .substringBefore("private fun ChapterJumpSheet(")
         rail.contains("tsuzuki_edition_choose") shouldBe false
         rail.contains("onChooseEdition") shouldBe false
-        rail.contains("tsuzuki_details_providers") shouldBe true
+        rail.contains("tsuzuki_details_providers") shouldBe false
+        toolbar.contains("tsuzuki_details_providers") shouldBe true
+        toolbar.contains("DefaultSkinContextMenuItem(") shouldBe true
     }
 
     @Test

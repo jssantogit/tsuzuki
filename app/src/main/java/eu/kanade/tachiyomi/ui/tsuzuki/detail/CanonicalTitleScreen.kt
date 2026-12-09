@@ -13,11 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -35,6 +34,12 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.more.settings.screen.SettingsTsuzukiProvidersDefaultSkinScreen
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
 import eu.kanade.presentation.tsuzuki.content.ContentBindingLinkSheet
 import eu.kanade.presentation.tsuzuki.content.ContentOptionSelectorSheet
 import eu.kanade.presentation.tsuzuki.detail.CanonicalTitleDetailScreen
@@ -207,9 +212,9 @@ data class CanonicalTitleScreen(
         )
 
         if (adoptionState.importingEpub || adoptionState.epubImportFailed || adoptionState.epubImported) {
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.clearEpubImportResult() },
-                title = { Text(stringResource(MR.strings.tsuzuki_epub_import_title)) },
+                title = stringResource(MR.strings.tsuzuki_epub_import_title),
                 text = {
                     Column {
                         if (adoptionState.importingEpub) {
@@ -229,39 +234,51 @@ data class CanonicalTitleScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.action_ok),
                         enabled = !adoptionState.importingEpub,
                         onClick = { adoptionModel.clearEpubImportResult() },
-                    ) { Text(stringResource(MR.strings.action_ok)) }
+                    )
                 },
             )
         }
 
         adoptionState.candidateScope?.takeIf { it.canonicalTitleId == canonicalTitleId }?.let { scope ->
             val page = adoptionState.candidatePage
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.dismissCandidates() },
-                title = { Text("Selecionar capítulos da edição") },
+                title = stringResource(MR.strings.tsuzuki_adoption_skin_select),
+                bodyForeground = true,
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Edição: ${scope.editionKey} · Idioma: ${scope.language}")
-                        Text("Estes dados são candidatos, não capítulos oficiais atestados por uma editora.")
+                    Column(
+                        modifier = Modifier.heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(
+                                MR.strings.tsuzuki_adoption_skin_edition,
+                                scope.editionKey ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
+                                scope.language ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
+                            ),
+                        )
+                        Text(stringResource(MR.strings.tsuzuki_adoption_skin_candidate_notice))
                         if (adoptionState.loadingCandidates) {
                             CircularProgressIndicator()
                         }
                         if (adoptionState.candidateFailed) {
-                            Text("Não foi possível consultar os candidatos locais desta edição.")
+                            Text(stringResource(MR.strings.tsuzuki_adoption_skin_candidate_error))
                         }
                         if (page != null) {
                             if (page.candidates.isEmpty()) {
-                                Text("Nenhum candidato disponível nesta página.")
+                                Text(stringResource(MR.strings.tsuzuki_adoption_skin_empty))
                             }
                             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
                                 items(page.candidates, key = { it.sourceRecordId }) { example ->
                                     val checked = example.sourceRecordId in selectedCandidates
                                     val canSelectMore =
                                         selectedCandidates.size < PreviewUserAdoptedInventory.MAX_SELECTION
-                                    Row {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(
                                             checked = checked,
                                             enabled = !adoptionState.loadingCandidates &&
@@ -278,102 +295,159 @@ data class CanonicalTitleScreen(
                                     }
                                 }
                             }
-                            Row {
-                                TextButton(
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                DefaultSkinTextAction(
+                                    text = stringResource(MR.strings.tsuzuki_adoption_skin_previous),
                                     onClick = { adoptionModel.previousCandidatePage() },
                                     enabled = !adoptionState.loadingCandidates && adoptionState.candidatePageIndex > 0,
-                                ) { Text("Anterior") }
-                                Text("Página ${adoptionState.candidatePageIndex + 1}")
-                                TextButton(
+                                )
+                                Text(
+                                    stringResource(
+                                        MR.strings.tsuzuki_adoption_skin_page,
+                                        adoptionState.candidatePageIndex + 1,
+                                    ),
+                                )
+                                DefaultSkinTextAction(
+                                    text = stringResource(MR.strings.tsuzuki_adoption_skin_next),
                                     onClick = { adoptionModel.nextCandidatePage() },
                                     enabled = !adoptionState.loadingCandidates && page.nextCursor != null,
-                                ) { Text("Próxima") }
+                                )
                             }
                         }
-                        Text("${selectedCandidates.size} de ${PreviewUserAdoptedInventory.MAX_SELECTION} selecionados")
+                        Text(
+                            stringResource(
+                                MR.strings.tsuzuki_adoption_skin_count,
+                                selectedCandidates.size,
+                                PreviewUserAdoptedInventory.MAX_SELECTION,
+                            ),
+                            modifier = Modifier.defaultSkinValuePill(defaultSkinColors().surfaceMuted),
+                            color = defaultSkinColors().foreground,
+                        )
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.tsuzuki_adoption_skin_preview),
                         onClick = {
                             adoptionModel.dismissCandidates()
                             adoptionModel.preview(scope, selectedCandidates.sorted())
                         },
                         enabled = !adoptionState.loadingCandidates && selectedCandidates.isNotEmpty(),
-                    ) { Text("Ver prévia") }
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { adoptionModel.dismissCandidates() }) { Text("Cancelar") }
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.tsuzuki_adoption_skin_cancel),
+                        onClick = { adoptionModel.dismissCandidates() },
+                    )
                 },
             )
         }
 
         adoptionState.plan?.let { ready ->
             var acknowledged by remember(ready.fingerprint) { mutableStateOf(false) }
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.dismiss() },
-                title = { Text("Confirmar adoção dos capítulos") },
+                title = stringResource(MR.strings.tsuzuki_adoption_skin_confirm),
+                bodyForeground = true,
                 text = {
                     Column(
                         modifier = Modifier.heightIn(max = 420.dp)
                             .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("Obra: $canonicalTitleId")
-                        Text("Edição: ${ready.scope.editionKey} · Idioma: ${ready.scope.language}")
-                        Text("Origem: ${ready.scope.producerId}")
+                        Text(
+                            stringResource(
+                                MR.strings.tsuzuki_adoption_skin_work,
+                                loaded?.title?.displayTitle ?: canonicalTitleId,
+                            ),
+                        )
+                        Text(
+                            stringResource(
+                                MR.strings.tsuzuki_adoption_skin_edition,
+                                ready.scope.editionKey ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
+                                ready.scope.language ?: stringResource(MR.strings.tsuzuki_adoption_skin_unspecified),
+                            ),
+                        )
+                        Text(
+                            stringResource(
+                                MR.strings.tsuzuki_adoption_skin_origin,
+                                ready.scope.producerId,
+                            ),
+                        )
                         ready.units.forEach { unit ->
                             Text(
-                                "${unit.label} · ${unit.provenance.sourceKind.name} · " +
-                                    "revisão ${unit.provenance.exactRevision}",
+                                stringResource(
+                                    MR.strings.tsuzuki_adoption_skin_revision,
+                                    unit.label,
+                                    unit.provenance.sourceKind.name,
+                                    unit.provenance.exactRevision,
+                                ),
                             )
                         }
                         Text(
-                            "Os capítulos serão considerados adotados por você, não oficiais. " +
-                                "Isto não disponibiliza páginas para leitura.",
+                            stringResource(MR.strings.tsuzuki_adoption_skin_notice),
                         )
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = acknowledged,
                                 onCheckedChange = { acknowledged = it },
                             )
-                            Text("Revisei a edição e os capítulos selecionados.")
+                            Text(stringResource(MR.strings.tsuzuki_adoption_skin_ack))
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(
+                            if (adoptionState.adopting) {
+                                MR.strings.tsuzuki_adoption_skin_registering
+                            } else {
+                                MR.strings.tsuzuki_adoption_skin_adopt
+                            },
+                        ),
                         onClick = { adoptionModel.confirm(canonicalTitleId) },
                         enabled = acknowledged && !adoptionState.adopting,
-                    ) { Text(if (adoptionState.adopting) "Registrando..." else "Adotar capítulos") }
+                    )
                 },
                 dismissButton = {
-                    TextButton(
+                    DefaultSkinSecondaryButton(
+                        text = stringResource(MR.strings.tsuzuki_adoption_skin_cancel),
                         onClick = { adoptionModel.dismiss() },
                         enabled = !adoptionState.adopting,
-                    ) { Text("Cancelar") }
+                    )
                 },
             )
         }
 
         if (adoptionState.failed || adoptionState.blockedReason != null || adoptionState.completed) {
-            AlertDialog(
+            DefaultSkinDialog(
                 onDismissRequest = { adoptionModel.dismiss() },
-                title = {
-                    Text(if (adoptionState.completed) "Adoção registrada" else "Adoção não realizada")
-                },
+                title = stringResource(
+                    if (adoptionState.completed) {
+                        MR.strings.tsuzuki_adoption_skin_success
+                    } else {
+                        MR.strings.tsuzuki_adoption_skin_failure
+                    },
+                ),
                 text = {
                     Text(
                         if (adoptionState.completed) {
-                            "Os capítulos foram adicionados com recibo de origem e revisão. " +
-                                "O conteúdo de leitura dependerá de uma fonte disponível."
+                            stringResource(MR.strings.tsuzuki_adoption_skin_success_body)
                         } else {
-                            "A seleção não passou na validação, pode conflitar com capítulos existentes " +
-                                "ou a origem ter mudado desde a prévia. Nenhum capítulo foi gravado."
+                            stringResource(MR.strings.tsuzuki_adoption_skin_failure_body)
                         },
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = { adoptionModel.dismiss() }) { Text("Entendi") }
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(MR.strings.tsuzuki_adoption_skin_understood),
+                        onClick = { adoptionModel.dismiss() },
+                    )
                 },
             )
         }

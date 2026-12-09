@@ -3,7 +3,7 @@ package eu.kanade.presentation.tsuzuki.collections
 // Structural List Builder V2: Quick Builder + Advanced.
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,67 +12,96 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberRangeSliderState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
-import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinChoiceChip
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinNavigationRow
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSelectorChevron
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheet
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSheetHeader
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSingleChoiceOptions
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSortDirectionAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
+import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCover
+import eu.kanade.presentation.tsuzuki.components.TsuzukiDefaultSkinCoverSize
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.components.genreTaxonomyResources
+import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
+import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionDraftPreviewState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupKey
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionFilterLookupState
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionListDraft
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
+import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionFilterCapability
+import tachiyomi.domain.tsuzuki.collections.capability.CollectionNumericScale
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderDescriptor
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderSwitchPlan
 import tachiyomi.domain.tsuzuki.collections.capability.CollectionProviderSwitchPlanner
@@ -92,6 +121,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.Normalizer
+import kotlin.math.roundToInt
 
 internal enum class ListBuilderMode {
     CREATE,
@@ -116,6 +146,8 @@ internal fun ListBuilderScreen(
     var pendingSwitch by remember(initial) { mutableStateOf<CollectionProviderSwitchPlan.Ready?>(null) }
     var blockedSwitch by remember(initial) { mutableStateOf(false) }
     val draft = editor.toDraftOrNull()
+    val quickScroll = key(initial) { rememberLazyListState() }
+    val advancedScroll = key(initial, editor.providerId) { rememberLazyListState() }
 
     LaunchedEffect(draft) {
         onPreviewDraft(draft)
@@ -159,6 +191,8 @@ internal fun ListBuilderScreen(
                 target = target,
                 query = editor.currentQuery(),
                 sort = editor.sort,
+                sourceDescriptor = providerCapabilities[editor.providerId]?.descriptor
+                    ?: providerDescriptors.firstOrNull { it.providerId == editor.providerId },
             )
         ) {
             is CollectionProviderSwitchPlan.Blocked -> {
@@ -242,6 +276,7 @@ internal fun ListBuilderScreen(
     ) {
         if (advanced) {
             AdvancedListFilters(
+                listState = advancedScroll,
                 editor = editor,
                 onEditorChange = { editor = it },
                 descriptor = providerDescriptors.firstOrNull { it.providerId == editor.providerId },
@@ -253,6 +288,7 @@ internal fun ListBuilderScreen(
             )
         } else {
             QuickListBuilder(
+                listState = quickScroll,
                 editor = editor,
                 onEditorChange = { editor = it },
                 onAdvanced = { advanced = true },
@@ -270,6 +306,7 @@ internal fun ListBuilderScreen(
 
 @Composable
 private fun QuickListBuilder(
+    listState: LazyListState,
     editor: ListEditorState,
     onEditorChange: (ListEditorState) -> Unit,
     onAdvanced: () -> Unit,
@@ -287,6 +324,7 @@ private fun QuickListBuilder(
         descriptor?.filters?.any { it.placement == FilterPlacement.ADVANCED } == true
 
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 20.dp,
@@ -294,10 +332,10 @@ private fun QuickListBuilder(
             top = 12.dp,
             bottom = 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
     ) {
         item(key = "basic") {
-            BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_basic)) {
+            BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_group_identity)) {
                 DefaultSkinTextField(
                     value = editor.title,
                     label = stringResource(MR.strings.tsuzuki_list_builder_name),
@@ -307,7 +345,7 @@ private fun QuickListBuilder(
                     text = stringResource(MR.strings.tsuzuki_list_builder_display),
                     style = MaterialTheme.typography.labelMedium,
                 )
-                ListBuilderSegmentControl(
+                ListBuilderDisplayCards(
                     options = listOf(
                         "default" to stringResource(MR.strings.tsuzuki_list_builder_display_default),
                         "grid" to stringResource(MR.strings.tsuzuki_list_builder_display_grid),
@@ -329,6 +367,7 @@ private fun QuickListBuilder(
                         label = stringResource(MR.strings.tsuzuki_list_builder_catalog_source),
                         current = editor.providerId,
                         options = sources,
+                        showLabel = false,
                         display = { providerId ->
                             providerDescriptors
                                 .firstOrNull { it.providerId == providerId }
@@ -337,6 +376,9 @@ private fun QuickListBuilder(
                         },
                         onSelect = onProviderSelect,
                         enabled = sources.isNotEmpty(),
+                        leadingContent = { providerId ->
+                            IntegrationBrandIcon(providerId, size = 24.dp)
+                        },
                     )
                 } else {
                     BuilderReadOnlyValue(
@@ -371,102 +413,115 @@ private fun QuickListBuilder(
             }
         }
 
-        if (quickFilters.isNotEmpty() && editor.filtersEditable) {
-            item(key = "quick_filters") {
-                BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_available_filters)) {
-                    quickFilters.forEach { capability ->
-                        DescriptorFilterControl(
-                            capability = capability,
-                            editor = editor,
-                            onEditorChange = onEditorChange,
-                            filterLookupStates = filterLookupStates,
-                            onFilterLookup = onFilterLookup,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-
         if (sortOptions.isNotEmpty()) {
             item(key = "sort") {
                 BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_sort)) {
                     val selectedSort = editor.sort.takeIf { it in sortOptions } ?: sortOptions.first()
+                    val sortKeys = sortOptions.distinctBy { it.key }
+                    val directions = sortOptions.filter { it.key == selectedSort.key }
                     BuilderDropdown(
                         label = stringResource(MR.strings.tsuzuki_list_builder_sort),
-                        current = selectedSort,
-                        options = sortOptions,
-                        display = { sort -> descriptor.localizedSortDisplayName(sort) },
-                        onSelect = { onEditorChange(editor.copy(sort = it)) },
+                        current = selectedSort.key,
+                        options = sortKeys.map { it.key },
+                        showLabel = false,
+                        display = { key -> descriptor.localizedSortKeyName(key) },
+                        onSelect = { key ->
+                            val next = sortOptions.first { it.key == key }
+                            if (key != selectedSort.key) onEditorChange(editor.copy(sort = next))
+                        },
                     )
-                }
-            }
-        }
-
-        item(key = "active_filters") {
-            ActiveFiltersCard(
-                editor = editor,
-                descriptor = descriptor,
-                onEditorChange = onEditorChange,
-            )
-        }
-
-        if (hasAdvanced) {
-            item(key = "advanced") {
-                CollectionsAdminSurface(onClick = onAdvanced) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
+                    if (directions.size > 1) {
                         Text(
-                            text = stringResource(MR.strings.tsuzuki_list_builder_advanced_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = stringResource(MR.strings.tsuzuki_list_builder_sort_direction),
+                            style = MaterialTheme.typography.labelMedium,
                         )
-                        Text(
-                            text = stringResource(
-                                if (editor.filtersEditable) {
-                                    MR.strings.tsuzuki_list_builder_advanced_description
-                                } else {
-                                    MR.strings.tsuzuki_list_builder_advanced_preserved_description
-                                },
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = defaultSkinColors().secondary,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(DefaultSkinShape.Pill)
+                                .background(defaultSkinColors().surfaceMuted)
+                                .selectableGroup()
+                                .padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            directions.forEach { option ->
+                                DefaultSkinSortDirectionAction(
+                                    label = stringResource(
+                                        if (option.direction == CollectionSortDirection.ASC) {
+                                            MR.strings.tsuzuki_list_builder_sort_ascending
+                                        } else {
+                                            MR.strings.tsuzuki_list_builder_sort_descending
+                                        },
+                                    ),
+                                    ascending = option.direction == CollectionSortDirection.ASC,
+                                    selected = option == selectedSort,
+                                    onClick = { onEditorChange(editor.copy(sort = option)) },
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        item(key = "preview") {
-            BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_preview)) {
-                ListBuilderPreviewContent(editor, previewState)
+        if (quickFilters.isNotEmpty() && editor.filtersEditable) {
+            item(key = "quick_filters") {
+                BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_available_filters)) {
+                    quickFilters.forEach { capability ->
+                        key(capability.id) {
+                            DescriptorFilterControl(
+                                capability = capability,
+                                editor = editor,
+                                onEditorChange = onEditorChange,
+                                filterLookupStates = filterLookupStates,
+                                onFilterLookup = onFilterLookup,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
             }
+        }
+
+        if (hasAdvanced) {
+            item(key = "advanced") {
+                DefaultSkinNavigationRow(
+                    title = stringResource(MR.strings.tsuzuki_list_builder_advanced_title),
+                    subtitle = if (!editor.filtersEditable) {
+                        stringResource(MR.strings.tsuzuki_list_builder_advanced_preserved_description)
+                    } else {
+                        stringResource(MR.strings.tsuzuki_list_builder_advanced_description)
+                    },
+                    icon = MaterialSymbols.Rounded.FilterList,
+                    onClick = onAdvanced,
+                )
+            }
+        }
+
+        if (editor.currentQuery() != null) {
+            item(key = "active_filters") {
+                ActiveFiltersCard(
+                    editor = editor,
+                    descriptor = descriptor,
+                    onEditorChange = onEditorChange,
+                )
+            }
+        }
+
+        item(key = "preview") {
+            ListBuilderPreviewSection(previewState)
         }
     }
 }
 
 @Composable
-private fun ListBuilderPreviewContent(
-    editor: ListEditorState,
-    previewState: CollectionDraftPreviewState,
-) {
-    val activeCount = editor.currentQuery()?.predicateCount() ?: 0
-    if (activeCount == 0) {
-        Text(
-            text = stringResource(MR.strings.tsuzuki_list_builder_no_filters),
-            style = MaterialTheme.typography.titleSmall,
-        )
-    } else {
-        Text(
-            text = pluralStringResource(
-                MR.plurals.tsuzuki_list_builder_active_filter_count,
-                activeCount,
-                activeCount,
-            ),
-            style = MaterialTheme.typography.titleSmall,
-        )
+private fun ListBuilderPreviewSection(previewState: CollectionDraftPreviewState) {
+    BuilderGroup(title = stringResource(MR.strings.tsuzuki_list_builder_preview)) {
+        ListBuilderPreviewContent(previewState)
     }
+}
+
+@Composable
+private fun ListBuilderPreviewContent(previewState: CollectionDraftPreviewState) {
     when (previewState) {
         CollectionDraftPreviewState.Idle -> {
             Text(
@@ -490,17 +545,20 @@ private fun ListBuilderPreviewContent(
                     color = defaultSkinColors().secondary,
                 )
             } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     items(previewState.items.take(PREVIEW_TITLE_LIMIT)) { item ->
                         Column(
                             modifier = Modifier.width(88.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            MangaCover.Book(
+                            TsuzukiDefaultSkinCover(
                                 data = item.coverUrl,
                                 contentDescription = item.title,
                                 modifier = Modifier.fillMaxWidth(),
-                                contentScale = ContentScale.Fit,
+                                size = TsuzukiDefaultSkinCoverSize.Grid,
                             )
                             Text(
                                 text = item.title,
@@ -532,6 +590,7 @@ private fun ListBuilderPreviewContent(
 
 @Composable
 private fun AdvancedListFilters(
+    listState: LazyListState,
     editor: ListEditorState,
     onEditorChange: (ListEditorState) -> Unit,
     descriptor: CollectionProviderDescriptor?,
@@ -541,6 +600,7 @@ private fun AdvancedListFilters(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 20.dp,
@@ -548,7 +608,7 @@ private fun AdvancedListFilters(
             top = 12.dp,
             bottom = 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
     ) {
         if (!editor.filtersEditable) {
             item(key = "locked") {
@@ -578,39 +638,103 @@ private fun AdvancedListFilters(
 
             if (advancedCapabilities.isNotEmpty()) {
                 item(key = "provider_options") {
-                    AdvancedSection(stringResource(MR.strings.tsuzuki_list_builder_advanced_filters)) {
-                        advancedCapabilities.forEachIndexed { index, capability ->
-                            DescriptorFilterControl(
-                                capability = capability,
-                                editor = editor,
-                                onEditorChange = onEditorChange,
-                                filterLookupStates = filterLookupStates,
-                                onFilterLookup = onFilterLookup,
-                                modifier = if (index == 0) Modifier else Modifier.padding(top = 12.dp),
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        groupAdvancedCapabilities(advancedCapabilities).forEach { (group, capabilities) ->
+                            key(group) {
+                                BuilderGroup(title = group.localizedTitle()) {
+                                    capabilities.forEach { capability ->
+                                        key(capability.id) {
+                                            DescriptorFilterControl(
+                                                capability = capability,
+                                                editor = editor,
+                                                onEditorChange = onEditorChange,
+                                                filterLookupStates = filterLookupStates,
+                                                onFilterLookup = onFilterLookup,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
             item(key = "advanced_live_preview") {
-                AdvancedSection(stringResource(MR.strings.tsuzuki_list_builder_preview)) {
-                    ListBuilderPreviewContent(editor, previewState)
-                }
+                ListBuilderPreviewSection(previewState)
             }
         }
     }
 }
 
-@Composable
-private fun AdvancedSection(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CollectionsAdminSectionHeader(title)
-        BuilderSurface(content = content)
-    }
+internal enum class AdvancedFilterGroup {
+    WORK,
+    CLASSIFICATION,
+    PUBLICATION,
+    RANKING,
+    LIBRARY,
+    PROVIDER,
 }
+
+internal fun advancedFilterGroup(field: QueryField): AdvancedFilterGroup = when (field) {
+    QueryField.Standard.WORK_TYPE,
+    QueryField.Standard.STATUS,
+    QueryField.Standard.CHAPTER_COUNT,
+    QueryField.Standard.VOLUME_COUNT,
+    -> AdvancedFilterGroup.WORK
+
+    QueryField.Standard.GENRE,
+    QueryField.Standard.TAG,
+    QueryField.Standard.CATEGORY,
+    QueryField.Standard.DEMOGRAPHIC,
+    -> AdvancedFilterGroup.CLASSIFICATION
+
+    QueryField.Standard.START_YEAR,
+    QueryField.Standard.RELEASE_YEAR,
+    QueryField.Standard.START_DATE,
+    QueryField.Standard.END_DATE,
+    QueryField.Standard.COUNTRY,
+    QueryField.Standard.AUTHOR,
+    QueryField.Standard.ARTIST,
+    QueryField.Standard.PUBLISHER,
+    QueryField.Standard.MAGAZINE,
+    -> AdvancedFilterGroup.PUBLICATION
+
+    QueryField.Standard.SCORE,
+    QueryField.Standard.RATING,
+    QueryField.Standard.POPULARITY,
+    QueryField.Standard.FAVORITES,
+    QueryField.Standard.RANK,
+    -> AdvancedFilterGroup.RANKING
+
+    QueryField.Standard.IN_LIBRARY,
+    QueryField.Standard.UNREAD_CHAPTERS,
+    QueryField.Standard.HAS_NEW_CHAPTERS,
+    QueryField.Standard.READ_STATUS,
+    QueryField.Standard.HAS_READING_SOURCE,
+    -> AdvancedFilterGroup.LIBRARY
+
+    is QueryField.Custom -> AdvancedFilterGroup.PROVIDER
+}
+
+internal fun groupAdvancedCapabilities(
+    capabilities: List<CollectionFilterCapability>,
+): Map<AdvancedFilterGroup, List<CollectionFilterCapability>> =
+    capabilities.filter { it.placement == FilterPlacement.ADVANCED }
+        .groupBy { advancedFilterGroup(it.field) }
+        .toSortedMap()
+
+@Composable
+private fun AdvancedFilterGroup.localizedTitle(): String = stringResource(
+    when (this) {
+        AdvancedFilterGroup.WORK -> MR.strings.tsuzuki_list_builder_group_work
+        AdvancedFilterGroup.CLASSIFICATION -> MR.strings.tsuzuki_list_builder_group_classification
+        AdvancedFilterGroup.PUBLICATION -> MR.strings.tsuzuki_list_builder_group_publication
+        AdvancedFilterGroup.RANKING -> MR.strings.tsuzuki_list_builder_group_ranking
+        AdvancedFilterGroup.LIBRARY -> MR.strings.tsuzuki_list_builder_group_library
+        AdvancedFilterGroup.PROVIDER -> MR.strings.tsuzuki_list_builder_group_provider
+    },
+)
 
 @Composable
 private fun ActiveFiltersCard(
@@ -620,26 +744,32 @@ private fun ActiveFiltersCard(
 ) {
     val filters = buildList {
         editor.status?.let {
+            val fieldLabel = stringResource(MR.strings.tsuzuki_list_builder_field_status)
+            val valueLabel = localizedTaxonomyLabel(QueryField.STATUS, it.prettyEnumName())
             add(
                 ActiveFilter(
-                    "${stringResource(MR.strings.tsuzuki_list_builder_field_status)}: ${it.prettyEnumName()}",
+                    "$fieldLabel: $valueLabel",
                 ) {
                     onEditorChange(editor.copy(status = null))
                 },
             )
         }
         editor.format?.let {
+            val fieldLabel = stringResource(MR.strings.tsuzuki_list_builder_field_work_type)
+            val valueLabel = localizedTaxonomyLabel(QueryField.WORK_TYPE, it.prettyEnumName())
             add(
                 ActiveFilter(
-                    "${stringResource(MR.strings.tsuzuki_list_builder_field_work_type)}: ${it.prettyEnumName()}",
+                    "$fieldLabel: $valueLabel",
                 ) {
                     onEditorChange(editor.copy(format = null))
                 },
             )
         }
         editor.includeGenre.takeIf(String::isNotBlank)?.let {
+            val fieldLabel = stringResource(MR.strings.tsuzuki_list_builder_field_genre)
+            val valueLabel = localizedTaxonomyLabel(QueryField.GENRE, it)
             add(
-                ActiveFilter("${stringResource(MR.strings.tsuzuki_list_builder_field_genre)}: $it") {
+                ActiveFilter("$fieldLabel: $valueLabel") {
                     onEditorChange(editor.copy(includeGenre = ""))
                 },
             )
@@ -711,6 +841,7 @@ private fun ActiveFiltersCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CollectionsAdminSectionHeader(
             title = stringResource(MR.strings.tsuzuki_list_builder_active_filters),
+            resetAction = true,
             actionLabel = if (filters.isNotEmpty() && editor.filtersEditable) {
                 stringResource(MR.strings.tsuzuki_list_builder_clear_all)
             } else {
@@ -752,10 +883,10 @@ private fun ActiveFiltersCard(
                 )
             } else {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(filters, key = ActiveFilter::label) { filter ->
+                    items(filters) { filter ->
                         if (editor.filtersEditable) {
                             DefaultSkinChoiceChip(
-                                text = filter.label,
+                                text = "${filter.label} ×",
                                 selected = true,
                                 onClick = filter.onClear,
                                 modifier = Modifier
@@ -798,7 +929,7 @@ private fun DescriptorFilterControl(
             val options = source.values
                 .mapNotNull { option ->
                     val value = option.value as? QueryValue.StringValue ?: return@mapNotNull null
-                    option.label to value.value
+                    localizedTaxonomyLabel(capability.field, option.label) to value.value
                 }
             if (options.isNotEmpty()) {
                 if (capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE) {
@@ -886,60 +1017,14 @@ private fun DescriptorFilterControl(
         FilterValueSource.IntegerRange,
         FilterValueSource.DecimalRange,
         -> {
-            val range = positivePredicate.toNumericBounds()
-            Column(modifier = modifier) {
-                Text(capability.localizedLabel(), style = MaterialTheme.typography.labelMedium)
-                Text(
-                    stringResource(MR.strings.tsuzuki_list_builder_range_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = defaultSkinColors().secondary,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BuilderNumericField(
-                        label = stringResource(MR.strings.tsuzuki_list_builder_minimum),
-                        value = range.first,
-                        enabled = editor.filtersEditable,
-                        allowDecimal = source == FilterValueSource.DecimalRange,
-                        onValueChange = { value ->
-                            onEditorChange(
-                                editor.replaceFieldTerm(
-                                    field = capability.field,
-                                    negated = false,
-                                    predicate = capability.rangeExpression(
-                                        minimum = value,
-                                        maximum = range.second,
-                                        decimal = source == FilterValueSource.DecimalRange,
-                                    ),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    BuilderNumericField(
-                        label = stringResource(MR.strings.tsuzuki_list_builder_maximum),
-                        value = range.second,
-                        enabled = editor.filtersEditable,
-                        allowDecimal = source == FilterValueSource.DecimalRange,
-                        onValueChange = { value ->
-                            onEditorChange(
-                                editor.replaceFieldTerm(
-                                    field = capability.field,
-                                    negated = false,
-                                    predicate = capability.rangeExpression(
-                                        minimum = range.first,
-                                        maximum = value,
-                                        decimal = source == FilterValueSource.DecimalRange,
-                                    ),
-                                ),
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            NumericFilterControl(
+                capability = capability,
+                editor = editor,
+                bounds = positivePredicate.toNumericBounds(),
+                decimal = source == FilterValueSource.DecimalRange,
+                onEditorChange = onEditorChange,
+                modifier = modifier,
+            )
         }
 
         FilterValueSource.DateRange -> {
@@ -1053,6 +1138,296 @@ private fun DescriptorFilterControl(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun NumericFilterControl(
+    capability: CollectionFilterCapability,
+    editor: ListEditorState,
+    bounds: Pair<String, String>,
+    decimal: Boolean,
+    onEditorChange: (ListEditorState) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember(capability.id) { mutableStateOf(false) }
+    var minimum by remember(capability.id, bounds) { mutableStateOf(bounds.first) }
+    var maximum by remember(capability.id, bounds) { mutableStateOf(bounds.second) }
+    val label = capability.localizedLabel()
+    val any = stringResource(MR.strings.tsuzuki_list_builder_any)
+    val canBoth = QueryOperator.BETWEEN in capability.operators
+    val canMin = canBoth || QueryOperator.GREATER_OR_EQUAL in capability.operators
+    val canMax = canBoth || QueryOperator.LESS_OR_EQUAL in capability.operators
+    val summary = when {
+        bounds.first.isNotBlank() && bounds.second.isNotBlank() -> "${bounds.first} – ${bounds.second}"
+        bounds.first.isNotBlank() -> "≥ ${bounds.first}"
+        bounds.second.isNotBlank() -> "≤ ${bounds.second}"
+        else -> any
+    }
+    BuilderSelectorField(
+        label = label,
+        value = summary,
+        modifier = modifier,
+        enabled = editor.filtersEditable,
+        onClick = {
+            minimum = bounds.first
+            maximum = bounds.second
+            expanded = true
+        },
+    )
+    if (expanded) {
+        val min = minimum.toDoubleOrNull()
+        val max = maximum.toDoubleOrNull()
+        val scale = capability.numericScale
+        val valid = capability.validNumericDraft(minimum, maximum, decimal)
+        val applyDraft = {
+            if (valid) {
+                onEditorChange(
+                    editor.replaceFieldTerm(
+                        field = capability.field,
+                        negated = false,
+                        predicate = capability.rangeExpression(minimum, maximum, decimal),
+                    ),
+                )
+                expanded = false
+            }
+        }
+        DefaultSkinSheet(onDismissRequest = { expanded = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().imePadding()
+                    .padding(horizontal = DefaultSkinSpacing.PageHorizontal).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
+            ) {
+                DefaultSkinSheetHeader(label) {
+                    DefaultSkinToolbarAction(
+                        onClick = {
+                            minimum = ""
+                            maximum = ""
+                        },
+                        enabled = minimum.isNotBlank() || maximum.isNotBlank(),
+                        filled = false,
+                    ) {
+                        Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
+                    }
+                    DefaultSkinToolbarAction(onClick = applyDraft, enabled = valid) {
+                        Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_list_builder_apply))
+                    }
+                }
+                if (scale != null && (canMin || canMax)) {
+                    NumericScaleSlider(
+                        scale = scale,
+                        minimum = min,
+                        maximum = max,
+                        canMin = canMin,
+                        canMax = canMax,
+                        canBoth = canBoth,
+                        allowsMinimumOnly = QueryOperator.GREATER_OR_EQUAL in capability.operators,
+                        allowsMaximumOnly = QueryOperator.LESS_OR_EQUAL in capability.operators,
+                        onMinimumChange = { minimum = it },
+                        onMaximumChange = { maximum = it },
+                    )
+                }
+                if (scale != null && QueryOperator.GREATER_OR_EQUAL in capability.operators) {
+                    val presets = listOf(0.6f, 0.7f, 0.8f, 0.9f).map { fraction ->
+                        scale.sliderText(scale.minimum + (scale.maximum - scale.minimum) * fraction)
+                    }.distinct()
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        presets.forEach { preset ->
+                            DefaultSkinChoiceChip(
+                                text = "$preset+",
+                                selected = minimum == preset && maximum.isBlank(),
+                                onClick = {
+                                    minimum = preset
+                                    maximum = ""
+                                },
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (canMin) {
+                        BuilderNumericField(
+                            label = stringResource(MR.strings.tsuzuki_list_builder_minimum),
+                            value = minimum,
+                            onValueChange = { minimum = it },
+                            allowDecimal = decimal,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (canMax) {
+                        BuilderNumericField(
+                            label = stringResource(MR.strings.tsuzuki_list_builder_maximum),
+                            value = maximum,
+                            onValueChange = { maximum = it },
+                            allowDecimal = decimal,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NumericScaleSlider(
+    scale: CollectionNumericScale,
+    minimum: Double?,
+    maximum: Double?,
+    canMin: Boolean,
+    canMax: Boolean,
+    canBoth: Boolean,
+    allowsMinimumOnly: Boolean,
+    allowsMaximumOnly: Boolean,
+    onMinimumChange: (String) -> Unit,
+    onMaximumChange: (String) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val range = scale.minimum.toFloat()..scale.maximum.toFloat()
+    val lower = (minimum?.takeIf(Double::isFinite)?.toFloat() ?: range.start).coerceIn(range)
+    val upper = (maximum?.takeIf(Double::isFinite)?.toFloat() ?: range.endInclusive).coerceIn(range)
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = colors.foreground,
+        activeTrackColor = colors.foreground,
+        inactiveTrackColor = colors.outline,
+        activeTickColor = Color.Transparent,
+        inactiveTickColor = Color.Transparent,
+    )
+    if (canBoth && canMin && canMax) {
+        val start = minOf(lower, upper)
+        val end = maxOf(lower, upper)
+        val rangeState = key(range, scale.sliderSteps) {
+            rememberRangeSliderState(start, end, steps = scale.sliderSteps, trackRange = range)
+        }
+        SideEffect {
+            if (start > rangeState.endValue) rangeState.endValue = end
+            rangeState.startValue = start
+            rangeState.endValue = end
+        }
+        RangeSlider(
+            state = rangeState,
+            onValueChange = { selected ->
+                rangeState.startValue = selected.start
+                rangeState.endValue = selected.endInclusive
+                val bounds = scale.rangeSliderBounds(
+                    selected = selected,
+                    minimum = minimum,
+                    maximum = maximum,
+                    allowsMinimumOnly = allowsMinimumOnly,
+                    allowsMaximumOnly = allowsMaximumOnly,
+                )
+                onMinimumChange(bounds.first)
+                onMaximumChange(bounds.second)
+            },
+            colors = sliderColors,
+            startThumb = { NumericScaleThumb() },
+            endThumb = { NumericScaleThumb() },
+            track = { state ->
+                NumericScaleTrack(range, state.startValue, state.endValue)
+            },
+        )
+    } else if (canMin && !canMax) {
+        val sliderState = key(range, scale.sliderSteps) {
+            rememberSliderState(value = lower, steps = scale.sliderSteps, trackRange = range)
+        }
+        SideEffect { sliderState.value = lower }
+        Slider(
+            state = sliderState,
+            onValueChange = {
+                sliderState.value = it
+                onMinimumChange(scale.sliderText(it))
+            },
+            colors = sliderColors,
+            thumb = { NumericScaleThumb() },
+            track = { state -> NumericScaleTrack(range, state.value, range.endInclusive) },
+        )
+    } else if (canMax && !canMin) {
+        val sliderState = key(range, scale.sliderSteps) {
+            rememberSliderState(value = upper, steps = scale.sliderSteps, trackRange = range)
+        }
+        SideEffect { sliderState.value = upper }
+        Slider(
+            state = sliderState,
+            onValueChange = {
+                sliderState.value = it
+                onMaximumChange(scale.sliderText(it))
+            },
+            colors = sliderColors,
+            thumb = { NumericScaleThumb() },
+            track = { state -> NumericScaleTrack(range, range.start, state.value) },
+        )
+    }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(scale.minimum.toString(), style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+        Text(scale.maximum.toString(), style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+    }
+}
+
+@Composable
+private fun NumericScaleThumb() {
+    Box(
+        modifier = Modifier.size(16.dp).background(defaultSkinColors().foreground, CircleShape),
+    )
+}
+
+@Composable
+private fun NumericScaleTrack(range: ClosedFloatingPointRange<Float>, minimum: Float, maximum: Float) {
+    val colors = defaultSkinColors()
+    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+        val y = size.height / 2f
+        val left = y
+        val right = (size.width - y).coerceAtLeast(left)
+        val span = range.endInclusive - range.start
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        fun position(value: Float): Float {
+            val fraction = if (span > 0f) ((value - range.start) / span).coerceIn(0f, 1f) else 0f
+            return if (rtl) right - (right - left) * fraction else left + (right - left) * fraction
+        }
+        drawLine(
+            colors.outline,
+            Offset(left, y),
+            Offset(right, y),
+            strokeWidth = size.height,
+            cap = StrokeCap.Round,
+        )
+        if (maximum > minimum) {
+            drawLine(
+                colors.foreground,
+                Offset(position(minimum), y),
+                Offset(position(maximum), y),
+                strokeWidth = size.height,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** An untouched endpoint is not an explicit constraint when the provider supports an open bound. */
+internal fun CollectionNumericScale.rangeSliderBounds(
+    selected: ClosedFloatingPointRange<Float>,
+    minimum: Double?,
+    maximum: Double?,
+    allowsMinimumOnly: Boolean,
+    allowsMaximumOnly: Boolean,
+): Pair<String, String> {
+    val lower = sliderText(selected.start)
+    val upper = sliderText(selected.endInclusive)
+    val lowerOpen = minimum == null && allowsMaximumOnly && lower == sliderText(this.minimum.toFloat())
+    val upperOpen = maximum == null && allowsMinimumOnly && upper == sliderText(this.maximum.toFloat())
+    return (if (lowerOpen) "" else lower) to (if (upperOpen) "" else upper)
+}
+
+internal fun CollectionNumericScale.sliderText(value: Float): String {
+    val units = (value.coerceIn(minimum.toFloat(), maximum.toFloat()) * subdivisionsPerUnit).roundToInt()
+    return if (units % subdivisionsPerUnit == 0) {
+        (units / subdivisionsPerUnit).toString()
+    } else {
+        (units.toDouble() / subdivisionsPerUnit).toString()
+    }
+}
+
 @Composable
 private fun DescriptorStaticDropdown(
     label: String,
@@ -1097,17 +1472,6 @@ private fun DescriptorStaticDropdown(
             modifier = Modifier.fillMaxWidth(),
             enabled = editor.filtersEditable,
         )
-        if (current == null && !negated && options.isNotEmpty()) {
-            Text(
-                text = stringResource(
-                    MR.strings.tsuzuki_list_builder_option_preview,
-                    optionPreviewLabels(options, 3).joinToString(" · "),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = defaultSkinColors().secondary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
     }
 }
 
@@ -1174,70 +1538,45 @@ private fun RemoteLookupFilterControl(
     val includeValues = positivePredicates.map { it.value }
     val excludeValues = negativePredicates.map { it.value }
     val label = capability.localizedLabel()
-    val colors = defaultSkinColors()
 
-    LaunchedEffect(providerId, source.lookupId, transaction?.query, transaction?.isOpen) {
-        transaction?.takeIf(RemoteLookupSheetState::isOpen)?.let { open ->
-            if (open.query.isNotBlank()) kotlinx.coroutines.delay(250L)
-            onFilterLookup(providerId, source.lookupId, open.query)
+    val query = transaction?.query.orEmpty()
+    val aliases = localizedLookupAliases(capability.field)
+    val nativeQuery = nativeLookupQuery(query, aliases)
+    val suggestions = lookupAliasCandidates(query, aliases).takeIf { it.size > 1 }.orEmpty()
+    LaunchedEffect(providerId, source.lookupId, nativeQuery, transaction?.isOpen) {
+        if (transaction?.isOpen == true) {
+            if (nativeQuery.isNotBlank()) kotlinx.coroutines.delay(250L)
+            onFilterLookup(providerId, source.lookupId, nativeQuery)
         }
     }
     BackHandler(enabled = transaction?.isOpen == true) {
         transaction = transaction?.cancel()
     }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(DefaultSkinShape.Control)
-                .background(colors.surfaceMuted)
-                .border(1.dp, colors.outline, DefaultSkinShape.Control)
-                .clickable(
-                    enabled = editor.filtersEditable,
-                    role = Role.Button,
-                    onClick = { transaction = RemoteLookupSheetState.open(editor, capability) },
-                )
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val selectedCount = includeValues.size + excludeValues.size
-            Text(
-                text = if (selectedCount == 0) {
-                    stringResource(MR.strings.tsuzuki_list_builder_lookup_empty_selection)
-                } else {
-                    pluralStringResource(
-                        MR.plurals.tsuzuki_list_builder_selected_count,
-                        selectedCount,
-                        selectedCount,
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                color = if (editor.filtersEditable) colors.foreground else colors.secondary,
-                style = MaterialTheme.typography.bodyLarge,
+    val selectedCount = includeValues.size + excludeValues.size
+    BuilderSelectorField(
+        label = label,
+        value = if (selectedCount == 0) {
+            stringResource(MR.strings.tsuzuki_list_builder_lookup_empty_selection)
+        } else {
+            pluralStringResource(
+                MR.plurals.tsuzuki_list_builder_selected_count,
+                selectedCount,
+                selectedCount,
             )
-            Text(
-                text = stringResource(MR.strings.tsuzuki_list_builder_change_action),
-                color = colors.accent,
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
-        if (editor.filtersEditable) {
-            Text(
-                stringResource(MR.strings.tsuzuki_list_builder_lookup_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondary,
-            )
-        }
-    }
+        },
+        modifier = modifier,
+        enabled = editor.filtersEditable,
+        onClick = { transaction = RemoteLookupSheetState.open(editor, capability) },
+    )
 
     transaction?.takeIf(RemoteLookupSheetState::isOpen)?.let { open ->
         RemoteLookupFilterSheet(
             title = label,
             capability = capability,
             state = open,
+            nativeQuery = nativeQuery,
+            suggestions = suggestions,
             lookupState = lookupState,
             onStateChange = { transaction = it },
             onDismiss = { transaction = null },
@@ -1258,6 +1597,8 @@ private fun RemoteLookupFilterSheet(
     title: String,
     capability: CollectionFilterCapability,
     state: RemoteLookupSheetState,
+    nativeQuery: String,
+    suggestions: List<String>,
     lookupState: CollectionFilterLookupState?,
     onStateChange: (RemoteLookupSheetState) -> Unit,
     onDismiss: () -> Unit,
@@ -1266,16 +1607,18 @@ private fun RemoteLookupFilterSheet(
     val colors = defaultSkinColors()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val canExclude = capability.multiValueMode == MultiValueMode.INCLUDE_EXCLUDE
+    val currentLookup = lookupState.forCurrentQuery(nativeQuery)
+    val resultsState = key(nativeQuery) { rememberLazyListState() }
+    var knownLabels by remember(capability.id) { mutableStateOf(emptyMap<QueryValue, String>()) }
+    LaunchedEffect(lookupState) {
+        if (lookupState is CollectionFilterLookupState.Ready) {
+            knownLabels = knownLabels + lookupState.options.associate { it.value to it.label }
+        }
+    }
 
-    ModalBottomSheet(
+    DefaultSkinSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = colors.surface,
-        contentColor = colors.foreground,
-        scrimColor = colors.foreground.copy(alpha = 0.32f),
-        tonalElevation = 0.dp,
-        dragHandle = null,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val contentMaxHeight = minOf(maxHeight * 0.9f, 640.dp)
@@ -1285,30 +1628,16 @@ private fun RemoteLookupFilterSheet(
                     .heightIn(max = contentMaxHeight)
                     .imePadding()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
             ) {
-                Surface(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    color = colors.outline,
-                    shape = RoundedCornerShape(2.dp),
-                ) {
-                    Spacer(Modifier.size(width = 34.dp, height = 4.dp))
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    DefaultSkinTextAction(
-                        text = stringResource(MR.strings.tsuzuki_list_builder_clear),
-                        onClick = { onStateChange(state.clearDraft()) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    )
+                DefaultSkinSheetHeader(title) {
+                    DefaultSkinToolbarAction(onClick = { onStateChange(state.clearDraft()) }, filled = false) {
+                        Icon(MaterialSymbols.Rounded.Refresh, stringResource(MR.strings.tsuzuki_list_builder_clear))
+                    }
+                    DefaultSkinToolbarAction(onClick = onApply) {
+                        Icon(MaterialSymbols.Rounded.Check, stringResource(MR.strings.tsuzuki_list_builder_apply))
+                    }
                 }
                 DefaultSkinTextField(
                     value = state.query,
@@ -1317,14 +1646,56 @@ private fun RemoteLookupFilterSheet(
                         MR.strings.tsuzuki_list_builder_lookup_search,
                         capability.localizedLabel(),
                     ),
+                    showLabel = false,
+                    placeholder = stringResource(
+                        MR.strings.tsuzuki_list_builder_lookup_search,
+                        capability.localizedLabel(),
+                    ),
+                    leadingContent = {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = colors.secondary,
+                        )
+                    },
                 )
+                if (suggestions.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(suggestions) { suggestion ->
+                            DefaultSkinChoiceChip(
+                                text = localizedTaxonomyLabel(capability.field, suggestion),
+                                selected = false,
+                                onClick = { onStateChange(state.search(suggestion)) },
+                            )
+                        }
+                    }
+                }
+                val selectedValues = state.draft.includeValues.map { it to true } +
+                    state.draft.excludeValues.map { it to false }
+                if (selectedValues.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(selectedValues) { (value, included) ->
+                            val name = localizedTaxonomyLabel(
+                                capability.field,
+                                knownLabels[value] ?: value.localizedLabel(),
+                            )
+                            DefaultSkinChoiceChip(
+                                text = "${if (included) "+" else "−"} $name ×",
+                                selected = included,
+                                onClick = { onStateChange(state.neutral(value)) },
+                            )
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .heightIn(max = 360.dp),
+                        .heightIn(max = 360.dp)
+                        .clipToBounds(),
                 ) {
-                    when (lookupState) {
+                    when (currentLookup) {
                         null,
                         CollectionFilterLookupState.Idle,
                         -> Text(
@@ -1338,12 +1709,12 @@ private fun RemoteLookupFilterSheet(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         is CollectionFilterLookupState.Error -> Text(
-                            text = lookupState.message,
+                            text = currentLookup.message,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         is CollectionFilterLookupState.Ready -> {
-                            if (lookupState.options.isEmpty()) {
+                            if (currentLookup.options.isEmpty()) {
                                 Text(
                                     text = stringResource(MR.strings.tsuzuki_list_builder_lookup_no_results),
                                     color = colors.secondary,
@@ -1352,74 +1723,156 @@ private fun RemoteLookupFilterSheet(
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
+                                    state = resultsState,
+                                    contentPadding = PaddingValues(vertical = 4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    items(lookupState.options, key = { option -> option.id }) { option ->
+                                    items(currentLookup.options, key = { option -> option.id }) { option ->
                                         val included = option.value in state.draft.includeValues
                                         val excluded = option.value in state.draft.excludeValues
-                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
                                             Text(
-                                                text = option.label,
-                                                modifier = Modifier.padding(vertical = 8.dp),
+                                                text = localizedTaxonomyLabel(capability.field, option.label),
+                                                modifier = Modifier.weight(1f),
                                                 style = MaterialTheme.typography.bodyLarge,
                                             )
-                                            ListBuilderSegmentControl(
-                                                options = listOf(
-                                                    "neutral" to stringResource(
-                                                        MR.strings.tsuzuki_list_builder_neutral,
-                                                    ),
-                                                    "include" to stringResource(
-                                                        MR.strings.tsuzuki_list_builder_include,
-                                                    ),
-                                                ) + if (canExclude) {
-                                                    listOf(
-                                                        "exclude" to stringResource(
-                                                            MR.strings.tsuzuki_list_builder_exclude,
-                                                        ),
-                                                    )
-                                                } else {
-                                                    emptyList()
-                                                },
-                                                selectedValue = when {
-                                                    included -> "include"
-                                                    excluded -> "exclude"
-                                                    else -> "neutral"
-                                                },
-                                                onSelected = { selected ->
-                                                    val selection = when (selected) {
-                                                        "include" -> RemoteLookupValueSelection.INCLUDE
-                                                        "exclude" -> RemoteLookupValueSelection.EXCLUDE
-                                                        else -> RemoteLookupValueSelection.NEUTRAL
+                                            FilterPolarityButton(
+                                                active = included,
+                                                label = stringResource(MR.strings.tsuzuki_list_builder_include),
+                                                symbol = if (included) "✓" else "+",
+                                                onClick = {
+                                                    val selection = if (included) {
+                                                        RemoteLookupValueSelection.NEUTRAL
+                                                    } else {
+                                                        RemoteLookupValueSelection.INCLUDE
                                                     }
                                                     onStateChange(
                                                         state.selectValue(option.value, selection, capability),
                                                     )
                                                 },
                                             )
-                                            HorizontalDivider(color = colors.outline)
+                                            if (canExclude) {
+                                                FilterPolarityButton(
+                                                    active = excluded,
+                                                    label = stringResource(MR.strings.tsuzuki_list_builder_exclude),
+                                                    symbol = "−",
+                                                    onClick = {
+                                                        val selection = if (excluded) {
+                                                            RemoteLookupValueSelection.NEUTRAL
+                                                        } else {
+                                                            RemoteLookupValueSelection.EXCLUDE
+                                                        }
+                                                        onStateChange(
+                                                            state.selectValue(option.value, selection, capability),
+                                                        )
+                                                    },
+                                                )
+                                            }
                                         }
+                                        HorizontalDivider(color = colors.outline.copy(alpha = 0.5f))
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DefaultSkinTextAction(
-                        text = stringResource(MR.strings.tsuzuki_list_builder_cancel),
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            }
+        }
+    }
+}
+
+internal fun CollectionFilterLookupState?.forCurrentQuery(query: String): CollectionFilterLookupState? = when (this) {
+    is CollectionFilterLookupState.Ready -> takeIf { it.query == query }
+    is CollectionFilterLookupState.Error -> takeIf { it.query == query }
+    is CollectionFilterLookupState.Loading -> takeIf { it.query == query }
+    else -> this
+}
+
+@Composable
+private fun FilterPolarityButton(
+    active: Boolean,
+    label: String,
+    symbol: String,
+    onClick: () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    Box(
+        modifier = Modifier.size(48.dp)
+            .clip(DefaultSkinShape.Pill)
+            .selectable(selected = active, role = Role.Checkbox, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = DefaultSkinShape.Pill,
+            color = if (active) colors.foreground else colors.surfaceMuted,
+            contentColor = if (active) colors.canvas else colors.foreground,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = symbol,
+                    modifier = Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListBuilderDisplayCards(
+    options: List<Pair<String, String>>,
+    selectedValue: String,
+    onSelected: (String) -> Unit,
+) {
+    val colors = defaultSkinColors()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DefaultSkinShape.Pill)
+            .background(colors.surfaceMuted)
+            .selectableGroup()
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selectedValue
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(DefaultSkinShape.Pill)
+                    .background(if (isSelected) colors.surface else Color.Transparent)
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { if (!isSelected) onSelected(value) },
                     )
-                    DefaultSkinPrimaryButton(
-                        text = stringResource(MR.strings.tsuzuki_list_builder_apply),
-                        onClick = onApply,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when (value) {
+                        "grid" -> "▦"
+                        "list" -> "☰"
+                        else -> "▤"
+                    },
+                    modifier = Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.foreground,
+                )
+                Text(
+                    text = label,
+                    color = if (isSelected) colors.foreground else colors.secondary,
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
     }
@@ -1785,6 +2238,30 @@ private fun QueryExpression.Predicate?.toStringBounds(): Pair<String, String> {
     }
 }
 
+internal fun CollectionFilterCapability.validNumericDraft(
+    minimum: String,
+    maximum: String,
+    decimal: Boolean,
+): Boolean {
+    if (minimum.isBlank() && maximum.isBlank()) return true
+    fun parse(value: String): Double? = if (decimal) value.toDoubleOrNull() else value.toLongOrNull()?.toDouble()
+    val min = parse(minimum)
+    val max = parse(maximum)
+    if (minimum.isNotBlank() && min?.isFinite() != true) return false
+    if (maximum.isNotBlank() && max?.isFinite() != true) return false
+    val scale = numericScale
+    if (scale != null) {
+        if (min != null && !scale.contains(min)) return false
+        if (max != null && !scale.contains(max)) return false
+    }
+    return when {
+        min != null && max != null -> min <= max && QueryOperator.BETWEEN in operators
+        min != null -> QueryOperator.GREATER_OR_EQUAL in operators
+        max != null -> QueryOperator.LESS_OR_EQUAL in operators
+        else -> false
+    }
+}
+
 private fun CollectionFilterCapability.rangeExpression(
     minimum: String,
     maximum: String,
@@ -1853,6 +2330,51 @@ private fun filterSearchKey(text: String): String =
         .replace(Regex("\\p{M}+"), "")
         .lowercase()
 
+/** All list-builder selection fields share the same visual and interaction geometry. */
+@Composable
+private fun BuilderSelectorField(
+    label: String?,
+    value: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingContent: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val colors = defaultSkinColors()
+    val shape = DefaultSkinShape.Control
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.secondary,
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(shape)
+                .background(colors.surfaceMuted)
+                .border(1.dp, colors.outline, shape)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            leadingContent?.invoke()
+            Text(
+                text = value,
+                modifier = Modifier.weight(1f),
+                color = if (enabled) colors.foreground else colors.secondary,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            DefaultSkinSelectorChevron()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T> BuilderDropdown(
     label: String,
@@ -1863,72 +2385,38 @@ private fun <T> BuilderDropdown(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     optionText: ((T) -> String)? = null,
+    leadingContent: (@Composable (T) -> Unit)? = null,
+    showLabel: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var query by remember(label) { mutableStateOf("") }
     val colors = defaultSkinColors()
-    val shape = eu.kanade.presentation.tsuzuki.components.DefaultSkinShape.Control
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.secondary,
-        )
+    Column(modifier = modifier) {
         androidx.compose.foundation.layout.Box {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(shape)
-                    .background(colors.surfaceMuted)
-                    .border(1.dp, colors.outline, shape)
-                    .clickable(
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = {
-                            query = ""
-                            expanded = true
-                        },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = display(current),
-                    modifier = Modifier.weight(1f),
-                    color = if (enabled) colors.foreground else colors.secondary,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    text = stringResource(MR.strings.tsuzuki_list_builder_change_action),
-                    color = colors.accent,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
+            BuilderSelectorField(
+                label = label.takeIf { showLabel },
+                value = display(current),
+                enabled = enabled,
+                leadingContent = { leadingContent?.invoke(current) },
+                onClick = {
+                    query = ""
+                    expanded = true
+                },
+            )
             if (expanded) {
-                Popup(
-                    alignment = Alignment.TopEnd,
-                    onDismissRequest = { expanded = false },
-                    properties = PopupProperties(focusable = true),
-                ) {
+                DefaultSkinSheet(onDismissRequest = { expanded = false }) {
                     Column(
-                        modifier = Modifier
-                            .widthIn(min = 176.dp, max = 320.dp)
-                            .heightIn(max = 360.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)
                             .verticalScroll(rememberScrollState())
-                            .shadow(8.dp, shape)
-                            .background(colors.surface, shape)
-                            .border(1.dp, colors.outline, shape)
-                            .padding(vertical = 4.dp),
+                            .padding(horizontal = DefaultSkinSpacing.PageHorizontal).padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.SheetGap),
                     ) {
-                        if (optionText != null && options.size > 6) {
+                        DefaultSkinSheetHeader(label)
+                        if (optionText != null && options.size > 12) {
                             DefaultSkinTextField(
                                 value = query,
                                 onValueChange = { query = it },
                                 label = stringResource(MR.strings.tsuzuki_list_builder_search_options),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                singleLine = true,
                             )
                         }
                         val visibleOptions = if (optionText != null && query.isNotBlank()) {
@@ -1939,89 +2427,21 @@ private fun <T> BuilderDropdown(
                         if (visibleOptions.isEmpty()) {
                             Text(
                                 stringResource(MR.strings.tsuzuki_list_builder_lookup_no_results),
-                                modifier = Modifier.padding(16.dp),
                                 color = colors.secondary,
-                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                        visibleOptions.forEach { option ->
-                            Text(
-                                text = display(option),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clickable(
-                                        enabled = enabled,
-                                        role = Role.Button,
-                                        onClick = {
-                                            expanded = false
-                                            onSelect(option)
-                                        },
-                                    )
-                                    .semantics { selected = option == current }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                color = colors.foreground,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ListBuilderSegmentControl(
-    options: List<Pair<String, String>>,
-    selectedValue: String,
-    onSelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = defaultSkinColors()
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = DefaultSkinShape.Control,
-        color = colors.surfaceMuted,
-        contentColor = colors.foreground,
-        border = BorderStroke(1.dp, colors.outline),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup().padding(1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            options.forEachIndexed { index, (value, label) ->
-                val isSelected = value == selectedValue
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) colors.surface else Color.Transparent)
-                        .selectable(
-                            selected = isSelected,
-                            role = Role.RadioButton,
-                            onClick = { if (!isSelected) onSelected(value) },
+                        DefaultSkinSingleChoiceOptions(
+                            options = visibleOptions,
+                            selected = current,
+                            label = display,
+                            leadingContent = leadingContent,
+                            compact = leadingContent == null && options.size <= 12,
+                            onSelect = { option ->
+                                expanded = false
+                                onSelect(option)
+                            },
                         )
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        color = colors.foreground,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (index < options.lastIndex) {
-                    Surface(
-                        modifier = Modifier.width(1.dp).heightIn(min = 24.dp),
-                        color = colors.outline,
-                    ) {}
+                    }
                 }
             }
         }
@@ -2043,8 +2463,8 @@ private fun BuilderGroup(
 private fun BuilderSurface(content: @Composable ColumnScope.() -> Unit) {
     CollectionsAdminSurface {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Group),
             content = content,
         )
     }
@@ -2111,27 +2531,27 @@ private fun providerDisplayName(providerId: String): String = when (providerId.l
 }
 
 @Composable
-private fun CollectionProviderDescriptor?.localizedSortDisplayName(
-    selection: CollectionSortSelection,
-): String {
-    val capability = this?.sorts?.firstOrNull { it.key == selection.key }
-    val label = capability?.label ?: when (selection.key) {
+private fun CollectionProviderDescriptor?.localizedSortKeyName(key: CollectionSortKey): String {
+    val capability = this?.sorts?.firstOrNull { it.key == key }
+    return when (key) {
         CollectionSortKey.Standard.POPULARITY -> stringResource(MR.strings.tsuzuki_list_builder_sort_popularity)
         CollectionSortKey.Standard.RATING -> stringResource(MR.strings.tsuzuki_list_builder_sort_rating)
         CollectionSortKey.Standard.UPDATED -> stringResource(MR.strings.tsuzuki_list_builder_sort_updated)
         CollectionSortKey.Standard.RELEVANCE -> stringResource(MR.strings.tsuzuki_list_builder_sort_relevance)
-        is CollectionSortKey.Provider -> stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
+        is CollectionSortKey.Provider ->
+            capability?.label
+                ?: stringResource(MR.strings.tsuzuki_list_builder_provider_sort)
     }
+}
+
+@Composable
+private fun CollectionProviderDescriptor?.localizedSortDisplayName(selection: CollectionSortSelection): String {
+    val label = localizedSortKeyName(selection.key)
+    val capability = this?.sorts?.firstOrNull { it.key == selection.key }
     if (capability != null && capability.directionMode != SortDirectionMode.ASC_DESC) return label
     return when (selection.direction) {
-        CollectionSortDirection.DESC -> stringResource(
-            MR.strings.tsuzuki_list_builder_sort_high_to_low,
-            label,
-        )
-        CollectionSortDirection.ASC -> stringResource(
-            MR.strings.tsuzuki_list_builder_sort_low_to_high,
-            label,
-        )
+        CollectionSortDirection.ASC -> stringResource(MR.strings.tsuzuki_list_builder_sort_low_to_high, label)
+        CollectionSortDirection.DESC -> stringResource(MR.strings.tsuzuki_list_builder_sort_high_to_low, label)
         null -> label
     }
 }
@@ -2183,7 +2603,14 @@ private fun QueryExpression.localizedSummary(descriptor: CollectionProviderDescr
     is QueryExpression.Predicate -> {
         val fieldLabel = descriptor?.filters?.firstOrNull { it.field == field }?.localizedLabel()
             ?: localizedFieldLabel(field)
-        val valueLabel = value.localizedLabel()
+        val predicateValue = value
+        val valueLabel = if (predicateValue is QueryValue.ListValue) {
+            predicateValue.values.map { entry ->
+                localizedTaxonomyLabel(field, entry.localizedLabel())
+            }.joinToString(", ")
+        } else {
+            localizedTaxonomyLabel(field, predicateValue.localizedLabel())
+        }
         when (operator) {
             QueryOperator.EQUALS -> stringResource(
                 MR.strings.tsuzuki_list_builder_summary_equals,
@@ -2251,6 +2678,61 @@ private fun localizedFieldLabel(field: QueryField): String = when (field) {
 }
 
 @Composable
+private fun localizedLookupAliases(field: QueryField): List<Pair<String, String>> {
+    if (field != QueryField.GENRE) return emptyList()
+    return genreTaxonomyResources.map { (native, resource) ->
+        native to stringResource(resource)
+    }
+}
+
+/** Suggestions only affect lookup text; selectable values must come from the provider. */
+internal fun lookupAliasCandidates(query: String, aliases: List<Pair<String, String>>): List<String> {
+    val key = filterSearchKey(query)
+    if (key.isBlank()) return emptyList()
+    val nativeExact = aliases.filter { (native, _) -> filterSearchKey(native) == key }
+        .map { it.first }
+        .distinct()
+    if (nativeExact.isNotEmpty()) return nativeExact
+    val exact = aliases.filter { (_, localized) -> filterSearchKey(localized) == key }
+        .map { it.first }
+        .distinct()
+    if (exact.isNotEmpty()) return exact
+    if (key.length < 3) return emptyList()
+    return aliases.filter { (native, localized) ->
+        filterSearchKey(native).startsWith(key) || filterSearchKey(localized).startsWith(key)
+    }.map { it.first }.distinct()
+}
+
+internal fun nativeLookupQuery(query: String, aliases: List<Pair<String, String>>): String =
+    lookupAliasCandidates(query, aliases).singleOrNull() ?: query
+
+@Composable
+private fun localizedTaxonomyLabel(field: QueryField, label: String): String {
+    if (field == QueryField.GENRE) return localizedGenreLabel(label)
+    val key = label.trim().lowercase().replace('_', ' ').replace('-', ' ')
+    val resource = when (field) {
+        QueryField.WORK_TYPE -> when (key) {
+            "manga" -> MR.strings.tsuzuki_list_builder_value_manga
+            "novel" -> MR.strings.tsuzuki_list_builder_value_novel
+            "one shot" -> MR.strings.tsuzuki_list_builder_value_one_shot
+            "doujin" -> MR.strings.tsuzuki_list_builder_value_doujin
+            else -> null
+        }
+        QueryField.STATUS -> when (key) {
+            "ongoing" -> MR.strings.tsuzuki_list_builder_value_ongoing
+            "completed" -> MR.strings.tsuzuki_list_builder_value_completed
+            "hiatus" -> MR.strings.tsuzuki_list_builder_value_hiatus
+            "cancelled" -> MR.strings.tsuzuki_list_builder_value_cancelled
+            "finished" -> MR.strings.tsuzuki_list_builder_value_completed
+            "canceled" -> MR.strings.tsuzuki_list_builder_value_cancelled
+            else -> null
+        }
+        else -> null
+    }
+    return resource?.let { stringResource(it) } ?: label
+}
+
+@Composable
 private fun QueryValue.localizedLabel(): String = when (this) {
     is QueryValue.StringValue -> value
     is QueryValue.IntegerValue -> value.toString()
@@ -2264,13 +2746,6 @@ private fun QueryValue.localizedLabel(): String = when (this) {
             .joinToString(", ")
     is QueryValue.RangeValue -> "${lower.localizedLabel()} – ${upper.localizedLabel()}"
     is QueryValue.RelativeTemporal -> stringResource(MR.strings.tsuzuki_list_builder_relative_date)
-}
-
-private fun QueryExpression.predicateCount(): Int = when (this) {
-    is QueryExpression.Predicate -> 1
-    is QueryExpression.Not -> expression.predicateCount()
-    is QueryExpression.All -> expressions.sumOf(QueryExpression::predicateCount)
-    is QueryExpression.Any -> expressions.sumOf(QueryExpression::predicateCount)
 }
 
 private fun String.prettyEnumName(): String = lowercase()

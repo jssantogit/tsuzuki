@@ -21,6 +21,18 @@ class SettingsSearchCanonicalSurfaceTest {
         source shouldContain "SettingsAdvancedScreen"
     }
 
+    @Test
+    fun `search retains canonical destinations and matches localized partial terms`() {
+        val source = readSearchSource()
+        source shouldContain "SettingsMainScreen.settingsGroups"
+        source shouldContain "SettingsMainGroupCard("
+        source shouldNotContain "if (searchKey.isEmpty()) return"
+        check(settingsSearchMatches("Personalizações", "personalizacoes"))
+        check(settingsSearchMatches("Configurações", "  CONFIG  "))
+        check(settingsSearchMatches("Biblioteca", ""))
+        check(!settingsSearchMatches("Biblioteca", "segurança"))
+    }
+
     private fun readSearchSource(): String {
         val candidates = listOf(
             Path.of("src/main/java/eu/kanade/presentation/more/settings/screen/SettingsSearchScreen.kt"),

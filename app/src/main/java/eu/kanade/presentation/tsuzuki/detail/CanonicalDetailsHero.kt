@@ -1,6 +1,5 @@
 package eu.kanade.presentation.tsuzuki.detail
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,31 +11,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -45,30 +36,30 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCoverFrame
 import eu.kanade.presentation.manga.components.MangaCoverLoadEvent
+import eu.kanade.presentation.theme.ambient.progressiveArtworkMask
+import eu.kanade.presentation.theme.ambient.progressiveDetailsCanvas
+import eu.kanade.presentation.tsuzuki.catalog.CatalogClearLogoTitle
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinCard
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSpacing
-import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextAction
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinToolbarAction
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
-import eu.kanade.presentation.tsuzuki.integration.IntegrationBrandIcon
-import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
+import eu.kanade.presentation.tsuzuki.components.defaultSkinValuePill
+import eu.kanade.presentation.tsuzuki.components.localizedGenreLabel
+import eu.kanade.presentation.tsuzuki.integration.RatingSummaryEntry
+import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
 import eu.kanade.presentation.tsuzuki.recordArtworkLoad
-import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -80,6 +71,11 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.integration.model.metadataStartYear
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,7 +89,9 @@ internal fun CanonicalDetailsHero(
     onVisualHeightChanged: (Int) -> Unit = {},
     onArtworkLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
 ) {
-    val recorder = LocalContext.current.appGraph.structuredDiagnosticRecorder
+    val context = LocalContext.current
+    val customTitlesEnabled by context.appGraph.uiPreferences.customCatalogTitles.collectAsState()
+    val recorder = context.appGraph.structuredDiagnosticRecorder
     val trace = remember(state.title.id, recorder.sessionId) {
         DiagnosticTrace.start(
             recorder = recorder,
@@ -104,8 +102,6 @@ internal fun CanonicalDetailsHero(
     }
     var artworkFailed by remember(state.coverUrl, state.sourceCover) { mutableStateOf(false) }
     val hasArtwork = !artworkFailed && (!state.coverUrl.isNullOrBlank() || state.sourceCover != null)
-    val ratingsState = rememberLazyListState()
-    val layoutDirection = LocalLayoutDirection.current
     val skinColors = defaultSkinColors()
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -115,9 +111,19 @@ internal fun CanonicalDetailsHero(
     }
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("canonical_details_hero_content")) {
         val artworkLead = canonicalDetailsArtworkLead(usefulViewportHeight, configuration.fontScale)
-        Column(Modifier.fillMaxWidth().background(background).padding(bottom = 16.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .then(
+                    if (skinColors.isProgressive && skinColors.isAmoledDark) {
+                        Modifier.progressiveDetailsCanvas(skinColors, heroAnchored = true)
+                    } else {
+                        Modifier.background(if (skinColors.isProgressive) Color.Transparent else background)
+                    },
+                )
+                .padding(bottom = 12.dp),
+        ) {
             Box(
-                Modifier.fillMaxWidth().background(background)
+                Modifier.fillMaxWidth().background(if (skinColors.isProgressive) Color.Transparent else background)
                     .onSizeChanged { onVisualHeightChanged(it.height) }
                     .testTag("canonical_details_hero_visual")
                     .then(if (hasArtwork) Modifier.heightIn(min = artworkLead) else Modifier),
@@ -132,8 +138,12 @@ internal fun CanonicalDetailsHero(
                     ) {
                         MangaCoverFrame(
                             data = state.coverUrl ?: state.sourceCover,
+                            ambientArtworkKey = state.title.id,
+                            progressiveBlur = true,
                             fallbackData = listOf(state.sourceCover, state.sourceCover?.url),
-                            modifier = Modifier.fillMaxSize().testTag("canonical_details_hero_artwork"),
+                            modifier = Modifier.fillMaxSize()
+                                .progressiveArtworkMask(skinColors.isProgressive, skinColors.isAmoledDark)
+                                .testTag("canonical_details_hero_artwork"),
                             shape = RectangleShape,
                             contentScale = ContentScale.Crop,
                             onLoadEvent = { event ->
@@ -145,10 +155,19 @@ internal fun CanonicalDetailsHero(
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        *canonicalDetailsHeroFadeStops(background).toTypedArray(),
-                                    ),
+                                .then(
+                                    if (skinColors.isProgressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier.background(
+                                            Brush.verticalGradient(
+                                                *canonicalDetailsHeroFadeStops(
+                                                    background,
+                                                    skinColors.isAmoledDark,
+                                                ).toTypedArray(),
+                                            ),
+                                        )
+                                    },
                                 )
                                 .testTag("canonical_details_hero_fade"),
                         )
@@ -156,22 +175,23 @@ internal fun CanonicalDetailsHero(
                 }
                 Column(
                     Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                        .padding(start = 16.dp, end = 16.dp, top = toolbarLeadHeight, bottom = 12.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = toolbarLeadHeight, bottom = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        state.title.displayTitle,
-                        Modifier.fillMaxWidth().semantics { heading() }.testTag("canonical_details_hero_title"),
-                        color = skinColors.foreground,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
+                    CatalogClearLogoTitle(
+                        title = state.title.displayTitle,
+                        identity = state.titleLogoIdentity,
+                        enabled = customTitlesEnabled,
+                        modifier = Modifier.fillMaxWidth(),
+                        imageHeight = 112.dp,
+                        textStyle = MaterialTheme.typography.headlineLarge,
+                        testTag = "canonical_details_hero_title",
                     )
                     val genres = detailsHeroGenres(state.genres)
                     if (genres.isNotEmpty()) {
                         Text(
-                            genres.joinToString(" · "),
+                            genres.map { localizedGenreLabel(it) }.joinToString(" · "),
                             Modifier.fillMaxWidth().testTag("canonical_details_hero_genres"),
                             color = skinColors.secondary,
                             style = MaterialTheme.typography.bodyMedium,
@@ -187,7 +207,7 @@ internal fun CanonicalDetailsHero(
             if (year != null || format != null) {
                 FlowRow(
                     Modifier.fillMaxWidth().testTag("canonical_details_editorial_metadata"),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     year?.let {
@@ -199,123 +219,62 @@ internal fun CanonicalDetailsHero(
                 }
             }
             if (state.tsuzukiRating != null || state.ratings.isNotEmpty()) {
-                LazyRow(
-                    Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp).drawWithContent {
-                        drawContent()
-                        val cueWidth = 12.dp.toPx()
-                        val leftCue = if (layoutDirection == LayoutDirection.Ltr) {
-                            ratingsState.canScrollBackward
-                        } else {
-                            ratingsState.canScrollForward
-                        }
-                        val rightCue = if (layoutDirection == LayoutDirection.Ltr) {
-                            ratingsState.canScrollForward
-                        } else {
-                            ratingsState.canScrollBackward
-                        }
-                        if (leftCue) {
-                            drawRect(
-                                Brush.horizontalGradient(listOf(background, Color.Transparent), 0f, cueWidth),
-                                size = Size(cueWidth, size.height),
-                            )
-                        }
-                        if (rightCue) {
-                            drawRect(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, background),
-                                    size.width - cueWidth,
-                                    size.width,
-                                ),
-                                topLeft = Offset(size.width - cueWidth, 0f),
-                                size = Size(cueWidth, size.height),
-                            )
-                        }
+                TsuzukiRatingSummary(
+                    tsuzukiRating = state.tsuzukiRating,
+                    providerRatings = state.ratings.map { rating ->
+                        RatingSummaryEntry(
+                            providerId = rating.providerId,
+                            value = rating.value,
+                            maxValue = rating.maxValue,
+                        )
                     },
-                    state = ratingsState,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                ) {
-                    state.tsuzukiRating?.let { rating ->
-                        item(key = "tsuzuki") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Image(
-                                    painterResource(R.drawable.tsuzuki_rating),
-                                    stringResource(MR.strings.tsuzuki_details_tsuzuki_rating),
-                                    Modifier.size(20.dp),
-                                )
-                                Text(
-                                    ratingScaleLabel("tsuzuki", rating.value, rating.maxValue),
-                                    color = skinColors.foreground,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-                    items(state.ratings.size) { index ->
-                        val rating = state.ratings[index]
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            IntegrationBrandIcon(providerId = rating.providerId, size = 20.dp)
-                            Text(
-                                ratingScaleLabel(rating.providerId, rating.value, rating.maxValue),
-                                color = skinColors.foreground,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    centered = true,
+                    stateKey = state.title.id,
+                )
             }
             editorialStatusLabel(state.editorialStatus)?.let {
                 Text(
                     it,
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
                     color = skinColors.secondary,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
             }
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                InlineSynopsis(state.title.id, state.description)
+                InlineSynopsis(state.title.id, cleanCatalogSynopsis(state.description))
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DefaultSkinSpacing.Row),
                 ) {
-                    if (state.hasReadableChapters) {
-                        DefaultSkinPrimaryButton(
-                            text = stringResource(
-                                if (state.hasReadingProgress) {
-                                    MR.strings.tsuzuki_details_continue_reading
-                                } else {
-                                    MR.strings.tsuzuki_details_start_reading
-                                },
-                            ),
-                            onClick = onReadTitle,
-                            enabled = !state.readingStartInProgress,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    IconButton(
+                    DefaultSkinPrimaryButton(
+                        text = stringResource(
+                            if (state.hasReadingProgress) {
+                                MR.strings.tsuzuki_details_continue_reading
+                            } else {
+                                MR.strings.tsuzuki_details_start_reading
+                            },
+                        ),
+                        onClick = onReadTitle,
+                        enabled = state.hasReadableChapters && !state.readingStartInProgress,
+                        modifier = Modifier.weight(1f),
+                        minimumHeight = 52.dp,
+                    )
+                    DefaultSkinToolbarAction(
                         onClick = if (state.libraryEntry == null) onAddToLibrary else onRemoveFromLibrary,
                         enabled = !state.libraryMutationInProgress,
-                        modifier = Modifier.size(48.dp).background(
-                            if (state.libraryEntry ==
-                                null
-                            ) {
-                                skinColors.surface
-                            } else {
-                                skinColors.surfaceMuted
-                            },
-                            DefaultSkinShape.Control,
-                        ).semantics { selected = state.libraryEntry != null },
+                        compact = false,
+                        legacyBackground = if (state.libraryEntry == null) {
+                            skinColors.surface
+                        } else {
+                            skinColors.surfaceMuted
+                        },
+                        modifier = Modifier.semantics { selected = state.libraryEntry != null },
                     ) {
                         Icon(
                             if (state.libraryEntry ==
@@ -338,13 +297,6 @@ internal fun CanonicalDetailsHero(
                         )
                     }
                 }
-                if (state.isRefreshing) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                        color = skinColors.accent,
-                        trackColor = skinColors.surfaceMuted,
-                    )
-                }
                 if (state.refreshError != null) {
                     HorizontalDivider(color = skinColors.outline)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -353,10 +305,11 @@ internal fun CanonicalDetailsHero(
                             Modifier.weight(1f),
                             color = skinColors.secondary,
                         )
-                        DefaultSkinTextAction(
+                        DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.action_retry),
                             onClick = onRefresh,
                             modifier = Modifier.heightIn(min = 48.dp),
+                            compact = false,
                         )
                     }
                 }
@@ -392,33 +345,57 @@ internal fun CanonicalDetailsHero(
 internal fun canonicalDetailsArtworkLead(usefulViewportHeight: Dp, fontScale: Float): Dp =
     (usefulViewportHeight * (0.64f / fontScale.coerceAtLeast(1f))).coerceIn(320.dp, 560.dp)
 
-internal fun canonicalDetailsHeroFadeStops(background: Color): List<Pair<Float, Color>> = listOf(
-    0f to background.copy(alpha = 0f),
-    0.44f to background.copy(alpha = 0f),
-    0.58f to background.copy(alpha = 0.12f),
-    0.72f to background.copy(alpha = 0.60f),
-    0.88f to background.copy(alpha = 0.94f),
-    1f to background,
-)
+internal fun canonicalDetailsHeroFadeStops(
+    background: Color,
+    amoled: Boolean = false,
+): List<Pair<Float, Color>> = if (amoled) {
+    listOf(
+        0f to background.copy(alpha = 0f),
+        0.38f to background.copy(alpha = 0f),
+        0.54f to background.copy(alpha = 0.16f),
+        0.70f to background.copy(alpha = 0.62f),
+        0.86f to background.copy(alpha = 0.95f),
+        1f to background,
+    )
+} else {
+    listOf(
+        0f to background.copy(alpha = 0f),
+        0.44f to background.copy(alpha = 0f),
+        0.58f to background.copy(alpha = 0.12f),
+        0.72f to background.copy(alpha = 0.60f),
+        0.88f to background.copy(alpha = 0.94f),
+        1f to background,
+    )
+}
 
 @Composable
 internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
+    if (!state.hasRenderableEditorialDetails()) return
     val colors = defaultSkinColors()
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val genres = editorialGenres(state.genres)
     val artists = state.artists.filter(String::isNotBlank).distinct()
         .filterNot { name -> state.author?.split(",")?.any { it.trim() == name } == true }
     val publication = listOfNotNull(
-        editorialFormatLabel(state.editorialFormat),
-        state.startDate?.takeIf(String::isNotBlank),
-        state.endDate?.takeIf(String::isNotBlank),
-        state.editorialVolumeCount?.let { stringResource(MR.strings.tsuzuki_details_volumes, it) },
+        editorialFormatLabel(state.editorialFormat)?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_format) to it
+        },
+        state.startDate?.takeIf(String::isNotBlank)?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_start) to localizedPublicationDate(it, locale)
+        },
+        state.endDate?.takeIf(String::isNotBlank)?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_end) to localizedPublicationDate(it, locale)
+        },
+        state.editorialVolumeCount?.let {
+            stringResource(MR.strings.tsuzuki_editorial_skin_volumes) to it.toString()
+        },
     )
-    val hasEditorialFacts = !state.author.isNullOrBlank() ||
-        artists.isNotEmpty() || genres.isNotEmpty() || publication.isNotEmpty() ||
-        state.tags.any(String::isNotBlank)
-
+    val tags = state.tags.map(String::trim).filter(String::isNotBlank).distinct()
+    var tagsExpanded by rememberSaveable(state.title.id) { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+        Modifier.fillMaxWidth().testTag(
+            "canonical-details-editorial-panel",
+        ).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         state.author?.takeIf(String::isNotBlank)?.let {
@@ -428,57 +405,128 @@ internal fun DetailsEditorial(state: CanonicalTitleScreenState.Loaded) {
             EditorialSection(stringResource(MR.strings.tsuzuki_details_artists), artists.joinToString(" · "))
         }
         if (genres.isNotEmpty()) {
-            EditorialSection(stringResource(MR.strings.tsuzuki_details_genres), genres.joinToString(" · "))
+            EditorialTags(stringResource(MR.strings.tsuzuki_details_genres), genres.map { localizedGenreLabel(it) })
         }
         if (publication.isNotEmpty()) {
-            EditorialSection(
-                stringResource(MR.strings.tsuzuki_details_publication),
-                publication.joinToString("\n"),
-            )
+            DefaultSkinCard {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        stringResource(MR.strings.tsuzuki_details_publication),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.secondary,
+                    )
+                    publication.forEachIndexed { index, (label, value) ->
+                        if (index > 0) HorizontalDivider(color = colors.outline)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.secondary,
+                            )
+                            Text(
+                                value,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.foreground,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                }
+            }
         }
-        state.tags.filter(String::isNotBlank).distinct().takeIf(List<String>::isNotEmpty)?.let {
-            EditorialSection(stringResource(MR.strings.tsuzuki_details_tags), it.joinToString(" · "))
-        }
-        if (!hasEditorialFacts) {
-            Text(
-                stringResource(MR.strings.tsuzuki_details_editorial_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.secondary,
+        if (tags.isNotEmpty()) {
+            EditorialTags(
+                title = stringResource(MR.strings.tsuzuki_details_tags),
+                values = if (tagsExpanded) tags else tags.take(EDITORIAL_TAG_PREVIEW_LIMIT),
             )
+            if (tags.size > EDITORIAL_TAG_PREVIEW_LIMIT) {
+                DefaultSkinSecondaryButton(
+                    text = if (tagsExpanded) {
+                        stringResource(MR.strings.tsuzuki_editorial_skin_less)
+                    } else {
+                        stringResource(MR.strings.tsuzuki_editorial_skin_all, tags.size)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { tagsExpanded = !tagsExpanded },
+                )
+            }
         }
     }
 }
+
+/** Match the facts actually rendered in Details, not metadata already displayed only in the hero. */
+internal fun CanonicalTitleScreenState.Loaded.hasRenderableEditorialDetails(): Boolean =
+    !author.isNullOrBlank() ||
+        artists.any(String::isNotBlank) ||
+        genres.any(String::isNotBlank) ||
+        tags.any(String::isNotBlank) ||
+        editorialFormatResource(editorialFormat) != null ||
+        !startDate.isNullOrBlank() ||
+        !endDate.isNullOrBlank() ||
+        editorialVolumeCount != null
 
 /** Editorial facts keep all available genres; only the Hero is limited to three. */
 internal fun editorialGenres(genres: List<String>): List<String> =
     genres.map(String::trim).filter(String::isNotBlank).distinct()
 
+private const val EDITORIAL_TAG_PREVIEW_LIMIT = 8
+
 @Composable
 private fun EditorialSection(title: String, text: String) {
     val colors = defaultSkinColors()
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.secondary,
-        )
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.foreground,
-        )
+    DefaultSkinCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = colors.secondary)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.foreground)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditorialTags(title: String, values: List<String>) {
+    val colors = defaultSkinColors()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = colors.secondary)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            values.forEach { value ->
+                Text(
+                    text = value,
+                    modifier = Modifier.defaultSkinValuePill(colors.surfaceMuted),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.foreground,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun editorialFormatLabel(value: String?): String? = when (value) {
-    "MANGA" -> stringResource(MR.strings.tsuzuki_details_format_manga)
-    "WEBTOON" -> stringResource(MR.strings.tsuzuki_details_format_webtoon)
-    "ONE_SHOT" -> stringResource(MR.strings.tsuzuki_details_format_one_shot)
-    "MANHWA" -> stringResource(MR.strings.tsuzuki_details_format_manhwa)
-    "MANHUA" -> stringResource(MR.strings.tsuzuki_details_format_manhua)
-    "DOUJIN" -> stringResource(MR.strings.tsuzuki_details_format_doujin)
-    "NOVEL" -> stringResource(MR.strings.tsuzuki_details_format_novel)
+private fun editorialFormatLabel(value: String?): String? = editorialFormatResource(value)?.let { stringResource(it) }
+
+private fun editorialFormatResource(value: String?) = when (value) {
+    "MANGA" -> MR.strings.tsuzuki_details_format_manga
+    "WEBTOON" -> MR.strings.tsuzuki_details_format_webtoon
+    "ONE_SHOT" -> MR.strings.tsuzuki_details_format_one_shot
+    "MANHWA" -> MR.strings.tsuzuki_details_format_manhwa
+    "MANHUA" -> MR.strings.tsuzuki_details_format_manhua
+    "DOUJIN" -> MR.strings.tsuzuki_details_format_doujin
+    "NOVEL" -> MR.strings.tsuzuki_details_format_novel
     else -> null
 }
 
@@ -494,3 +542,13 @@ private fun editorialStatusLabel(value: String?): String? = when (value) {
 
 /** Keep real genres in their editorial order without empty labels or excessive wrapping. */
 internal fun detailsHeroGenres(genres: List<String>): List<String> = genres.filter(String::isNotBlank).take(3)
+
+/** Partial dates and unknown provider formats retain their original precision. */
+internal fun localizedPublicationDate(raw: String, locale: Locale): String =
+    if (raw.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+        runCatching {
+            LocalDate.parse(raw).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+        }.getOrDefault(raw)
+    } else {
+        raw
+    }

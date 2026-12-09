@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -67,6 +68,31 @@ class TsuzukiHomeScreenModelTest {
     }
 
     @Test
+    fun `Home distinguishes loading from empty and retains local reading during refresh`() = runTest(dispatcher) {
+        val heroes = MutableStateFlow<List<CatalogItem>?>(null)
+        val getHomeHero = mockk<GetHomeHero>()
+        every { getHomeHero.subscribeWithLoading(any(), any()) } returns heroes
+        val reading = MutableStateFlow(emptyList<HomeContinueReadingItem>())
+        val model = createModel(
+            continueReading = reading,
+            sections = MutableStateFlow(emptyList()),
+            homeHero = getHomeHero,
+        )
+
+        advanceUntilIdle()
+        model.state.value.isLoading shouldBe true
+        heroes.value = emptyList()
+        advanceUntilIdle()
+        model.state.value.isLoading shouldBe false
+
+        heroes.value = null
+        reading.value = listOf(item(updatedAt = 500))
+        advanceUntilIdle()
+        model.state.value.isLoading shouldBe true
+        model.state.value.continueReading.map { it.canonicalTitleId } shouldBe listOf("title-1")
+    }
+
+    @Test
     fun `Hero carousel is loaded independently from Continue Reading`() = runTest(dispatcher) {
         val heroes = listOf(
             CatalogItem(
@@ -85,7 +111,7 @@ class TsuzukiHomeScreenModelTest {
             ),
         )
         val getHomeHero = mockk<GetHomeHero>()
-        coEvery { getHomeHero.await(any(), any()) } returns heroes
+        every { getHomeHero.subscribeWithLoading(any(), any()) } returns flowOf(heroes)
         val model = createModel(
             continueReading = MutableStateFlow(emptyList()),
             sections = MutableStateFlow(emptyList()),
@@ -308,7 +334,7 @@ class TsuzukiHomeScreenModelTest {
 
     private fun defaultHomeHero(): GetHomeHero {
         return mockk<GetHomeHero>().also { interactor ->
-            coEvery { interactor.await(any(), any()) } returns emptyList()
+            every { interactor.subscribeWithLoading(any(), any()) } returns flowOf(emptyList())
         }
     }
 
