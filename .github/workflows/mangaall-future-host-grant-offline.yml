@@ -65,6 +65,7 @@ jobs:
               "app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuRestCreatorCredits.kt",
               "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProvider.kt",
               "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProviderTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuRestCreatorCreditsTest.kt",
               "app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt",
           }
           assert {p for p in changed if p.startswith("app/")} == allowed

@@ -114,11 +114,17 @@ class MangaAllFutureHostChapterSnapshotTest {
                 return when {
                     url.host == "api.mangadex.org" && url.path == "/manga" -> ProviderHttpResponse(
                         statusCode = 200,
-                        body = """{"result":"ok","data":[{"id":"$dexId","type":"manga","attributes":{"title":{"en":"Bleach"},"altTitles":[]}}],"total":1,"offset":0}""",
+                        body = """
+                            {"result":"ok","data":[{"id":"$dexId","type":"manga",
+                            "attributes":{"title":{"en":"Bleach"},"altTitles":[]}}],"total":1,"offset":0}
+                        """.trimIndent(),
                     )
                     url.host == "mangadot.net" && url.path == "/api/search" -> ProviderHttpResponse(
                         statusCode = 200,
-                        body = """{"manga_list":[{"manga_id":131,"title":"Bleach"}],"pagination":{"current_page":1,"total_pages":1}}""",
+                        body = """
+                            {"manga_list":[{"manga_id":131,"title":"Bleach"}],
+                            "pagination":{"current_page":1,"total_pages":1}}
+                        """.trimIndent(),
                     )
                     url.host == "mangafire.to" -> {
                         fireRequests.incrementAndGet()

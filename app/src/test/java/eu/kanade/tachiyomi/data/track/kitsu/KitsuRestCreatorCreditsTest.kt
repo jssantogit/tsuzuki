@@ -8,7 +8,7 @@ class KitsuRestCreatorCreditsTest {
     private val fixture = """
         {
           "data": {
-            "type":"manga", "id":"35", "attributes":{"subtype":"manga"},
+            "type":"manga", "id":"35", "attributes":{"subtype":"manga","canonicalTitle":"Naruto"},
             "relationships":{"staff":{"data":[{"type":"mediaStaff","id":"a"}]}}
           },
           "included":[
@@ -26,11 +26,14 @@ class KitsuRestCreatorCreditsTest {
         val credits = Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35")
         credits?.staff?.nodes?.map { it.person.name } shouldBe listOf("Masashi Kishimoto")
         credits?.staff?.nodes?.single()?.role shouldBe "Story & Art"
+        credits?.titles?.preferred shouldBe "Naruto"
     }
 
     @Test
     fun `wrong work or missing relationship cannot supply credits`() {
         Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("99") shouldBe null
+        val missingTitle = fixture.replace(",\"canonicalTitle\":\"Naruto\"", "")
+        Json.decodeFromString<KitsuRestCreatorDocument>(missingTitle).toPublicCredits("35") shouldBe null
         val wrongOwner = fixture.replace("\"manga\",\"id\":\"35\"", "\"manga\",\"id\":\"99\"")
         Json.decodeFromString<KitsuRestCreatorDocument>(wrongOwner).toPublicCredits("35") shouldBe null
         val wrongPerson = fixture.replace("\"people\",\"id\":\"b\"}}", "\"people\",\"id\":\"missing\"}}")

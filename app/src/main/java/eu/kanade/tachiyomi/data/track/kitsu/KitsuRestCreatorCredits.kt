@@ -18,7 +18,7 @@ internal data class KitsuRestCreatorDocument(
     fun toPublicCredits(expectedId: String): KitsuPublicMangaCredits? {
         if (errors.isNotEmpty() || data.type != "manga" || data.id != expectedId) return null
         val subtype = data.attributes?.string("subtype") ?: return null
-        val title = data.attributes?.string("canonicalTitle")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val title = data.attributes.string("canonicalTitle")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val staff = data.relationships?.get("staff") as? JsonObject ?: return null
         val refs = staff["data"] as? JsonArray ?: return null
         if (refs.size > 32 || (staff["links"] as? JsonObject)?.get("next")?.let { it != JsonNull } == true) {
