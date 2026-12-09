@@ -102,7 +102,7 @@ class MangaAllFutureHostChapterSnapshotTest {
         runtime.validateContract(pkg) shouldBe ProviderPackageContract.Valid
 
         val dexId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
-        val requests = mutableListOf<String>()
+        val fireRequests = AtomicInteger()
         val lookupHttp = object : ProviderHttpHostService {
             override suspend fun getText(url: String): String = error("Unexpected HTTP text request")
 
@@ -111,7 +111,6 @@ class MangaAllFutureHostChapterSnapshotTest {
             override suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse {
                 request.method shouldBe ProviderHttpMethod.GET
                 val url = URI(request.url)
-                requests += url.host
                 return when {
                     url.host == "api.mangadex.org" && url.path == "/manga" -> ProviderHttpResponse(
                         statusCode = 200,
@@ -121,7 +120,10 @@ class MangaAllFutureHostChapterSnapshotTest {
                         statusCode = 200,
                         body = """{"manga_list":[{"manga_id":131,"title":"Bleach"}],"pagination":{"current_page":1,"total_pages":1}}""",
                     )
-                    url.host == "mangafire.to" -> ProviderHttpResponse(statusCode = 403, body = "")
+                    url.host == "mangafire.to" -> {
+                        fireRequests.incrementAndGet()
+                        ProviderHttpResponse(statusCode = 403, body = "")
+                    }
                     else -> error("Unexpected offline source route")
                 }
             }
@@ -141,11 +143,14 @@ class MangaAllFutureHostChapterSnapshotTest {
             check(result is ProviderPackageExecution.Success) { "Code11 $capability failed: $result" }
             return Json.parseToJsonElement(result.json).jsonObject
         }
-        val lookupInput = mapOf("titles" to JsonArray(listOf(JsonPrimitive("Bleach"))), "requestedLanguage" to JsonPrimitive("en"))
+        val lookupInput = mapOf(
+            "titles" to JsonArray(listOf(JsonPrimitive("Bleach"))),
+            "requestedLanguage" to JsonPrimitive("en"),
+        )
         val lookup = invoke(runtime, "reading.lookup", JsonObject(lookupInput).toString())
         val ids = lookup["items"]!!.jsonArray.map { it.jsonObject["externalWorkId"]!!.jsonPrimitive.content }
         ids.toSet() shouldBe setOf("mangadex:$dexId", "mangadot:131")
-        requests.count { it == "mangafire.to" } shouldBe 1
+        fireRequests.get() shouldBe 1
         acquisitionCount() shouldBe 0
         val cursor = requireNotNull(lookup["nextCursor"]).jsonPrimitive.content
         val terminal = invoke(
@@ -155,7 +160,7 @@ class MangaAllFutureHostChapterSnapshotTest {
         )
         terminal["lookupFailureCode"]!!.jsonPrimitive.content shouldBe "CHALLENGE_BLOCKED"
         terminal["lookupHttpStatus"]!!.jsonPrimitive.content shouldBe "403"
-        requests.count { it == "mangafire.to" } shouldBe 1
+        fireRequests.get() shouldBe 1
 
         // Mirror the real gateway's initial native grace and ordinary continuation budgets.
         val startRuntime = ProviderScriptPackageRuntime(

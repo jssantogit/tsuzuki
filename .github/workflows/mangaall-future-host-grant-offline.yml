@@ -44,6 +44,36 @@ jobs:
             exit 1
           fi
           if grep -E '^app/' /tmp/mangaall-future-host-changed.txt; then
+            if [[ "${GITHUB_EVENT_NAME}" == "pull_request" &&
+                  "${GITHUB_HEAD_REF:-}" == 'tsuzuki/mangaall-code11-host-consolidation-20261209' &&
+                  "${GITHUB_HEAD_REPO:-}" == "${GITHUB_REPOSITORY}" ]]; then
+              # This is the integration of the already-reviewed runtime, not
+              # a Binder permission change. All other app paths remain denied.
+              python3 - "$base" <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          changed = set(pathlib.Path("/tmp/mangaall-future-host-changed.txt").read_text().splitlines())
+          allowed = {
+              "app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt",
+              "app/src/main/java/mihon/app/di/AppBindings.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGatewayTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt",
+          }
+          assert {p for p in changed if p.startswith("app/")} == allowed
+          assert ".github/workflows/mangaall-code11-package-integration.yml" in changed
+          bindings = "app/src/main/java/mihon/app/di/AppBindings.kt"
+          prior = subprocess.check_output(["git", "show", sys.argv[1] + ":" + bindings]).decode()
+          expected = prior.replace(
+              "private const val PROVIDER_HOST_API_VERSION = 1",
+              "// Host API 2 adds the manifest-gated MangaALL chapter snapshot service.\n"
+              "internal const val PROVIDER_HOST_API_VERSION = 2",
+          )
+          assert prior != expected and pathlib.Path(bindings).read_text() == expected
+          print("MANGAALL_FUTURE_GRANT|signed_code10=UNCHANGED|binder=UNCHANGED|HOST_API=2")
+          PY
+            else
             # Only the exact same-repository future Binder PR can touch App
             # sources, and it MUST pass its separately gated compile/test CI.
             if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ||
@@ -63,6 +93,7 @@ jobs:
               fi
             done
             echo 'MANGAALL_FUTURE_GRANT|signed_code10=UNCHANGED|app_binder=SEPARATELY_GATED|network=OFFLINE'
+            fi
           else
             echo 'MANGAALL_FUTURE_GRANT|signed_code10=UNCHANGED|network=OFFLINE'
           fi
