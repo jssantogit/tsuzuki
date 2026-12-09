@@ -103,10 +103,24 @@ class MangaAllFutureHostChapterSnapshotTest {
 
         val dexId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
         val fireRequests = AtomicInteger()
+        val dotDetails = AtomicInteger()
+        val dexDetails = AtomicInteger()
+        val lookupOwner = ProviderResourceOwner(providerId, "code11-lookup")
+        val lookupResources = ProviderResourceStore()
         val lookupHttp = object : ProviderHttpHostService {
             override suspend fun getText(url: String): String = error("Unexpected HTTP text request")
 
-            override suspend fun getResource(url: String): ProviderResourceHandle = error("Unexpected HTTP resource")
+            override suspend fun getResource(url: String): ProviderResourceHandle {
+                url shouldBe "https://mangadot.net/manga/131"
+                dotDetails.incrementAndGet()
+                val html = """
+                    <html><head><script type="application/ld+json">
+                    {"@type":"ComicSeries","name":"Bleach","alternateName":["Bleach Original"],
+                    "url":"https://mangadot.net/manga/131","author":{"@type":"Person","name":"Writer"}}
+                    </script></head><body>Fixture</body></html>
+                """.trimIndent()
+                return lookupResources.put(lookupOwner, ProviderResourceKind.HTML, html.encodeToByteArray())
+            }
 
             override suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse {
                 request.method shouldBe ProviderHttpMethod.GET
@@ -117,6 +131,26 @@ class MangaAllFutureHostChapterSnapshotTest {
                         body = """
                             {"result":"ok","data":[{"id":"$dexId","type":"manga",
                             "attributes":{"title":{"en":"Bleach"},"altTitles":[]}}],"total":1,"offset":0}
+                        """.trimIndent(),
+                    )
+                    url.host == "api.mangadex.org" && url.path == "/manga/$dexId" -> {
+                        dexDetails.incrementAndGet()
+                        ProviderHttpResponse(
+                            statusCode = 200,
+                            body = """
+                                {"result":"ok","data":{"id":"$dexId","type":"manga",
+                                "attributes":{"title":{"en":"Bleach"},"altTitles":[{"ja":"Bleach Original"}]},
+                                "relationships":[{"type":"artist","id":"11111111-2222-4333-8444-555555555555",
+                                "attributes":{"name":"Artist"}}]}}
+                            """.trimIndent(),
+                        )
+                    }
+                    url.host == "api.mangadex.org" && url.path == "/chapter" -> ProviderHttpResponse(
+                        statusCode = 200,
+                        body = """
+                            {"result":"ok","data":[{"id":"aaaaaaaa-bbbb-4ccc-8ddd-111111111111",
+                            "type":"chapter","attributes":{"translatedLanguage":"en","chapter":"1"},
+                            "relationships":[{"type":"manga","id":"$dexId"}]}],"total":1,"offset":0}
                         """.trimIndent(),
                     )
                     url.host == "mangadot.net" && url.path == "/api/search" -> ProviderHttpResponse(
@@ -138,6 +172,7 @@ class MangaAllFutureHostChapterSnapshotTest {
         val (snapshot, acquisitionCount) = fixture { body }
         val services = ProviderHostServices(
             http = lookupHttp,
+            dom = DefaultProviderDomHostService(lookupOwner, lookupResources),
             mangaAllChapterSnapshot = MangaAllFutureChapterSnapshotHostBridge(snapshot),
         )
         suspend fun invoke(
@@ -152,10 +187,24 @@ class MangaAllFutureHostChapterSnapshotTest {
         val lookupInput = mapOf(
             "titles" to JsonArray(listOf(JsonPrimitive("Bleach"))),
             "requestedLanguage" to JsonPrimitive("en"),
+            "editorialEvidenceVersion" to JsonPrimitive(1),
+            "coverageEvidenceVersion" to JsonPrimitive(1),
         )
         val lookup = invoke(runtime, "reading.lookup", JsonObject(lookupInput).toString())
         val ids = lookup["items"]!!.jsonArray.map { it.jsonObject["externalWorkId"]!!.jsonPrimitive.content }
         ids.toSet() shouldBe setOf("mangadex:$dexId", "mangadot:131")
+        val candidates = lookup["items"]!!.jsonArray.map { it.jsonObject }
+            .associateBy { it["externalWorkId"]!!.jsonPrimitive.content }
+        val dot = candidates.getValue("mangadot:131")
+        dot["authors"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("Writer")
+        dot["aliases"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("Bleach Original")
+        dot["detailOutcome"]!!.jsonPrimitive.content shouldBe "VERIFIED_WITH_ALIASES"
+        val dex = candidates.getValue("mangadex:$dexId")
+        dex["authors"]!!.jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("Artist")
+        dex["coverageOutcome"]!!.jsonPrimitive.content shouldBe "OBSERVED"
+        dex["coverageObservedCount"]!!.jsonPrimitive.content shouldBe "1"
+        dotDetails.get() shouldBe 1
+        dexDetails.get() shouldBe 1
         fireRequests.get() shouldBe 1
         acquisitionCount() shouldBe 0
         val cursor = requireNotNull(lookup["nextCursor"]).jsonPrimitive.content
@@ -197,6 +246,7 @@ class MangaAllFutureHostChapterSnapshotTest {
         } while (next != null)
         observed shouldBe (1..4341).map { "mangadot:uploads:" + (13100000 + it) }
         acquisitionCount() shouldBe 1
+        println("CODE11_REAL_EDITORIAL_LOOKUP=PASS|DOT_JSONLD=1|DEX_CREDITS=1|OFFLINE")
         println("CODE11_REAL_QUICKJS=PASS|ROWS=${observed.size}|PAGES=$pages|SOURCE_GET=1|SHA256=$digest")
     }
 

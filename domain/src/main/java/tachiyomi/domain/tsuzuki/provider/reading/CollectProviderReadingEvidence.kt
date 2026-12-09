@@ -608,8 +608,10 @@ class CollectProviderReadingEvidence private constructor(
         val association = workSourceAssociationRepository?.get(binding.ref) ?: return false
         return association.canonicalTitleId != binding.canonicalTitleId ||
             association.workVerification.blocksReadingSource() ||
-            (binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
-                association.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT)
+            (
+                binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
+                    association.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT
+                )
     }
 
     private suspend fun discoverBinding(
@@ -1452,7 +1454,9 @@ class CollectProviderReadingEvidence private constructor(
         val evidence = mutableListOf<ChapterEvidence>()
         val progress = mutableListOf<ProviderProvisionalCursorProgress>()
         for (source in sources.take(MAX_COVERAGE_CONTENDERS)) {
-            if (!source.canCollectProvisionalChapters || !provisionalAssociationAuthorized(canonicalTitleId, source.ref)) {
+            if (!source.canCollectProvisionalChapters ||
+                !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+            ) {
                 continue
             }
             val versionCode = target.registration.descriptor.version.code
