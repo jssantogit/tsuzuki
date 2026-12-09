@@ -8,6 +8,10 @@ on:
       - 'app/src/main/java/mihon/app/di/AppBindings.kt'
       - 'app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt'
       - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshotTest.kt'
+      - 'core/common/src/test/kotlin/tachiyomi/core/provider/runtime/ProviderHostTransformServicesTest.kt'
+      - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/MangaAllFutureHostChapterSnapshot.kt'
+      - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/ProviderStateHostServices.kt'
+      - 'core/common/src/main/kotlin/tachiyomi/core/provider/runtime/ProviderHostTransformServices.kt'
   workflow_dispatch:
 
 permissions:
@@ -79,6 +83,8 @@ jobs:
           results = [ET.parse(p).getroot() for p in reports]
           assert sum(int(r.attrib['tests']) for r in results) == 1
           assert all(int(r.attrib.get(k, 0)) == 0 for r in results for k in ('failures', 'errors', 'skipped'))
+          assert any('CODE11_REAL_EDITORIAL_LOOKUP=PASS|DOT_JSONLD=1|DEX_CREDITS=1' in ''.join(r.itertext())
+                     for r in results)
           assert any('CODE11_REAL_QUICKJS=PASS|ROWS=4341' in ''.join(r.itertext()) and
                      os.environ['MANGAALL_CODE11_SHA256'] in ''.join(r.itertext()) for r in results)
           print('CODE11_REAL_QUICKJS_GATE=PASS|JVM|OFFLINE|PRODUCTION_LIMITS')
