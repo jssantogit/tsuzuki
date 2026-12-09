@@ -15,7 +15,9 @@ internal suspend fun providerTitleLookupQueries(
     primaryTitle: String,
     observations: TitleNameObservationRepository?,
     integrations: IntegrationRegistry?,
+    maxVariants: Int = DEFAULT_PROVIDER_QUERY_VARIANTS,
 ): List<String> {
+    require(maxVariants in 1..MANGAALL_QUERY_VARIANTS)
     val variants = buildList {
         add(primaryTitle.trim())
         if (observations != null && integrations != null) {
@@ -48,8 +50,9 @@ internal suspend fun providerTitleLookupQueries(
     return variants
         .filter { it.isNotBlank() && it.length <= MAX_QUERY_CHARS }
         .distinctBy { it.lowercase().replace(Regex("\\s+"), " ") }
-        .take(MAX_QUERY_VARIANTS)
+        .take(maxVariants)
 }
 
-private const val MAX_QUERY_VARIANTS = 3
+internal const val DEFAULT_PROVIDER_QUERY_VARIANTS = 3
+internal const val MANGAALL_QUERY_VARIANTS = 6
 private const val MAX_QUERY_CHARS = 1024

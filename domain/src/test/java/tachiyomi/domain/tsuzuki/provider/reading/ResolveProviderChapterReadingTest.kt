@@ -1295,7 +1295,9 @@ class ResolveProviderChapterReadingTest {
 
         val unavailableCredits = resolver(
             bindings = listOf(binding),
-            sourceAssociations = listOf(conflict.copy(workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE)),
+            sourceAssociations = listOf(
+                conflict.copy(workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE),
+            ),
             evidence = listOf(evidence(binding, "chapter-1", chapter.id)),
         )
         unavailableCredits.options(chapter.id).size shouldBe 1

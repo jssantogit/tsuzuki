@@ -30,11 +30,14 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.interactor.ResolveCanonicalMetadata
+import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.ProvenancedMetadata
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
+import tachiyomi.domain.tsuzuki.integration.resolveVerifiedCreatorAliases
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilities
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.ProviderLifecycleStatus
@@ -178,12 +181,6 @@ class CollectProviderReadingEvidence private constructor(
         val canonicalTitle = canonicalTitleRepository.getById(canonicalTitleId)
             ?: return ProviderReadingEvidenceCollection(complete = false)
         val targets = readingTargets()
-        val queryTitles = providerTitleLookupQueries(
-            canonicalTitleId,
-            canonicalTitle.displayTitle,
-            titleNameObservationRepository,
-            integrationRegistry,
-        )
         // Bootstrap a missing canonical metadata snapshot once via ICE's
         // verified external IDs. The resolver pins active integration config,
         // deduplicates concurrent fetches and never authorizes title-only HIDs.
@@ -236,7 +233,15 @@ class CollectProviderReadingEvidence private constructor(
                     verifiedArtists.isNotEmpty() -> DiagnosticProviderCanonicalCreditBasis.ARTIST_ONLY
                     else -> DiagnosticProviderCanonicalCreditBasis.NONE
                 }
-                (verifiedAuthors + verifiedArtists).takeIf { it.isNotEmpty() }
+                val original = verifiedAuthors + verifiedArtists
+                val aliases = if (original.isNotEmpty() &&
+                    targets.any { it.registration.descriptor.id.value == "app.tsuzuki.mangaall" }
+                ) {
+                    resolvePublishedCreatorAliases(canonicalTitleId, resolved)
+                } else {
+                    emptySet()
+                }
+                (original + aliases).takeIf { it.isNotEmpty() }
             }?.also {
                 canonicalAuthorState = if (useCached) {
                     DiagnosticProviderCanonicalAuthorState.VERIFIED_CACHED
@@ -262,11 +267,25 @@ class CollectProviderReadingEvidence private constructor(
             canonicalCreditBasis = canonicalCreditBasis,
         )
 
+        // Metadata resolution can persist newly acquired, consented titles.
+        // Read them only after that bootstrap, so the first refresh can use them.
+        val queryTitles = providerTitleLookupQueries(
+            canonicalTitleId,
+            canonicalTitle.displayTitle,
+            titleNameObservationRepository,
+            integrationRegistry,
+            maxVariants = MANGAALL_QUERY_VARIANTS,
+        )
         val results = coroutineScope {
             val gate = Semaphore(MAX_CONCURRENT_PROVIDERS)
             targets.map { target ->
                 async {
                     gate.withPermit {
+                        val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
+                            queryTitles
+                        } else {
+                            queryTitles.take(DEFAULT_PROVIDER_QUERY_VARIANTS)
+                        }
                         // Keep accepted pages across the bounded coroutine cancellation. They
                         // remain additive evidence only, not an authoritative full inventory.
                         val partial = mutableListOf<ChapterEvidence>()
@@ -279,7 +298,7 @@ class CollectProviderReadingEvidence private constructor(
                         val finished = withTimeoutOrNull(MAX_PROVIDER_COLLECTION_MILLIS) {
                             collectTarget(
                                 canonicalTitleId = canonicalTitleId,
-                                titles = queryTitles,
+                                titles = targetTitles,
                                 target = target,
                                 canonicalCreators = canonicalCreators,
                                 onStageChanged = { activeStage = it },
@@ -336,7 +355,7 @@ class CollectProviderReadingEvidence private constructor(
                         if (stillEnabled && canonicalCreators != null && selected != null) {
                             collectSupplementarySources(
                                 canonicalTitleId,
-                                queryTitles,
+                                targetTitles,
                                 target,
                                 canonicalCreators,
                                 primary,
@@ -2185,6 +2204,27 @@ class CollectProviderReadingEvidence private constructor(
                     attributes = attributes,
                 ),
             )
+        }
+    }
+
+    private suspend fun resolvePublishedCreatorAliases(
+        canonicalTitleId: String,
+        metadata: ResolvedMetadata,
+    ): Set<String> {
+        val integrations = integrationRegistry ?: return emptySet()
+        return try {
+            val verifiedIds = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
+                .filter { it.verified }
+                .groupBy { IntegrationId(it.provider) }
+                .mapNotNull { (provider, entries) ->
+                    entries.map { it.externalId }.distinct().singleOrNull()?.let { provider to it }
+                }.toMap()
+            val providers = integrations.metadataProviders(IntegrationCapability.METADATA_STAFF)
+            resolveVerifiedCreatorAliases(metadata, verifiedIds, providers).mapNotNull(::normalizedCreator).toSet()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptySet()
         }
     }
 

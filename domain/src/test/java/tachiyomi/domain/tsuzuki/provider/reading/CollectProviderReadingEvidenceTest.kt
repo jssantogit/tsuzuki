@@ -407,6 +407,54 @@ class CollectProviderReadingEvidenceTest {
         }
 
     @Test
+    fun `MangaAll lookup can use a fourth consented title without expanding other providers`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val names = object : TitleNameObservationRepository {
+            override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+                (1..5).map { index ->
+                    TitleNameObservation(canonicalTitleId, "mal", "alias", "Alternate $index", 42L)
+                }
+
+            override suspend fun upsert(observation: TitleNameObservation) = error("not used")
+        }
+        val integrations = mockk<IntegrationRegistry>(relaxed = true)
+        every {
+            integrations.isGlobalCapabilityActive(IntegrationId("mal"), IntegrationCapability.METADATA_BASIC)
+        } returns true
+        suspend fun attempted(provider: ProviderId): List<String> {
+            val queries = mutableListOf<String>()
+            CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = provider),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        queries += request.titles.single()
+                        ProviderCallResult.Success(ProviderPage(emptyList(), nextCursor = null))
+                    },
+                    chaptersHandler = { error("No candidate was returned") },
+                    expectedProviderId = provider,
+                ),
+                bindingRepository = MemoryBindingRepository(),
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                titleNameObservationRepository = names,
+                integrationRegistry = integrations,
+            ).execute(canonicalTitle.id)
+            return queries
+        }
+
+        attempted(mangaAll) shouldBe listOf(
+            canonicalTitle.displayTitle,
+            "Alternate 1",
+            "Alternate 2",
+            "Alternate 3",
+            "Alternate 4",
+            "Alternate 5",
+        )
+        attempted(providerId) shouldBe listOf(canonicalTitle.displayTitle, "Alternate 1", "Alternate 2")
+    }
+
+    @Test
     fun `existing available binding is reused without lookup`(): Unit = runBlocking {
         val recorder = CapturingProviderDiagnostics(captureActive = true)
         val bindings = MemoryBindingRepository()
