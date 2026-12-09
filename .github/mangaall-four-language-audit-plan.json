@@ -1,0 +1,1277 @@
+{
+  "schemaVersion": 1,
+  "scope": "MANGAALL_FOUR_LANGUAGE_AUDIT_PLAN_ONLY",
+  "approvedOfflineHostSha": "e09fc3bc9ac456c78b62efc3f3f7880212759c61",
+  "providerCandidateSha": "f25cae4abb5920abeedc5ae1b4991d3b0a9934db",
+  "baseline": {
+    "runId": 46312303593,
+    "artifactId": 15329693786,
+    "headSha": "8df60a88fdb5fbbb69447c8fad31b748d18fc829",
+    "artifactDigest": "sha256:b47cd7eb847bec2f6eea1e4b04a86b3e03fb793a50423bb73e6dd7a12cd42f4b",
+    "verified": 99,
+    "eligible": 112,
+    "pending": 13,
+    "scope": "FV30_HISTORICAL_CANONICAL_SQLITE_RESTART_FIRST_PAGE"
+  },
+  "historicalLocks": [
+    {
+      "path": ".github/mangaall-fv30-cohort-lock.json",
+      "ref": "8df60a88fdb5fbbb69447c8fad31b748d18fc829",
+      "blobSha": "255cff94778da1fe47e57406ef4bd9df355ba85a"
+    },
+    {
+      "path": ".github/mangaall-fv30-parallel-cohort-lock.json",
+      "ref": "8df60a88fdb5fbbb69447c8fad31b748d18fc829",
+      "blobSha": "46abb005fcd96940a05ea4221d7f718926d6990f"
+    },
+    {
+      "path": ".github/mangaall-malkitsu30-cohort-lock.json",
+      "ref": "8df60a88fdb5fbbb69447c8fad31b748d18fc829",
+      "blobSha": "6d3d160d9db8f30e9ccf12ccba88849d075ca90b"
+    },
+    {
+      "path": ".github/mangaall-dual-source-30-cohort-lock.json",
+      "ref": "probe/mangaall-dual-source-scale30-20261123",
+      "blobSha": "ae35decf80c446da2aca47a5d40c195604bbc78b"
+    },
+    {
+      "path": ".github/mangaall-japanese-manga-30-cohort-lock.json",
+      "ref": "probe/mangaall-dual-source-scale30-20261123",
+      "blobSha": "e742bb7644a25857d64c04b3ebd0b1fa86d57262"
+    }
+  ],
+  "historicalCohorts": {
+    "fv30a": [
+      {
+        "index": 1,
+        "title": "Golden Time",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 2,
+        "title": "KonoSuba",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 3,
+        "title": "Black Clover",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 4,
+        "title": "Tower of God",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 5,
+        "title": "Kaze no Stigma: Kouen no Miko",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 6,
+        "title": "Angel Beats! Heaven's Door",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 7,
+        "title": "Mirai Nikki",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 8,
+        "title": "Amagami: Precious Diary",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 9,
+        "title": "Sakurasou no Pet na Kanojo",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 10,
+        "title": "Yahari Ore no Seishun Love Comedy wa Machigatteiru. @comic",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 11,
+        "title": "Hyouka",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 12,
+        "title": "Toradora!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 13,
+        "title": "Baka to Test to Shoukanjuu",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 14,
+        "title": "Accel World",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 15,
+        "title": "DanMachi",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 16,
+        "title": "Strike the Blood",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 17,
+        "title": "Guilty Crown",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 18,
+        "title": "ReLIFE",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 19,
+        "title": "Another",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 20,
+        "title": "The World God Only Knows",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 21,
+        "title": "D-Frag!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 22,
+        "title": "Nisekoi",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 23,
+        "title": "Btooom!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 24,
+        "title": "Akatsuki no Yona",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 25,
+        "title": "3-gatsu no Lion",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 26,
+        "title": "Kubera",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 27,
+        "title": "DICE: The Cube That Changes Everything",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 28,
+        "title": "The Gamer",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 29,
+        "title": "Tales of Demons and Gods",
+        "format": "manhua",
+        "originalLanguage": "zh",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 30,
+        "title": "Song of the Long March",
+        "format": "manhua",
+        "originalLanguage": "zh",
+        "catalog": "mangaupdates"
+      }
+    ],
+    "fv30b": [
+      {
+        "index": 1,
+        "title": "Kokoro Connect",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 2,
+        "title": "Tasogare Otome x Amnesia",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 3,
+        "title": "Mayo Chiki!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 4,
+        "title": "Boku wa Tomodachi ga Sukunai",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 5,
+        "title": "Hataraku Maou-sama!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 6,
+        "title": "Inu x Boku SS",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 7,
+        "title": "Darker than Black: Shikkoku no Hana",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 8,
+        "title": "Kuroshitsuji",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 9,
+        "title": "Magi",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 10,
+        "title": "Ushio to Tora",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 11,
+        "title": "Zetsuen no Tempest",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 12,
+        "title": "Kekkaishi",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 13,
+        "title": "Katekyo Hitman Reborn!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 14,
+        "title": "Yowamushi Pedal",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 15,
+        "title": "Chihayafuru",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 16,
+        "title": "Kimi ni Todoke",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 17,
+        "title": "Lovely Complex",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 18,
+        "title": "Kaichou wa Maid-sama!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 19,
+        "title": "Skip Beat!",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 20,
+        "title": "Bakuman.",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 21,
+        "title": "Mushishi",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 22,
+        "title": "Natsume Yuujinchou",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 23,
+        "title": "Bokurano",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 24,
+        "title": "Hoshi no Samidare",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 25,
+        "title": "Hardcore Leveling Warrior",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 26,
+        "title": "The Sound of Your Heart",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 27,
+        "title": "A Good Day to Be a Dog",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 28,
+        "title": "Annarasumanara",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 29,
+        "title": "The Ravages of Time",
+        "format": "manhua",
+        "originalLanguage": "zh",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 30,
+        "title": "Hitori no Shita: The Outcast",
+        "format": "manhua",
+        "originalLanguage": "zh",
+        "catalog": "mangaupdates"
+      }
+    ],
+    "fv30c": [
+      {
+        "index": 1,
+        "title": "No Game No Life",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 2,
+        "title": "Log Horizon",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 3,
+        "title": "Spice and Wolf",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 4,
+        "title": "Zero no Tsukaima",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 5,
+        "title": "Shakugan no Shana",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 6,
+        "title": "A Certain Scientific Railgun",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 7,
+        "title": "Bungou Stray Dogs",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 8,
+        "title": "Deadman Wonderland",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 9,
+        "title": "Tokyo Ravens",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 10,
+        "title": "The Sacred Blacksmith",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 11,
+        "title": "Claymore",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 12,
+        "title": "Dorohedoro",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 13,
+        "title": "Soul Eater",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 14,
+        "title": "Air Gear",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 15,
+        "title": "Medaka Box",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 16,
+        "title": "Sket Dance",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 17,
+        "title": "Oresama Teacher",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 18,
+        "title": "Gekkan Shoujo Nozaki-kun",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 19,
+        "title": "Wotaku ni Koi wa Muzukashii",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 20,
+        "title": "Kobato.",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 21,
+        "title": "xxxHOLiC",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 22,
+        "title": "Kuroko no Basket",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 23,
+        "title": "Gin no Saji",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 24,
+        "title": "Karakai Jouzu no Takagi-san",
+        "format": "manga",
+        "originalLanguage": "ja",
+        "catalog": "shikimori"
+      },
+      {
+        "index": 25,
+        "title": "The Girl from Random Chatting!",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 26,
+        "title": "Spirit Fingers",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 27,
+        "title": "Dr. Frost",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 28,
+        "title": "Her Tale of Shim Chong",
+        "format": "manhwa",
+        "originalLanguage": "ko",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 29,
+        "title": "Feng Shen Ji",
+        "format": "manhua",
+        "originalLanguage": "zh",
+        "catalog": "mangaupdates"
+      },
+      {
+        "index": 30,
+        "title": "Soul Land",
+        "format": "manhua",
+        "originalLanguage": "zh",
+        "catalog": "mangaupdates"
+      }
+    ],
+    "mk30": [
+      {
+        "index": 1,
+        "title": "20th Century Boys",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 2,
+        "title": "Monster",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 3,
+        "title": "Pluto",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 4,
+        "title": "Billy Bat",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 5,
+        "title": "Banana Fish",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 6,
+        "title": "Eden: It's an Endless World!",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 7,
+        "title": "Planetes",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 8,
+        "title": "Beck",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 9,
+        "title": "Initial D",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 10,
+        "title": "Great Teacher Onizuka",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 11,
+        "title": "Gokusen",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 12,
+        "title": "Eyeshield 21",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 13,
+        "title": "Hikaru no Go",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 14,
+        "title": "Yakitate!! Japan",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 15,
+        "title": "Kekkon Yubiwa Monogatari",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 16,
+        "title": "Trinity Seven",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 17,
+        "title": "Akame ga Kill!",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 18,
+        "title": "Jormungand",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 19,
+        "title": "Black Lagoon",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 20,
+        "title": "Baccano!",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 21,
+        "title": "Durarara!!",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 22,
+        "title": "Kobayashi-san Chi no Maid Dragon",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 23,
+        "title": "Sayonara Zetsubou Sensei",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 24,
+        "title": "Kakushigoto",
+        "format": "manga",
+        "originalLanguage": "ja"
+      },
+      {
+        "index": 25,
+        "title": "Orange Marmalade",
+        "format": "manhwa",
+        "originalLanguage": "ko"
+      },
+      {
+        "index": 26,
+        "title": "Unholy Blood",
+        "format": "manhwa",
+        "originalLanguage": "ko"
+      },
+      {
+        "index": 27,
+        "title": "My ID Is Gangnam Beauty",
+        "format": "manhwa",
+        "originalLanguage": "ko"
+      },
+      {
+        "index": 28,
+        "title": "Something About Us",
+        "format": "manhwa",
+        "originalLanguage": "ko"
+      },
+      {
+        "index": 29,
+        "title": "19 Days",
+        "format": "manhua",
+        "originalLanguage": "zh"
+      },
+      {
+        "index": 30,
+        "title": "Nan Hao & Shang Feng",
+        "format": "manhua",
+        "originalLanguage": "zh"
+      }
+    ]
+  },
+  "otherPriorTitles": [
+    "Solo Leveling",
+    "Omniscient Reader",
+    "Eleceed",
+    "Tower of God",
+    "The Greatest Estate Developer",
+    "The Legend of the Northern Blade",
+    "Nano Machine",
+    "SSS-Class Revival Hunter",
+    "Return of the Blossoming Blade",
+    "The Boxer",
+    "The Horizon",
+    "Bastard",
+    "Sweet Home",
+    "Weak Hero",
+    "Lookism",
+    "Wind Breaker",
+    "The God of High School",
+    "Noblesse",
+    "A Returner's Magic Should Be Special",
+    "The World After the Fall",
+    "Teenage Mercenary",
+    "The Breaker",
+    "Gosu",
+    "Seasons of Blossom",
+    "Villains Are Destined to Die",
+    "Who Made Me a Princess",
+    "The Remarried Empress",
+    "The Reason Why Raeliana Ended Up at the Duke's Mansion",
+    "Cheese in the Trap",
+    "See You in My 19th Life",
+    "High School DxD",
+    "To Love Ru",
+    "Shinmai Maou no Testament",
+    "Gachiakuta",
+    "Date A Live",
+    "Gotoubun no Hanayome",
+    "Pandora Hearts",
+    "Noragami",
+    "Helck",
+    "Houseki no Kuni",
+    "D.Gray-man",
+    "Gleipnir",
+    "Kono Oto Tomare!",
+    "Karakuri Circus",
+    "Sankarea",
+    "Beelzebub",
+    "Soredemo Machi wa Mawatteiru",
+    "Ao Haru Ride",
+    "Kamisama Hajimemashita",
+    "Yamada-kun to 7-nin no Majo",
+    "Ajin",
+    "Hinamatsuri",
+    "Kemono Jihen",
+    "Tengoku Daimakyou",
+    "Orange",
+    "Tomodachi Game",
+    "Kyoukai no Rinne",
+    "Ragna Crimson",
+    "Barakamon",
+    "Kimi no Iru Machi"
+  ],
+  "freshCandidates": [
+    {
+      "index": 1,
+      "title": "Blue Period",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 2,
+      "title": "Witch Hat Atelier",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 3,
+      "title": "The Ancient Magus' Bride",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 4,
+      "title": "A Bride's Story",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 5,
+      "title": "Hakumei and Mikochi",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 6,
+      "title": "Girls' Last Tour",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 7,
+      "title": "A Silent Voice",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 8,
+      "title": "Ping Pong",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 9,
+      "title": "The Fable",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 10,
+      "title": "Bokutachi ga Yarimashita",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 11,
+      "title": "Ooku: The Inner Chambers",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 12,
+      "title": "Kakukaku Shikajika",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 13,
+      "title": "Kowloon Generic Romance",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 14,
+      "title": "Shiori Experience",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 15,
+      "title": "Heterogenia Linguistico",
+      "format": "manga",
+      "originalLanguage": "ja",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 16,
+      "title": "The S-Classes That I Raised",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 17,
+      "title": "A Stepmother's Märchen",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 18,
+      "title": "Your Throne",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 19,
+      "title": "The Makeup Remover",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 20,
+      "title": "Pyramid Game",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 21,
+      "title": "Surviving Romance",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 22,
+      "title": "My Daughter Is a Zombie",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 23,
+      "title": "A Man's Man",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 24,
+      "title": "The Ember Knight",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 25,
+      "title": "The Flower That Was Bloomed by a Cloud",
+      "format": "manhwa",
+      "originalLanguage": "ko",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 26,
+      "title": "Blades of the Guardians",
+      "format": "manhua",
+      "originalLanguage": "zh",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 27,
+      "title": "Here U Are",
+      "format": "manhua",
+      "originalLanguage": "zh",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 28,
+      "title": "The King's Avatar",
+      "format": "manhua",
+      "originalLanguage": "zh",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 29,
+      "title": "Ayeshah's Secret",
+      "format": "manhua",
+      "originalLanguage": "zh",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    },
+    {
+      "index": 30,
+      "title": "The Legend of the Sun Knight",
+      "format": "manhua",
+      "originalLanguage": "zh",
+      "catalogs": [
+        "mal",
+        "kitsu"
+      ],
+      "identity": "UNVERIFIED_CANDIDATE"
+    }
+  ],
+  "sourceFacets": {
+    "mangadex": [
+      "en",
+      "pt-br",
+      "pt",
+      "es"
+    ],
+    "mangadot": [
+      "en",
+      "pt-br"
+    ],
+    "mangafire": [
+      "en"
+    ]
+  },
+  "deferredSources": [
+    "mangafire"
+  ],
+  "liveAuthorization": "REQUIRED_NOT_GRANTED",
+  "promotion": false
+}

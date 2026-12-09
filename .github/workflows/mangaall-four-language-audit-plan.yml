@@ -1,0 +1,41 @@
+name: MangaALL four-language audit plan (offline)
+on:
+  push:
+    branches: ['research/mangaall-four-language-app-contract-20261204']
+    paths:
+      - '.github/mangaall-four-language-audit-plan.json'
+      - '.github/scripts/prepare_mangaall_four_language_audit.py'
+      - '.github/workflows/mangaall-four-language-audit-plan.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit-plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify historical receipt provenance (GitHub API only)
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/46312303593" | jq -e '.head_sha=="8df60a88fdb5fbbb69447c8fad31b748d18fc829" and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$GH_REPO/actions/artifacts/15329693786" | jq -e '.expired==false and .workflow_run.id==46312303593 and .digest=="sha256:b47cd7eb847bec2f6eea1e4b04a86b3e03fb793a50423bb73e6dd7a12cd42f4b"'
+          gh api "repos/$GH_REPO/actions/artifacts/15329693786/zip" > /tmp/mangaall-baseline.zip
+          echo 'b47cd7eb847bec2f6eea1e4b04a86b3e03fb793a50423bb73e6dd7a12cd42f4b  /tmp/mangaall-baseline.zip' | sha256sum -c -
+      - name: Generate only an unexecuted audit matrix
+        run: |
+          python3 .github/scripts/prepare_mangaall_four_language_audit.py \
+            --manifest .github/mangaall-four-language-audit-plan.json \
+            --receipt-zip /tmp/mangaall-baseline.zip \
+            --output mangaall-four-language-audit-plan.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mangaall-four-language-unexecuted-plan
+          path: mangaall-four-language-audit-plan.json
+          if-no-files-found: error
+          retention-days: 90
