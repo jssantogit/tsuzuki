@@ -3118,6 +3118,120 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `expired native checkpoint restarts exact HID once but typed failures never restart`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val dotRef = ProviderBindingRef(mangaAll, "en", "mangadot:317")
+        val dot = ProviderWorkCandidate(
+            externalWorkId = dotRef.externalWorkId,
+            title = "Dandadan",
+            url = "https://mangadot.net/manga/317",
+            authors = listOf("Arakawa Hiromu"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+        )
+        val rival = ProviderWorkCandidate("mangadex:11111111-2222-4333-8444-555555555555", "Dandadan")
+        for (mode in listOf("expired", "forbidden", "race")) {
+            val bindings = MemoryBindingRepository()
+            val registry = registry(provider = mangaAll, versionCode = 11L)
+            val checkpoint = ProviderProvisionalCursorCheckpoint(
+                canonicalTitleId = canonicalTitle.id,
+                ref = dotRef,
+                providerVersionCode = 11L,
+                configurationFingerprint = registry.registration(mangaAll)!!.configurationFingerprint,
+                nextCursor = ProviderCursor("old"),
+                completedPages = 3,
+            )
+            var saved: ProviderProvisionalCursorCheckpoint? = checkpoint
+            val cursors = object : ProviderProvisionalCursorRepository {
+                override suspend fun get(
+                    canonicalTitleId: String,
+                    ref: ProviderBindingRef,
+                    providerVersionCode: Long,
+                    configurationFingerprint: String,
+                ): ProviderProvisionalCursorCheckpoint? = saved?.takeIf {
+                    it.canonicalTitleId == canonicalTitleId &&
+                        it.ref == ref &&
+                        it.providerVersionCode == providerVersionCode &&
+                        it.configurationFingerprint == configurationFingerprint
+                }
+
+                override suspend fun commit(progress: ProviderProvisionalCursorProgress) {
+                    if (saved?.nextCursor != progress.expectedCursor) return
+                    saved = progress.nextCursor?.let {
+                        checkpoint.copy(nextCursor = it, completedPages = progress.completedPages)
+                    }
+                }
+            }
+            val requests = mutableListOf<String?>()
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry,
+                gateway = gateway(
+                    lookupHandler = { ProviderCallResult.Success(ProviderPage(listOf(dot, rival), null)) },
+                    chaptersHandler = { request ->
+                        requests += request.cursor?.value
+                        request.binding shouldBe dotRef
+                        if (request.cursor?.value == "old") {
+                            ProviderCallResult.Failure(
+                                if (mode == "forbidden") {
+                                    ProviderError(
+                                        ProviderErrorCode.SOURCE_READ_ERROR,
+                                        false,
+                                        sourceFailureCode = ProviderLookupFailureCode.HTTP_ERROR,
+                                        httpStatus = 403,
+                                    )
+                                } else {
+                                    ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false)
+                                },
+                            )
+                        } else {
+                            if (mode == "race") {
+                                saved = checkpoint.copy(nextCursor = ProviderCursor("concurrent"), completedPages = 4)
+                            }
+                            ProviderCallResult.Success(
+                                ProviderPage(
+                                    listOf(ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = "en")),
+                                    nextCursor = null,
+                                ),
+                            )
+                        }
+                    },
+                    expectedProviderId = mangaAll,
+                    nativeCoverage = { ref, version -> ref == dotRef && version == 11L },
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+                provisionalCursorRepository = cursors,
+            )
+
+            val result = collector.execute(canonicalTitle.id)
+
+            requests shouldBe (if (mode == "forbidden") listOf("old") else listOf("old", null))
+            result.partialEvidence.size shouldBe (if (mode == "expired") 1 else 0)
+            result.snapshots shouldBe emptyList()
+            bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+            saved?.nextCursor?.value shouldBe when (mode) {
+                "expired" -> null
+                "forbidden" -> "old"
+                else -> "concurrent"
+            }
+        }
+    }
+
+    @Test
     fun `verified provisional HID resumes its next page across refreshes without rebinding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")

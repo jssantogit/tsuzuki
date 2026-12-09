@@ -964,10 +964,26 @@ class CollectProviderReadingEvidence private constructor(
                     target.registration.configurationFingerprint,
                 )
                 if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) continue
-                val result = gateway.chapters(
+                val initial = gateway.chapters(
                     descriptor.id,
                     ProviderReadingChaptersRequest(ref, checkpoint?.nextCursor),
                 )
+                // A native snapshot may expire between process launches. Only
+                // the unclassified continuation failure can restart the same
+                // authorized HID once; never retry a typed HTTP or policy error.
+                val restart = checkpoint != null &&
+                    initial is ProviderCallResult.Failure &&
+                    initial.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
+                    initial.error.httpStatus == null &&
+                    initial.error.sourceFailureCode == null &&
+                    initial.error.pageFailureStage == null &&
+                    initial.error.malformedStage == null
+                if (!nativeCoverageStillAuthorized(target, ref)) continue
+                val result = if (restart) {
+                    gateway.chapters(descriptor.id, ProviderReadingChaptersRequest(ref))
+                } else {
+                    initial
+                }
                 val page = (result as? ProviderCallResult.Success)?.value ?: continue
                 val projected = MangaAllNativeChapterCoverage.project(
                     descriptor.version.code,
@@ -976,7 +992,32 @@ class CollectProviderReadingEvidence private constructor(
                     page,
                 ) ?: continue
                 if (!nativeCoverageStillAuthorized(target, ref)) continue
-                previews[ref] = NativePreview(candidate, page, checkpoint)
+                if (restart && checkpoint != null) {
+                    val cursors = provisionalCursorRepository ?: continue
+                    // Clear only this obsolete generation, after the fresh
+                    // page passed identity and grant checks. Replay is safe if
+                    // the process stops here; no evidence has been detached.
+                    if (cursors.get(
+                            canonicalTitleId,
+                            ref,
+                            descriptor.version.code,
+                            target.registration.configurationFingerprint,
+                        ) != checkpoint
+                    ) {
+                        continue
+                    }
+                    cursors.discard(checkpoint, clock())
+                    if (cursors.get(
+                            canonicalTitleId,
+                            ref,
+                            descriptor.version.code,
+                            target.registration.configurationFingerprint,
+                        ) != null
+                    ) {
+                        continue
+                    }
+                }
+                previews[ref] = NativePreview(candidate, page, checkpoint.takeUnless { restart })
                 observed += projected
             }
         }
