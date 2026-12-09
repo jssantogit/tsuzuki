@@ -182,7 +182,9 @@ class MangaAllFutureHostChapterSnapshotTest {
             )
             val result = invoke(if (pages == 0) startRuntime else runtime, "reading.chapters", input.toString())
             (result.toString().encodeToByteArray().size <= 48 * 1024) shouldBe true
-            observed += result["items"]!!.jsonArray.map { it.jsonObject["providerChapterId"]!!.jsonPrimitive.content }
+            observed += result["items"]!!.jsonArray.map {
+                it.jsonObject["providerChapterId"]!!.jsonPrimitive.content
+            }
             next = result["nextCursor"]!!.takeUnless { it == JsonNull }?.jsonPrimitive?.content
             pages++
             check(pages <= 32)

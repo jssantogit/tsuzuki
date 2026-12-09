@@ -95,6 +95,34 @@ class PrepareCanonicalChapterForReader(
                     canonicalChapterId,
                     requestedMangaAllLanguage,
                 )
+                val releases = if (option == null) {
+                    resolveMangaAllSelectedChapter?.options(canonicalChapterId, requestedMangaAllLanguage).orEmpty()
+                } else {
+                    emptyList()
+                }
+                // Even one remaining release requires confirmation when the saved
+                // exact release no longer resolves. Never silently substitute it.
+                if (releases.isNotEmpty()) {
+                    trace.event(
+                        subsystem = DiagnosticSubsystem.READER,
+                        name = DiagnosticEventName.READER_SOURCE_SELECTED,
+                        stage = DiagnosticStage.READER,
+                        outcome = DiagnosticOutcome.NEEDS_CONFIRMATION,
+                        attributes = mapOf(
+                            DiagnosticAttribute.CANDIDATE_COUNT to
+                                DiagnosticAttributeValue.Number(releases.size.toLong()),
+                        ),
+                    )
+                    return complete(
+                        trace,
+                        started,
+                        CanonicalReaderPreparation.ProviderEditionConfirmationRequired(
+                            canonicalTitleId = chapter.canonicalTitleId,
+                            canonicalChapterId = canonicalChapterId,
+                            candidateCount = releases.size,
+                        ),
+                    )
+                }
                 trace.event(
                     subsystem = DiagnosticSubsystem.READER,
                     name = DiagnosticEventName.READER_SOURCE_SELECTED,
@@ -222,6 +250,11 @@ class PrepareCanonicalChapterForReader(
 
         return complete(trace, started, result)
     }
+
+    suspend fun rememberMangaAllRelease(
+        option: ProviderChapterReadingOption,
+        at: Long,
+    ): Boolean = resolveMangaAllSelectedChapter?.rememberRelease(option, at) == true
 
     private suspend fun prepareProviderFallback(
         canonicalChapterId: String,

@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jssantogit/providers-tsuzuki
-          ref: e49c3fd424d986273d16071487f0b5d280e559d6
+          ref: fd9cf5bc85779fd052ee206e2ad1e94720d3a32c
           path: code11-provider
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -33,10 +33,10 @@ jobs:
       - name: Ordinary build from exact provider source
         run: |
           set -euo pipefail
-          test "$(git -C code11-provider rev-parse HEAD)" = 'e49c3fd424d986273d16071487f0b5d280e559d6'
+          test "$(git -C code11-provider rev-parse HEAD)" = 'fd9cf5bc85779fd052ee206e2ad1e94720d3a32c'
           python3 code11-provider/tooling/build_provider.py code11-provider/providers/mangaall "$RUNNER_TEMP/code11.tsz"
           sha="$(sha256sum "$RUNNER_TEMP/code11.tsz" | cut -d' ' -f1)"
-          test "$sha" = '848318c68559a1117755c93a5cc1628da7dafe1da67ea60061d1cb0c714ec28c'
+          test "$sha" = '9e6c6db5f111ea47bd16f7c0e9413e90f568fd13d2864ee9e2b302ec2b1ab1c8'
           echo "MANGAALL_CODE11_PACKAGE=$RUNNER_TEMP/code11.tsz" >> "$GITHUB_ENV"
           echo "MANGAALL_CODE11_SHA256=$sha" >> "$GITHUB_ENV"
           echo "CODE11_PACKAGE_SHA256=$sha"

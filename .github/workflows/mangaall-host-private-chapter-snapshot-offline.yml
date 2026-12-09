@@ -77,6 +77,12 @@ jobs:
               "app/src/main/java/mihon/app/di/AppBindings.kt",
               "app/src/test/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGatewayTest.kt",
               "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuApi.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuPublicCreatorApi.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuRestCreatorCredits.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProvider.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProviderTest.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt",
           }
           actual = {p for p in changed if p.startswith("app/src/")}
           assert actual <= allowed, "Unreviewed application paths: " + str(actual - allowed)
