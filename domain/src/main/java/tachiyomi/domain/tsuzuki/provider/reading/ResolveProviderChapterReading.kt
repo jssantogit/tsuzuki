@@ -248,8 +248,12 @@ class ResolveProviderChapterReading(
             buildMap {
                 allBindings.forEach { put(it.ref.evidenceProducerId(), it.ref) }
                 associations.forEach { putIfAbsent(it.ref.evidenceProducerId(), it.ref) }
-            }
+            }.filterValues { MangaAllReadingIdentity.sourceId(it) != null }
         }
+        // The detailed MangaALL-only audit has no work to do for other
+        // providers. Avoid a second diagnostic evidence scan in that case.
+        if (audit != null && knownRefs.isEmpty()) return emptyList()
+
         fun reject(
             persisted: PersistedChapterEvidence,
             reason: ProviderReadingOptionRejectionReason,
@@ -267,7 +271,8 @@ class ResolveProviderChapterReading(
             .filter { persisted ->
                 persisted.mappedCanonicalChapterId == canonicalChapterId &&
                     persisted.evidence.producerKind == ProducerKind.PROVIDER &&
-                    persisted.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+                    persisted.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
+                    (audit == null || persisted.evidence.producerId in knownRefs)
             }
             .mapNotNull { persisted ->
                 val identityReason = identityRejectionReason(chapter, persisted.evidence)

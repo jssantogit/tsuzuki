@@ -616,7 +616,7 @@ class ResolveCanonicalMetadata private constructor(
         // different work. Unknown crosswalks are not new canonical identities.
         if (item.provider != integrationId.value || item.providerId != identity.externalId) return null
         if (item.externalIds.any { (provider, id) ->
-                provider == integrationId.value && id != identity.externalId ||
+                (provider == integrationId.value && id != identity.externalId) ||
                     verifiedIds[provider]?.let { id !in it } == true
             }
         ) {
