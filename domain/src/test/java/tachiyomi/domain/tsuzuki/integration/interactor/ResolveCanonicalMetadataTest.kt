@@ -427,6 +427,39 @@ class ResolveCanonicalMetadataTest {
     }
 
     @Test
+    fun `wrong detail identity or contradictory crosswalk cannot donate canonical metadata`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("kitsu", "k1"), identity("mal", "m1")),
+        )
+        val mal = FakeMetadataProvider(
+            "mal",
+            CatalogItem("mal", "m1", "Verified title", authors = listOf("Verified writer")),
+        )
+        val wrongDetails = listOf(
+            CatalogItem("kitsu", "wrong", "Foreign title", authors = listOf("Foreign writer")),
+            CatalogItem("mal", "k1", "Foreign title", authors = listOf("Foreign writer")),
+            CatalogItem(
+                "kitsu",
+                "k1",
+                "Foreign title",
+                authors = listOf("Foreign writer"),
+                externalIds = mapOf("mal" to "wrong"),
+            ),
+        )
+        for (detail in wrongDetails) {
+            val registry = FakeRegistry(listOf(FakeMetadataProvider("kitsu", detail), mal))
+            val resolved = ResolveCanonicalMetadata(
+                repository,
+                registry,
+                mockk(relaxed = true),
+                NoOpStructuredDiagnosticRecorder,
+            ).execute(TITLE_ID).getOrThrow()
+            resolved.title?.value shouldBe "Verified title"
+            resolved.authors?.value shouldBe listOf("Verified writer")
+        }
+    }
+
+    @Test
     fun `unverified external identities never enrich canonical metadata`() = runTest {
         val repository = FakeCanonicalTitleRepository(
             identities = listOf(

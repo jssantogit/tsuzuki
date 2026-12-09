@@ -280,11 +280,13 @@ class ResolveCanonicalMetadata private constructor(
                 .distinctBy { it.integrationId }
                 .associateBy { it.integrationId.value }
 
+            val verifiedIds = identities.groupBy(ExternalIdentity::provider)
+                .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).toSet() }
             val candidates = coroutineScope {
                 identities.mapNotNull { identity ->
                     val provider = providers[identity.provider] ?: return@mapNotNull null
                     async {
-                        provider.fetch(identity)
+                        provider.fetch(identity, verifiedIds)
                     }
                 }.awaitAll().filterNotNull()
             }
@@ -602,11 +604,24 @@ class ResolveCanonicalMetadata private constructor(
         }
     }
 
-    private suspend fun MetadataProvider.fetch(identity: ExternalIdentity): Candidate? {
+    private suspend fun MetadataProvider.fetch(
+        identity: ExternalIdentity,
+        verifiedIds: Map<String, Set<String>>,
+    ): Candidate? {
         val result = getDetails(identity.externalId)
         val error = result.exceptionOrNull()
         if (error is CancellationException) throw error
         val item = result.getOrNull() ?: return null
+        // Never stamp the requested identity onto a detail response for a
+        // different work. Unknown crosswalks are not new canonical identities.
+        if (item.provider != integrationId.value || item.providerId != identity.externalId) return null
+        if (item.externalIds.any { (provider, id) ->
+                provider == integrationId.value && id != identity.externalId ||
+                    verifiedIds[provider]?.let { id !in it } == true
+            }
+        ) {
+            return null
+        }
         return Candidate(
             providerId = integrationId,
             externalId = identity.externalId,
