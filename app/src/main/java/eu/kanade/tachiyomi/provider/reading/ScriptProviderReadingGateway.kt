@@ -144,26 +144,35 @@ class ScriptProviderReadingGateway internal constructor(
     override suspend fun supportsNativeChapterCoverage(
         binding: ProviderBindingRef,
         artifactVersionCode: Long,
+    ): Boolean = MangaAllNativeChapterCoverage.supports(artifactVersionCode, binding) &&
+        supportsNativeMangaDotCoverage(binding.providerId, binding.facetId, artifactVersionCode)
+
+    override suspend fun supportsNativeMangaDotCoverage(
+        providerId: ProviderId,
+        facetId: String?,
+        artifactVersionCode: Long,
     ): Boolean {
-        if (!MangaAllNativeChapterCoverage.supports(artifactVersionCode, binding) ||
+        if (providerId.value != MANGAALL_PROVIDER_ID ||
+            artifactVersionCode != 11L ||
+            facetId !in setOf("en", "pt-br") ||
             packageSource !is StoredProviderScriptPackageSource
         ) {
             return false
         }
         registry.awaitReady()
-        val registration = registry.registration(binding.providerId) ?: return false
+        val registration = registry.registration(providerId) ?: return false
         val capability = tachiyomi.domain.tsuzuki.provider.ProviderCapabilities.ReadingChaptersV1
         if (registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ||
             registration.descriptor.runtime != ProviderRuntimeKind.SCRIPT ||
             registration.descriptor.version.code != artifactVersionCode ||
             capability !in registration.enabledCapabilities ||
             capability !in registration.descriptor.capabilities ||
-            registration.facets.none { it.facetId == binding.facetId }
+            registration.facets.none { it.facetId == facetId }
         ) {
             return false
         }
         return try {
-            val active = packageSource.get(binding.providerId) ?: return false
+            val active = packageSource.get(providerId) ?: return false
             if (!matchesRegistration(registration, active, capability) ||
                 active.repositoryId != MANGAALL_TRUSTED_REPOSITORY ||
                 active.repositoryTrustAnchorSha256 != MANGAALL_TRUST_ANCHOR_SHA256 ||
@@ -176,7 +185,7 @@ class ScriptProviderReadingGateway internal constructor(
                 invocationId = invocationIdFactory(),
             ).forCapability(capability.id)
             ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in policy.allowedHostModules() &&
-                registry.registration(binding.providerId) == registration
+                registry.registration(providerId) == registration
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {

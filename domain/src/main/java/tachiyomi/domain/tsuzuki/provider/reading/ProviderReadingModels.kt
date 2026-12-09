@@ -368,6 +368,13 @@ interface ProviderReadingGateway {
     /** Native source previews require an explicit, revocable installed Host grant. */
     suspend fun supportsNativeChapterCoverage(binding: ProviderBindingRef, artifactVersionCode: Long): Boolean = false
 
+    /** Source/facet grant for deciding whether a supplementary lookup is warranted. */
+    suspend fun supportsNativeMangaDotCoverage(
+        providerId: ProviderId,
+        facetId: String?,
+        artifactVersionCode: Long,
+    ): Boolean = false
+
     suspend fun lookup(
         providerId: ProviderId,
         request: ProviderReadingLookupRequest,
