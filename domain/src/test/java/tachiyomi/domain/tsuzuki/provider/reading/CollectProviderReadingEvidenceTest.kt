@@ -455,6 +455,109 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaAll incomplete lookup can try another title but never auto bind from it`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val alternate = "Another title"
+        val names = object : TitleNameObservationRepository {
+            override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+                listOf(TitleNameObservation(canonicalTitleId, "mal", "english", alternate, 42L))
+
+            override suspend fun upsert(observation: TitleNameObservation) = error("not used")
+        }
+        val integrations = mockk<IntegrationRegistry>(relaxed = true)
+        every {
+            integrations.isGlobalCapabilityActive(IntegrationId("mal"), IntegrationCapability.METADATA_BASIC)
+        } returns true
+        val queries = mutableListOf<String>()
+        val bindings = MemoryBindingRepository()
+        val result = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    val query = request.titles.single()
+                    queries += query
+                    val page = if (query == alternate) {
+                        ProviderPage(listOf(ProviderWorkCandidate("mangadot:317", alternate)), nextCursor = null)
+                    } else {
+                        ProviderPage(
+                            emptyList<ProviderWorkCandidate>(),
+                            nextCursor = ProviderCursor("page-${queries.size}"),
+                        )
+                    }
+                    ProviderCallResult.Success(page)
+                },
+                chaptersHandler = { error("An incomplete edition search cannot publish inventory") },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            titleNameObservationRepository = names,
+            integrationRegistry = integrations,
+        ).execute(canonicalTitle.id)
+
+        queries.last() shouldBe alternate
+        result.complete shouldBe false
+        result.bindingCount shouldBe 0
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        result.snapshots shouldBe emptyList()
+    }
+
+    @Test
+    fun `stored contradictory association blocks collection even for a confirmed binding`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(mangaAll, "en", "mangadot:317")
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CONFLICT,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                42L,
+            ),
+        )
+        val bindings = MemoryBindingRepository()
+        bindings.upsert(
+            ProviderReadingBinding(
+                id = "binding-existing",
+                canonicalTitleId = canonicalTitle.id,
+                ref = ref,
+                verification = ProviderBindingVerification.USER_CONFIRMED,
+                availability = ProviderBindingAvailability.AVAILABLE,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        var calls = 0
+        val result = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll),
+            gateway = gateway(
+                lookupHandler = {
+                    calls++
+                    error("Existing contradictory binding must not trigger discovery")
+                },
+                chaptersHandler = {
+                    calls++
+                    error("Contradictory source must not publish chapter evidence")
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            workSourceAssociationRepository = associations,
+        ).execute(canonicalTitle.id)
+
+        calls shouldBe 0
+        result.complete shouldBe false
+        result.snapshots shouldBe emptyList()
+        bindings.getByTitle(canonicalTitle.id).single().ref shouldBe ref
+    }
+
+    @Test
     fun `existing available binding is reused without lookup`(): Unit = runBlocking {
         val recorder = CapturingProviderDiagnostics(captureActive = true)
         val bindings = MemoryBindingRepository()

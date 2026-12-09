@@ -460,6 +460,10 @@ class CollectProviderReadingEvidence private constructor(
                 facetId = target.facetId,
             )?.takeIf { it.availability == ProviderBindingAvailability.AVAILABLE }
             if (existing != null) {
+                if (blocksCollection(existing)) {
+                    trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
+                    return ProviderReadingEvidenceCollection(complete = false)
+                }
                 trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REUSED, bindings = 1)
                 traceBoundWork(canonicalTitleId, target, existing, DiagnosticOutcome.REUSED)
             }
@@ -594,6 +598,14 @@ class CollectProviderReadingEvidence private constructor(
         }
     }
 
+    private suspend fun blocksCollection(binding: ProviderReadingBinding): Boolean {
+        val association = workSourceAssociationRepository?.get(binding.ref) ?: return false
+        return association.canonicalTitleId != binding.canonicalTitleId ||
+            association.workVerification.blocksReadingSource() ||
+            (binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
+                association.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT)
+    }
+
     private suspend fun discoverBinding(
         canonicalTitleId: String,
         titles: List<String>,
@@ -604,6 +616,7 @@ class CollectProviderReadingEvidence private constructor(
         // earlier matches. They never cross a source, title, edition or facet.
         var ambiguousCandidates: List<ProviderWorkCandidate>? = null
         var unresolved = false
+        var incompleteLookup = false
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         for ((queryIndex, title) in titles.withIndex()) {
@@ -656,6 +669,7 @@ class CollectProviderReadingEvidence private constructor(
             val candidates = lookup.items
             val normalizedTitle = normalize(title)
             val matches = exactFacetMatches(title, target.facetId, candidates)
+            val mangaAll = target.registration.descriptor.id.value == "app.tsuzuki.mangaall"
             // Source association is deliberately a shadow work-level portfolio.
             // Multiple corroborated HIDs never become one preferred edition or
             // Reader authority merely because their authors/title match.
@@ -665,9 +679,11 @@ class CollectProviderReadingEvidence private constructor(
                 target,
                 canonicalCreators,
                 matches,
-                nativePreviews = nativePreviews.takeIf { !lookup.complete },
+                nativePreviews = nativePreviews.takeIf { !lookup.complete || incompleteLookup },
             ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
-            if (!lookup.complete) {
+            if (!lookup.complete || incompleteLookup) {
+                incompleteLookup = true
+                unresolved = true
                 // MangaAll can have more upstream source pages than the Host's
                 // bounded lookup permits. Retain verified work evidence, but
                 // never choose an edition from a non-exhaustive candidate set.
@@ -690,15 +706,19 @@ class CollectProviderReadingEvidence private constructor(
                     exactMatches = matches.size,
                     bindings = 0,
                 )
-                return ProviderCallResult.Success(
-                    BindingDiscovery(
-                        unresolved = true,
-                        workSources = collectedWorkSources.values
-                            .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                            .take(MAX_COVERAGE_CONTENDERS),
-                        nativePreviews = nativePreviews.toMap(),
-                    ),
-                )
+                val confirmed = collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
+                if (confirmed.isNotEmpty()) {
+                    return ProviderCallResult.Success(
+                        BindingDiscovery(
+                            unresolved = true,
+                            workSources = confirmed.take(MAX_COVERAGE_CONTENDERS),
+                            nativePreviews = nativePreviews.toMap(),
+                        ),
+                    )
+                }
+                // A different independently observed title may expose a verified
+                // source. It cannot erase the earlier incomplete edition search.
+                continue
             }
             val sourcePrimaryMatches = matches.filter { normalize(it.title) == normalizedTitle }
             val priorAmbiguous = ambiguousCandidates
@@ -758,7 +778,7 @@ class CollectProviderReadingEvidence private constructor(
                                 rival.coverageHasMore == false
                         }
                 }
-            val candidate = when {
+            val proposedCandidate = when {
                 uniqueReadable != null -> uniqueReadable
                 priorAmbiguous == null && matches.size > 1 && authorCorroborated != null ->
                     authorCorroborated
@@ -822,6 +842,15 @@ class CollectProviderReadingEvidence private constructor(
                     null
                 }
                 else -> null
+            }
+            val candidate = proposedCandidate?.takeUnless { proposed ->
+                mangaAll && ProviderWorkSourcePortfolio.assess(
+                    providerId = target.registration.descriptor.id,
+                    facetId = target.facetId,
+                    queryTitle = title,
+                    independentlyVerifiedAuthors = canonicalCreators,
+                    candidates = listOf(proposed),
+                ).single().workVerification.blocksReadingSource()
             }
             val decision = when {
                 candidate != null && candidate == uniqueReadable ->
@@ -913,6 +942,10 @@ class CollectProviderReadingEvidence private constructor(
                 createdAt = now,
                 updatedAt = now,
             )
+            if (blocksCollection(binding)) {
+                trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
+                return ProviderCallResult.Success(BindingDiscovery(unresolved = true))
+            }
             if (!bindingRepository.insertIfAbsent(binding)) {
                 // A user-confirmed edition or another discovery won the same slot.
                 // Never create a second Provider identity or fetch chapters using this stale result.
