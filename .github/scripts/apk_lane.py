@@ -57,6 +57,7 @@ RULES = (
             "tsuzuki/catalog-rating-diagnostics-20261206",
             "tsuzuki/default-amoled-refinement-20261206",
             "tsuzuki/owned-visual-presets-20261206",
+            "tsuzuki/ui-consolidation-main-20261208",
             "tsuzuki/runtime-v2-integration*",
             "tsuzuki/runtime-v2-torrent*",
             "tsuzuki/provider-platform-*",
