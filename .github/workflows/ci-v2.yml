@@ -516,14 +516,15 @@ jobs:
   default-skin-rendered:
     name: Default Skin rendered validation
     # Explicit owner-authorized smoke substitution is limited to a marked push on the owned presets candidate.
-    # Unmarked pushes and opt-in manual rendered runs retain the normal visual gate.
+    # Unmarked pushes on the listed candidate branches and opt-in manual runs retain the visual gate.
+    # Owner authorized skipping automatic emulator validation for UI consolidation #287;
+    # its visual acceptance uses physical-device smoke instead.
     if: >-
       ${{ inputs.default_skin_rendered ||
       (github.event_name == 'push' &&
       (github.ref == 'refs/heads/tsuzuki/home-collections-ui-refinement-20261204' ||
       github.ref == 'refs/heads/tsuzuki/catalog-rating-diagnostics-20261206' ||
       github.ref == 'refs/heads/tsuzuki/default-amoled-refinement-20261206' ||
-      github.ref == 'refs/heads/tsuzuki/ui-consolidation-main-20261208' ||
       (github.ref == 'refs/heads/tsuzuki/owned-visual-presets-20261206' &&
       !contains(github.event.head_commit.message, '[visual-smoke-only]')))) }}
     runs-on: ubuntu-24.04
@@ -1146,7 +1147,6 @@ jobs:
           NATIVE: ${{ needs.native-package.result }}
           RELEASE: ${{ needs.release.result }}
           DEFAULT_SKIN_RENDERED: ${{ needs.default-skin-rendered.result }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           failed=0
 
@@ -1172,11 +1172,6 @@ jobs:
           check_result "Supabase Backend" "$SUPABASE"
           check_result "Native Package Gate" "$NATIVE"
           check_result "Release Compile" "$RELEASE"
-          if [[ "$REF_NAME" == "tsuzuki/ui-consolidation-main-20261208" && "$DEFAULT_SKIN_RENDERED" != "success" ]]; then
-            echo "Default Skin rendered validation is mandatory for the UI consolidation: $DEFAULT_SKIN_RENDERED"
-            failed=1
-          else
-            check_result "Default Skin rendered validation" "$DEFAULT_SKIN_RENDERED"
-          fi
+          check_result "Default Skin rendered validation" "$DEFAULT_SKIN_RENDERED"
 
           exit "$failed"
