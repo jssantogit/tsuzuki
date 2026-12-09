@@ -1,0 +1,24 @@
+name: MangaALL Worker connectivity (isolated diagnostic)
+on:
+  push:
+    branches: ['research/mangaall-four-language-app-contract-20261204']
+    paths: ['.github/workflows/mangaall-worker-connectivity.yml']
+permissions:
+  contents: read
+jobs:
+  connectivity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check public Worker HTTPS endpoint only
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 20 \
+            --proto '=https' --output /tmp/worker-body --dump-header /tmp/worker-headers \
+            --write-out '%{http_code}' \
+            'https://tsuzuki-source-diagnostics.joaoprs2007.workers.dev/')"
+          printf 'WORKER_CONNECTIVITY|status=%s\n' "$status"
+          test "$status" = 200
+          grep -qi 'hello world' /tmp/worker-body
+          printf 'WORKER_CONNECTIVITY|hello_world=PASS|source_network=NOT_RUN\n'
