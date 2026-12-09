@@ -317,6 +317,7 @@ class CollectProviderReadingEvidence private constructor(
                             )
                             ).copy(
                             snapshots = if (stillEnabled) finished?.snapshots.orEmpty() else emptyList(),
+                            complete = stillEnabled && finished?.complete == true,
                             partialEvidence = when {
                                 !stillEnabled -> emptyList()
                                 finished == null -> partial.toList()
@@ -900,8 +901,14 @@ class CollectProviderReadingEvidence private constructor(
     private suspend fun nativeCoverageStillAuthorized(
         target: ReadingTarget,
         ref: ProviderBindingRef,
-    ): Boolean = providerRegistry.registration(ref.providerId) == target.registration &&
-        gateway.supportsNativeChapterCoverage(ref, target.registration.descriptor.version.code)
+    ): Boolean = try {
+        providerRegistry.registration(ref.providerId) == target.registration &&
+            gateway.supportsNativeChapterCoverage(ref, target.registration.descriptor.version.code)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        false
+    }
 
     private suspend fun observeNativeSourcePreviews(
         canonicalTitleId: String,
@@ -938,71 +945,100 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 val ref = assessment.ref
                 if (!nativeCoverageStillAuthorized(target, ref)) continue
-                val checkpoint = provisionalCursorRepository?.get(
-                    canonicalTitleId,
-                    ref,
-                    descriptor.version.code,
-                    target.registration.configurationFingerprint,
-                )
-                if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) continue
-                val initial = gateway.chapters(
-                    descriptor.id,
-                    ProviderReadingChaptersRequest(ref, checkpoint?.nextCursor),
-                )
-                // A native snapshot may expire between process launches. Only
-                // the unclassified continuation failure can restart the same
-                // authorized HID once; never retry a typed HTTP or policy error.
-                val restart = checkpoint != null &&
-                    initial is ProviderCallResult.Failure &&
-                    initial.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
-                    initial.error.httpStatus == null &&
-                    initial.error.sourceFailureCode == null &&
-                    initial.error.pageFailureStage == null &&
-                    initial.error.malformedStage == null
-                if (!nativeCoverageStillAuthorized(target, ref)) continue
-                val result = if (restart) {
-                    gateway.chapters(descriptor.id, ProviderReadingChaptersRequest(ref))
-                } else {
-                    initial
-                }
-                val page = (result as? ProviderCallResult.Success)?.value ?: continue
-                val projected = MangaAllNativeChapterCoverage.project(
-                    descriptor.version.code,
-                    ref,
-                    candidate,
-                    page,
-                ) ?: continue
-                if (!nativeCoverageStillAuthorized(target, ref)) continue
-                if (restart && checkpoint != null) {
-                    val cursors = provisionalCursorRepository ?: continue
-                    // Clear only this obsolete generation, after the fresh
-                    // page passed identity and grant checks. Replay is safe if
-                    // the process stops here; no evidence has been detached.
-                    if (cursors.get(
-                            canonicalTitleId,
-                            ref,
-                            descriptor.version.code,
-                            target.registration.configurationFingerprint,
-                        ) != checkpoint
-                    ) {
-                        continue
+                try {
+                    val checkpoint = provisionalCursorRepository?.get(
+                        canonicalTitleId,
+                        ref,
+                        descriptor.version.code,
+                        target.registration.configurationFingerprint,
+                    )
+                    if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) continue
+                    val initial = fetchNativePreview(canonicalTitleId, target, ref, checkpoint?.nextCursor)
+                    // A native snapshot may expire between process launches. Only
+                    // the unclassified continuation failure can restart the same
+                    // authorized HID once; never retry a typed HTTP or policy error.
+                    val restart = checkpoint != null &&
+                        initial is ProviderCallResult.Failure &&
+                        initial.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
+                        initial.error.httpStatus == null &&
+                        initial.error.sourceFailureCode == null &&
+                        initial.error.pageFailureStage == null &&
+                        initial.error.malformedStage == null
+                    if (!nativeCoverageStillAuthorized(target, ref)) continue
+                    val result = if (restart) {
+                        fetchNativePreview(canonicalTitleId, target, ref, null)
+                    } else {
+                        initial
                     }
-                    cursors.discard(checkpoint, clock())
-                    if (cursors.get(
-                            canonicalTitleId,
-                            ref,
-                            descriptor.version.code,
-                            target.registration.configurationFingerprint,
-                        ) != null
-                    ) {
-                        continue
+                    val page = (result as? ProviderCallResult.Success)?.value ?: continue
+                    val projected = MangaAllNativeChapterCoverage.project(
+                        descriptor.version.code,
+                        ref,
+                        candidate,
+                        page,
+                    ) ?: continue
+                    if (!nativeCoverageStillAuthorized(target, ref)) continue
+                    if (restart && checkpoint != null) {
+                        val cursors = provisionalCursorRepository ?: continue
+                        // Clear only this obsolete generation, after the fresh
+                        // page passed identity and grant checks. Replay is safe if
+                        // the process stops here; no evidence has been detached.
+                        if (cursors.get(
+                                canonicalTitleId,
+                                ref,
+                                descriptor.version.code,
+                                target.registration.configurationFingerprint,
+                            ) != checkpoint
+                        ) {
+                            continue
+                        }
+                        cursors.discard(checkpoint, clock())
+                        if (cursors.get(
+                                canonicalTitleId,
+                                ref,
+                                descriptor.version.code,
+                                target.registration.configurationFingerprint,
+                            ) != null
+                        ) {
+                            continue
+                        }
                     }
+                    previews[ref] = NativePreview(candidate, page, checkpoint.takeUnless { restart })
+                    observed += projected
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // A local checkpoint or one source adapter failure must not
+                    // discard other verified HIDs in this lookup.
+                    traceChapterRequest(canonicalTitleId, target, ref, 1, DiagnosticOutcome.FAILED)
                 }
-                previews[ref] = NativePreview(candidate, page, checkpoint.takeUnless { restart })
-                observed += projected
             }
         }
         return observed
+    }
+
+    private suspend fun fetchNativePreview(
+        canonicalTitleId: String,
+        target: ReadingTarget,
+        ref: ProviderBindingRef,
+        cursor: ProviderCursor?,
+    ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+        val started = System.nanoTime()
+        traceChapterRequest(canonicalTitleId, target, ref, 1, DiagnosticOutcome.STARTED)
+        val result = gateway.chapters(ref.providerId, ProviderReadingChaptersRequest(ref, cursor))
+        val page = (result as? ProviderCallResult.Success)?.value
+        val error = (result as? ProviderCallResult.Failure)?.error
+        traceChapterRequest(
+            canonicalTitleId,
+            target,
+            ref,
+            1,
+            if (page != null) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
+            itemCount = page?.items?.size,
+            errorCode = error?.code,
+            elapsedMillis = (System.nanoTime() - started) / 1_000_000L,
+        )
+        return result
     }
 
     private suspend fun observeSourcePortfolio(
@@ -1441,19 +1477,23 @@ class CollectProviderReadingEvidence private constructor(
                     },
                     onPageStarted = { index ->
                         activePage = index
-                        traceChapterRequest(canonicalTitleId, target, source.ref, index, DiagnosticOutcome.STARTED)
+                        if (preview == null || index > 1) {
+                            traceChapterRequest(canonicalTitleId, target, source.ref, index, DiagnosticOutcome.STARTED)
+                        }
                     },
                     onPageFinished = { index, count, errorCode, elapsedMillis ->
-                        traceChapterRequest(
-                            canonicalTitleId,
-                            target,
-                            source.ref,
-                            index,
-                            if (errorCode == null) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
-                            itemCount = count,
-                            errorCode = errorCode,
-                            elapsedMillis = elapsedMillis,
-                        )
+                        if (preview == null || index > 1 || errorCode != null) {
+                            traceChapterRequest(
+                                canonicalTitleId,
+                                target,
+                                source.ref,
+                                index,
+                                if (errorCode == null) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
+                                itemCount = count,
+                                errorCode = errorCode,
+                                elapsedMillis = elapsedMillis,
+                            )
+                        }
                     },
                     onPageCollected = { page, pageObservedAt ->
                         trustedPages += page.toList() to pageObservedAt

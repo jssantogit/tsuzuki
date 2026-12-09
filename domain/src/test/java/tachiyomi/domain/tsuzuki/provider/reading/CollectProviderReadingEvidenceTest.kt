@@ -3120,6 +3120,68 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `native preview exception does not erase another corroborated HID`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val reads = mutableListOf<String>()
+        val candidates = listOf("317", "318").map { id ->
+            ProviderWorkCandidate(
+                externalWorkId = "mangadot:$id",
+                title = "Dandadan",
+                url = "https://mangadot.net/manga/$id",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            )
+        }
+        val bindings = MemoryBindingRepository()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(candidates, null)) },
+                chaptersHandler = { request ->
+                    reads += request.binding.externalWorkId
+                    if (request.binding.externalWorkId == "mangadot:317") error("Adapter failure")
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = "en"),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeCoverage = { _, _ -> true },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        reads shouldBe listOf("mangadot:317", "mangadot:318")
+        result.partialEvidence.single().producerId shouldBe
+            ProviderBindingRef(mangaAll, "en", "mangadot:318").evidenceProducerId()
+        result.snapshots shouldBe emptyList()
+        result.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+    }
+
+    @Test
     fun `empty preferred EN inventory survives a stalled supplementary lookup`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
