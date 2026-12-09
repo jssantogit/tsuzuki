@@ -985,7 +985,14 @@ class CollectProviderReadingEvidence private constructor(
             facetId = target.facetId,
             candidates = matches,
         ) + if (nativePreviews != null) {
-            observeNativeSourcePreviews(canonicalTitleId, queryTitle, target, canonicalCreators, matches, nativePreviews)
+            observeNativeSourcePreviews(
+                canonicalTitleId,
+                queryTitle,
+                target,
+                canonicalCreators,
+                matches,
+                nativePreviews,
+            )
         } else {
             emptyList()
         }
@@ -1245,7 +1252,10 @@ class CollectProviderReadingEvidence private constructor(
                         if (!nativeCoverageStillAuthorized(target, source.ref)) {
                             return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
                         }
+                        // An empty terminal continuation is valid; a nonterminal
+                        // empty page must not attest coverage or skip a cursor.
                         if (result is ProviderCallResult.Success &&
+                            (result.value.items.isNotEmpty() || result.value.nextCursor != null) &&
                             MangaAllNativeChapterCoverage.project(
                                 versionCode,
                                 source.ref,

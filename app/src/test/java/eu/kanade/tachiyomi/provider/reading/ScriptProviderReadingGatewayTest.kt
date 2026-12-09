@@ -127,6 +127,14 @@ class ScriptProviderReadingGatewayTest {
             ProviderRuntimeInvocationResponse.success("""{"items":[],"nextCursor":null}""")
         }
 
+        // A manifest permission on a synthetic package is not an installed
+        // repository grant for automatic discovery, even with code11.
+        gateway.supportsNativeChapterCoverage(
+            ProviderBindingRef(mangaAllId, "en", "mangadot:131"),
+            11L,
+        ) shouldBe false
+        captured shouldBe null
+
         val result = gateway.chapters(
             mangaAllId,
             ProviderReadingChaptersRequest(

@@ -2959,7 +2959,7 @@ class CollectProviderReadingEvidenceTest {
             ),
             refreshedAt = 42L,
         )
-        for (authorized in listOf(false, true)) {
+        for (mode in listOf("denied", "revoked", "authorized")) {
             val bindings = MemoryBindingRepository()
             val associations = MemoryWorkSourceAssociationRepository()
             val reads = mutableListOf<ProviderReadingChaptersRequest>()
@@ -3000,6 +3000,7 @@ class CollectProviderReadingEvidenceTest {
                     },
                     expectedProviderId = mangaAll,
                     nativeCoverage = { binding, version ->
+                        val authorized = mode == "authorized" || (mode == "revoked" && reads.isEmpty())
                         authorized && version == 11L && binding.externalWorkId == dot.externalWorkId
                     },
                 ),
@@ -3012,8 +3013,9 @@ class CollectProviderReadingEvidenceTest {
 
             val result = collector.execute(canonicalTitle.id)
 
-            reads.size shouldBe if (authorized) 1 else 0
-            result.partialEvidence.size shouldBe if (authorized) 1 else 0
+            reads.size shouldBe (if (mode == "denied") 0 else 1)
+            result.partialEvidence.size shouldBe (if (mode == "authorized") 1 else 0)
+            associations.getByTitle(canonicalTitle.id).size shouldBe (if (mode == "authorized") 1 else 0)
             result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
             result.snapshots shouldBe emptyList()
             result.bindingCount shouldBe 0

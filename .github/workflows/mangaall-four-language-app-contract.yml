@@ -5,10 +5,12 @@ on:
     branches: ['research/mangaall-four-language-app-contract-20261204']
     paths:
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentity.kt'
+      - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllNativeChapterCoverage.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidence.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolio.kt'
       - 'domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderReadingModels.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllReadingIdentityTest.kt'
+      - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllNativeChapterCoverageTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/ProviderWorkSourcePortfolioTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceTest.kt'
       - 'domain/src/test/java/tachiyomi/domain/tsuzuki/provider/reading/CollectProviderReadingEvidenceEligibilityTest.kt'
@@ -46,6 +48,7 @@ jobs:
           ./gradlew :domain:spotlessKotlinCheck \
             :domain:testDebugUnitTest \
             --tests '*MangaAllReadingIdentityTest' \
+            --tests '*MangaAllNativeChapterCoverageTest' \
             --tests '*ProviderWorkSourcePortfolioTest' \
             --tests '*CollectProviderReadingEvidenceTest' \
             --tests '*CollectProviderReadingEvidenceEligibilityTest' \
