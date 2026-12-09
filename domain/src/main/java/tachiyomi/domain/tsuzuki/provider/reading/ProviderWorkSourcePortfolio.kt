@@ -240,6 +240,10 @@ enum class ProviderWorkVerification {
     TITLE_UNVERIFIED,
 }
 
+/** Negative work evidence shared by source selection and existing Reader bindings. */
+internal fun ProviderWorkVerification.blocksReadingSource(): Boolean =
+    this == ProviderWorkVerification.AUTHOR_CONFLICT || this == ProviderWorkVerification.TITLE_UNVERIFIED
+
 enum class ProviderSourceEditionQualification {
     /** No source-attested variant label; this is NOT confirmation of original edition. */
     UNRESOLVED,

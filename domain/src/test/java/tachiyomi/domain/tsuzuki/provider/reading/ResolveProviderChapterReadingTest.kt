@@ -1284,6 +1284,21 @@ class ResolveProviderChapterReadingTest {
         )
         reader.options(chapter.id) shouldBe emptyList()
         reader.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+
+        val titleConflict = resolver(
+            bindings = listOf(binding),
+            sourceAssociations = listOf(conflict.copy(workVerification = ProviderWorkVerification.TITLE_UNVERIFIED)),
+            evidence = listOf(evidence(binding, "chapter-1", chapter.id)),
+        )
+        titleConflict.options(chapter.id) shouldBe emptyList()
+        titleConflict.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+
+        val unavailableCredits = resolver(
+            bindings = listOf(binding),
+            sourceAssociations = listOf(conflict.copy(workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE)),
+            evidence = listOf(evidence(binding, "chapter-1", chapter.id)),
+        )
+        unavailableCredits.options(chapter.id).size shouldBe 1
     }
 
     @Test

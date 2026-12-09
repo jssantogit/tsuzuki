@@ -162,7 +162,7 @@ class ResolveProviderChapterReading(
         // HID is a colored/omnibus variant. Never silently keep serving it as
         // the base edition. An explicit user-confirmed edition remains intact.
         val conflictingWorkProducers = associations.asSequence()
-            .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT }
+            .filter { it.workVerification.blocksReadingSource() }
             .map { it.ref.evidenceProducerId() }
             .toSet()
         val attestedVariantProducers = associations.asSequence()
@@ -402,7 +402,7 @@ class ResolveProviderChapterReading(
         val associations = workSourceAssociationRepository.getByTitle(chapter.canonicalTitleId)
         val allBindings = bindingRepository.getByTitle(chapter.canonicalTitleId)
         val conflictingWorkProducers = associations.asSequence()
-            .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT }
+            .filter { it.workVerification.blocksReadingSource() }
             .map { it.ref.evidenceProducerId() }
             .toSet()
         val attestedVariantProducers = associations.asSequence()
