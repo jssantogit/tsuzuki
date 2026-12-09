@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import tachiyomi.data.tsuzuki.provider.MangaAllSourceSelectionRepositoryImpl
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ProducerKind
@@ -72,6 +73,41 @@ class MangaAllSqliteReaderPolicyTest {
             selectedChapter.execute(chapter.id, "en") shouldBe options.single()
             selectedChapter.execute(chapter.id, "pt-br") shouldBe null
             selectedChapter.execute("nonexistent", "en") shouldBe null
+        }
+    }
+
+    @Test
+    fun `exact release survives repository reconstruction and stale release requires confirmation`() = runBlocking {
+        MangaAllDisposableSqlite.open().use { sqlite ->
+            sqlite.titleRepository.insert(title())
+            val ref = source()
+            sqlite.workSourceRepository.observe(
+                association(ref, ProviderWorkVerification.AUTHOR_CORROBORATED),
+            ) shouldBe true
+            val reconciler = ReconcileChapterEvidence(
+                ParseCanonicalChapterLabel(),
+                sqlite.chapterRepository,
+                sqlite.evidenceRepository,
+            )
+            val original = evidence(ref)
+            val alternate = original.copy(id = "alternate-release", externalChapterKey = "mangafire:chapter-2")
+            reconciler.execute(TITLE_ID, listOf(original, alternate))
+            val chapter = sqlite.chapterRepository.getChaptersByCanonicalTitleId(TITLE_ID).single()
+            SelectMangaAllSource(sqlite.workSourceRepository, sqlite.sourceSelectionRepository)
+                .select(TITLE_ID, ref, at = 100L) shouldBe MangaAllSourceSelectionResult.SELECTED
+            val reader = resolver(sqlite)
+            val selected = ResolveMangaAllSelectedReadingOption(sqlite.sourceSelectionRepository)
+            val options = reader.options(chapter.id)
+            options.size shouldBe 2
+            val chosen = options.single { it.providerChapterId == alternate.externalChapterKey }
+            selected.remember(TITLE_ID, chosen, options, at = 101L) shouldBe true
+
+            val reopened = MangaAllSourceSelectionRepositoryImpl(sqlite.database)
+            val restored = ResolveMangaAllSelectedReadingOption(reopened)
+            restored.select(TITLE_ID, chapter.id, "en", options) shouldBe chosen
+            restored.select(TITLE_ID, chapter.id, "en", options - chosen) shouldBe null
+            restored.remember(TITLE_ID, chosen.copy(providerChapterId = "mangafire:missing"), options, 102L) shouldBe false
+            reopened.getRelease(TITLE_ID, chapter.id, ref) shouldBe chosen.providerChapterId
         }
     }
 
