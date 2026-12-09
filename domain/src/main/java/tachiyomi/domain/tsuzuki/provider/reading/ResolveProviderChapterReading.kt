@@ -161,6 +161,10 @@ class ResolveProviderChapterReading(
         // A later verified source lookup may reveal that a previously auto-bound
         // HID is a colored/omnibus variant. Never silently keep serving it as
         // the base edition. An explicit user-confirmed edition remains intact.
+        val conflictingWorkProducers = associations.asSequence()
+            .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT }
+            .map { it.ref.evidenceProducerId() }
+            .toSet()
         val attestedVariantProducers = associations.asSequence()
             // Source-attested negative edition evidence does not need author
             // corroboration: it cannot prove an alternate HID, only disqualify
@@ -171,6 +175,7 @@ class ResolveProviderChapterReading(
         val bindings = bindingRepository.getByTitle(chapter.canonicalTitleId)
             .asSequence()
             .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
+            .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
             .filter { binding ->
                 binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                     binding.ref.evidenceProducerId() !in attestedVariantProducers
@@ -396,6 +401,10 @@ class ResolveProviderChapterReading(
         val registrations = providerRegistry.providers().associateBy { it.descriptor.id }
         val associations = workSourceAssociationRepository.getByTitle(chapter.canonicalTitleId)
         val allBindings = bindingRepository.getByTitle(chapter.canonicalTitleId)
+        val conflictingWorkProducers = associations.asSequence()
+            .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT }
+            .map { it.ref.evidenceProducerId() }
+            .toSet()
         val attestedVariantProducers = associations.asSequence()
             // Source-attested negative edition evidence does not need author
             // corroboration: it cannot prove an alternate HID, only disqualify
@@ -406,6 +415,7 @@ class ResolveProviderChapterReading(
         val eligibleProducers = buildSet {
             allBindings
                 .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
+                .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
                 .filter { binding ->
                     binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                         binding.ref.evidenceProducerId() !in attestedVariantProducers

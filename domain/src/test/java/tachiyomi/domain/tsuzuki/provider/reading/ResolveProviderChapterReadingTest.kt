@@ -1268,6 +1268,25 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `Reader revokes an existing binding when independent author evidence conflicts`(): Unit = runBlocking {
+        val conflict = ProviderWorkSourceAssociation(
+            canonicalTitleId = chapter.canonicalTitleId,
+            ref = binding.ref,
+            workVerification = ProviderWorkVerification.AUTHOR_CONFLICT,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+            observedAt = 100L,
+        )
+        val reader = resolver(
+            bindings = listOf(binding),
+            sourceAssociations = listOf(conflict),
+            evidence = listOf(evidence(binding, "chapter-1", chapter.id)),
+            gateway = gateway { error("Conflicting work cannot be delivered") },
+        )
+        reader.options(chapter.id) shouldBe emptyList()
+        reader.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+    }
+
+    @Test
     fun `MangaAll keeps source identities separate and hides unreadable metadata-only chapters`(): Unit = runBlocking {
         val mangaAllId = ProviderId("app.tsuzuki.mangaall")
         val fire = binding.copy(
