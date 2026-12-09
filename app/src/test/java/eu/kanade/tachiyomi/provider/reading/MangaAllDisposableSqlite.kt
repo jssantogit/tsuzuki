@@ -41,6 +41,15 @@ internal class MangaAllDisposableSqlite private constructor(
     val chapterRepository = CanonicalChapterRepositoryImpl(database)
     val evidenceRepository = ChapterEvidenceRepositoryImpl(database)
 
+    /** Simulate an old research row without adding a production write path. */
+    suspend fun markWorkSourceAsHistoricalResearch() {
+        driver.execute(
+            null,
+            "UPDATE tsuzuki_provider_work_sources SET catalog_identity_fingerprint = 'contract-research'",
+            0,
+        ).await()
+    }
+
     override fun close() {
         driver.close()
         if (previousNativePath == null) {

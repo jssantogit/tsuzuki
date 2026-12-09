@@ -133,6 +133,34 @@ class MangaAllSqliteReaderPolicyTest {
     }
 
     @Test
+    fun `historical research corroboration is quarantined until fresh production evidence`() = runBlocking {
+        MangaAllDisposableSqlite.open().use { sqlite ->
+            sqlite.titleRepository.insert(title())
+            val ref = source()
+            val observation = association(ref, ProviderWorkVerification.AUTHOR_CORROBORATED)
+            sqlite.workSourceRepository.observe(observation) shouldBe true
+            sqlite.markWorkSourceAsHistoricalResearch()
+            ReconcileChapterEvidence(
+                ParseCanonicalChapterLabel(),
+                sqlite.chapterRepository,
+                sqlite.evidenceRepository,
+            ).execute(TITLE_ID, listOf(evidence(ref)))
+            val chapter = sqlite.chapterRepository.getChaptersByCanonicalTitleId(TITLE_ID).single()
+
+            sqlite.workSourceRepository.get(ref)?.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
+            sqlite.workSourceRepository.getByTitle(TITLE_ID).single().workVerification shouldBe
+                ProviderWorkVerification.TITLE_UNVERIFIED
+            resolver(sqlite).options(chapter.id) shouldBe emptyList()
+            SelectMangaAllSource(sqlite.workSourceRepository, sqlite.sourceSelectionRepository)
+                .select(TITLE_ID, ref, at = 100L) shouldBe MangaAllSourceSelectionResult.BLOCKED
+
+            sqlite.workSourceRepository.observe(observation.copy(observedAt = 11L)) shouldBe true
+            sqlite.workSourceRepository.get(ref)?.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+            resolver(sqlite).options(chapter.id).single().bindingRef() shouldBe ref
+        }
+    }
+
+    @Test
     fun `author conflict never becomes Reader authority despite SQL chapter mapping`() = runBlocking {
         MangaAllDisposableSqlite.open().use { sqlite ->
             sqlite.titleRepository.insert(title())

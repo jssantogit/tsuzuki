@@ -187,6 +187,7 @@ class CollectProviderReadingEvidence private constructor(
         // Test fixtures without that resolver use the isolated snapshot store.
         var canonicalAuthorState = DiagnosticProviderCanonicalAuthorState.METADATA_MISSING
         var canonicalCreditBasis = DiagnosticProviderCanonicalCreditBasis.NONE
+        var mangaAllCreatorAliases = emptySet<String>()
         val canonicalCreators = try {
             val cached = if (canonicalMetadataResolver != null) {
                 canonicalMetadataResolver.cached(canonicalTitleId)
@@ -234,14 +235,14 @@ class CollectProviderReadingEvidence private constructor(
                     else -> DiagnosticProviderCanonicalCreditBasis.NONE
                 }
                 val original = verifiedAuthors + verifiedArtists
-                val aliases = if (original.isNotEmpty() &&
+                mangaAllCreatorAliases = if (original.isNotEmpty() &&
                     targets.any { it.registration.descriptor.id.value == "app.tsuzuki.mangaall" }
                 ) {
                     resolvePublishedCreatorAliases(canonicalTitleId, resolved)
                 } else {
                     emptySet()
                 }
-                (original + aliases).takeIf { it.isNotEmpty() }
+                original.takeIf { it.isNotEmpty() }
             }?.also {
                 canonicalAuthorState = if (useCached) {
                     DiagnosticProviderCanonicalAuthorState.VERIFIED_CACHED
@@ -286,6 +287,11 @@ class CollectProviderReadingEvidence private constructor(
                         } else {
                             queryTitles.take(DEFAULT_PROVIDER_QUERY_VARIANTS)
                         }
+                        val targetCreators = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
+                            canonicalCreators?.plus(mangaAllCreatorAliases)
+                        } else {
+                            canonicalCreators
+                        }
                         // Keep accepted pages across the bounded coroutine cancellation. They
                         // remain additive evidence only, not an authoritative full inventory.
                         val partial = mutableListOf<ChapterEvidence>()
@@ -300,7 +306,7 @@ class CollectProviderReadingEvidence private constructor(
                                 canonicalTitleId = canonicalTitleId,
                                 titles = targetTitles,
                                 target = target,
-                                canonicalCreators = canonicalCreators,
+                                canonicalCreators = targetCreators,
                                 onStageChanged = { activeStage = it },
                                 onPreferredBindingSelected = { preferredBinding = it },
                                 onPreferredInventoryComplete = { preferredInventoryEmpty = it },
@@ -352,12 +358,12 @@ class CollectProviderReadingEvidence private constructor(
                         // internal source being available. Give supplementation its
                         // own bounded lane after the primary deadline has finished.
                         val selected = preferredBinding
-                        if (stillEnabled && canonicalCreators != null && selected != null) {
+                        if (stillEnabled && targetCreators != null && selected != null) {
                             collectSupplementarySources(
                                 canonicalTitleId,
                                 targetTitles,
                                 target,
-                                canonicalCreators,
+                                targetCreators,
                                 primary,
                                 selected,
                                 preferredInventoryEmpty,
@@ -706,7 +712,8 @@ class CollectProviderReadingEvidence private constructor(
                     exactMatches = matches.size,
                     bindings = 0,
                 )
-                val confirmed = collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
+                val confirmed = collectedWorkSources.values
+                    .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
                 if (confirmed.isNotEmpty()) {
                     return ProviderCallResult.Success(
                         BindingDiscovery(
