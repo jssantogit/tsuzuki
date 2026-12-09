@@ -3025,7 +3025,7 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
-    fun `supplementary native source preserves populated and empty preferred bindings across facets`() = runBlocking<Unit> {
+    fun `supplementary native source preserves preferred bindings across facets`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
@@ -3112,7 +3112,9 @@ class CollectProviderReadingEvidenceTest {
             result.partialEvidence.size shouldBe (if (grant) 1 else 0)
             result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
             lookups shouldBe (if (grant) 1 else 0)
-            reads shouldBe (listOf(preferred.ref.externalWorkId) + if (grant) listOf(dot.externalWorkId) else emptyList())
+            val expectedReads = listOf(preferred.ref.externalWorkId) +
+                if (grant) listOf(dot.externalWorkId) else emptyList()
+            reads shouldBe expectedReads
             bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
         }
     }
@@ -3143,6 +3145,7 @@ class CollectProviderReadingEvidenceTest {
         for (mode in listOf("expired", "forbidden", "race")) {
             val bindings = MemoryBindingRepository()
             val registry = registry(provider = mangaAll, versionCode = 11L)
+            registry.awaitReady()
             val checkpoint = ProviderProvisionalCursorCheckpoint(
                 canonicalTitleId = canonicalTitle.id,
                 ref = dotRef,
@@ -3200,7 +3203,11 @@ class CollectProviderReadingEvidenceTest {
                             }
                             ProviderCallResult.Success(
                                 ProviderPage(
-                                    listOf(ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = "en")),
+                                    listOf(
+                                        ProviderChapterObservation(
+                                            "mangadot:uploads:7", "Chapter 1", 1.0, language = "en",
+                                        ),
+                                    ),
                                     nextCursor = null,
                                 ),
                             )
