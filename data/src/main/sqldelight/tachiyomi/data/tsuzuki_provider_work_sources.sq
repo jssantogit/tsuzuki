@@ -17,10 +17,8 @@ CREATE INDEX tsuzuki_provider_work_sources_title_index
 ON tsuzuki_provider_work_sources(canonical_title_id);
 
 getTsuzukiProviderWorkSource:
-SELECT canonical_title_id, provider_id, facet_id, external_work_id,
-    CASE WHEN catalog_identity_fingerprint IS NOT NULL THEN 'TITLE_UNVERIFIED'
-         ELSE work_verification END AS work_verification,
-    edition_qualification, observed_at
+SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification,
+    observed_at, catalog_identity_fingerprint
 FROM tsuzuki_provider_work_sources
 WHERE provider_id = :providerId
 AND facet_id = :facetId
@@ -28,10 +26,8 @@ AND external_work_id = :externalWorkId
 LIMIT 1;
 
 getTsuzukiProviderWorkSourcesByTitle:
-SELECT canonical_title_id, provider_id, facet_id, external_work_id,
-    CASE WHEN catalog_identity_fingerprint IS NOT NULL THEN 'TITLE_UNVERIFIED'
-         ELSE work_verification END AS work_verification,
-    edition_qualification, observed_at
+SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification,
+    observed_at, catalog_identity_fingerprint
 FROM tsuzuki_provider_work_sources
 WHERE canonical_title_id = :canonicalTitleId
 ORDER BY provider_id, facet_id, external_work_id;

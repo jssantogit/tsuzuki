@@ -1431,6 +1431,16 @@ class CollectProviderReadingEvidence private constructor(
      * canonical, overriding a preferred binding or publishing an authoritative
      * snapshot. Source chapter IDs remain scoped to their own HID.
      */
+    private suspend fun provisionalAssociationAuthorized(
+        canonicalTitleId: String,
+        ref: ProviderBindingRef,
+    ): Boolean {
+        val association = workSourceAssociationRepository?.get(ref) ?: return false
+        return association.canonicalTitleId == canonicalTitleId &&
+            association.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&
+            association.editionQualification == ProviderSourceEditionQualification.UNRESOLVED
+    }
+
     private suspend fun collectUnresolvedWorkSources(
         canonicalTitleId: String,
         target: ReadingTarget,
@@ -1442,7 +1452,9 @@ class CollectProviderReadingEvidence private constructor(
         val evidence = mutableListOf<ChapterEvidence>()
         val progress = mutableListOf<ProviderProvisionalCursorProgress>()
         for (source in sources.take(MAX_COVERAGE_CONTENDERS)) {
-            if (!source.canCollectProvisionalChapters) continue
+            if (!source.canCollectProvisionalChapters || !provisionalAssociationAuthorized(canonicalTitleId, source.ref)) {
+                continue
+            }
             val versionCode = target.registration.descriptor.version.code
             val fingerprint = target.registration.configurationFingerprint
             val saved = provisionalCursorRepository?.get(
@@ -1636,6 +1648,9 @@ class CollectProviderReadingEvidence private constructor(
                 )
             }
             if (preview != null && !nativeCoverageStillAuthorized(target, source.ref)) continue
+            // A concurrent negative observation supersedes the earlier lookup
+            // assessment. Do not publish provisional pages or advance its cursor.
+            if (!provisionalAssociationAuthorized(canonicalTitleId, source.ref)) continue
             trustedPages.forEach { (page, pageObservedAt) ->
                 // Reuse the provisional evidence already built for timeout salvage.
                 // Rehashing the same chapter IDs would allocate a second copy.
