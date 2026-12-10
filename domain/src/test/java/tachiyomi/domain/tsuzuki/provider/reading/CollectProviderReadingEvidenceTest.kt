@@ -4415,6 +4415,20 @@ class CollectProviderReadingEvidenceTest {
         collector.commitProvisionalCursors(resumed.cursorProgress)
         cursors shouldBe emptyMap()
         cursorsRequested shouldBe listOf(null, "page-two", "page-two")
+        val cursorWrites = recorder.events.filter {
+            it.name == DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE
+        }
+        cursorWrites.count { it.outcome == DiagnosticOutcome.STARTED } shouldBe 2
+        cursorWrites.count { it.outcome == DiagnosticOutcome.SUCCEEDED } shouldBe 2
+
+        // A stale expected cursor must not be mistaken for a successful write.
+        collector.commitProvisionalCursors(
+            listOf(result.cursorProgress.single().copy(expectedCursor = ProviderCursor("stale"))),
+        )
+        cursors shouldBe emptyMap()
+        recorder.events.last {
+            it.name == DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE
+        }.outcome shouldBe DiagnosticOutcome.PARTIAL
         recorder.events.any {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.PERSIST &&
