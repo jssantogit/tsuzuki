@@ -7,6 +7,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 
 class MangaAllRouterDiagnosticTest {
@@ -44,5 +45,18 @@ class MangaAllRouterDiagnosticTest {
         sanitized.attributes[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe
             DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS)
         sanitized.attributes[DiagnosticAttribute.ROUTER_PUBLISHED_COUNT] shouldBe DiagnosticAttributeValue.Number(12)
+    }
+
+    @Test
+    fun `typed page failure is retained only for MangaDex reader failures`() {
+        val event = checkNotNull(
+            decode("""{"stage":"pages","source":"mangadex","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}"""),
+        )
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+        sanitized.attributes[DiagnosticAttribute.PROVIDER_PAGE_FAILURE_STAGE] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticProviderPageFailureStage.AT_HOME_REQUEST_FAILED)
+        decode("""{"stage":"pages","source":"webcomics","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""") shouldBe null
+        decode("""{"stage":"lookup","source":"mangadex","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""") shouldBe null
+        decode("""{"stage":"pages","source":"mangadex","outcome":"failed","pageFailureStage":"unknown"}""") shouldBe null
     }
 }
