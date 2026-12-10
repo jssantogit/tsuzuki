@@ -338,7 +338,8 @@ class CollectProviderReadingEvidence private constructor(
                             // Preserve valid pages only for a genuine timeout. A malformed result,
                             // identity error or resource violation must not salvage untrusted pages.
                             val stillEnabled = providerRegistry.registration(target.registration.descriptor.id) ==
-                                target.registration
+                                target.registration &&
+                                (preferredBinding?.let { !blocksCollection(it) } ?: true)
                             val primary = (
                                 finished ?: ProviderReadingEvidenceCollection(
                                     // READ is entered only after a verified binding was selected
@@ -473,7 +474,7 @@ class CollectProviderReadingEvidence private constructor(
                 facetId = target.facetId,
             )?.takeIf { it.availability == ProviderBindingAvailability.AVAILABLE }
             if (existing != null) {
-                if (blocksCollection(existing)) {
+                if (blocksCollection(existing) && !revalidateBlockedBinding(existing, titles, target, canonicalCreators)) {
                     trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
                     return ProviderReadingEvidenceCollection(complete = false)
                 }
@@ -692,6 +693,53 @@ class CollectProviderReadingEvidence private constructor(
                 binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
                     association.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT
                 )
+    }
+
+    // A historical negative observation must not permanently poison the exact
+    // binding after independently verified metadata is corrected. Never switch HIDs.
+    private suspend fun revalidateBlockedBinding(
+        binding: ProviderReadingBinding,
+        titles: List<String>,
+        target: ReadingTarget,
+        canonicalCreators: Set<String>?,
+    ): Boolean {
+        if (binding.ref.providerId.value != "app.tsuzuki.mangaall" || canonicalCreators.isNullOrEmpty()) return false
+        val repository = workSourceAssociationRepository ?: return false
+        val previous = repository.get(binding.ref) ?: return false
+        if (previous.canonicalTitleId != binding.canonicalTitleId || !previous.workVerification.blocksReadingSource()) {
+            return false
+        }
+        for (title in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES)) {
+            val result = collectLookup(binding.ref.providerId, title, target.facetId)
+            val lookup = (result as? ProviderCallResult.Success)?.value ?: continue
+            val exact = exactFacetMatches(title, target.facetId, lookup.items)
+                .filter { it.externalWorkId == binding.ref.externalWorkId }
+            val assessment = ProviderWorkSourcePortfolio.assess(
+                binding.ref.providerId, target.facetId, title, canonicalCreators, exact,
+            ).singleOrNull() ?: continue
+            if (assessment.ref != binding.ref ||
+                assessment.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
+                assessment.editionQualification != ProviderSourceEditionQualification.UNRESOLVED
+            ) {
+                continue
+            }
+            if (providerRegistry.registration(binding.ref.providerId) != target.registration ||
+                bindingRepository.get(binding.canonicalTitleId, binding.ref.providerId, binding.ref.facetId) != binding
+            ) {
+                return false
+            }
+            if (repository.observe(
+                    ProviderWorkSourceAssociation(
+                        binding.canonicalTitleId, binding.ref, assessment.workVerification,
+                        assessment.editionQualification, clock(),
+                    ),
+                )
+            ) {
+                traceWorkSourceAssociation(binding.canonicalTitleId, target, assessment, DiagnosticOutcome.ACCEPTED)
+                return !blocksCollection(binding)
+            }
+        }
+        return false
     }
 
     private suspend fun discoverBinding(
