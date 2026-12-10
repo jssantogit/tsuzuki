@@ -54,6 +54,8 @@ data class ProviderReadingEvidenceSnapshot(
     val producerId: String,
     val observedAt: Long,
     val evidence: List<ChapterEvidence>,
+    /** Prior durable native pages, rechecked inside reconciliation before detaching anything. */
+    val resumedFrom: ProviderProvisionalCursorCheckpoint? = null,
 ) {
     init {
         require(producerId.isNotBlank()) { "Provider evidence producer ID must not be blank" }
@@ -67,6 +69,14 @@ data class ProviderReadingEvidenceSnapshot(
             },
         ) {
             "Provider evidence snapshot must contain one exact Provider binding and timestamp"
+        }
+        resumedFrom?.let { checkpoint ->
+            val prefix = requireNotNull(checkpoint.nativePrefix)
+            require(checkpoint.ref.evidenceProducerId() == producerId)
+            require(prefix.observedAt == observedAt && prefix.matches(checkpoint.ref, checkpoint.nextCursor))
+            require(MangaAllNativeChapterCoverage.supports(checkpoint.providerVersionCode, checkpoint.ref))
+            require(evidence.isNotEmpty() && evidence.all { it.canonicalTitleId == checkpoint.canonicalTitleId })
+            require(evidence.none { it.externalChapterKey in prefix.chapterKeys })
         }
     }
 }
@@ -458,6 +468,41 @@ class CollectProviderReadingEvidence private constructor(
         }
     }
 
+    /** Recheck the exact persisted generation and current authorization before terminal promotion. */
+    suspend fun canPublishResumedSnapshot(checkpoint: ProviderProvisionalCursorCheckpoint): Boolean {
+        val prefix = checkpoint.nativePrefix ?: return false
+        if (!prefix.matches(checkpoint.ref, checkpoint.nextCursor) ||
+            !MangaAllNativeChapterCoverage.supports(checkpoint.providerVersionCode, checkpoint.ref)
+        ) {
+            return false
+        }
+        val registration = providerRegistry.registration(checkpoint.ref.providerId) ?: return false
+        if (registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ||
+            registration.descriptor.version.code != checkpoint.providerVersionCode ||
+            registration.configurationFingerprint != checkpoint.configurationFingerprint ||
+            !provisionalAssociationAuthorized(checkpoint.canonicalTitleId, checkpoint.ref) ||
+            !gateway.supportsNativeChapterCoverage(checkpoint.ref, checkpoint.providerVersionCode)
+        ) {
+            return false
+        }
+        val binding = bindingRepository.get(
+            checkpoint.canonicalTitleId,
+            checkpoint.ref.providerId,
+            checkpoint.ref.facetId,
+        ) ?: return false
+        if (binding.ref != checkpoint.ref || binding.availability != ProviderBindingAvailability.AVAILABLE ||
+            blocksCollection(binding)
+        ) {
+            return false
+        }
+        return provisionalCursorRepository?.get(
+            checkpoint.canonicalTitleId,
+            checkpoint.ref,
+            checkpoint.providerVersionCode,
+            checkpoint.configurationFingerprint,
+        ) == checkpoint
+    }
+
     private suspend fun collectTarget(
         canonicalTitleId: String,
         titles: List<String>,
@@ -534,6 +579,17 @@ class CollectProviderReadingEvidence private constructor(
                 cursorStore?.discard(saved, clock())
                 return ProviderReadingEvidenceCollection(bindingCount = 1, complete = false)
             }
+            val nativeCheckpoint = checkpointAuthorized &&
+                MangaAllNativeChapterCoverage.supports(descriptor.version.code, binding.ref)
+            val initialPrefix = saved?.nativePrefix?.takeIf {
+                nativeCheckpoint && it.matches(binding.ref, saved.nextCursor)
+            }
+            var proofCursor = saved?.nextCursor
+            var nativePrefix = initialPrefix
+            var proofActive = nativeCheckpoint && (saved == null || initialPrefix != null)
+            var terminalProof: NativeMangaDotInventoryPrefix? = null
+            var pageKeys: List<String>? = null
+            var pageObservedAt = 0L
             var progress: ProviderProvisionalCursorProgress? = null
             var acceptedPages = 0
             var published: ProviderReadingEvidenceSnapshot? = null
@@ -542,8 +598,8 @@ class CollectProviderReadingEvidence private constructor(
             val refresher = RefreshProviderReadingChapters(
                 gateway = gateway,
                 evidenceAdapter = evidenceAdapter,
-                // Resuming a cursor cannot reconstruct preceding pages in RAM.
-                // Keep the resumed generation additive rather than detach old releases.
+                // A resumed native generation is promoted only after its durable
+                // prefix is reconstructed inside the canonical reconciliation transaction.
                 publishSnapshot = if (saved != null) {
                     null
                 } else {
@@ -558,7 +614,7 @@ class CollectProviderReadingEvidence private constructor(
                         )
                     }
                 },
-                clock = clock,
+                clock = { initialPrefix?.observedAt ?: clock() },
                 onPageStarted = { pageIndex ->
                     traceChapterRequest(canonicalTitleId, target, binding.ref, pageIndex, DiagnosticOutcome.STARTED)
                 },
@@ -579,9 +635,29 @@ class CollectProviderReadingEvidence private constructor(
                         traceReadingPageDetail(canonicalTitleId, target, binding.ref, lastPageNumber, page)
                     }
                     validatedEvidence += onPageCollected(binding.ref, page, observedAt)
+                    pageObservedAt = observedAt
+                    pageKeys = page.takeIf { rows ->
+                        rows.all { MangaAllReadingIdentity.accepts(binding.ref, it.providerChapterId, it.language) }
+                    }?.map(ProviderChapterObservation::providerChapterId)
                 },
                 onPageAccepted = { next ->
                     acceptedPages++
+                    if (proofActive) {
+                        val extended = pageKeys?.let { keys ->
+                            NativeMangaDotInventoryPrefix.extend(
+                                binding.ref,
+                                proofCursor,
+                                nativePrefix,
+                                next,
+                                keys,
+                                pageObservedAt,
+                            )
+                        }
+                        if (next == null) terminalProof = extended
+                        nativePrefix = extended
+                        proofActive = next != null && extended != null
+                        proofCursor = next
+                    }
                     if (checkpointAuthorized &&
                         provisionalAssociationAuthorized(canonicalTitleId, binding.ref) &&
                         (saved?.completedPages ?: 0) + acceptedPages <= MAX_PROVISIONAL_CURSOR_PAGES
@@ -595,6 +671,7 @@ class CollectProviderReadingEvidence private constructor(
                             nextCursor = next,
                             completedPages = (saved?.completedPages ?: 0) + acceptedPages,
                             recordedAt = clock(),
+                            nativePrefix = nativePrefix.takeIf { proofActive },
                         )
                         progress = advance
                         onProvisionalCursorReady(advance)
@@ -620,6 +697,7 @@ class CollectProviderReadingEvidence private constructor(
                     allowPartialPageLimit = checkpointAuthorized,
                     nativeSnapshotVersionCode = descriptor.version.code.takeIf { checkpointAuthorized },
                     completedPagesBeforeResume = saved?.completedPages ?: 0,
+                    priorNativeChapterKeys = initialPrefix?.chapterKeys.orEmpty().toSet(),
                 )
             ) {
                 is ProviderCallResult.Failure -> {
@@ -656,7 +734,20 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 is ProviderCallResult.Success -> {
                     if (blocksCollection(binding)) return ProviderReadingEvidenceCollection(complete = false)
-                    val snapshot = published ?: return ProviderReadingEvidenceCollection(
+                    val resumed = if (saved != null && initialPrefix != null &&
+                        terminalProof != null && progress?.nextCursor == null &&
+                        canPublishResumedSnapshot(saved)
+                    ) {
+                        ProviderReadingEvidenceSnapshot(
+                            producerId = binding.ref.evidenceProducerId(),
+                            observedAt = initialPrefix.observedAt,
+                            evidence = validatedEvidence,
+                            resumedFrom = saved,
+                        )
+                    } else {
+                        null
+                    }
+                    val snapshot = published ?: resumed ?: return ProviderReadingEvidenceCollection(
                         bindingCount = 1,
                         complete = false,
                         partialEvidence = validatedEvidence,
@@ -1798,6 +1889,8 @@ class CollectProviderReadingEvidence private constructor(
                     sourceBinding,
                     startingCursor = saved?.nextCursor,
                     allowPartialPageLimit = true,
+                    nativeSnapshotVersionCode = versionCode,
+                    completedPagesBeforeResume = saved?.completedPages ?: 0,
                 )
             }
             if (result is ProviderCallResult.Failure &&

@@ -39,6 +39,7 @@ class RefreshProviderReadingChapters internal constructor(
         allowPartialPageLimit: Boolean = false,
         nativeSnapshotVersionCode: Long? = null,
         completedPagesBeforeResume: Int = 0,
+        priorNativeChapterKeys: Set<String> = emptySet(),
     ): ProviderCallResult<Int> {
         require(startingCursor == null || publishSnapshot == null) {
             "An authoritative snapshot cannot resume without its preceding pages"
@@ -70,6 +71,10 @@ class RefreshProviderReadingChapters internal constructor(
         val nativeScan = nativeSnapshotVersionCode != null &&
             MangaAllNativeChapterCoverage.supports(nativeSnapshotVersionCode, binding.ref) &&
             gateway.supportsNativeChapterCoverage(binding.ref, nativeSnapshotVersionCode)
+        if (priorNativeChapterKeys.isNotEmpty() && !nativeScan) return failure(ProviderErrorCode.UNAVAILABLE)
+        require(priorNativeChapterKeys.isEmpty() || startingCursor != null)
+        require(priorNativeChapterKeys.size <= MAX_OBSERVATIONS)
+        seenChapterIds.addAll(priorNativeChapterKeys)
         val maxPages = if (nativeScan) MAX_PROVISIONAL_CURSOR_PAGES else MAX_PAGES
         val remainingPages = (MAX_PROVISIONAL_CURSOR_PAGES - completedPagesBeforeResume).coerceAtMost(maxPages)
 
@@ -105,7 +110,8 @@ class RefreshProviderReadingChapters internal constructor(
                 pageIds.toSet().size != pageIds.size || pageIds.any(seenChapterIds::contains) ->
                     ProviderErrorCode.MALFORMED_RESULT
                 next != null && next.value in seenCursors -> ProviderErrorCode.MALFORMED_RESULT
-                page.items.size > MAX_OBSERVATIONS - observationCount -> ProviderErrorCode.RESOURCE_LIMIT
+                page.items.size > MAX_OBSERVATIONS - priorNativeChapterKeys.size - observationCount ->
+                    ProviderErrorCode.RESOURCE_LIMIT
                 else -> null
             }
             if (pageError != null) {
