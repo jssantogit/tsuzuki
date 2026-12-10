@@ -7,10 +7,10 @@ import tachiyomi.domain.tsuzuki.provider.ProviderId
 
 class ReaderCandidateFunnelTest {
     @Test
-    fun `reports eight by four scope without inventing observed works`() {
+    fun `reports nine by four scope without inventing observed works`() {
         val funnel = ReaderCandidateFunnel()
         val empty = funnel.reportingFacets()
-        empty.size shouldBe 32
+        empty.size shouldBe 36
         funnel.facets.size shouldBe 0
         empty.values.sumOf { it.finalOptions } shouldBe 0
         val ball = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "pt-br", "mangaball:work")
@@ -18,7 +18,7 @@ class ReaderCandidateFunnelTest {
         funnel.accepted(ball)
         funnel.final(ball)
         val rows = funnel.reportingFacets()
-        rows.size shouldBe 32
+        rows.size shouldBe 36
         rows.getValue(ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGABALL, "pt-br")).finalOptions shouldBe 1
         rows.getValue(ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGABALL, "pt")).finalOptions shouldBe 0
         funnel.facets.size shouldBe 1
