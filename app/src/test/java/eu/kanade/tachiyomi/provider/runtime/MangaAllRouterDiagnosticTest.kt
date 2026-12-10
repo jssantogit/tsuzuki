@@ -1,0 +1,34 @@
+package eu.kanade.tachiyomi.provider.runtime
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
+
+class MangaAllRouterDiagnosticTest {
+    private fun decode(body: String, provider: String = "app.tsuzuki.mangaall") =
+        decodeMangaAllRouterDiagnostic(provider, "invocation-1", "mangaall_router_v1:" + body,
+            "35d4ea34-f729-4336-b6ce-d6277ec3ac7c", 1L)
+
+    @Test
+    fun `counts survive sanitizer and are correlated by invocation`() {
+        val event = checkNotNull(decode("""{"stage":"lookup","source":"kagane","language":"pt-br","outcome":"published","published":4,"duplicates":2,"deferred":1,"terminal":false}"""))
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+        sanitized.outcome shouldBe DiagnosticOutcome.ACCEPTED
+        sanitized.attributes[DiagnosticAttribute.ROUTER_PUBLISHED_COUNT] shouldBe DiagnosticAttributeValue.Number(4)
+        sanitized.attributes[DiagnosticAttribute.ROUTER_DUPLICATE_COUNT] shouldBe DiagnosticAttributeValue.Number(2)
+        sanitized.attributes[DiagnosticAttribute.ROUTER_DEFERRED_COUNT] shouldBe DiagnosticAttributeValue.Number(1)
+        val failure = checkNotNull(decode("""{"stage":"lookup","source":"onisaga","language":"en","outcome":"failed","code":"CHALLENGE_BLOCKED","httpStatus":403}"""))
+        failure.operationId shouldBe event.operationId
+    }
+
+    @Test
+    fun `rejects untrusted fields and non MangaAll emitters`() {
+        decode("""{"stage":"lookup","source":"kagane","outcome":"started","url":"https://secret.test"}""") shouldBe null
+        decode("""{"stage":"lookup","source":"kagane","outcome":"received","received":-1}""") shouldBe null
+        decode("""{"stage":"lookup","source":"kagane","outcome":"started","language":"secret"}""") shouldBe null
+        decode("""{"stage":"lookup","source":"kagane","outcome":"started"}""", "app.tsuzuki.other") shouldBe null
+    }
+}

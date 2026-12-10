@@ -150,6 +150,7 @@ class ProviderHostInvocationFactory(
     private val p2pServiceFactory: (String) -> ProviderP2pHostService? = { null },
     private val approvedP2pServiceFactory: ((String, ProviderP2pAcquireRequest?) -> ProviderP2pHostService?)? = null,
     val managedFiles: ProviderManagedFileStore = ProviderManagedFileStore(context.applicationContext),
+    private val routerDiagnosticSink: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
 
     private val context = context.applicationContext
@@ -296,7 +297,11 @@ class ProviderHostInvocationFactory(
             crypto = DefaultProviderCryptoHostService(owner, resources),
             image = AndroidProviderImageHostService(owner, resources),
             log = BoundedProviderLogHostService { message ->
-                logSink(policy.providerId, message)
+                if (policy.providerId == "app.tsuzuki.mangaall" && message.startsWith("mangaall_router_v1:")) {
+                    runCatching { routerDiagnosticSink(policy.providerId, policy.invocationId, message) }
+                } else {
+                    logSink(policy.providerId, message)
+                }
             },
         )
 

@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.provider.runtime.ProviderRuntimeLogSink
 import eu.kanade.tachiyomi.provider.runtime.ScriptProviderCapabilityExecutor
 import eu.kanade.tachiyomi.provider.runtime.ScriptProviderPackageSource
 import eu.kanade.tachiyomi.provider.runtime.StoredScriptProviderPackageSource
+import eu.kanade.tachiyomi.provider.runtime.decodeMangaAllRouterDiagnostic
 import eu.kanade.tachiyomi.provider.runtime.toStructuredDiagnosticEvent
 import eu.kanade.tachiyomi.provider.torrent.HttpProviderTorrentMetadataInspector
 import eu.kanade.tachiyomi.provider.torrent.ProviderTorrentArtifactEngine
@@ -299,6 +300,15 @@ object AppBindings {
             p2pServiceFactory = p2pJobs::service,
             approvedP2pServiceFactory = p2pJobs::service,
             logSink = logSink::info,
+            routerDiagnosticSink = { providerId, invocationId, message ->
+                if (diagnosticRecorder.detailedCaptureActive) {
+                    runCatching {
+                        decodeMangaAllRouterDiagnostic(
+                            providerId, invocationId, message, diagnosticRecorder.sessionId, System.currentTimeMillis(),
+                        )?.let(diagnosticRecorder::record)
+                    }
+                }
+            },
             httpDiagnosticSink = { providerId, detail ->
                 if (diagnosticRecorder.detailedCaptureActive) {
                     // The raw upstream host, URLs, paths, VRF, headers and bodies never
