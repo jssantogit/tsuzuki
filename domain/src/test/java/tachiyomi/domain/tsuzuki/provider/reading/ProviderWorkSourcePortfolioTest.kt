@@ -610,4 +610,22 @@ class ProviderWorkSourcePortfolioTest {
             "One Punch-Man",
         ) shouldBe false
     }
+
+    @Test
+    fun `code13 Webcomics requires independently corroborated author and observed coverage`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val candidate = original.copy(externalWorkId = "webcomics:" + "a".repeat(24), language = "pt-br")
+        fun trusted(item: ProviderWorkCandidate, version: Long = 13L, facet: String = "pt-br") =
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(item), version)
+        trusted(candidate) shouldBe listOf(candidate)
+        trusted(candidate, 12L) shouldBe emptyList()
+        trusted(candidate, facet = "pt") shouldBe emptyList()
+        trusted(candidate.copy(authors = emptyList())) shouldBe emptyList()
+        trusted(candidate.copy(externalWorkId = "webcomics:bad")) shouldBe emptyList()
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            provider, "pt-br", candidate.title, setOf("Tatsuki Fujimoto"), trusted(candidate),
+        ).single()
+        assessment.canCollectProvisionalChapters shouldBe true
+        assessment.canOpenReader shouldBe false
+    }
 }
