@@ -533,14 +533,6 @@ data class CatalogPresentationProjection(
 )
 
 /**
- * Title-first visual grouping for Search and catalog surfaces.
- *
- * Provider IDs, crosswalks, identity-conflict flags, ratings and metadata are never merged or
- * rewritten. A close title can still be displayed once when provider identity evidence differs;
- * canonical identity remains governed by the verified reconciliation path. Known format/year
- * conflicts, incompatible creator credits and distinctive sequel/side-story suffixes stay separate.
- */
-/**
  * Verified IDs may arrive only during rating enrichment. Consolidate them
  * before visual grouping and retain exact-group score provenance. Never
  * upgrade a visual-only match into a canonical crosswalk.
@@ -575,6 +567,14 @@ fun projectEnrichedCatalogWithVerifiedIdentity(
     return CatalogPresentationProjection(visual.items, groups)
 }
 
+/**
+ * Title-first visual grouping for Search and catalog surfaces.
+ *
+ * Provider IDs, crosswalks, identity-conflict flags, ratings and metadata are never merged or
+ * rewritten. A close title can still be displayed once when provider identity evidence differs;
+ * canonical identity remains governed by the verified reconciliation path. Known format/year
+ * conflicts, incompatible creator credits and distinctive sequel/side-story suffixes stay separate.
+ */
 fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> =
     collapseFastCatalogPresentationWithGroups(items).items
 
