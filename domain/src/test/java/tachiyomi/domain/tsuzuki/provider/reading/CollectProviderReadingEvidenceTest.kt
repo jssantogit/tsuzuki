@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticErrorCategory
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -253,6 +254,10 @@ class CollectProviderReadingEvidenceTest {
         attempts[1].outcome shouldBe DiagnosticOutcome.SUCCEEDED
         attempts[0].attributes["page_index"] shouldBe DiagnosticAttributeValue.Number(1)
         attempts[1].attributes["item_count"] shouldBe DiagnosticAttributeValue.Number(2)
+        attempts.forEach { attempt ->
+            val safe = StructuredDiagnosticSanitizer.sanitize(attempt)
+            safe?.attributes?.get(DiagnosticAttribute.REQUESTED_LANGUAGE) shouldBe DiagnosticAttributeValue.Text("en")
+        }
         val page = recorder.events.single { it.name == DiagnosticEventName.PROVIDER_READING_PAGE_DETAIL }
         page.attributes["page_index"] shouldBe DiagnosticAttributeValue.Number(1)
         page.attributes["item_count"] shouldBe DiagnosticAttributeValue.Number(2)
@@ -2019,8 +2024,9 @@ class CollectProviderReadingEvidenceTest {
         result.evidence shouldBe emptyList()
         val lookupFailure = recorder.events.single { it.stage == DiagnosticStage.LOOKUP }
         lookupFailure.attributes["provider_error_code"] shouldBe DiagnosticAttributeValue.Text("NETWORK_ERROR")
+        lookupFailure.attributes["requested_language"] shouldBe DiagnosticAttributeValue.Text("en")
         val safe = StructuredDiagnosticSanitizer.sanitize(lookupFailure)
-        (safe != null) shouldBe true
+        safe?.attributes?.get(DiagnosticAttribute.REQUESTED_LANGUAGE) shouldBe DiagnosticAttributeValue.Text("en")
     }
 
     @Test
