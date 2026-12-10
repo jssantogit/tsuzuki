@@ -202,6 +202,12 @@ class SettingsTsuzukiProviderDetailDefaultSkinScreen(
                         }
                     }
 
+                    if (showKaganeWebProbe(current)) {
+                        item(key = "kagane_web_probe") {
+                            KaganeWebProbeAction()
+                        }
+                    }
+
                     if (descriptor.capabilities.isNotEmpty()) {
                         item(key = "capabilities") {
                             SettingsGroup(title = stringResource(MR.strings.tsuzuki_providers_capabilities)) {
