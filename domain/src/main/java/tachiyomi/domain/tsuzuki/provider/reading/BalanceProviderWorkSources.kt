@@ -15,3 +15,35 @@ internal fun balanceWorkSources(sources: List<ProviderWorkSourceAssessment>): Li
         }
     }
 }
+
+/**
+ * Spend a bounded alternative budget without allowing duplicate HIDs from one
+ * family to consume slots still needed by another eligible source family.
+ */
+internal fun reserveSourceFamilySlots(
+    sources: List<ProviderWorkSourceAssessment>,
+    attempted: Set<ProviderBindingRef>,
+    preferredFamily: String?,
+    supportedFamilies: Set<String>,
+    limit: Int,
+): List<ProviderWorkSourceAssessment> {
+    val visited = attempted.mapNotNull(MangaAllReadingIdentity::sourceId).toMutableSet()
+    preferredFamily?.let(visited::add)
+    val selected = mutableListOf<ProviderWorkSourceAssessment>()
+    val ordered = balanceWorkSources(sources).filterNot { it.ref in attempted }
+    for (source in ordered) {
+        val family = MangaAllReadingIdentity.sourceId(source.ref) ?: continue
+        if (family !in supportedFamilies || family in visited) continue
+        if (attempted.size + selected.size >= limit) break
+        selected += source
+        visited += family
+    }
+    for (source in ordered) {
+        val family = MangaAllReadingIdentity.sourceId(source.ref) ?: continue
+        if (family !in supportedFamilies || source in selected) continue
+        val reserved = (supportedFamilies - visited).size
+        if (attempted.size + selected.size + reserved >= limit) break
+        selected += source
+    }
+    return selected
+}

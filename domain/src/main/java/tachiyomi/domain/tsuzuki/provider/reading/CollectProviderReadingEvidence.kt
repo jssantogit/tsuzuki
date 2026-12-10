@@ -887,6 +887,12 @@ class CollectProviderReadingEvidence private constructor(
         var incompleteLookup = false
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
+        val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
+            target.registration.descriptor.version.code == 12L
+        fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
+            !fairDiscovery || sources.mapNotNull { MangaAllReadingIdentity.sourceId(it.ref) }
+                .toSet().containsAll(setOf("mangadex", "mangadot", "mangafire"))
+
         for ((queryIndex, title) in titles.withIndex()) {
             val queryStarted = System.nanoTime()
             traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
@@ -983,7 +989,7 @@ class CollectProviderReadingEvidence private constructor(
                 )
                 val confirmed = collectedWorkSources.values
                     .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                if (confirmed.isNotEmpty()) {
+                if (confirmed.isNotEmpty() && coverageFamiliesSatisfied(confirmed)) {
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
@@ -1188,7 +1194,7 @@ class CollectProviderReadingEvidence private constructor(
                 // editorial authority, and would consume the 20-second budget.
                 val confirmedSources = collectedWorkSources.values
                     .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                if (confirmedSources.isNotEmpty()) {
+                if (confirmedSources.isNotEmpty() && coverageFamiliesSatisfied(confirmedSources)) {
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
@@ -1234,9 +1240,9 @@ class CollectProviderReadingEvidence private constructor(
         return ProviderCallResult.Success(
             BindingDiscovery(
                 unresolved = unresolved,
-                workSources = collectedWorkSources.values
-                    .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                    .take(MAX_COVERAGE_CONTENDERS),
+                workSources = balanceWorkSources(
+                    collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters),
+                ).take(MAX_COVERAGE_CONTENDERS),
                 nativePreviews = nativePreviews.toMap(),
             ),
         )
@@ -1665,9 +1671,19 @@ class CollectProviderReadingEvidence private constructor(
             ).filter { assessment ->
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
             }
-            val verified = balanceWorkSources(eligible)
-                .filterNot { it.ref in attemptedRefs }
-                .take(MAX_COVERAGE_CONTENDERS - attemptedRefs.size)
+            val verified = if (target.registration.descriptor.version.code == 12L) {
+                reserveSourceFamilySlots(
+                    eligible,
+                    attemptedRefs,
+                    preferredFamily,
+                    supportedFamilies,
+                    MAX_COVERAGE_CONTENDERS,
+                )
+            } else {
+                balanceWorkSources(eligible)
+                    .filterNot { it.ref in attemptedRefs }
+                    .take(MAX_COVERAGE_CONTENDERS - attemptedRefs.size)
+            }
             if (alternatives.any { candidate ->
                     MangaAllNativeChapterCoverage.acceptsCandidate(
                         target.registration.descriptor.version.code,
