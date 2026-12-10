@@ -290,7 +290,9 @@ class CollectProviderReadingEvidence private constructor(
                             } else {
                                 queryTitles.take(DEFAULT_PROVIDER_QUERY_VARIANTS)
                             }
-                            val targetCreators = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
+                            val targetCreators = if (target.registration.descriptor.id.value ==
+                                "app.tsuzuki.mangaall"
+                            ) {
                                 canonicalCreators?.plus(mangaAllCreatorAliases)
                             } else {
                                 canonicalCreators
@@ -474,7 +476,9 @@ class CollectProviderReadingEvidence private constructor(
                 facetId = target.facetId,
             )?.takeIf { it.availability == ProviderBindingAvailability.AVAILABLE }
             if (existing != null) {
-                if (blocksCollection(existing) && !revalidateBlockedBinding(existing, titles, target, canonicalCreators)) {
+                if (blocksCollection(existing) &&
+                    !revalidateBlockedBinding(existing, titles, target, canonicalCreators)
+                ) {
                     trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
                     return ProviderReadingEvidenceCollection(complete = false)
                 }
@@ -517,8 +521,10 @@ class CollectProviderReadingEvidence private constructor(
             val checkpointAuthorized = descriptor.id.value == "app.tsuzuki.mangaall" &&
                 cursorStore != null &&
                 provisionalAssociationAuthorized(canonicalTitleId, binding.ref) &&
-                (!MangaAllNativeChapterCoverage.supports(descriptor.version.code, binding.ref) ||
-                    nativeCoverageStillAuthorized(target, binding.ref))
+                (
+                    !MangaAllNativeChapterCoverage.supports(descriptor.version.code, binding.ref) ||
+                        nativeCoverageStillAuthorized(target, binding.ref)
+                    )
             val saved = if (checkpointAuthorized) {
                 cursorStore?.get(canonicalTitleId, binding.ref, descriptor.version.code, fingerprint)
             } else {
@@ -538,15 +544,19 @@ class CollectProviderReadingEvidence private constructor(
                 evidenceAdapter = evidenceAdapter,
                 // Resuming a cursor cannot reconstruct preceding pages in RAM.
                 // Keep the resumed generation additive rather than detach old releases.
-                publishSnapshot = if (saved != null) null else { titleId, producerId, observedAt, evidence ->
-                    require(titleId == canonicalTitleId) {
-                        "Provider reading snapshot belongs to another canonical title"
+                publishSnapshot = if (saved != null) {
+                    null
+                } else {
+                    { titleId, producerId, observedAt, evidence ->
+                        require(titleId == canonicalTitleId) {
+                            "Provider reading snapshot belongs to another canonical title"
+                        }
+                        published = ProviderReadingEvidenceSnapshot(
+                            producerId = producerId,
+                            observedAt = observedAt,
+                            evidence = evidence,
+                        )
                     }
-                    published = ProviderReadingEvidenceSnapshot(
-                        producerId = producerId,
-                        observedAt = observedAt,
-                        evidence = evidence,
-                    )
                 },
                 clock = clock,
                 onPageStarted = { pageIndex ->
