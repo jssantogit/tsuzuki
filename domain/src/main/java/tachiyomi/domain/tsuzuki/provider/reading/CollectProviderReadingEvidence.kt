@@ -2,7 +2,6 @@ package tachiyomi.domain.tsuzuki.provider.reading
 
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -1866,298 +1865,292 @@ class CollectProviderReadingEvidence private constructor(
         // A slow source must not consume the entire alternative-source deadline.
         // Keep two independent lanes only for the expanded candidate; serialize
         // publication so callback-owned evidence and cursor buffers stay atomic.
-        val collectionGate = Semaphore(if (target.registration.descriptor.version.code == 13L) 2 else 1)
+        val parallelism = if (target.registration.descriptor.version.code == 13L) 2 else 1
         val publicationMutex = Mutex()
         try {
-            coroutineScope {
-                selected.map { source ->
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        collectionGate.withPermit {
-                            synchronized(remaining) { remaining.remove(source.ref) }
-                            if (!source.canCollectProvisionalChapters ||
-                                !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
-                            ) {
-                                traceSourceSchedule(
-                                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.IDENTITY_OR_EDITION_REJECTED,
-                                    DiagnosticOutcome.REJECTED,
-                                )
-                                return@withPermit
-                            }
-                            val versionCode = target.registration.descriptor.version.code
-                            val fingerprint = target.registration.configurationFingerprint
-                            val saved = provisionalCursorRepository?.get(
-                                canonicalTitleId,
-                                source.ref,
-                                versionCode,
-                                fingerprint,
-                            )
-                            if (saved != null) {
-                                // Content-free evidence that a previous refresh resumed this HID;
-                                // no raw cursor, title or chapter identifier is exported.
-                                trace(
-                                    canonicalTitleId,
-                                    target,
-                                    DiagnosticStage.PERSIST,
-                                    DiagnosticOutcome.REUSED,
-                                    pageCount = saved.completedPages,
-                                )
-                            }
-                            if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
-                                traceSourceSchedule(
-                                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
-                                    DiagnosticOutcome.PARTIAL,
-                                )
-                                return@withPermit
-                            }
-                            val preview = nativePreviews[source.ref]
-                            if (preview != null &&
-                                (preview.checkpoint != saved || !nativeCoverageStillAuthorized(target, source.ref))
-                            ) {
-                                traceSourceSchedule(
-                                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.STALE_PREVIEW,
-                                    DiagnosticOutcome.REJECTED,
-                                )
-                                return@withPermit
-                            }
-                            val sourceGateway = if (preview == null) {
-                                gateway
-                            } else {
-                                // The preview already came from this exact HID and cursor.
-                                // Reuse it once rather than restarting the native snapshot.
-                                object : ProviderReadingGateway by gateway {
-                                    private var first = true
+            collectSourceLanes(selected, parallelism) { source ->
+                synchronized(remaining) { remaining.remove(source.ref) }
+                if (!source.canCollectProvisionalChapters ||
+                    !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                ) {
+                    traceSourceSchedule(
+                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.IDENTITY_OR_EDITION_REJECTED,
+                        DiagnosticOutcome.REJECTED,
+                    )
+                    return@collectSourceLanes
+                }
+                val versionCode = target.registration.descriptor.version.code
+                val fingerprint = target.registration.configurationFingerprint
+                val saved = provisionalCursorRepository?.get(
+                    canonicalTitleId,
+                    source.ref,
+                    versionCode,
+                    fingerprint,
+                )
+                if (saved != null) {
+                    // Content-free evidence that a previous refresh resumed this HID;
+                    // no raw cursor, title or chapter identifier is exported.
+                    trace(
+                        canonicalTitleId,
+                        target,
+                        DiagnosticStage.PERSIST,
+                        DiagnosticOutcome.REUSED,
+                        pageCount = saved.completedPages,
+                    )
+                }
+                if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
+                    traceSourceSchedule(
+                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
+                        DiagnosticOutcome.PARTIAL,
+                    )
+                    return@collectSourceLanes
+                }
+                val preview = nativePreviews[source.ref]
+                if (preview != null &&
+                    (preview.checkpoint != saved || !nativeCoverageStillAuthorized(target, source.ref))
+                ) {
+                    traceSourceSchedule(
+                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.STALE_PREVIEW,
+                        DiagnosticOutcome.REJECTED,
+                    )
+                    return@collectSourceLanes
+                }
+                val sourceGateway = if (preview == null) {
+                    gateway
+                } else {
+                    // The preview already came from this exact HID and cursor.
+                    // Reuse it once rather than restarting the native snapshot.
+                    object : ProviderReadingGateway by gateway {
+                        private var first = true
 
-                                    override suspend fun chapters(
-                                        providerId: ProviderId,
-                                        request: ProviderReadingChaptersRequest,
-                                    ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
-                                        if (providerId != source.ref.providerId || request.binding != source.ref ||
-                                            !nativeCoverageStillAuthorized(target, source.ref)
-                                        ) {
-                                            return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
-                                        }
-                                        val result = if (first) {
-                                            first = false
-                                            if (request.cursor != preview.checkpoint?.nextCursor) return malformed()
-                                            ProviderCallResult.Success(preview.page)
-                                        } else {
-                                            gateway.chapters(providerId, request)
-                                        }
-                                        if (!nativeCoverageStillAuthorized(target, source.ref)) {
-                                            return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
-                                        }
-                                        // An empty terminal continuation is valid; a nonterminal
-                                        // empty page must not attest coverage or skip a cursor.
-                                        if (result is ProviderCallResult.Success &&
-                                            (result.value.items.isNotEmpty() || result.value.nextCursor != null) &&
-                                            MangaAllNativeChapterCoverage.project(
-                                                versionCode,
-                                                source.ref,
-                                                preview.candidate,
-                                                result.value,
-                                            ) == null
-                                        ) {
-                                            return malformed()
-                                        }
-                                        return result
-                                    }
-                                }
-                            }
-                            val observedAt = clock()
-                            val sourceBinding = ProviderReadingBinding(
-                                // Only an ephemeral transport to the existing paginated fetcher.
-                                // It is NEVER inserted into ProviderReadingBindingRepository.
-                                id = bindingId(
-                                    canonicalTitleId,
-                                    source.ref.providerId,
-                                    source.ref.facetId,
-                                    source.ref.externalWorkId,
-                                ),
-                                canonicalTitleId = canonicalTitleId,
-                                ref = source.ref,
-                                verification = ProviderBindingVerification.EXACT,
-                                availability = ProviderBindingAvailability.AVAILABLE,
-                                createdAt = observedAt,
-                                updatedAt = observedAt,
-                            )
-                            val trustedPages = mutableListOf<Pair<List<ProviderChapterObservation>, Long>>()
-                            var lastPage = 0
-                            var activePage = 0
-                            var lastAcceptedCursor: ProviderCursor? = saved?.nextCursor
-                            var acceptedPages = 0
-                            traceSourceSchedule(
-                                canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.COLLECTION_STARTED, DiagnosticOutcome.STARTED,
-                            )
-                            val result = withTimeoutOrNull(MAX_WORK_SOURCE_COLLECTION_MILLIS) {
-                                RefreshProviderReadingChapters(
-                                    gateway = sourceGateway,
-                                    evidenceAdapter = evidenceAdapter,
-                                    // A complete technical page sequence is not an editorial
-                                    // snapshot. Never detach chapters from an unverified edition.
-                                    publishSnapshot = null,
-                                    clock = clock,
-                                    onPageAccepted = { nextCursor ->
-                                        lastAcceptedCursor = nextCursor
-                                        acceptedPages++
-                                        traceSourceProgress(
-                                            canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
-                                            page = acceptedPages + (saved?.completedPages ?: 0), terminal = nextCursor == null,
-                                        )
-                                    },
-                                    onPageStarted = { index ->
-                                        activePage = index
-                                        if (preview == null || index > 1) {
-                                            traceChapterRequest(canonicalTitleId, target, source.ref, index, DiagnosticOutcome.STARTED)
-                                        }
-                                    },
-                                    onPageFinished = { index, count, errorCode, elapsedMillis ->
-                                        if (preview == null || index > 1 || errorCode != null) {
-                                            traceChapterRequest(
-                                                canonicalTitleId,
-                                                target,
-                                                source.ref,
-                                                index,
-                                                if (errorCode == null) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
-                                                itemCount = count,
-                                                errorCode = errorCode,
-                                                elapsedMillis = elapsedMillis,
-                                            )
-                                        }
-                                    },
-                                    onPageCollected = { page, pageObservedAt ->
-                                        trustedPages += page.toList() to pageObservedAt
-                                        if (diagnostics.detailedCaptureActive) {
-                                            traceReadingPageDetail(canonicalTitleId, target, source.ref, lastPage, page)
-                                        }
-                                    },
-                                    onPageObserved = { pageCount, observations ->
-                                        lastPage = pageCount
-                                        trace(
-                                            canonicalTitleId,
-                                            target,
-                                            DiagnosticStage.READ,
-                                            DiagnosticOutcome.PARTIAL,
-                                            observed = observations,
-                                            pageCount = pageCount,
-                                            name = DiagnosticEventName.PROVIDER_READING_PAGE,
-                                        )
-                                    },
-                                ).execute(
-                                    sourceBinding,
-                                    startingCursor = saved?.nextCursor,
-                                    allowPartialPageLimit = true,
-                                    nativeSnapshotVersionCode = versionCode,
-                                    completedPagesBeforeResume = saved?.completedPages ?: 0,
-                                )
-                            }
-                            if (result is ProviderCallResult.Failure &&
-                                result.error.code in setOf(ProviderErrorCode.MALFORMED_RESULT, ProviderErrorCode.RESOURCE_LIMIT)
+                        override suspend fun chapters(
+                            providerId: ProviderId,
+                            request: ProviderReadingChaptersRequest,
+                        ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+                            if (providerId != source.ref.providerId || request.binding != source.ref ||
+                                !nativeCoverageStillAuthorized(target, source.ref)
                             ) {
-                                // A structural error invalidates this HID's pending pages.
-                                trustedPages.clear()
+                                return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
                             }
-                            when (result) {
-                                null -> {
-                                    // A bounded partial fetch is technical evidence, never an
-                                    // editorial snapshot. Report the exact unfinished page only
-                                    // under explicit detailed capture (public MangaFire HID).
-                                    if (activePage > 0) {
-                                        traceChapterRequest(
-                                            canonicalTitleId,
-                                            target,
-                                            source.ref,
-                                            activePage,
-                                            DiagnosticOutcome.TIMEOUT,
-                                        )
-                                    }
-                                    trace(
-                                        canonicalTitleId,
-                                        target,
-                                        DiagnosticStage.READ,
-                                        DiagnosticOutcome.TIMEOUT,
-                                        observed = trustedPages.sumOf { it.first.size },
-                                        pageCount = lastPage,
-                                    )
-                                }
-                                is ProviderCallResult.Failure -> trace(
-                                    canonicalTitleId,
-                                    target,
-                                    DiagnosticStage.READ,
-                                    DiagnosticOutcome.FAILED,
-                                    errorCode = result.error.code,
-                                )
-                                is ProviderCallResult.Success -> trace(
-                                    canonicalTitleId,
-                                    target,
-                                    DiagnosticStage.READ,
-                                    DiagnosticOutcome.PARTIAL,
-                                    observed = result.value,
-                                )
+                            val result = if (first) {
+                                first = false
+                                if (request.cursor != preview.checkpoint?.nextCursor) return malformed()
+                                ProviderCallResult.Success(preview.page)
+                            } else {
+                                gateway.chapters(providerId, request)
                             }
-                            val terminal = result is ProviderCallResult.Success && acceptedPages > 0 && lastAcceptedCursor == null
-                            val scheduleReason = when (result) {
-                                null -> DiagnosticSourceScheduleReason.COLLECTION_TIMEOUT
-                                is ProviderCallResult.Failure -> DiagnosticSourceScheduleReason.COLLECTION_FAILED
-                                is ProviderCallResult.Success -> if (terminal) {
-                                    DiagnosticSourceScheduleReason.COLLECTION_FINISHED
-                                } else {
-                                    DiagnosticSourceScheduleReason.COLLECTION_PARTIAL
-                                }
+                            if (!nativeCoverageStillAuthorized(target, source.ref)) {
+                                return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
                             }
-                            traceSourceSchedule(
-                                canonicalTitleId, source.ref, scheduleReason,
-                                when (result) {
-                                    null -> DiagnosticOutcome.TIMEOUT
-                                    is ProviderCallResult.Failure -> DiagnosticOutcome.FAILED
-                                    is ProviderCallResult.Success -> if (terminal) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL
-                                },
-                                observed = trustedPages.sumOf { it.first.size },
-                            )
-                            // A concurrent negative observation supersedes the earlier lookup
-                            // assessment. Do not publish provisional pages or advance its cursor.
-                            if ((preview != null && !nativeCoverageStillAuthorized(target, source.ref)) ||
-                                !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                            // An empty terminal continuation is valid; a nonterminal
+                            // empty page must not attest coverage or skip a cursor.
+                            if (result is ProviderCallResult.Success &&
+                                (result.value.items.isNotEmpty() || result.value.nextCursor != null) &&
+                                MangaAllNativeChapterCoverage.project(
+                                    versionCode,
+                                    source.ref,
+                                    preview.candidate,
+                                    result.value,
+                                ) == null
                             ) {
-                                traceSourceSchedule(
-                                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
-                                    DiagnosticOutcome.REJECTED,
-                                )
-                                return@withPermit
+                                return malformed()
                             }
-                            publicationMutex.withLock {
-                                trustedPages.forEachIndexed { index, (page, pageObservedAt) ->
-                                    // Reuse the provisional evidence already built for timeout salvage.
-                                    // Rehashing the same chapter IDs would allocate a second copy.
-                                    val accepted = onPageCollected(source.ref, page, pageObservedAt)
-                                    evidence += accepted
-                                    traceSourceProgress(
-                                        canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
-                                        page = index + 1 + (saved?.completedPages ?: 0), received = page.size, accepted = accepted.size,
-                                    )
-                                }
-                                if (trustedPages.isNotEmpty() && acceptedPages > 0) {
-                                    val pageCount = (saved?.completedPages ?: 0) + acceptedPages
-                                    if (pageCount <= MAX_PROVISIONAL_CURSOR_PAGES) {
-                                        val advance = ProviderProvisionalCursorProgress(
-                                            canonicalTitleId = canonicalTitleId,
-                                            ref = source.ref,
-                                            providerVersionCode = versionCode,
-                                            configurationFingerprint = fingerprint,
-                                            expectedCursor = saved?.nextCursor,
-                                            nextCursor = lastAcceptedCursor,
-                                            completedPages = pageCount,
-                                            recordedAt = clock(),
-                                        )
-                                        progress += advance
-                                        // Safe for the outer deadline: the validated source pages have
-                                        // already been converted to additive evidence by onPageCollected.
-                                        onProvisionalCursorReady(advance)
-                                    }
-                                }
-                            }
+                            return result
                         }
                     }
-                }.awaitAll()
+                }
+                val observedAt = clock()
+                val sourceBinding = ProviderReadingBinding(
+                    // Only an ephemeral transport to the existing paginated fetcher.
+                    // It is NEVER inserted into ProviderReadingBindingRepository.
+                    id = bindingId(
+                        canonicalTitleId,
+                        source.ref.providerId,
+                        source.ref.facetId,
+                        source.ref.externalWorkId,
+                    ),
+                    canonicalTitleId = canonicalTitleId,
+                    ref = source.ref,
+                    verification = ProviderBindingVerification.EXACT,
+                    availability = ProviderBindingAvailability.AVAILABLE,
+                    createdAt = observedAt,
+                    updatedAt = observedAt,
+                )
+                val trustedPages = mutableListOf<Pair<List<ProviderChapterObservation>, Long>>()
+                var lastPage = 0
+                var activePage = 0
+                var lastAcceptedCursor: ProviderCursor? = saved?.nextCursor
+                var acceptedPages = 0
+                traceSourceSchedule(
+                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.COLLECTION_STARTED, DiagnosticOutcome.STARTED,
+                )
+                val result = withTimeoutOrNull(MAX_WORK_SOURCE_COLLECTION_MILLIS) {
+                    RefreshProviderReadingChapters(
+                        gateway = sourceGateway,
+                        evidenceAdapter = evidenceAdapter,
+                        // A complete technical page sequence is not an editorial
+                        // snapshot. Never detach chapters from an unverified edition.
+                        publishSnapshot = null,
+                        clock = clock,
+                        onPageAccepted = { nextCursor ->
+                            lastAcceptedCursor = nextCursor
+                            acceptedPages++
+                            traceSourceProgress(
+                                canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
+                                page = acceptedPages + (saved?.completedPages ?: 0), terminal = nextCursor == null,
+                            )
+                        },
+                        onPageStarted = { index ->
+                            activePage = index
+                            if (preview == null || index > 1) {
+                                traceChapterRequest(canonicalTitleId, target, source.ref, index, DiagnosticOutcome.STARTED)
+                            }
+                        },
+                        onPageFinished = { index, count, errorCode, elapsedMillis ->
+                            if (preview == null || index > 1 || errorCode != null) {
+                                traceChapterRequest(
+                                    canonicalTitleId,
+                                    target,
+                                    source.ref,
+                                    index,
+                                    if (errorCode == null) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
+                                    itemCount = count,
+                                    errorCode = errorCode,
+                                    elapsedMillis = elapsedMillis,
+                                )
+                            }
+                        },
+                        onPageCollected = { page, pageObservedAt ->
+                            trustedPages += page.toList() to pageObservedAt
+                            if (diagnostics.detailedCaptureActive) {
+                                traceReadingPageDetail(canonicalTitleId, target, source.ref, lastPage, page)
+                            }
+                        },
+                        onPageObserved = { pageCount, observations ->
+                            lastPage = pageCount
+                            trace(
+                                canonicalTitleId,
+                                target,
+                                DiagnosticStage.READ,
+                                DiagnosticOutcome.PARTIAL,
+                                observed = observations,
+                                pageCount = pageCount,
+                                name = DiagnosticEventName.PROVIDER_READING_PAGE,
+                            )
+                        },
+                    ).execute(
+                        sourceBinding,
+                        startingCursor = saved?.nextCursor,
+                        allowPartialPageLimit = true,
+                        nativeSnapshotVersionCode = versionCode,
+                        completedPagesBeforeResume = saved?.completedPages ?: 0,
+                    )
+                }
+                if (result is ProviderCallResult.Failure &&
+                    result.error.code in setOf(ProviderErrorCode.MALFORMED_RESULT, ProviderErrorCode.RESOURCE_LIMIT)
+                ) {
+                    // A structural error invalidates this HID's pending pages.
+                    trustedPages.clear()
+                }
+                when (result) {
+                    null -> {
+                        // A bounded partial fetch is technical evidence, never an
+                        // editorial snapshot. Report the exact unfinished page only
+                        // under explicit detailed capture (public MangaFire HID).
+                        if (activePage > 0) {
+                            traceChapterRequest(
+                                canonicalTitleId,
+                                target,
+                                source.ref,
+                                activePage,
+                                DiagnosticOutcome.TIMEOUT,
+                            )
+                        }
+                        trace(
+                            canonicalTitleId,
+                            target,
+                            DiagnosticStage.READ,
+                            DiagnosticOutcome.TIMEOUT,
+                            observed = trustedPages.sumOf { it.first.size },
+                            pageCount = lastPage,
+                        )
+                    }
+                    is ProviderCallResult.Failure -> trace(
+                        canonicalTitleId,
+                        target,
+                        DiagnosticStage.READ,
+                        DiagnosticOutcome.FAILED,
+                        errorCode = result.error.code,
+                    )
+                    is ProviderCallResult.Success -> trace(
+                        canonicalTitleId,
+                        target,
+                        DiagnosticStage.READ,
+                        DiagnosticOutcome.PARTIAL,
+                        observed = result.value,
+                    )
+                }
+                val terminal = result is ProviderCallResult.Success && acceptedPages > 0 && lastAcceptedCursor == null
+                val scheduleReason = when (result) {
+                    null -> DiagnosticSourceScheduleReason.COLLECTION_TIMEOUT
+                    is ProviderCallResult.Failure -> DiagnosticSourceScheduleReason.COLLECTION_FAILED
+                    is ProviderCallResult.Success -> if (terminal) {
+                        DiagnosticSourceScheduleReason.COLLECTION_FINISHED
+                    } else {
+                        DiagnosticSourceScheduleReason.COLLECTION_PARTIAL
+                    }
+                }
+                traceSourceSchedule(
+                    canonicalTitleId, source.ref, scheduleReason,
+                    when (result) {
+                        null -> DiagnosticOutcome.TIMEOUT
+                        is ProviderCallResult.Failure -> DiagnosticOutcome.FAILED
+                        is ProviderCallResult.Success -> if (terminal) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL
+                    },
+                    observed = trustedPages.sumOf { it.first.size },
+                )
+                // A concurrent negative observation supersedes the earlier lookup
+                // assessment. Do not publish provisional pages or advance its cursor.
+                if ((preview != null && !nativeCoverageStillAuthorized(target, source.ref)) ||
+                    !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                ) {
+                    traceSourceSchedule(
+                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
+                        DiagnosticOutcome.REJECTED,
+                    )
+                    return@collectSourceLanes
+                }
+                publicationMutex.withLock {
+                    trustedPages.forEachIndexed { index, (page, pageObservedAt) ->
+                        // Reuse the provisional evidence already built for timeout salvage.
+                        // Rehashing the same chapter IDs would allocate a second copy.
+                        val accepted = onPageCollected(source.ref, page, pageObservedAt)
+                        evidence += accepted
+                        traceSourceProgress(
+                            canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
+                            page = index + 1 + (saved?.completedPages ?: 0), received = page.size, accepted = accepted.size,
+                        )
+                    }
+                    if (trustedPages.isNotEmpty() && acceptedPages > 0) {
+                        val pageCount = (saved?.completedPages ?: 0) + acceptedPages
+                        if (pageCount <= MAX_PROVISIONAL_CURSOR_PAGES) {
+                            val advance = ProviderProvisionalCursorProgress(
+                                canonicalTitleId = canonicalTitleId,
+                                ref = source.ref,
+                                providerVersionCode = versionCode,
+                                configurationFingerprint = fingerprint,
+                                expectedCursor = saved?.nextCursor,
+                                nextCursor = lastAcceptedCursor,
+                                completedPages = pageCount,
+                                recordedAt = clock(),
+                            )
+                            progress += advance
+                            // Safe for the outer deadline: the validated source pages have
+                            // already been converted to additive evidence by onPageCollected.
+                            onProvisionalCursorReady(advance)
+                        }
+                    }
+                }
             }
         } finally {
             remaining.forEach { ref ->
