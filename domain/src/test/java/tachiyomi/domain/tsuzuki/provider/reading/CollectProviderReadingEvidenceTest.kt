@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticErrorCategory
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -253,6 +254,10 @@ class CollectProviderReadingEvidenceTest {
         attempts[1].outcome shouldBe DiagnosticOutcome.SUCCEEDED
         attempts[0].attributes["page_index"] shouldBe DiagnosticAttributeValue.Number(1)
         attempts[1].attributes["item_count"] shouldBe DiagnosticAttributeValue.Number(2)
+        attempts.forEach { attempt ->
+            val safe = StructuredDiagnosticSanitizer.sanitize(attempt)
+            safe?.attributes?.get(DiagnosticAttribute.REQUESTED_LANGUAGE) shouldBe DiagnosticAttributeValue.Text("en")
+        }
         val page = recorder.events.single { it.name == DiagnosticEventName.PROVIDER_READING_PAGE_DETAIL }
         page.attributes["page_index"] shouldBe DiagnosticAttributeValue.Number(1)
         page.attributes["item_count"] shouldBe DiagnosticAttributeValue.Number(2)
@@ -407,6 +412,294 @@ class CollectProviderReadingEvidenceTest {
         }
 
     @Test
+    fun `MangaAll lookup can use a fourth consented title without expanding other providers`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val names = object : TitleNameObservationRepository {
+            override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+                (1..5).map { index ->
+                    TitleNameObservation(canonicalTitleId, "mal", "alias", "Alternate $index", 42L)
+                }
+
+            override suspend fun upsert(observation: TitleNameObservation) = error("not used")
+        }
+        val integrations = mockk<IntegrationRegistry>(relaxed = true)
+        every {
+            integrations.isGlobalCapabilityActive(IntegrationId("mal"), IntegrationCapability.METADATA_BASIC)
+        } returns true
+        suspend fun attempted(provider: ProviderId): List<String> {
+            val queries = mutableListOf<String>()
+            CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = provider),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        queries += request.titles.single()
+                        ProviderCallResult.Success(ProviderPage(emptyList(), nextCursor = null))
+                    },
+                    chaptersHandler = { error("No candidate was returned") },
+                    expectedProviderId = provider,
+                ),
+                bindingRepository = MemoryBindingRepository(),
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                titleNameObservationRepository = names,
+                integrationRegistry = integrations,
+            ).execute(canonicalTitle.id)
+            return queries
+        }
+
+        attempted(mangaAll) shouldBe listOf(
+            canonicalTitle.displayTitle,
+            "Alternate 1",
+            "Alternate 2",
+            "Alternate 3",
+            "Alternate 4",
+            "Alternate 5",
+        )
+        attempted(providerId) shouldBe listOf(canonicalTitle.displayTitle, "Alternate 1", "Alternate 2")
+    }
+
+    @Test
+    fun `MangaAll incomplete lookup can try another title but never auto bind from it`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val alternate = "Another title"
+        val names = object : TitleNameObservationRepository {
+            override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+                listOf(TitleNameObservation(canonicalTitleId, "mal", "english", alternate, 42L))
+
+            override suspend fun upsert(observation: TitleNameObservation) = error("not used")
+        }
+        val integrations = mockk<IntegrationRegistry>(relaxed = true)
+        every {
+            integrations.isGlobalCapabilityActive(IntegrationId("mal"), IntegrationCapability.METADATA_BASIC)
+        } returns true
+        val queries = mutableListOf<String>()
+        val bindings = MemoryBindingRepository()
+        val result = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    val query = request.titles.single()
+                    queries += query
+                    val page = if (query == alternate) {
+                        ProviderPage(listOf(ProviderWorkCandidate("mangadot:317", alternate)), nextCursor = null)
+                    } else {
+                        ProviderPage(
+                            emptyList<ProviderWorkCandidate>(),
+                            nextCursor = ProviderCursor("page-${queries.size}"),
+                        )
+                    }
+                    ProviderCallResult.Success(page)
+                },
+                chaptersHandler = { error("An incomplete edition search cannot publish inventory") },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            titleNameObservationRepository = names,
+            integrationRegistry = integrations,
+        ).execute(canonicalTitle.id)
+
+        queries.last() shouldBe alternate
+        result.complete shouldBe false
+        result.bindingCount shouldBe 0
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        result.snapshots shouldBe emptyList()
+    }
+
+    @Test
+    fun `single exact MangaAll title with verified conflicting creator never binds`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Verified Writer"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val bindings = MemoryBindingRepository()
+        val result = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderWorkCandidate(
+                                    "mangadex:11111111-2222-4333-8444-555555555555",
+                                    canonicalTitle.displayTitle,
+                                    authors = listOf("Different Writer"),
+                                    detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                chaptersHandler = { error("An exact title cannot override independent creator conflict") },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        ).execute(canonicalTitle.id)
+
+        result.complete shouldBe false
+        result.bindingCount shouldBe 0
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        result.snapshots shouldBe emptyList()
+    }
+
+    @Test
+    fun `stored contradictory association blocks collection even for a confirmed binding`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(mangaAll, "en", "mangadot:317")
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CONFLICT,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                42L,
+            ),
+        )
+        val bindings = MemoryBindingRepository()
+        bindings.upsert(
+            ProviderReadingBinding(
+                id = "binding-existing",
+                canonicalTitleId = canonicalTitle.id,
+                ref = ref,
+                verification = ProviderBindingVerification.USER_CONFIRMED,
+                availability = ProviderBindingAvailability.AVAILABLE,
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        )
+        var calls = 0
+        val result = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll),
+            gateway = gateway(
+                lookupHandler = {
+                    calls++
+                    error("Existing contradictory binding must not trigger discovery")
+                },
+                chaptersHandler = {
+                    calls++
+                    error("Contradictory source must not publish chapter evidence")
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            workSourceAssociationRepository = associations,
+        ).execute(canonicalTitle.id)
+
+        calls shouldBe 0
+        result.complete shouldBe false
+        result.snapshots shouldBe emptyList()
+        bindings.getByTitle(canonicalTitle.id).single().ref shouldBe ref
+    }
+
+    @Test
+    fun `fresh verified credits recover the same previously contradicted binding`() = runBlocking<Unit> {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(provider, "en", "mangadex:11111111-2222-4333-8444-555555555555")
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CONFLICT,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                1L,
+            ),
+        )
+        val bindings = MemoryBindingRepository()
+        val binding = ProviderReadingBinding(
+            id = "existing",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ref,
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        bindings.upsert(binding)
+        val id = IntegrationId("mal")
+        val resolver = mockk<ResolveCanonicalMetadata>()
+        coEvery { resolver.cached(canonicalTitle.id) } returns ResolvedMetadata(
+            authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), id, externalId = "mal-verified"),
+            externalIds = mapOf(id to "mal-verified"),
+        )
+        var reads = 0
+        var corrected = false
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = provider, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(
+                                ProviderWorkCandidate(
+                                    ref.externalWorkId,
+                                    "Dandadan",
+                                    language = "en",
+                                    authors = listOf(if (corrected) "Arakawa Hiromu" else "Different Creator"),
+                                    detailOutcome = ProviderWorkDetailOutcome.VERIFIED_WITH_ALIASES,
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                chaptersHandler = {
+                    it.binding shouldBe ref
+                    reads++
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(
+                                ProviderChapterObservation(
+                                    "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                    "Chapter 1",
+                                    1.0,
+                                    language = "en",
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                expectedProviderId = provider,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataResolver = resolver,
+            workSourceAssociationRepository = associations,
+        )
+        collector.execute(canonicalTitle.id).snapshots shouldBe emptyList()
+        reads shouldBe 0
+        corrected = true
+        collector.execute(canonicalTitle.id).snapshots.shouldHaveSize(1)
+        reads shouldBe 1
+        bindings.getByTitle(canonicalTitle.id).single() shouldBe binding
+        associations.get(ref)?.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+    }
+
+    @Test
     fun `existing available binding is reused without lookup`(): Unit = runBlocking {
         val recorder = CapturingProviderDiagnostics(captureActive = true)
         val bindings = MemoryBindingRepository()
@@ -531,7 +824,7 @@ class CollectProviderReadingEvidenceTest {
             DiagnosticProviderLookupDecision.AUTHOR_CORROBORATED,
         )
         coVerify(exactly = 1) { resolver.cached(canonicalTitle.id) }
-        coVerify(exactly = 0) { resolver.execute(canonicalTitle.id, false) }
+        coVerify(exactly = 0) { resolver.resolveReadingIdentity(canonicalTitle.id) }
         recorder.events.single {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.SUMMARY &&
@@ -759,12 +1052,32 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `cold metadata cache obtains verified authors before selecting source identity`(): Unit = runBlocking {
+        assertMetadataRecovery(null)
+    }
+
+    @Test
+    fun `cached missing credits recover through the normal metadata resolver`(): Unit = runBlocking {
+        assertMetadataRecovery(ResolvedMetadata())
+    }
+
+    @Test
+    fun `cached foreign creator provenance cannot prevent metadata recovery`(): Unit = runBlocking {
+        val provider = IntegrationId("mal")
+        assertMetadataRecovery(
+            ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Other Writer"), provider, externalId = "foreign"),
+                externalIds = mapOf(provider to "mal-verified"),
+            ),
+        )
+    }
+
+    private suspend fun assertMetadataRecovery(cached: ResolvedMetadata?) {
         val metadataId = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
         coEvery { metadata.get(canonicalTitle.id) } returns null
         val resolver = mockk<ResolveCanonicalMetadata>()
-        coEvery { resolver.cached(canonicalTitle.id) } returns null
-        coEvery { resolver.execute(canonicalTitle.id, false) } returns Result.success(
+        coEvery { resolver.cached(canonicalTitle.id) } returns cached
+        coEvery { resolver.resolveReadingIdentity(canonicalTitle.id) } returns Result.success(
             ResolvedMetadata(
                 authors = ProvenancedMetadata(
                     listOf("Hiromu Arakawa"),
@@ -826,7 +1139,7 @@ class CollectProviderReadingEvidenceTest {
         result.evidence.single().externalChapterKey shouldBe "chapter-one"
         bindings.getByTitle(canonicalTitle.id).single().ref.externalWorkId shouldBe "same-title-corroborated"
         coVerify(exactly = 1) { resolver.cached(canonicalTitle.id) }
-        coVerify(exactly = 1) { resolver.execute(canonicalTitle.id, false) }
+        coVerify(exactly = 1) { resolver.resolveReadingIdentity(canonicalTitle.id) }
         val authorEvent = recorder.events.single {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.SUMMARY &&
@@ -840,14 +1153,29 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `cold metadata with unverified author provenance never authorizes a source`(): Unit = runBlocking {
+        assertMetadataRecoveryRejectsForeignCredits(null)
+    }
+
+    @Test
+    fun `unverified cached credits remain untrusted if normal resolver cannot repair them`(): Unit = runBlocking {
+        val provider = IntegrationId("mal")
+        assertMetadataRecoveryRejectsForeignCredits(
+            ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), provider, externalId = "unverified-work"),
+                externalIds = mapOf(provider to "different-verified-work"),
+            ),
+        )
+    }
+
+    private suspend fun assertMetadataRecoveryRejectsForeignCredits(cached: ResolvedMetadata?) {
         val metadataId = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
         coEvery { metadata.get(canonicalTitle.id) } returns null
         val resolver = mockk<ResolveCanonicalMetadata>()
-        coEvery { resolver.cached(canonicalTitle.id) } returns null
+        coEvery { resolver.cached(canonicalTitle.id) } returns cached
         // The same provider supplied the author's name, but this snapshot
         // does NOT prove the referenced external identity belongs to the work.
-        coEvery { resolver.execute(canonicalTitle.id, false) } returns Result.success(
+        coEvery { resolver.resolveReadingIdentity(canonicalTitle.id) } returns Result.success(
             ResolvedMetadata(
                 authors = ProvenancedMetadata(
                     listOf("Hiromu Arakawa"),
@@ -900,7 +1228,8 @@ class CollectProviderReadingEvidenceTest {
         result.snapshots shouldBe emptyList()
         result.partialEvidence shouldBe emptyList()
         bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
-        coVerify(exactly = 1) { resolver.execute(canonicalTitle.id, false) }
+        coVerify(exactly = 1) { resolver.cached(canonicalTitle.id) }
+        coVerify(exactly = 1) { resolver.resolveReadingIdentity(canonicalTitle.id) }
         val authorEvent = recorder.events.single {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.SUMMARY &&
@@ -1695,8 +2024,9 @@ class CollectProviderReadingEvidenceTest {
         result.evidence shouldBe emptyList()
         val lookupFailure = recorder.events.single { it.stage == DiagnosticStage.LOOKUP }
         lookupFailure.attributes["provider_error_code"] shouldBe DiagnosticAttributeValue.Text("NETWORK_ERROR")
+        lookupFailure.attributes["requested_language"] shouldBe DiagnosticAttributeValue.Text("en")
         val safe = StructuredDiagnosticSanitizer.sanitize(lookupFailure)
-        (safe != null) shouldBe true
+        safe?.attributes?.get(DiagnosticAttribute.REQUESTED_LANGUAGE) shouldBe DiagnosticAttributeValue.Text("en")
     }
 
     @Test
@@ -2910,6 +3240,871 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `native MangaDot preview is reused and never selects an ambiguous edition`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        for (mode in listOf("denied", "revoked", "authorized")) {
+            val bindings = MemoryBindingRepository()
+            val associations = MemoryWorkSourceAssociationRepository()
+            val reads = mutableListOf<ProviderReadingChaptersRequest>()
+            val dot = ProviderWorkCandidate(
+                externalWorkId = "mangadot:317",
+                title = "Dandadan",
+                url = "https://mangadot.net/manga/317",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            )
+            val rival = ProviderWorkCandidate(
+                externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+                title = "Dandadan",
+                authors = listOf("Arakawa Hiromu"),
+            )
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll, versionCode = 11L),
+                gateway = gateway(
+                    lookupHandler = {
+                        ProviderCallResult.Success(ProviderPage(listOf(dot, rival), null))
+                    },
+                    chaptersHandler = { request ->
+                        reads += request
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        providerChapterId = "mangadot:uploads:7",
+                                        rawLabel = "Chapter 1",
+                                        rawNumber = 1.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                nextCursor = null,
+                            ),
+                        )
+                    },
+                    expectedProviderId = mangaAll,
+                    nativeCoverage = { binding, version ->
+                        val authorized = mode == "authorized" || (mode == "revoked" && reads.isEmpty())
+                        authorized && version == 11L && binding.externalWorkId == dot.externalWorkId
+                    },
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = associations,
+            )
+
+            val result = collector.execute(canonicalTitle.id)
+
+            reads.size shouldBe (if (mode == "denied") 0 else 1)
+            result.partialEvidence.size shouldBe (if (mode == "authorized") 1 else 0)
+            associations.getByTitle(canonicalTitle.id).size shouldBe (if (mode == "authorized") 1 else 0)
+            result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
+            result.snapshots shouldBe emptyList()
+            result.bindingCount shouldBe 0
+            bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+            result.complete shouldBe false
+        }
+    }
+
+    @Test
+    fun `supplementary native source preserves preferred bindings across facets`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        for ((facet, populated, grant) in listOf(
+            Triple("en", true, true),
+            Triple("en", true, false),
+            Triple("pt-br", true, true),
+            Triple("pt-br", false, true),
+        )) {
+            val preferred = ProviderReadingBinding(
+                id = "preferred-dex",
+                canonicalTitleId = canonicalTitle.id,
+                ref = ProviderBindingRef(mangaAll, facet, "mangadex:11111111-2222-4333-8444-555555555555"),
+                verification = ProviderBindingVerification.USER_CONFIRMED,
+                availability = ProviderBindingAvailability.AVAILABLE,
+                createdAt = 3L,
+                updatedAt = 4L,
+            )
+            val bindings = MemoryBindingRepository().apply { upsert(preferred) }
+            val dot = ProviderWorkCandidate(
+                externalWorkId = "mangadot:317",
+                title = "Dandadan",
+                url = "https://mangadot.net/manga/317",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            )
+            val reads = mutableListOf<String>()
+            var lookups = 0
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll, versionCode = 11L, facet = facet),
+                gateway = gateway(
+                    lookupHandler = {
+                        lookups++
+                        it.requestedLanguage shouldBe facet
+                        ProviderCallResult.Success(ProviderPage(listOf(dot), null))
+                    },
+                    chaptersHandler = { request ->
+                        val hid = request.binding.externalWorkId
+                        reads += hid
+                        val rows = when {
+                            hid == dot.externalWorkId -> listOf(
+                                ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = facet),
+                            )
+                            populated -> listOf(
+                                ProviderChapterObservation(
+                                    "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                    "Chapter 1",
+                                    1.0,
+                                    language = facet,
+                                ),
+                            )
+                            else -> emptyList()
+                        }
+                        ProviderCallResult.Success(ProviderPage(rows, null))
+                    },
+                    expectedProviderId = mangaAll,
+                    nativeSourceGrant = grant,
+                    nativeCoverage = { binding, version ->
+                        grant && version == 11L && binding.externalWorkId == dot.externalWorkId
+                    },
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+            )
+
+            val result = collector.execute(canonicalTitle.id)
+
+            result.bindingCount shouldBe 1
+            result.snapshots.single().producerId shouldBe preferred.ref.evidenceProducerId()
+            result.snapshots.single().evidence.size shouldBe (if (populated) 1 else 0)
+            result.partialEvidence.size shouldBe (if (grant) 1 else 0)
+            result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
+            lookups shouldBe 1
+            val expectedReads = listOf(preferred.ref.externalWorkId) +
+                if (grant) listOf(dot.externalWorkId) else emptyList()
+            reads shouldBe expectedReads
+            bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
+        }
+    }
+
+    @Test
+    fun `preferred corroborated HID resumes persisted inventory after transient failure`() = runBlocking<Unit> {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(provider, "en", "mangadex:11111111-2222-4333-8444-555555555555")
+        val binding = ProviderReadingBinding(
+            id = "preferred",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ref,
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CORROBORATED,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                1L,
+            ),
+        )
+        val cursors = mockk<ProviderProvisionalCursorRepository>()
+        var checkpoint: ProviderProvisionalCursorCheckpoint? = null
+        coEvery { cursors.get(any(), any(), any(), any()) } answers { checkpoint }
+        coEvery { cursors.commit(any()) } coAnswers {
+            val progress = firstArg<ProviderProvisionalCursorProgress>()
+            checkpoint = progress.nextCursor?.let {
+                ProviderProvisionalCursorCheckpoint(
+                    progress.canonicalTitleId,
+                    progress.ref,
+                    progress.providerVersionCode,
+                    progress.configurationFingerprint,
+                    it,
+                    progress.completedPages,
+                )
+            }
+        }
+        var outage = true
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = provider, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(emptyList(), null)) },
+                chaptersHandler = { request ->
+                    if (request.cursor == null) {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                        "Chapter 1",
+                                        1.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                ProviderCursor("next"),
+                            ),
+                        )
+                    } else if (outage) {
+                        ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, true))
+                    } else {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        "mangadex:bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                        "Chapter 2",
+                                        2.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                null,
+                            ),
+                        )
+                    }
+                },
+                expectedProviderId = provider,
+            ),
+            bindingRepository = MemoryBindingRepository().apply { upsert(binding) },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            workSourceAssociationRepository = associations,
+            provisionalCursorRepository = cursors,
+        )
+
+        val first = collector.execute(canonicalTitle.id)
+        first.snapshots shouldBe emptyList()
+        first.partialEvidence.single().rawNumber shouldBe 1.0
+        first.complete shouldBe false
+        collector.commitProvisionalCursors(first.cursorProgress)
+        checkpoint?.nextCursor shouldBe ProviderCursor("next")
+
+        outage = false
+        val second = collector.execute(canonicalTitle.id)
+        second.snapshots shouldBe emptyList()
+        second.partialEvidence.single().rawNumber shouldBe 2.0
+        second.complete shouldBe false
+        collector.commitProvisionalCursors(second.cursorProgress)
+        checkpoint shouldBe null
+    }
+
+    @Test
+    fun `native resume preserves generation witness and original observation time`() = runBlocking<Unit> {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(provider, "en", "mangadot:317")
+        val binding = ProviderReadingBinding(
+            id = "preferred",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ref,
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CORROBORATED,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                1L,
+            ),
+        )
+        val bindings = MemoryBindingRepository().apply { upsert(binding) }
+        val cursors = mockk<ProviderProvisionalCursorRepository>()
+        var checkpoint: ProviderProvisionalCursorCheckpoint? = null
+        coEvery { cursors.get(any(), any(), any(), any()) } answers { checkpoint }
+        coEvery { cursors.commit(any()) } coAnswers {
+            val progress = firstArg<ProviderProvisionalCursorProgress>()
+            checkpoint = progress.nextCursor?.let {
+                ProviderProvisionalCursorCheckpoint(
+                    progress.canonicalTitleId,
+                    progress.ref,
+                    progress.providerVersionCode,
+                    progress.configurationFingerprint,
+                    it,
+                    progress.completedPages,
+                    progress.nativePrefix,
+                )
+            }
+        }
+        val next = ProviderCursor("m1:317:en:0123456789abcdef:1")
+        var outage = true
+        var now = 42L
+        var grant = true
+        fun collector() = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = provider, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(emptyList(), null)) },
+                chaptersHandler = { request ->
+                    when (request.cursor) {
+                        null -> ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(ProviderChapterObservation("mangadot:uploads:1", "Chapter 1", language = "en")),
+                                next,
+                            ),
+                        )
+                        next -> if (outage) {
+                            ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, true))
+                        } else {
+                            ProviderCallResult.Success(
+                                ProviderPage(
+                                    listOf(
+                                        ProviderChapterObservation("mangadot:uploads:2", "Chapter 2", language = "en"),
+                                    ),
+                                    null,
+                                ),
+                            )
+                        }
+                        else -> error("Unexpected cursor")
+                    }
+                },
+                expectedProviderId = provider,
+                nativeCoverage = { candidate, version -> grant && candidate == ref && version == 11L },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { now },
+            workSourceAssociationRepository = associations,
+            provisionalCursorRepository = cursors,
+        )
+        val firstCollector = collector()
+        val first = firstCollector.execute(canonicalTitle.id)
+        first.complete shouldBe false
+        first.snapshots shouldBe emptyList()
+        first.partialEvidence.single().observedAt shouldBe 42L
+        firstCollector.commitProvisionalCursors(first.cursorProgress)
+        val saved = checkNotNull(checkpoint)
+        saved.nativePrefix?.chapterKeys shouldBe listOf("mangadot:uploads:1")
+        saved.nativePrefix?.observedAt shouldBe 42L
+        now = 80L
+        outage = false
+        val reopened = collector()
+        val second = reopened.execute(canonicalTitle.id)
+        val snapshot = second.snapshots.single()
+        snapshot.resumedFrom shouldBe saved
+        snapshot.evidence.single().externalChapterKey shouldBe "mangadot:uploads:2"
+        snapshot.evidence.single().observedAt shouldBe 42L
+        second.partialEvidence shouldBe emptyList()
+        second.complete shouldBe true
+        reopened.canPublishResumedSnapshot(saved) shouldBe true
+        grant = false
+        reopened.canPublishResumedSnapshot(saved) shouldBe false
+    }
+
+    @Test
+    fun `code12 collects all twelve source language combinations`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val languages = setOf("en", "pt-br", "es", "pt")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val dexId = "mangadex:11111111-2222-4333-8444-555555555555"
+        val dotId = "mangadot:317"
+        val fireId = "mangafire:work-1"
+        val bindings = MemoryBindingRepository()
+        for (language in languages) {
+            bindings.upsert(
+                ProviderReadingBinding(
+                    id = "preferred-$language",
+                    canonicalTitleId = canonicalTitle.id,
+                    ref = ProviderBindingRef(mangaAll, language, dotId),
+                    verification = ProviderBindingVerification.USER_CONFIRMED,
+                    availability = ProviderBindingAvailability.AVAILABLE,
+                    createdAt = 3L,
+                    updatedAt = 4L,
+                ),
+            )
+        }
+        val reads = mutableListOf<ProviderBindingRef>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 12L, facets = languages),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    val dex = ProviderWorkCandidate(
+                        externalWorkId = dexId,
+                        title = "Dandadan",
+                        language = request.requestedLanguage,
+                        authors = listOf("Arakawa Hiromu"),
+                        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                        coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                        coverageObservedCount = 1,
+                        coverageMinMilli = 1_000,
+                        coverageMaxMilli = 1_000,
+                    )
+                    ProviderCallResult.Success(ProviderPage(listOf(dex, dex.copy(externalWorkId = fireId)), null))
+                },
+                chaptersHandler = { request ->
+                    val ref = request.binding
+                    reads += ref
+                    val chapterId = when (ref.externalWorkId) {
+                        dotId -> "mangadot:uploads:7"
+                        dexId -> "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                        fireId -> "mangafire:chapter-1"
+                        else -> error("Unexpected source")
+                    }
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(ProviderChapterObservation(chapterId, "Chapter 1", 1.0, language = ref.facetId)),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeCoverage = { ref, version -> ref.externalWorkId == dotId && version == 12L },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        reads.toSet() shouldBe languages.flatMap { language ->
+            listOf(dexId, dotId, fireId).map { ProviderBindingRef(mangaAll, language, it) }
+        }.toSet()
+        reads.size shouldBe 12
+        result.snapshots.size shouldBe 4
+        result.partialEvidence.size shouldBe 8
+    }
+
+    @Test
+    fun `completed code11 preferred source also collects corroborated Dex and Fire alternatives`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val preferred = ProviderReadingBinding(
+            id = "preferred-dot",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 3L,
+            updatedAt = 4L,
+        )
+        val bindings = MemoryBindingRepository().apply { upsert(preferred) }
+        val dexId = "mangadex:11111111-2222-4333-8444-555555555555"
+        val fireId = "mangafire:work-1"
+        val dex = ProviderWorkCandidate(
+            externalWorkId = dexId,
+            title = "Dandadan",
+            language = "en",
+            authors = listOf("Arakawa Hiromu"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+            coverageMinMilli = 1_000,
+            coverageMaxMilli = 1_000,
+        )
+        val fire = dex.copy(externalWorkId = fireId)
+        val reads = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(listOf(dex, fire), null)) },
+                chaptersHandler = { request ->
+                    val hid = request.binding.externalWorkId
+                    reads += hid
+                    val chapterId = when (hid) {
+                        preferred.ref.externalWorkId -> "mangadot:uploads:7"
+                        dexId -> "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                        fireId -> "mangafire:chapter-1"
+                        else -> error("Unexpected source")
+                    }
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(ProviderChapterObservation(chapterId, "Chapter 1", 1.0, language = "en")),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeSourceGrant = true,
+                nativeCoverage = { ref, version -> ref == preferred.ref && version == 11L },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        result.snapshots.single().producerId shouldBe preferred.ref.evidenceProducerId()
+        result.snapshots.single().evidence.size shouldBe 1
+        result.partialEvidence.size shouldBe 2
+        result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
+        reads shouldBe listOf(preferred.ref.externalWorkId, dexId, fireId)
+        bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
+    }
+
+    @Test
+    fun `authorized supplementary HID survives preferred transport failure`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val preferred = ProviderReadingBinding(
+            id = "preferred-dex",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ProviderBindingRef(mangaAll, "en", "mangadex:11111111-2222-4333-8444-555555555555"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 3L,
+            updatedAt = 4L,
+        )
+        val dot = ProviderWorkCandidate(
+            externalWorkId = "mangadot:317",
+            title = "Dandadan",
+            url = "https://mangadot.net/manga/317",
+            authors = listOf("Arakawa Hiromu"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+        )
+        val bindings = MemoryBindingRepository().apply { upsert(preferred) }
+        val reads = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(listOf(dot), null)) },
+                chaptersHandler = { request ->
+                    reads += request.binding.externalWorkId
+                    if (request.binding == preferred.ref) {
+                        ProviderCallResult.Failure(ProviderError(ProviderErrorCode.NETWORK_ERROR, true))
+                    } else {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = "en"),
+                                ),
+                                null,
+                            ),
+                        )
+                    }
+                },
+                expectedProviderId = mangaAll,
+                nativeSourceGrant = true,
+                nativeCoverage = { binding, version -> version == 11L && binding.externalWorkId == dot.externalWorkId },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        result.bindingCount shouldBe 1
+        result.snapshots shouldBe emptyList()
+        result.partialEvidence.single().authority shouldBe ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+        result.complete shouldBe false
+        reads shouldBe listOf(preferred.ref.externalWorkId, dot.externalWorkId)
+        bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
+    }
+
+    @Test
+    fun `native preview exception does not erase another corroborated HID`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val reads = mutableListOf<String>()
+        val candidates = listOf("317", "318").map { id ->
+            ProviderWorkCandidate(
+                externalWorkId = "mangadot:$id",
+                title = "Dandadan",
+                url = "https://mangadot.net/manga/$id",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            )
+        }
+        val bindings = MemoryBindingRepository()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(candidates, null)) },
+                chaptersHandler = { request ->
+                    reads += request.binding.externalWorkId
+                    if (request.binding.externalWorkId == "mangadot:317") error("Adapter failure")
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = "en"),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeCoverage = { _, _ -> true },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        reads shouldBe listOf("mangadot:317", "mangadot:318")
+        result.partialEvidence.single().producerId shouldBe
+            ProviderBindingRef(mangaAll, "en", "mangadot:318").evidenceProducerId()
+        result.snapshots shouldBe emptyList()
+        result.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+    }
+
+    @Test
+    fun `empty preferred EN inventory survives a stalled supplementary lookup`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val preferred = ProviderReadingBinding(
+            id = "preferred",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ProviderBindingRef(mangaAll, "en", "mangadex:11111111-2222-4333-8444-555555555555"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 3L,
+            updatedAt = 4L,
+        )
+        val bindings = MemoryBindingRepository().apply { upsert(preferred) }
+        val blocker = CompletableDeferred<Unit>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll),
+            gateway = gateway(
+                lookupHandler = {
+                    blocker.await()
+                    error("Unreachable supplementary lookup")
+                },
+                chaptersHandler = {
+                    it.binding shouldBe preferred.ref
+                    kotlinx.coroutines.delay(19_000)
+                    ProviderCallResult.Success(ProviderPage(emptyList(), null))
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = withTimeoutOrNull(36_000) { collector.execute(canonicalTitle.id) }
+
+        checkNotNull(result)
+        result.snapshots.single().producerId shouldBe preferred.ref.evidenceProducerId()
+        result.snapshots.single().evidence shouldBe emptyList()
+        result.bindingCount shouldBe 1
+        result.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
+    }
+
+    @Test
+    fun `expired native checkpoint restarts exact HID once but typed failures never restart`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val dotRef = ProviderBindingRef(mangaAll, "en", "mangadot:317")
+        val dot = ProviderWorkCandidate(
+            externalWorkId = dotRef.externalWorkId,
+            title = "Dandadan",
+            url = "https://mangadot.net/manga/317",
+            authors = listOf("Arakawa Hiromu"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+        )
+        val rival = ProviderWorkCandidate("mangadex:11111111-2222-4333-8444-555555555555", "Dandadan")
+        for (mode in listOf("expired", "forbidden", "race")) {
+            val bindings = MemoryBindingRepository()
+            val registry = registry(provider = mangaAll, versionCode = 11L)
+            registry.awaitReady()
+            val checkpoint = ProviderProvisionalCursorCheckpoint(
+                canonicalTitleId = canonicalTitle.id,
+                ref = dotRef,
+                providerVersionCode = 11L,
+                configurationFingerprint = registry.registration(mangaAll)!!.configurationFingerprint,
+                nextCursor = ProviderCursor("old"),
+                completedPages = 3,
+            )
+            var saved: ProviderProvisionalCursorCheckpoint? = checkpoint
+            val cursors = object : ProviderProvisionalCursorRepository {
+                override suspend fun get(
+                    canonicalTitleId: String,
+                    ref: ProviderBindingRef,
+                    providerVersionCode: Long,
+                    configurationFingerprint: String,
+                ): ProviderProvisionalCursorCheckpoint? = saved?.takeIf {
+                    it.canonicalTitleId == canonicalTitleId &&
+                        it.ref == ref &&
+                        it.providerVersionCode == providerVersionCode &&
+                        it.configurationFingerprint == configurationFingerprint
+                }
+
+                override suspend fun commit(progress: ProviderProvisionalCursorProgress) {
+                    if (saved?.nextCursor != progress.expectedCursor) return
+                    saved = progress.nextCursor?.let {
+                        checkpoint.copy(nextCursor = it, completedPages = progress.completedPages)
+                    }
+                }
+            }
+            val requests = mutableListOf<String?>()
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry,
+                gateway = gateway(
+                    lookupHandler = { ProviderCallResult.Success(ProviderPage(listOf(dot, rival), null)) },
+                    chaptersHandler = { request ->
+                        requests += request.cursor?.value
+                        request.binding shouldBe dotRef
+                        if (request.cursor?.value == "old") {
+                            ProviderCallResult.Failure(
+                                if (mode == "forbidden") {
+                                    ProviderError(
+                                        ProviderErrorCode.SOURCE_READ_ERROR,
+                                        false,
+                                        sourceFailureCode = ProviderLookupFailureCode.HTTP_ERROR,
+                                        httpStatus = 403,
+                                    )
+                                } else {
+                                    ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false)
+                                },
+                            )
+                        } else {
+                            if (mode == "race") {
+                                saved = checkpoint.copy(nextCursor = ProviderCursor("concurrent"), completedPages = 4)
+                            }
+                            ProviderCallResult.Success(
+                                ProviderPage(
+                                    listOf(
+                                        ProviderChapterObservation(
+                                            "mangadot:uploads:7",
+                                            "Chapter 1",
+                                            1.0,
+                                            language = "en",
+                                        ),
+                                    ),
+                                    nextCursor = null,
+                                ),
+                            )
+                        }
+                    },
+                    expectedProviderId = mangaAll,
+                    nativeCoverage = { ref, version -> ref == dotRef && version == 11L },
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+                provisionalCursorRepository = cursors,
+            )
+
+            val result = collector.execute(canonicalTitle.id)
+
+            requests shouldBe (if (mode == "forbidden") listOf("old") else listOf("old", null))
+            result.partialEvidence.size shouldBe (if (mode == "expired") 1 else 0)
+            result.snapshots shouldBe emptyList()
+            bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+            saved?.nextCursor?.value shouldBe when (mode) {
+                "expired" -> null
+                "forbidden" -> "old"
+                else -> "concurrent"
+            }
+        }
+    }
+
+    @Test
     fun `verified provisional HID resumes its next page across refreshes without rebinding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
@@ -3410,6 +4605,55 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaAll repeated work rows do not multiply candidates or hide contradictory details`(): Unit = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val candidate = ProviderWorkCandidate("mangadot:317", "Dandadan")
+        for (contradiction in listOf(false, true)) {
+            val recorder = CapturingProviderDiagnostics(captureActive = true)
+            val bindings = MemoryBindingRepository()
+            var reads = 0
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        val row = if (request.cursor != null && contradiction) {
+                            candidate.copy(authors = listOf("Different author"))
+                        } else {
+                            candidate
+                        }
+                        ProviderCallResult.Success(
+                            ProviderPage(listOf(row), if (request.cursor == null) ProviderCursor("next") else null),
+                        )
+                    },
+                    chaptersHandler = {
+                        reads++
+                        ProviderCallResult.Success(ProviderPage(emptyList(), null))
+                    },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                diagnostics = recorder,
+            )
+            val result = collector.execute(canonicalTitle.id)
+            val lookup = recorder.events.single {
+                it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT &&
+                    it.outcome != DiagnosticOutcome.STARTED
+            }
+            if (contradiction) {
+                result.complete shouldBe false
+                result.bindingCount shouldBe 0
+                reads shouldBe 0
+                lookup.outcome shouldBe DiagnosticOutcome.FAILED
+            } else {
+                lookup.attributes["candidate_count"] shouldBe DiagnosticAttributeValue.Number(1)
+            }
+        }
+    }
+
+    @Test
     fun `MangaAll incomplete lookup retains provisional chapters without binding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
@@ -3713,14 +4957,19 @@ class CollectProviderReadingEvidenceTest {
         }
     }
 
-    private fun registry(provider: ProviderId = providerId) = DefaultProviderRegistry(
+    private fun registry(
+        provider: ProviderId = providerId,
+        versionCode: Long = 2L,
+        facet: String = "en",
+        facets: Set<String> = setOf(facet),
+    ) = DefaultProviderRegistry(
         registrations = {
             listOf(
                 ProviderRegistration(
                     descriptor = ProviderDescriptor(
                         id = provider,
                         name = "MangaFire",
-                        version = ProviderVersion("0.1.1", 2),
+                        version = ProviderVersion("0.1.1", versionCode),
                         origin = ProviderOrigin.Repository("app.tsuzuki.providers"),
                         runtime = ProviderRuntimeKind.SCRIPT,
                         capabilities = setOf(
@@ -3730,10 +4979,10 @@ class CollectProviderReadingEvidenceTest {
                         ),
                         permissions = ProviderPermissionSet(),
                         settings = emptyList(),
-                        contentLanguages = setOf("en"),
+                        contentLanguages = facets,
                     ),
                     lifecycleStatus = ProviderLifecycleStatus.ENABLED,
-                    facets = listOf(ProviderFacetRef(provider, "en")),
+                    facets = facets.map { ProviderFacetRef(provider, it) },
                 ),
             )
         },
@@ -3747,7 +4996,23 @@ class CollectProviderReadingEvidenceTest {
             ProviderReadingChaptersRequest,
         ) -> ProviderCallResult<ProviderPage<ProviderChapterObservation>>,
         expectedProviderId: ProviderId = providerId,
+        nativeCoverage: suspend (ProviderBindingRef, Long) -> Boolean = { _, _ -> false },
+        nativeSourceGrant: Boolean = false,
     ) = object : ProviderReadingGateway {
+        override suspend fun supportsNativeMangaDotCoverage(
+            providerId: ProviderId,
+            facetId: String?,
+            artifactVersionCode: Long,
+        ): Boolean = nativeSourceGrant &&
+            providerId == expectedProviderId &&
+            artifactVersionCode == 11L &&
+            facetId in setOf("en", "pt-br")
+
+        override suspend fun supportsNativeChapterCoverage(
+            binding: ProviderBindingRef,
+            artifactVersionCode: Long,
+        ): Boolean = nativeCoverage(binding, artifactVersionCode)
+
         override suspend fun lookup(
             providerId: ProviderId,
             request: ProviderReadingLookupRequest,

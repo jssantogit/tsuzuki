@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.provider.reading
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 
 class ProviderWorkSourcePortfolioTest {
@@ -63,6 +64,179 @@ class ProviderWorkSourcePortfolioTest {
         other.single().canCollectProvisionalChapters shouldBe false
         other.single().canPromoteChapters shouldBe false
         other.single().canOpenReader shouldBe false
+    }
+
+    @Test
+    fun `full names tolerate explicit hyphen spelling and decomposed Unicode without merging pseudonyms`() {
+        fun check(credit: String, source: String, expected: ProviderWorkVerification) {
+            ProviderWorkSourcePortfolio.assess(
+                ProviderId("app.tsuzuki.mangaall"),
+                "en",
+                "Chainsaw Man",
+                setOf(credit),
+                listOf(original.copy(authors = listOf(source))),
+            ).single().workVerification shouldBe expected
+        }
+        check("Kim, Yong-Hwan", "Yonghwan Kim", ProviderWorkVerification.AUTHOR_CORROBORATED)
+        check("Yonghwan Kim", "Kim Yong-Hwan", ProviderWorkVerification.AUTHOR_CORROBORATED)
+        check("Ryo\u0304ko Kui", "Ryoko Kui", ProviderWorkVerification.AUTHOR_CORROBORATED)
+        check("Kim Yong Hwan", "Kim Yonghwan", ProviderWorkVerification.AUTHOR_CONFLICT)
+        check("Kim Yong-Hwan", "Yonghwan Lee", ProviderWorkVerification.AUTHOR_CONFLICT)
+        check("Kim", "Kim Yong-Hwan", ProviderWorkVerification.AUTHOR_CONFLICT)
+        check("A-B", "AB", ProviderWorkVerification.AUTHOR_CONFLICT)
+    }
+
+    @Test
+    fun `Japanese title and creator marks do not collapse distinct source identities`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val candidate = original.copy(title = "がく", authors = listOf("パク 花"))
+        fun assess(title: String, creator: String) = ProviderWorkSourcePortfolio.assess(
+            provider,
+            "en",
+            title,
+            setOf(creator),
+            listOf(candidate),
+        ).single().workVerification
+        assess("かく", "パク 花") shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
+        assess("がく", "ハク 花") shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+        assess("か\u3099く", "ハ\u309Aク 花") shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+    }
+
+    @Test
+    fun `explicit bilingual creator credits compare whole spellings without granting editorial authority`() {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val observed = original.copy(
+            externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+            title = "Unrelated Fictional Work",
+        )
+        fun assess(credit: String, source: String): ProviderWorkSourceAssessment =
+            ProviderWorkSourcePortfolio.assess(
+                mangaAll,
+                "en",
+                observed.title,
+                setOf(credit),
+                listOf(observed.copy(authors = listOf(source))),
+            ).single()
+        for ((credit, source) in listOf(
+            "Seo Min-Jun" to "SEO Min Jun (서민준)",
+            "Moonrise" to "Moonrise (문라이즈)",
+            "별빛작가" to "Starlight (별빛작가)",
+            "Kim Haejin (김해진)" to "Hae-Jin Kim",
+            "Mira Han" to "Han Mira (한미라)",
+            "문 서연" to "MS_Star (문서연)",
+            "정하늘" to "Haneul Jeong (정 하늘)",
+            "나 래 작가" to "나래작가",
+        )) {
+            val result = assess(credit, source)
+            result.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+            result.canCollectProvisionalChapters shouldBe true
+            result.canPromoteChapters shouldBe false
+            result.canOpenReader shouldBe false
+        }
+        for ((credit, source) in listOf(
+            "Han" to "Han Mira (한미라)",
+            "Moonrise" to "Moonrise (other creator)",
+            "Moonrise" to "Moonrise (문라이즈) Studio",
+            "Moonrise" to "Another Moonrise (문라이즈)",
+            "Mira Han" to "Han Yuna (한유나)",
+            "Moonrise" to "Moonrise (A문라이즈)",
+            "Moonrise" to "Moonrise (문)",
+            "문 서연" to "MS_Star (문서윤)",
+            "하늘 정" to "Haneul Jeong (정 하늘)",
+            "문" to "MS_Star (문서연)",
+            "Moon Rise" to "Moonrise",
+            "서연" to "문 서연",
+        )) {
+            assess(credit, source).workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+        }
+    }
+
+    @Test
+    fun `romanization is anchored in independently published complete Hangul credits`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val item = original.copy(externalWorkId = "mangadot:42", title = "Independent Fictional Work")
+        fun assess(
+            names: Set<String>,
+            source: String,
+            candidate: ProviderWorkCandidate = item,
+            query: String = item.title,
+        ): ProviderWorkSourceAssessment = ProviderWorkSourcePortfolio.assess(
+            provider,
+            "en",
+            query,
+            names,
+            listOf(candidate.copy(authors = listOf(source))),
+        ).single()
+
+        for ((native, latin) in listOf(
+            "강 지훈" to "Ji-Hun Kang",
+            "김 서윤" to "Kim Seo-Yun",
+            "문 백현" to "Baek-Hyeon Mun",
+            "우람" to "Woo-Ram",
+            "유 소민" to "Usomin",
+            "권 기운" to "Gi-Un Kwon",
+        )) {
+            val result = assess(setOf(native), latin)
+            result.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+            result.canPromoteChapters shouldBe false
+            result.canOpenReader shouldBe false
+        }
+
+        for ((native, latin) in listOf(
+            "강 지훈" to "Kang",
+            "강 지훈" to "Ji-Hun Kim",
+            "강 지훈" to "Ji-Hyeon Kang",
+            "강지훈" to "Ji-Hun Kang",
+            "김 서윤" to "Yun Seo Kim",
+            "김 서윤" to "Kim Seo-Yun Studio",
+            "김 서윤" to "Kim Seo-Yun (다른사람)",
+            "강" to "Kang",
+            "Ji-Hoon Kang" to "Ji-Hun Kang",
+            "Moonrise" to "Moon Rise",
+        )) {
+            assess(setOf(native), latin).workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+        }
+
+        assess(setOf("구나", "쿠나"), "Kuna").workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+        assess(setOf("강 지훈"), "Ji-Hun Kang", query = "Different Work")
+            .workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
+        assess(setOf("강 지훈"), "Ji-Hun Kang", item.copy(detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED))
+            .workVerification shouldBe ProviderWorkVerification.SOURCE_DETAIL_UNVERIFIED
+        val emptyCoverage = item.copy(
+            coverageOutcome = ProviderCoverageOutcome.EMPTY,
+            coverageObservedCount = 0,
+            coverageMinMilli = null,
+            coverageMaxMilli = null,
+            coverageHasMore = false,
+        )
+        val emptyAssessment = assess(setOf("강 지훈"), "Ji-Hun Kang", emptyCoverage)
+        emptyAssessment.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+        emptyAssessment.canCollectProvisionalChapters shouldBe false
+        emptyAssessment.canPromoteChapters shouldBe false
+        emptyAssessment.canOpenReader shouldBe false
+    }
+
+    @Test
+    fun `typographic apostrophes do not reject exact titles but suffix differences remain distinct`() {
+        val observed = original.copy(
+            title = "An Author’s Work",
+        )
+        val exact = ProviderWorkSourcePortfolio.assess(
+            ProviderId("app.tsuzuki.mangafire"),
+            "en",
+            "An Author's Work",
+            setOf("Fujimoto Tatsuki"),
+            listOf(observed),
+        )
+        exact.single().workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+        val different = ProviderWorkSourcePortfolio.assess(
+            ProviderId("app.tsuzuki.mangafire"),
+            "en",
+            "An Author's Work 2",
+            setOf("Fujimoto Tatsuki"),
+            listOf(observed),
+        )
+        different.single().workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
     }
 
     @Test
@@ -300,7 +474,7 @@ class ProviderWorkSourcePortfolioTest {
             coverageMaxMilli = 1_000,
             coverageHasMore = true,
         )
-        for (language in listOf("en", "pt-br")) {
+        for (language in MANGAALL_MANGADEX_LANGUAGES.sorted()) {
             val sources = ProviderWorkSourcePortfolio.trustedCandidates(
                 mangaAll,
                 language,
@@ -332,11 +506,83 @@ class ProviderWorkSourcePortfolioTest {
             assessed.single().canOpenReader shouldBe false
         }
         ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "ja", listOf(verified)) shouldBe emptyList()
+        ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "fr", listOf(verified)) shouldBe emptyList()
+        for (language in listOf("pt", "es")) {
+            ProviderWorkSourcePortfolio.trustedCandidates(
+                mangaAll,
+                language,
+                listOf(verified.copy(externalWorkId = "mangafire:kx1p6")),
+            ) shouldBe emptyList()
+            ProviderWorkSourcePortfolio.trustedCandidates(
+                mangaAll,
+                language,
+                listOf(verified.copy(externalWorkId = "mangadot:317")),
+            ) shouldBe emptyList()
+        }
         ProviderWorkSourcePortfolio.trustedCandidates(
             mangaAll,
             "en",
             listOf(verified.copy(externalWorkId = "mangadot:317")),
         ) shouldBe emptyList()
+    }
+
+    @Test
+    fun `unnumbered source observations pass through the evidence adapter unchanged`() {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val observation = ProviderChapterObservation(
+            providerChapterId = "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            rawLabel = "Unnumbered source entry",
+            rawNumber = null,
+            title = "Prologue",
+            language = "pt",
+        )
+
+        val evidence = ProviderChapterEvidenceAdapter(clock = { 123L }).toEvidence(
+            canonicalTitleId = "title",
+            binding = ProviderBindingRef(
+                providerId = mangaAll,
+                facetId = "pt",
+                externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+            ),
+            observations = listOf(observation),
+        ).single()
+
+        evidence.rawNumber shouldBe null
+        evidence.rawLabel shouldBe "Unnumbered source entry"
+        evidence.title shouldBe "Prologue"
+        evidence.authority shouldBe ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+    }
+
+    @Test
+    fun `MangaDex unnumbered source rows are observable but never promote or open Reader`() {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val unnumbered = original.copy(
+            externalWorkId = "mangadex:11111111-2222-4333-8444-555555555555",
+            title = "Spirit Fingers",
+            url = null,
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            authors = listOf("Han Kyoung Chal"),
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 2,
+            coverageMinMilli = null,
+            coverageMaxMilli = null,
+            coverageHasMore = false,
+        )
+
+        val trusted = ProviderWorkSourcePortfolio.trustedCandidates(mangaAll, "en", listOf(unnumbered))
+        trusted shouldBe listOf(unnumbered)
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            mangaAll,
+            "en",
+            "Spirit Fingers",
+            setOf("Han Kyoung Chal"),
+            trusted,
+        ).single()
+
+        assessment.sourceChapterPageAttested shouldBe true
+        assessment.canCollectProvisionalChapters shouldBe true
+        assessment.canPromoteChapters shouldBe false
+        assessment.canOpenReader shouldBe false
     }
 
     @Test

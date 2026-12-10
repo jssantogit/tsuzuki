@@ -25,6 +25,17 @@ interface MangaAllSourceSelectionRepository {
     /** Most recent explicit choice, used only to restore the user's active language. */
     suspend fun getLatest(canonicalTitleId: String): MangaAllSourceSelection? = null
 
+    /** Chapter-specific release preference, not a new work association. */
+    suspend fun getRelease(canonicalTitleId: String, canonicalChapterId: String, ref: ProviderBindingRef): String? =
+        null
+
+    /** Only a Reader-validated release of the exact saved work and facet. */
+    suspend fun selectRelease(
+        canonicalTitleId: String,
+        option: ProviderChapterReadingOption,
+        at: Long,
+    ): Boolean = false
+
     /** Stores an explicit preference only while the selected work is still associated to this title. */
     suspend fun select(choice: MangaAllSourceSelection): Boolean
 }
@@ -60,10 +71,7 @@ class SelectMangaAllSource(
         if (association?.canonicalTitleId != canonicalTitleId) {
             return MangaAllSourceSelectionResult.NOT_ASSOCIATED
         }
-        if (
-            association.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT ||
-            association.workVerification == ProviderWorkVerification.TITLE_UNVERIFIED
-        ) {
+        if (association.workVerification.blocksReadingSource()) {
             return MangaAllSourceSelectionResult.BLOCKED
         }
         val language = ref.facetId!!.lowercase()

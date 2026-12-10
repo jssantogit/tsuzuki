@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.integration.interactor
 
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
@@ -11,11 +12,14 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -37,6 +41,46 @@ import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 
 class ResolveCanonicalMetadataTest {
+
+    @Test
+    fun `reading identity preserves verified staff without waiting for ratings or stalled detail`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("kitsu", "k1"), identity("mal", "m1")),
+        )
+        val stalled = object : MetadataProvider {
+            override val integrationId = IntegrationId("kitsu")
+
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                delay(60_000)
+                error("Stalled detail must not finish")
+            }
+        }
+        val mal = FakeMetadataProvider(
+            "mal",
+            CatalogItem("mal", "m1", "Verified title", authors = listOf("Verified writer")),
+        )
+        val ratingProvider = object : RatingsProvider {
+            override val integrationId = IntegrationId("rating")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Reading identity must never request ratings")
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                error("Reading identity must never enrich ratings")
+        }
+        val resolved = ResolveCanonicalMetadata(
+            repository,
+            FakeRegistry(listOf(stalled, mal), ratingProviders = listOf(ratingProvider)),
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        ).resolveReadingIdentity(TITLE_ID).getOrThrow()
+
+        resolved.authors?.value shouldBe listOf("Verified writer")
+        resolved.authors?.externalId shouldBe "m1"
+        resolved.ratings shouldBe emptyList()
+        resolved.tsuzukiRating shouldBe null
+        resolved.synopsis shouldBe null
+    }
 
     @Test
     fun `field precedence is deterministic and provider specific`() = runTest {
@@ -224,6 +268,20 @@ class ResolveCanonicalMetadataTest {
             "rating_corroborated_source_count" to DiagnosticAttributeValue.Number(0),
             "tsuzuki_rating_present" to DiagnosticAttributeValue.Flag(true),
         )
+
+        val detailed = RecordingDiagnosticRecorder(detailedCaptureActive = true)
+        ResolveCanonicalMetadata(
+            repository,
+            registry,
+            mockk(relaxed = true),
+            detailed,
+        ).execute(TITLE_ID).getOrThrow()
+        val captured = detailed.events.single { it.name == DiagnosticEventName.TSUZUKI_RATING_COMPUTED }
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(captured))
+        val values = sanitized.attributes[DiagnosticAttribute.CATALOG_RATING_VALUES] as DiagnosticAttributeValue.Text
+        values.value.split(';').toSet() shouldBe setOf("kitsu:8000:v", "mal:8400:v")
+        sanitized.attributes[DiagnosticAttribute.TSUZUKI_RATING_PERMYRIAD] shouldBe
+            DiagnosticAttributeValue.Number(8200)
     }
 
     @Test
@@ -427,6 +485,46 @@ class ResolveCanonicalMetadataTest {
     }
 
     @Test
+    fun `wrong detail identity or contradictory crosswalk cannot donate canonical metadata`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("kitsu", "k1"), identity("mal", "m1")),
+        )
+        val mal = FakeMetadataProvider(
+            "mal",
+            CatalogItem("mal", "m1", "Verified title", authors = listOf("Verified writer")),
+        )
+        val wrongDetails = listOf(
+            CatalogItem("kitsu", "wrong", "Foreign title", authors = listOf("Foreign writer")),
+            CatalogItem("mal", "k1", "Foreign title", authors = listOf("Foreign writer")),
+            CatalogItem(
+                "kitsu",
+                "k1",
+                "Foreign title",
+                authors = listOf("Foreign writer"),
+                externalIds = mapOf("mal" to "wrong"),
+            ),
+        )
+        for ((index, detail) in wrongDetails.withIndex()) {
+            val registry = FakeRegistry(listOf(FakeMetadataProvider("kitsu", detail), mal))
+            val recorder = RecordingDiagnosticRecorder(detailedCaptureActive = true)
+            val resolved = ResolveCanonicalMetadata(
+                repository,
+                registry,
+                mockk(relaxed = true),
+                recorder,
+            ).execute(TITLE_ID).getOrThrow()
+            resolved.title?.value shouldBe "Verified title"
+            resolved.authors?.value shouldBe listOf("Verified writer")
+            val rejected = recorder.events.single {
+                it.name == DiagnosticEventName.METADATA_PROVIDER_RESULT && it.outcome == DiagnosticOutcome.REJECTED
+            }
+            val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(rejected))
+            sanitized.attributes[DiagnosticAttribute.METADATA_REJECTION_REASON] shouldBe
+                DiagnosticAttributeValue.Text(if (index == 2) "crosswalk_conflict" else "owner_mismatch")
+        }
+    }
+
+    @Test
     fun `unverified external identities never enrich canonical metadata`() = runTest {
         val repository = FakeCanonicalTitleRepository(
             identities = listOf(
@@ -547,7 +645,9 @@ class ResolveCanonicalMetadataTest {
             )
     }
 
-    private class RecordingDiagnosticRecorder : StructuredDiagnosticRecorder {
+    private class RecordingDiagnosticRecorder(
+        override val detailedCaptureActive: Boolean = false,
+    ) : StructuredDiagnosticRecorder {
         override val sessionId: String = "d2719c3b-4518-4d6b-9b09-2834381a322c"
         val events = mutableListOf<StructuredDiagnosticEvent>()
 

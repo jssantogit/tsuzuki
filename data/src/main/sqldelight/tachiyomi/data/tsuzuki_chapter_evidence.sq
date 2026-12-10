@@ -27,6 +27,25 @@ CREATE UNIQUE INDEX tsuzuki_chapter_evidence_external_index
 ON tsuzuki_chapter_evidence(producer_kind, producer_id, external_chapter_key)
 WHERE external_chapter_key IS NOT NULL;
 
+CREATE TABLE tsuzuki_provider_inventory_watermarks(
+    canonical_title_id TEXT NOT NULL,
+    producer_id TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    PRIMARY KEY(canonical_title_id, producer_id),
+    FOREIGN KEY(canonical_title_id) REFERENCES tsuzuki_titles(id) ON DELETE CASCADE
+);
+
+getProviderInventoryWatermarks:
+SELECT producer_id, observed_at
+FROM tsuzuki_provider_inventory_watermarks
+WHERE canonical_title_id = :canonicalTitleId;
+
+markProviderInventoryComplete:
+INSERT INTO tsuzuki_provider_inventory_watermarks(canonical_title_id, producer_id, observed_at)
+VALUES (:canonicalTitleId, :producerId, :observedAt)
+ON CONFLICT(canonical_title_id, producer_id) DO UPDATE SET observed_at = excluded.observed_at
+WHERE excluded.observed_at > tsuzuki_provider_inventory_watermarks.observed_at;
+
 getTsuzukiChapterEvidenceByTitle:
 SELECT *
 FROM tsuzuki_chapter_evidence

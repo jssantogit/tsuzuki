@@ -73,7 +73,7 @@ class MangaAllReadingIdentityTest {
             ProviderBindingRef(mangaAllId, "pt-br", "mangafire:729pj"),
             "mangafire:1234",
             "pt-br",
-        ) shouldBe false
+        ) shouldBe true
         MangaAllReadingIdentity.accepts(
             ProviderBindingRef(mangaAllId, null, "mangadex:uuid-1"),
             "mangadex:chapter-1",
@@ -84,6 +84,77 @@ class MangaAllReadingIdentityTest {
             "mangadex:chapter-1",
             "fr",
         ) shouldBe false
+    }
+
+    @Test
+    fun `source language capability is shared and remains source scoped`() {
+        for (language in listOf("en", "pt-br", "pt", "es")) {
+            MangaAllReadingIdentity.supportsSourceLanguage("mangadex", language) shouldBe true
+        }
+        for (language in listOf("en", "pt-br")) {
+            MangaAllReadingIdentity.supportsSourceLanguage("mangadot", language) shouldBe true
+        }
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "en") shouldBe true
+        MangaAllReadingIdentity.supportsSourceLanguage("mangadot", "pt", 11L) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "es", 11L) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("unknown", "en") shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("mangadex", null) shouldBe false
+    }
+
+    @Test
+    fun `MangaDex supports four explicit facets without widening other sources`() {
+        val workId = "11111111-2222-4333-8444-555555555555"
+        val chapterId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        val languages = listOf("en", "pt-br", "pt", "es")
+
+        for (language in languages) {
+            val ref = ProviderBindingRef(mangaAllId, language, "mangadex:$workId")
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, "mangadex:$chapterId", language) shouldBe true
+            for (other in languages.filterNot { it == language }) {
+                MangaAllReadingIdentity.accepts(ref, "mangadex:$chapterId", other) shouldBe false
+            }
+        }
+
+        for (language in listOf("pt", "es")) {
+            MangaAllReadingIdentity.supportsRequestedLanguage(
+                ProviderBindingRef(mangaAllId, language, "mangadot:317"),
+                11L,
+            ) shouldBe false
+            MangaAllReadingIdentity.supportsRequestedLanguage(
+                ProviderBindingRef(mangaAllId, language, "mangafire:729pj"),
+                11L,
+            ) shouldBe false
+        }
+        MangaAllReadingIdentity.supportsRequestedLanguage(
+            ProviderBindingRef(mangaAllId, "es-la", "mangadex:$workId"),
+        ) shouldBe false
+    }
+
+    @Test
+    fun `code12 permits twelve exact source facets without language substitution`() {
+        val workChapter = listOf(
+            "mangadex:11111111-2222-4333-8444-555555555555" to
+                "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            "mangadot:317" to "mangadot:uploads:7",
+            "mangafire:729pj" to "mangafire:1234",
+        )
+        val languages = listOf("en", "pt-br", "pt", "es")
+        for ((work, chapter) in workChapter) {
+            for (language in languages) {
+                val ref = ProviderBindingRef(mangaAllId, language, work)
+                MangaAllReadingIdentity.supportsRequestedLanguage(ref, 12L) shouldBe true
+                MangaAllReadingIdentity.accepts(ref, chapter, language) shouldBe true
+                MangaAllReadingIdentity.accepts(ref, chapter, null) shouldBe false
+                for (other in languages.filterNot { it == language }) {
+                    MangaAllReadingIdentity.accepts(ref, chapter, other) shouldBe false
+                }
+            }
+        }
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "pt-br", 11L) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "pt-br", 12L) shouldBe true
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "es-la", 12L) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "fr", 12L) shouldBe false
     }
 
     @Test

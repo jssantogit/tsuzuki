@@ -33,6 +33,50 @@ class ProviderHostTransformServicesTest {
     }
 
     @Test
+    fun `large html resource yields only unique bounded structured metadata`(): Unit = runBlocking {
+        val json = """{"@type":"ComicSeries","name":"Work","author":{"@type":"Person","name":"Creator"}}"""
+        val script = """<script type="application/ld+json">$json</script>"""
+        val html = "<html><head>$script</head><body>" + "x".repeat(350 * 1024) + "</body></html>"
+        val handle = store.put(owner, ProviderResourceKind.HTML, html.encodeToByteArray())
+        val dom = DefaultProviderDomHostService(owner, store)
+        dom.selectText(handle, "script[type=application/ld+json]") shouldBe json
+        dom.selectText(handle, "script") shouldBe ""
+        val other = DefaultProviderDomHostService(owner.copy(invocationId = "invocation-2"), store)
+        runCatching { other.selectText(handle, "script[type=application/ld+json]") }.isFailure shouldBe true
+    }
+
+    @Test
+    fun `ordinary DOM text retains its character bound`(): Unit = runBlocking {
+        val value = "é".repeat(40 * 1024)
+        val handle = store.put(owner, ProviderResourceKind.HTML, "<h1>$value</h1>".encodeToByteArray())
+        val dom = DefaultProviderDomHostService(owner, store)
+        dom.selectText(handle, "h1") shouldBe value
+    }
+
+    @Test
+    fun `structured metadata rejects duplicate or oversized script blocks`(): Unit = runBlocking {
+        val script = """<script type="application/ld+json">{"name":"Work"}</script>"""
+        val dom = DefaultProviderDomHostService(owner, store)
+        val duplicate = store.put(owner, ProviderResourceKind.HTML, (script + script).encodeToByteArray())
+        runCatching { dom.selectText(duplicate, "script[type=application/ld+json]") }.isFailure shouldBe true
+        val oversized = """<script type="application/ld+json">""" + "é".repeat(40 * 1024) + "</script>"
+        val handle = store.put(owner, ProviderResourceKind.HTML, oversized.encodeToByteArray())
+        runCatching { dom.selectText(handle, "script[type=application/ld+json]") }.isFailure shouldBe true
+    }
+
+    @Test
+    fun `unique semantic text rejects duplicate matches without changing ordinary selectors`(): Unit = runBlocking {
+        val html = "<div><span class='author'>Writer</span><span class='author'>Other</span>" +
+            "<span class='artist'>Artist</span></div>"
+        val handle = store.put(owner, ProviderResourceKind.HTML, html.encodeToByteArray())
+        val dom = DefaultProviderDomHostService(owner, store)
+        dom.selectText(handle, ".author") shouldBe "Writer"
+        dom.selectText(handle, ":tsuzuki-unique .artist") shouldBe "Artist"
+        runCatching { dom.selectText(handle, ":tsuzuki-unique .author") }.isFailure shouldBe true
+        runCatching { dom.selectText(handle, ":tsuzuki-unique .missing") }.isFailure shouldBe true
+    }
+
+    @Test
     fun `zip extraction keeps archive and entry bytes behind opaque handles`() = runBlocking {
         val archive = store.put(
             owner = owner,

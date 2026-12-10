@@ -14,6 +14,7 @@ object MangaAllFutureSnapshotServiceFactory {
         http: ProviderHttpHostService,
         resources: ProviderResourceStore,
         storage: FileProviderStorageHostService,
+        allowedLanguages: Set<String> = setOf("en", "pt-br"),
     ): ProviderMangaAllChapterSnapshotHostService =
         MangaAllFutureChapterSnapshotHostBridge(
             MangaAllFutureHostChapterSnapshot(
@@ -21,6 +22,7 @@ object MangaAllFutureSnapshotServiceFactory {
                 http = http,
                 resources = resources,
                 storage = storage,
+                allowedLanguages = allowedLanguages,
             ),
         )
 }

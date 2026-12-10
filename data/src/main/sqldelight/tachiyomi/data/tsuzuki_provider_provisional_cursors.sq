@@ -10,6 +10,7 @@ CREATE TABLE tsuzuki_provider_provisional_cursors(
     next_cursor TEXT NOT NULL,
     completed_pages INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
+    native_prefix TEXT,
     PRIMARY KEY (
         canonical_title_id,
         provider_id,
@@ -22,7 +23,7 @@ CREATE TABLE tsuzuki_provider_provisional_cursors(
 );
 
 getTsuzukiProviderProvisionalCursor:
-SELECT next_cursor, completed_pages
+SELECT next_cursor, completed_pages, native_prefix
 FROM tsuzuki_provider_provisional_cursors
 WHERE canonical_title_id = :canonicalTitleId
 AND provider_id = :providerId
@@ -36,11 +37,11 @@ advanceTsuzukiProviderProvisionalCursor:
 INSERT INTO tsuzuki_provider_provisional_cursors(
     canonical_title_id, provider_id, facet_id, external_work_id,
     provider_version_code, configuration_fingerprint, next_cursor,
-    completed_pages, updated_at
+    completed_pages, updated_at, native_prefix
 )
 SELECT :canonicalTitleId, :providerId, :facetId, :externalWorkId,
     :providerVersionCode, :configurationFingerprint, :nextCursor,
-    :completedPages, :updatedAt
+    :completedPages, :updatedAt, :nativePrefix
 WHERE :expectedCursor IS NULL OR EXISTS (
     SELECT 1 FROM tsuzuki_provider_provisional_cursors
     WHERE canonical_title_id = :canonicalTitleId
@@ -57,7 +58,8 @@ ON CONFLICT(
 ) DO UPDATE SET
     next_cursor = excluded.next_cursor,
     completed_pages = excluded.completed_pages,
-    updated_at = excluded.updated_at
+    updated_at = excluded.updated_at,
+    native_prefix = excluded.native_prefix
 WHERE tsuzuki_provider_provisional_cursors.next_cursor = :expectedCursor
 AND excluded.completed_pages > tsuzuki_provider_provisional_cursors.completed_pages;
 

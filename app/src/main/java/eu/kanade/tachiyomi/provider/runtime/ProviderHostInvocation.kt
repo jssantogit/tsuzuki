@@ -49,6 +49,8 @@ data class ProviderHostInvocationPolicy(
     /** Host-created invocation selection; never serialized to Provider/Binder. */
     val approvedP2pSelection: ProviderP2pAcquireRequest? = null,
     val maxHostOperations: Int = 256,
+    val mangaAllChapterSnapshotLanguages: Set<String> =
+        if (mangaAllChapterSnapshotEnabled) setOf("en", "pt-br") else emptySet(),
 ) {
     init {
         require(PROVIDER_ID.matches(providerId)) { "Provider ID is invalid" }
@@ -61,6 +63,8 @@ data class ProviderHostInvocationPolicy(
                         !allowLocalNetwork
                     ),
         ) { "Future MangaALL snapshot permission has an invalid Host scope" }
+        require(mangaAllChapterSnapshotLanguages.all { it in setOf("en", "pt-br", "pt", "es") })
+        require(mangaAllChapterSnapshotEnabled || mangaAllChapterSnapshotLanguages.isEmpty())
         require(maxHostOperations in 1..4096) {
             "Provider Host Service operation budget is outside supported bounds"
         }
@@ -78,7 +82,7 @@ data class ProviderHostInvocationPolicy(
         if (capabilityId == "reading.chapters") {
             this
         } else {
-            copy(mangaAllChapterSnapshotEnabled = false)
+            copy(mangaAllChapterSnapshotEnabled = false, mangaAllChapterSnapshotLanguages = emptySet())
         }
 
     fun allowedHostModules(): Set<ProviderHostModule> = buildSet {
@@ -116,7 +120,16 @@ data class ProviderHostInvocationPolicy(
                     manifest.permissions.network?.localNetwork == false &&
                     "https://mangadot.net" in manifest.permissions.network?.origins.orEmpty(),
                 allowedSecrets = manifest.permissions.secrets,
-            )
+            ).let { policy ->
+                if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code == 12L) {
+                    policy.copy(
+                        mangaAllChapterSnapshotLanguages =
+                            manifest.contentLanguages.intersect(setOf("en", "pt-br", "pt", "es")),
+                    )
+                } else {
+                    policy
+                }
+            }
 
         private val PROVIDER_ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
         private val INVOCATION_ID = Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
@@ -228,6 +241,7 @@ class ProviderHostInvocationFactory(
                 http = http ?: throw SecurityException("Future MangaALL snapshot requires permitted HTTP origin"),
                 resources = resources,
                 storage = FileProviderStorageHostService(storageRoot, policy.providerId),
+                allowedLanguages = policy.mangaAllChapterSnapshotLanguages,
             )
         } else {
             null

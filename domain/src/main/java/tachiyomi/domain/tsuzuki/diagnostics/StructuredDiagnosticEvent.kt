@@ -239,6 +239,7 @@ enum class DiagnosticAttribute {
     PROVIDER_READER_MAPPED_MISSING_PROVIDER_FAMILY,
     PROVIDER_READER_NO_MATCH_REASON,
     PROVIDER_READER_IDENTITY_REJECTION_REASON,
+    PROVIDER_READER_OPTION_REJECTION_REASON,
 
     // Source-attested chapter structure for an opt-in selected Reader option.
     PROVIDER_READER_SOURCE_NUMBER_MILLI,
@@ -349,6 +350,14 @@ enum class DiagnosticAttribute {
     COMPLETED,
     IDENTITY_VERIFIED,
     RATING_PRESENT,
+    CATALOG_TITLE,
+    RATING_VALUE_PERMYRIAD,
+    TSUZUKI_RATING_PERMYRIAD,
+    CATALOG_RATING_VALUES,
+    CREATOR_COUNT,
+    ARTIST_COUNT,
+    REQUESTED_LANGUAGE,
+    METADATA_REJECTION_REASON,
     RATING_SOURCE_COUNT,
     RATING_VERIFIED_SOURCE_COUNT,
     RATING_CORROBORATED_SOURCE_COUNT,
@@ -480,6 +489,15 @@ enum class DiagnosticProviderHttpFailure : DiagnosticSafeCode {
 
 // An allowlisted, content-free source family only for the single MangaAll
 // provider. Never store raw request hosts, paths, tokens, query or response.
+enum class DiagnosticProviderReaderOptionRejectionReason : DiagnosticSafeCode {
+    CHAPTER_IDENTITY_REJECTED,
+    MISSING_CHAPTER_KEY,
+    SOURCE_NOT_AUTHORIZED,
+    SOURCE_LANGUAGE_MISSING,
+    SOURCE_LANGUAGE_MISMATCH,
+    SOURCE_KEY_OR_FACET_REJECTED,
+}
+
 enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {
     MANGADEX,
     MANGADOT,
@@ -814,6 +832,8 @@ object StructuredDiagnosticSanitizer {
         value: DiagnosticAttributeValue,
     ): DiagnosticAttributeValue? = when (attribute) {
         DiagnosticAttribute.SOURCE_ID -> (value as? DiagnosticAttributeValue.Number)
+        DiagnosticAttribute.CREATOR_COUNT,
+        DiagnosticAttribute.ARTIST_COUNT,
         DiagnosticAttribute.SOURCE_COUNT,
         DiagnosticAttribute.PREFERRED_SOURCE_COUNT,
         DiagnosticAttribute.TARGET_SOURCE_COUNT,
@@ -952,6 +972,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderNoMatchReason }
         DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderReaderIdentityRejectionReason }
+        DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
         DiagnosticAttribute.MANGAALL_NETWORK_SOURCE -> (value as? DiagnosticAttributeValue.Code)
@@ -982,6 +1004,7 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { providerChapterIdPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_WORK_URL -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { providerWorkUrlPattern.matches(it.value) }
+        DiagnosticAttribute.CATALOG_TITLE,
         DiagnosticAttribute.PROVIDER_WORK_TITLE,
         DiagnosticAttribute.PROVIDER_WORK_ALIASES,
         DiagnosticAttribute.PROVIDER_LOOKUP_TITLE,
@@ -991,7 +1014,9 @@ object StructuredDiagnosticSanitizer {
                     text.value.all { char -> char.code >= 32 && char.code != 127 && char.code != 0x2028 }
             }
 
-        DiagnosticAttribute.LANGUAGE -> (value as? DiagnosticAttributeValue.Text)
+        DiagnosticAttribute.REQUESTED_LANGUAGE,
+        DiagnosticAttribute.LANGUAGE,
+        -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { languageTagPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_ID,
         DiagnosticAttribute.ADDON_ID,
@@ -1009,6 +1034,18 @@ object StructuredDiagnosticSanitizer {
         -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { pseudonymousReferencePattern.matches(it.value) }
 
+        DiagnosticAttribute.RATING_VALUE_PERMYRIAD,
+        DiagnosticAttribute.TSUZUKI_RATING_PERMYRIAD,
+        -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0L..10_000L }
+        DiagnosticAttribute.CATALOG_RATING_VALUES -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf {
+                it.value.length in 1..512 &&
+                    it.value.matches(
+                        Regex("[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc](;[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc])*"),
+                    )
+            }
+        DiagnosticAttribute.METADATA_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf { it.value in setOf("disabled", "failed", "empty", "owner_mismatch", "crosswalk_conflict") }
         DiagnosticAttribute.CONFIDENCE_SCORE -> (value as? DiagnosticAttributeValue.Number)
             ?.takeIf { it.value in 0..100 }
         DiagnosticAttribute.CONFIDENCE_BUCKET -> (value as? DiagnosticAttributeValue.Code)

@@ -40,6 +40,12 @@ import tachiyomi.domain.tsuzuki.chapter.inventory.InventoryFetchOutcome
 import tachiyomi.domain.tsuzuki.chapter.inventory.InventoryScope
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+import tachiyomi.domain.tsuzuki.provider.reading.NativeMangaDotInventoryPrefix
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
+import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -374,6 +380,68 @@ class ChapterEvidenceRepositoryImplTest {
                 "rows=4341|canonical_grant=NONE|replay_duplicate_rows=0|" +
                 "first_ingest_ms=$initialMs|first_ingest_selects=$initialQueryCount",
         )
+    }
+
+    @Test
+    fun `native terminal resume restores durable prefix and detaches only missing releases`() = runBlocking<Unit> {
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+        val source = ref.evidenceProducerId()
+        val generation = "0123456789abcdef"
+        fun observation(number: Int, at: Long) = ChapterEvidence(
+            id = "native-$number",
+            canonicalTitleId = "title-1",
+            producerKind = ProducerKind.PROVIDER,
+            producerId = source,
+            externalChapterKey = "mangadot:uploads:$number",
+            rawLabel = "Chapter $number",
+            rawNumber = number.toDouble(),
+            volume = null,
+            title = null,
+            observedAt = at,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            providerMetadata = ProviderEvidenceMetadata(language = "en"),
+        )
+        val reconciler = ReconcileChapterEvidence(ParseCanonicalChapterLabel(), chapterRepository, evidenceRepository)
+        reconciler.executeProviderSnapshot("title-1", source, 10L, listOf(observation(1, 10L), observation(3, 10L)))
+        val first = observation(1, 42L)
+        val second = observation(2, 42L)
+        val checkpoint = ProviderProvisionalCursorCheckpoint(
+            canonicalTitleId = "title-1",
+            ref = ref,
+            providerVersionCode = 11L,
+            configurationFingerprint = "active",
+            nextCursor = ProviderCursor("m1:317:en:$generation:1"),
+            completedPages = 1,
+            nativePrefix = NativeMangaDotInventoryPrefix(generation, 42L, listOf("mangadot:uploads:1")),
+        )
+        // Missing durable prefix: neither the suffix nor any detach is committed.
+        reconciler.executeResumedProviderSnapshot(checkpoint, listOf(second)) shouldBe null
+        suspend fun mapped() = evidenceRepository.getByCanonicalTitleId("title-1")
+            .filter { it.mappedCanonicalChapterId != null }
+            .map { it.evidence.externalChapterKey }
+            .toSet()
+        mapped() shouldBe setOf("mangadot:uploads:1", "mangadot:uploads:3")
+
+        reconciler.execute("title-1", listOf(first))
+        val reopened = ReconcileChapterEvidence(
+            ParseCanonicalChapterLabel(),
+            chapterRepository,
+            ChapterEvidenceRepositoryImpl(database),
+        )
+        reopened.executeResumedProviderSnapshot(checkpoint, listOf(second))?.map { it.externalChapterKey } shouldBe
+            listOf("mangadot:uploads:1", "mangadot:uploads:2")
+        mapped() shouldBe setOf("mangadot:uploads:1", "mangadot:uploads:2")
+        evidenceRepository.providerInventoryWatermarks("title-1")[source] shouldBe 42L
+
+        // A newer empty source inventory is still authoritative; stale suffixes
+        // and complete snapshots cannot reintroduce any of its detached releases.
+        reopened.executeProviderSnapshot("title-1", source, 90L, emptyList())
+        reopened.executeResumedProviderSnapshot(checkpoint, listOf(second)) shouldBe null
+        reopened.execute("title-1", listOf(observation(3, 42L)))
+        reopened.executeProviderSnapshot("title-1", source, 42L, listOf(first, second))
+        mapped() shouldBe emptySet()
+        ChapterEvidenceRepositoryImpl(database).providerInventoryWatermarks("title-1")[source] shouldBe 90L
     }
 
     @Test

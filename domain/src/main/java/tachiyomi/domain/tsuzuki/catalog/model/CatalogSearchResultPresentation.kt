@@ -533,6 +533,64 @@ data class CatalogPresentationProjection(
 )
 
 /**
+ * Search must not turn a contradicted crosswalk into a shared alias, score or work.
+ * Reject the specific source claim when its published target is present and its
+ * known format or publication date contradicts that target. Other independently
+ * compatible rows can still consolidate. Keep the rejected native row selectable.
+ */
+internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
+    val nativeRows = items.groupBy { it.provider to it.providerId }
+    val checked = items.map { item ->
+        val contradicted = item.externalIds.any { (provider, id) ->
+            nativeRows[provider to id].orEmpty().any { target ->
+                val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
+                    target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
+                formatConflict || conflictsSearchPublicationDate(item, target)
+            }
+        }
+        if (contradicted) item.withQuarantinedIdentity() else item
+    }
+    // Third-party keys without a native target must also fail closed. Check
+    // the actual connected identity group before combining any score or alias.
+    return mergeCatalogItemsByVerifiedIdentity(checked, rejectPublicationConflicts = true)
+}
+
+/**
+ * Verified IDs may arrive only during rating enrichment. Consolidate them
+ * before visual grouping and retain exact-group score provenance. Never
+ * upgrade a visual-only match into a canonical crosswalk.
+ */
+fun projectEnrichedCatalogWithVerifiedIdentity(
+    items: List<CatalogItem>,
+    refreshRatings: (List<CatalogItem>) -> List<CatalogItem>,
+): CatalogPresentationProjection {
+    val merged = refreshRatings(mergeSearchCatalogItemsByVerifiedIdentity(items))
+    val visual = collapseFastCatalogPresentationWithGroups(merged)
+    val sourceRows = items.groupBy { it.provider to it.providerId }
+    val visualGroups = visual.groups.associateBy { it.representative.provider to it.representative.providerId }
+    val groups = visual.items.mapNotNull { representative ->
+        val key = representative.provider to representative.providerId
+        val visuallySuppressed = visualGroups[key]?.suppressed.orEmpty()
+        val exactKeys = representative.identityKeys() - key
+        val exactRows = exactKeys.flatMap { sourceRows[it].orEmpty() }
+        val visualRows = visuallySuppressed.flatMap { hidden ->
+            hidden.identityKeys().flatMap { sourceRows[it].orEmpty() }
+        }
+        val suppressed = (exactRows + visualRows).distinctBy { it.provider to it.providerId }
+        if (suppressed.isEmpty()) {
+            null
+        } else {
+            CatalogPresentationGroup(
+                representative = representative,
+                suppressed = suppressed,
+                suppressedEvidenceRetained = exactRows.map { it.provider to it.providerId }.toSet(),
+            )
+        }
+    }
+    return CatalogPresentationProjection(visual.items, groups)
+}
+
+/**
  * Title-first visual grouping for Search and catalog surfaces.
  *
  * Provider IDs, crosswalks, identity-conflict flags, ratings and metadata are never merged or
@@ -559,6 +617,7 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
     fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
         val left = items[leftIndex]
         val right = items[rightIndex]
+        // Visual grouping never promotes crosswalks or imports quarantined ratings.
         if (
             left.format != CatalogItemFormat.UNKNOWN &&
             right.format != CatalogItemFormat.UNKNOWN &&

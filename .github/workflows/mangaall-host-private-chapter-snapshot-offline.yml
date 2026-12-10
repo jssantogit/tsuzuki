@@ -40,7 +40,7 @@ jobs:
           java-version-file: .github/.java-version
           distribution: temurin
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
-      - name: Verify no production or signed release paths were changed
+      - name: Verify reviewed scope and unchanged signed release / HTTP policy
         shell: bash
         env:
           GITHUB_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -53,9 +53,72 @@ jobs:
           # Host HTTP, but the separate future-code11 permission PR now
           # legitimately touches the QuickJs package runtime. Never relax
           # this check for ordinary snapshot changes or unreviewed branches.
-          if grep -E '^(providers/|dist/|app/src/|core/common/src/main/kotlin/tachiyomi/core/provider/runtime/(ProviderHttpProtocol|ProviderHttpHostService)\.kt)' /tmp/mangaall-host-snapshot-changed.txt; then
+          if grep -E '^(providers/|dist/|core/common/src/main/kotlin/tachiyomi/core/provider/runtime/(ProviderHttpProtocol|ProviderHttpHostService)\.kt)' /tmp/mangaall-host-snapshot-changed.txt; then
             echo "::error::Signed Provider or generic production HTTP API touched"
             exit 1
+          fi
+          # Production consolidation has its own exact-package integration lane.
+          # Permit only its explicitly reviewed app paths, from this repository.
+          if grep -q '^app/src/' /tmp/mangaall-host-snapshot-changed.txt; then
+            if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ||
+                  "${GITHUB_HEAD_REF:-}" != "tsuzuki/mangaall-code11-host-consolidation-20261209" ||
+                  "${GITHUB_HEAD_REPO:-}" != "${GITHUB_REPOSITORY}" ]]; then
+              echo "::error::Application changes require the explicit code11 consolidation PR"
+              exit 1
+            fi
+            python3 - "$base" <<'PY'
+          import pathlib
+          import subprocess
+          import sys
+
+          changed = pathlib.Path("/tmp/mangaall-host-snapshot-changed.txt").read_text().splitlines()
+          allowed = {
+              "app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/provider/runtime/ProviderHostInvocation.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/runtime/MangaAllFutureHostBinderPolicyTest.kt",
+              "app/src/main/java/mihon/app/di/AppBindings.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGatewayTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuApi.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuPublicCreatorApi.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuRestCreatorCredits.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProvider.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProviderTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuRestCreatorCreditsTest.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt",
+              # Explicitly reviewed post-smoke diagnostics, admission, projection and SQLite regressions.
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticCaptureState.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticRecorderHealth.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticRuntimeSnapshot.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/LocalStructuredDiagnosticHistory.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticRecordingPipeline.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticSummary.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/provider/runtime/ProviderRuntimeClient.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/catalog/CatalogScreenModel.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/util/CrashLogUtil.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticRuntimeSnapshotTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/LocalStructuredDiagnosticHistoryTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticRecordingPipelineTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticSummaryTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllDisposableSqlite.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllSqliteReaderPolicyTest.kt",
+          }
+          actual = {p for p in changed if p.startswith("app/src/")}
+          assert actual <= allowed, "Unreviewed application paths: " + str(actual - allowed)
+          assert allowed <= actual, "Required code11 consolidation source or tests missing"
+          workflow = ".github/workflows/mangaall-code11-package-integration.yml"
+          assert workflow in changed, "Exact package integration gate must accompany migration"
+          bindings = "app/src/main/java/mihon/app/di/AppBindings.kt"
+          prior = subprocess.check_output(["git", "show", sys.argv[1] + ":" + bindings]).decode()
+          expected = prior.replace(
+              "private const val PROVIDER_HOST_API_VERSION = 1",
+              "// Host API 2 adds the manifest-gated MangaALL chapter snapshot service.\n"
+              "internal const val PROVIDER_HOST_API_VERSION = 2",
+          )
+          assert prior != expected
+          assert pathlib.Path(bindings).read_text() == expected, "Unreviewed AppBindings change"
+          print("MANGAALL_HOST_CONSOLIDATION_SCOPE=PASS|HOST_API=2|HTTP_POLICY=UNCHANGED")
+          PY
           fi
           if grep -E '^core/common/src/main/kotlin/tachiyomi/core/provider/runtime/(ProviderQuickJsRuntime|ProviderScriptPackageRuntime)\.kt$' /tmp/mangaall-host-snapshot-changed.txt; then
             if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ||
@@ -82,7 +145,28 @@ jobs:
             echo 'MANGAALL_HOST_PRIVATE_SNAPSHOT|signed_code10=UNCHANGED|quickjs_bindings=UNCHANGED|network=NONE'
           fi
       - name: Kotlin formatting
-        run: ./gradlew :core:common:spotlessKotlinCheck --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log="$(mktemp "$RUNNER_TEMP/tsuzuki-format.XXXXXX")"
+          trap 'rm -f "$build_log"' EXIT
+          delays=(60 120)
+          for attempt in 0 1 2; do
+            if ./gradlew :core:common:spotlessKotlinCheck --stacktrace 2>&1 | tee "$build_log"; then
+              exit 0
+            else
+              status=$?
+            fi
+            # Do not retry formatter violations, compiler errors or unrelated failures.
+            if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+              exit "$status"
+            fi
+            if (( attempt == 2 )); then
+              exit "$status"
+            fi
+            echo "::warning::Maven Central HTTP 429; retrying after ${delays[$attempt]} seconds"
+            sleep "${delays[$attempt]}"
+          done
       - name: Full private snapshot capacity regression on JVM
         run: ./gradlew :core:common:testDebugUnitTest --tests 'tachiyomi.core.provider.runtime.MangaAllFutureHostChapterSnapshotTest' --stacktrace
       - name: Report only closed snapshot assertion diagnostics on failure

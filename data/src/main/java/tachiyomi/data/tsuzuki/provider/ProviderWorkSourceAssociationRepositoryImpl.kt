@@ -58,6 +58,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         workVerification: String,
         editionQualification: String,
         observedAt: Long,
+        catalogIdentityFingerprint: String?,
     ): ProviderWorkSourceAssociation = ProviderWorkSourceAssociation(
         canonicalTitleId = canonicalTitleId,
         ref = ProviderBindingRef(
@@ -65,7 +66,14 @@ class ProviderWorkSourceAssociationRepositoryImpl(
             facetId = facetId.ifBlank { null },
             externalWorkId = externalWorkId,
         ),
-        workVerification = ProviderWorkVerification.valueOf(workVerification),
+        // Historical research-only or unknown statuses never grant Reader authority.
+        // A newer production observation can replace them without losing the HID.
+        workVerification = if (catalogIdentityFingerprint != null) {
+            ProviderWorkVerification.TITLE_UNVERIFIED
+        } else {
+            ProviderWorkVerification.entries.firstOrNull { it.name == workVerification }
+                ?: ProviderWorkVerification.TITLE_UNVERIFIED
+        },
         editionQualification = ProviderSourceEditionQualification.valueOf(editionQualification),
         observedAt = observedAt,
     )

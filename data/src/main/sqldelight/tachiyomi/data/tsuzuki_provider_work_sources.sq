@@ -17,7 +17,8 @@ CREATE INDEX tsuzuki_provider_work_sources_title_index
 ON tsuzuki_provider_work_sources(canonical_title_id);
 
 getTsuzukiProviderWorkSource:
-SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification, observed_at
+SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification,
+    observed_at, catalog_identity_fingerprint
 FROM tsuzuki_provider_work_sources
 WHERE provider_id = :providerId
 AND facet_id = :facetId
@@ -25,7 +26,8 @@ AND external_work_id = :externalWorkId
 LIMIT 1;
 
 getTsuzukiProviderWorkSourcesByTitle:
-SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification, observed_at
+SELECT canonical_title_id, provider_id, facet_id, external_work_id, work_verification, edition_qualification,
+    observed_at, catalog_identity_fingerprint
 FROM tsuzuki_provider_work_sources
 WHERE canonical_title_id = :canonicalTitleId
 ORDER BY provider_id, facet_id, external_work_id;
@@ -58,6 +60,20 @@ WHERE NOT EXISTS (
 ON CONFLICT(provider_id, facet_id, external_work_id) DO UPDATE SET
     work_verification = excluded.work_verification,
     edition_qualification = excluded.edition_qualification,
-    observed_at = excluded.observed_at
+    observed_at = excluded.observed_at,
+    catalog_identity_fingerprint = NULL
 WHERE tsuzuki_provider_work_sources.canonical_title_id = excluded.canonical_title_id
-AND excluded.observed_at > tsuzuki_provider_work_sources.observed_at;
+-- An explicit production author conflict cannot be erased by an outage,
+-- missing credits, or a weaker observation. Only fresh verified credits
+-- may supersede it. A conflict wins an equal-time race.
+AND (
+    tsuzuki_provider_work_sources.work_verification <> 'AUTHOR_CONFLICT'
+    OR excluded.work_verification IN ('AUTHOR_CONFLICT', 'AUTHOR_CORROBORATED')
+)
+AND (
+    excluded.observed_at > tsuzuki_provider_work_sources.observed_at
+    OR (
+        excluded.observed_at = tsuzuki_provider_work_sources.observed_at
+        AND excluded.work_verification = 'AUTHOR_CONFLICT'
+    )
+);

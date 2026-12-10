@@ -12,6 +12,7 @@ data class DiagnosticRecorderHealthSnapshot(
     val logcatSinkFailures: Long,
     val historySinkFailures: Long,
     val exportFlushTimeouts: Long,
+    val catalogDuplicateEventsSuppressed: Long = 0L,
 )
 
 @Inject
@@ -23,6 +24,7 @@ class DiagnosticRecorderHealth {
     private val logcatSinkFailures = AtomicLong()
     private val historySinkFailures = AtomicLong()
     private val exportFlushTimeouts = AtomicLong()
+    private val catalogDuplicateEventsSuppressed = AtomicLong()
 
     fun received() {
         eventsReceived.incrementAndGet()
@@ -48,6 +50,10 @@ class DiagnosticRecorderHealth {
         exportFlushTimeouts.incrementAndGet()
     }
 
+    fun catalogDuplicateSuppressed() {
+        catalogDuplicateEventsSuppressed.incrementAndGet()
+    }
+
     fun reset() {
         eventsReceived.set(0)
         eventsSanitized.set(0)
@@ -55,6 +61,7 @@ class DiagnosticRecorderHealth {
         logcatSinkFailures.set(0)
         historySinkFailures.set(0)
         exportFlushTimeouts.set(0)
+        catalogDuplicateEventsSuppressed.set(0)
     }
 
     fun snapshot() = DiagnosticRecorderHealthSnapshot(
@@ -64,5 +71,6 @@ class DiagnosticRecorderHealth {
         logcatSinkFailures = logcatSinkFailures.get(),
         historySinkFailures = historySinkFailures.get(),
         exportFlushTimeouts = exportFlushTimeouts.get(),
+        catalogDuplicateEventsSuppressed = catalogDuplicateEventsSuppressed.get(),
     )
 }

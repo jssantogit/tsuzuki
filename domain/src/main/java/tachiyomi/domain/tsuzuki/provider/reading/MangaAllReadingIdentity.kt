@@ -1,5 +1,8 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+/** The four requested facets are distinct; never alias pt to pt-br or es to es-la. */
+internal val MANGAALL_MANGADEX_LANGUAGES = setOf("en", "pt-br", "pt", "es")
+
 /**
  * Closed provenance gate for Reader evidence inside the one MangaAll Provider.
  *
@@ -12,7 +15,7 @@ package tachiyomi.domain.tsuzuki.provider.reading
  */
 object MangaAllReadingIdentity {
     private const val PROVIDER_ID = "app.tsuzuki.mangaall"
-    private val supportedLanguages = mapOf(
+    private val legacyLanguages = mapOf(
         "mangadex" to setOf("en", "pt-br"),
         "mangadot" to setOf("en", "pt-br"),
         "mangafire" to setOf("en"),
@@ -29,14 +32,29 @@ object MangaAllReadingIdentity {
         if (ref.providerId.value != PROVIDER_ID) return null
         val source = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "")
         val localId = ref.externalWorkId.substringAfter(':', missingDelimiterValue = "")
-        return source.takeIf { it in supportedLanguages && localId.isNotBlank() }
+        return source.takeIf { it in legacyLanguages && localId.isNotBlank() }
+    }
+
+    /**
+     * Structural scope for persisted evidence when version is unknown; active
+     * collection must provide its installed package version. A supported facet
+     * is a query capability, never proof of upstream translation availability.
+     */
+    fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
+        if (source !in legacyLanguages) return false
+        val languages = when {
+            version == null || version == 12L -> MANGAALL_MANGADEX_LANGUAGES
+            version == 11L && source == "mangadex" -> MANGAALL_MANGADEX_LANGUAGES
+            version in 1L..11L -> legacyLanguages.getValue(source)
+            else -> emptySet()
+        }
+        return language?.lowercase() in languages
     }
 
     /** A language facet is requested, not evidence that translated pages exist. */
-    fun supportsRequestedLanguage(ref: ProviderBindingRef): Boolean {
+    fun supportsRequestedLanguage(ref: ProviderBindingRef, version: Long? = null): Boolean {
         val source = sourceId(ref) ?: return false
-        val language = ref.facetId?.lowercase() ?: return false
-        return language in supportedLanguages[source].orEmpty()
+        return supportsSourceLanguage(source, ref.facetId, version)
     }
 
     fun accepts(

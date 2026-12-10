@@ -1268,6 +1268,42 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `Reader revokes an existing binding when independent author evidence conflicts`(): Unit = runBlocking {
+        val conflict = ProviderWorkSourceAssociation(
+            canonicalTitleId = chapter.canonicalTitleId,
+            ref = binding.ref,
+            workVerification = ProviderWorkVerification.AUTHOR_CONFLICT,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+            observedAt = 100L,
+        )
+        val reader = resolver(
+            bindings = listOf(binding),
+            sourceAssociations = listOf(conflict),
+            evidence = listOf(evidence(binding, "chapter-1", chapter.id)),
+            gateway = gateway { error("Conflicting work cannot be delivered") },
+        )
+        reader.options(chapter.id) shouldBe emptyList()
+        reader.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+
+        val titleConflict = resolver(
+            bindings = listOf(binding),
+            sourceAssociations = listOf(conflict.copy(workVerification = ProviderWorkVerification.TITLE_UNVERIFIED)),
+            evidence = listOf(evidence(binding, "chapter-1", chapter.id)),
+        )
+        titleConflict.options(chapter.id) shouldBe emptyList()
+        titleConflict.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+
+        val unavailableCredits = resolver(
+            bindings = listOf(binding),
+            sourceAssociations = listOf(
+                conflict.copy(workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE),
+            ),
+            evidence = listOf(evidence(binding, "chapter-1", chapter.id)),
+        )
+        unavailableCredits.options(chapter.id).size shouldBe 1
+    }
+
+    @Test
     fun `MangaAll keeps source identities separate and hides unreadable metadata-only chapters`(): Unit = runBlocking {
         val mangaAllId = ProviderId("app.tsuzuki.mangaall")
         val fire = binding.copy(
@@ -1322,6 +1358,15 @@ class ResolveProviderChapterReadingTest {
             "mangafire:729pj" to "mangafire:101",
         )
         options.map { it.contentSourceId } shouldBe listOf("mangafire")
+        reader.auditMangaAllOptionRejections(chapter.id) shouldBe mapOf(
+            "mangadex" to mapOf(
+                ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_KEY_OR_FACET_REJECTED) to 2,
+            ),
+            "mangafire" to mapOf(
+                ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISMATCH) to 1,
+                ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISSING) to 1,
+            ),
+        )
         options.map { it.scanlationGroup } shouldBe listOf("Verified Scans")
         val exact = options.single()
         exact.readerSourceKey shouldBe exact.copy(scanlationGroup = "Corrected Group").readerSourceKey

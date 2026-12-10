@@ -24,6 +24,8 @@ interface ProviderWorkSourceAssociationRepository {
     /**
      * Write only if this HID is not already owned by another canonical title.
      * Newer observations may replace older verification status, never title identity.
+     * Explicit author conflicts survive missing or weaker metadata and win timestamp ties.
+     * Only a newer corroborated author observation can clear an author conflict.
      * Returns false if the HID is already associated to another title.
      */
     suspend fun observe(association: ProviderWorkSourceAssociation): Boolean

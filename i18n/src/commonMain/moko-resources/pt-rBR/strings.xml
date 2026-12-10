@@ -69,7 +69,7 @@
     <string name="tsuzuki_logs_status_recording">Status: gravando</string>
     <string name="tsuzuki_logs_status_stopped">Status: parado</string>
     <string name="tsuzuki_logs_start">Iniciar logs</string>
-    <string name="tsuzuki_logs_start_summary">Inicia uma captura detalhada de diagnóstico por até 15 minutos</string>
+    <string name="tsuzuki_logs_start_summary">Inicia uma captura detalhada de diagnóstico por até 120 minutos. Encerre e exporte o ZIP após os testes.</string>
     <string name="tsuzuki_logs_stop">Parar logs</string>
     <string name="tsuzuki_logs_stop_summary">Encerra a captura atual e mantém os registros prontos para compartilhar</string>
     <string name="tsuzuki_logs_clear">Limpar logs</string>

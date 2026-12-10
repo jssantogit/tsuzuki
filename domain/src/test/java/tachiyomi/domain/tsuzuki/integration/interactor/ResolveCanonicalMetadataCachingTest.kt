@@ -44,6 +44,25 @@ import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 class ResolveCanonicalMetadataCachingTest {
 
     @Test
+    fun `failed refresh retains last verified snapshot without extending its freshness`() = runTest {
+        val provider = CountingMetadataProvider()
+        val snapshots = FakeSnapshotRepository()
+        var now = 1_000L
+        val resolver = resolver(provider, snapshots, clock = { now }, scope = backgroundScope)
+        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow().title?.value shouldBe "Live"
+        val prior = snapshots.get(TITLE_ID)
+        provider.unavailable = true
+        now += 60_000L
+
+        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow().title?.value shouldBe "Live"
+        snapshots.get(TITLE_ID) shouldBe prior
+
+        provider.unavailable = false
+        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow().title?.value shouldBe "Live"
+        snapshots.get(TITLE_ID)?.refreshedAt shouldBe now
+    }
+
+    @Test
     fun `fresh persisted snapshot avoids provider call`() = runTest {
         val provider = CountingMetadataProvider()
         val snapshots = FakeSnapshotRepository(
@@ -275,10 +294,12 @@ class ResolveCanonicalMetadataCachingTest {
     ) : MetadataProvider {
         override val integrationId = IntegrationId("kitsu")
         var calls = 0
+        var unavailable = false
 
         override suspend fun getDetails(externalId: String): Result<CatalogItem> {
             calls++
             gate?.await()
+            if (unavailable) return Result.failure(IllegalStateException("Temporary outage"))
             return Result.success(
                 CatalogItem(
                     provider = "kitsu",

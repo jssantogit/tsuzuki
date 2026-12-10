@@ -45,12 +45,13 @@ class StructuredDiagnosticHistory internal constructor(
     constructor(
         directory: File,
         persistenceEnabled: () -> Boolean,
+        maxBytes: Long = DEFAULT_MAX_BYTES,
     ) : this(
         directory = directory,
         persistenceEnabled = persistenceEnabled,
         writerExecutor = processExecutor,
         ownsWriterExecutor = false,
-        maxBytes = DEFAULT_MAX_BYTES,
+        maxBytes = maxBytes,
         maxAgeMillis = DEFAULT_MAX_AGE_MILLIS,
         clockMillis = System::currentTimeMillis,
     )
@@ -208,6 +209,58 @@ class StructuredDiagnosticHistory internal constructor(
         } catch (_: Exception) {
             ""
         }
+    }
+
+    /**
+     * Stream a bounded retained history window without allocating a full report in RAM.
+     * A partial read is explicitly marked; writer drops remain in the JSONL.
+     */
+    fun exportTo(output: Appendable, startMillis: Long?, endMillis: Long?): String {
+        val flushed = flush()
+        var count = 0L
+        var invalid = 0L
+        var first: Long? = null
+        var last: Long? = null
+        var retainedBytes = 0L
+        var captureStartSeen = false
+        var captureStopSeen = false
+        val complete = try {
+            withRootLock {
+                if (!isEnabled()) return@withRootLock false
+                pruneExpired(clockMillis().coerceAtLeast(0))
+                val files = segmentFiles().sortedBy { it.name }
+                retainedBytes = files.sumOf(File::length)
+                files.forEach { file ->
+                    file.useLines(StandardCharsets.UTF_8) { lines ->
+                        for (line in lines) {
+                            if (!isEnabled()) return@withRootLock false
+                            val timestamp = EXPORT_TIMESTAMP.find(line)?.groupValues?.get(1)?.toLongOrNull()
+                            if (timestamp == null) {
+                                invalid++
+                                continue
+                            }
+                            if ((startMillis != null && timestamp < startMillis) ||
+                                (endMillis != null && timestamp > endMillis)
+                            ) {
+                                continue
+                            }
+                            output.append(line).append('\n')
+                            count++
+                            if (line.contains("\"name\":\"capture_session_started\"")) captureStartSeen = true
+                            if (line.contains("\"name\":\"capture_session_stopped\"")) captureStopSeen = true
+                            first = minOf(first ?: timestamp, timestamp)
+                            last = maxOf(last ?: timestamp, timestamp)
+                        }
+                    }
+                }
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+        return "records=$count first_ms=$first last_ms=$last invalid_records=$invalid " +
+            "retained_bytes=$retainedBytes cap_bytes=$maxBytes flush_ok=$flushed export_complete=$complete " +
+            "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen"
     }
 
     override fun close() {
@@ -439,17 +492,19 @@ class StructuredDiagnosticHistory internal constructor(
     companion object {
         private const val SCHEMA_VERSION = 2
         private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1_000
-        private const val SEGMENT_BYTES = 256L * 1024
+        private const val SEGMENT_BYTES = 1024L * 1024
         private const val DEFAULT_MAX_BYTES = 5L * 1024 * 1024
         private const val DEFAULT_MAX_AGE_MILLIS = 3L * MILLIS_PER_DAY
         private const val DEFAULT_QUEUE_CAPACITY = 2_048
         private const val MAX_BATCH_EVENTS = 32
         private const val DEFAULT_FLUSH_TIMEOUT_MILLIS = 5_000L
         private const val LOCK_TIMEOUT_MILLIS = 250L
-        private const val MAX_SEGMENT_FILES = 256
+        private const val MAX_SEGMENT_FILES = 1024
         private const val LOCK_FILE_NAME = ".structured-diagnostics.lock"
         private const val INSTANCE_DIRECTORY_PREFIX = "instance-"
         private val SUPPORTED_RECORD_TYPES = setOf("event", "dropped_events")
+        private val EXPORT_TIMESTAMP =
+            Regex("""^\{"schemaVersion":2,"recordType":"(?:event|dropped_events)","timestampMillis":(\d+),""")
 
         private val ROOT_LOCK = ReentrantLock()
         private val processExecutor: ExecutorService by lazy {

@@ -34,6 +34,20 @@ class ChapterEvidenceRepositoryImpl(
             .awaitAsList()
     }
 
+    override suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> =
+        database.tsuzuki_chapter_evidenceQueries
+            .getProviderInventoryWatermarks(canonicalTitleId) { producerId, observedAt -> producerId to observedAt }
+            .awaitAsList()
+            .toMap()
+
+    override suspend fun markProviderInventoryComplete(
+        canonicalTitleId: String,
+        producerId: String,
+        observedAt: Long,
+    ) {
+        database.tsuzuki_chapter_evidenceQueries.markProviderInventoryComplete(canonicalTitleId, producerId, observedAt)
+    }
+
     override suspend fun getSupportSnapshot(canonicalTitleId: String): ChapterEvidenceSupportSnapshot {
         val rows = database.tsuzuki_chapter_evidenceQueries
             .getTsuzukiChapterEvidenceSupportByTitle(canonicalTitleId) {

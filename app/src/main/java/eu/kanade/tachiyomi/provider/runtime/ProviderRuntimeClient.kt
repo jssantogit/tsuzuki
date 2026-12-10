@@ -7,11 +7,14 @@ import android.content.ServiceConnection
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
+import tachiyomi.core.provider.runtime.ProviderInvocationAdmission
 import tachiyomi.core.provider.runtime.ProviderPackageValidationRequest
+import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
 import tachiyomi.core.provider.runtime.ProviderRuntimeLimitsDto
@@ -143,6 +146,7 @@ class ProviderRuntimeClient(
         validateInvocation(request, source, hostPolicy)
 
         return withRuntimeFile(
+            providerId = request.providerId,
             bytes = source,
             suffix = ".js",
             invocationId = request.invocationId,
@@ -180,6 +184,7 @@ class ProviderRuntimeClient(
         }
 
         return withRuntimeFile(
+            providerId = request.providerId,
             bytes = packageBytes,
             suffix = ".tsz",
             invocationId = request.invocationId,
@@ -215,6 +220,7 @@ class ProviderRuntimeClient(
         }
 
         return withRuntimeFile(
+            providerId = request.providerId,
             bytes = packageBytes,
             suffix = ".tsz",
             invocationId = request.invocationId,
@@ -257,7 +263,28 @@ class ProviderRuntimeClient(
         }
     }
 
-    private suspend fun <T> withRuntimeFile(
+    private suspend fun withRuntimeFile(
+        providerId: String,
+        bytes: ByteArray,
+        suffix: String,
+        invocationId: String,
+        block: suspend (IProviderRuntimeService, ParcelFileDescriptor) -> ProviderRuntimeInvocationResponse,
+    ): ProviderRuntimeInvocationResponse {
+        // Cancellation of the host waiter can precede the remote lease release.
+        // RESOURCE_LIMIT at this Binder boundary means admission was refused
+        // before execution; do not retry failures returned by provider scripts.
+        for (attempt in 0..2) {
+            val response = invokeRuntimeFileOnce(providerId, bytes, suffix, invocationId, block)
+            if (response.failure != ProviderRuntimeFailureCode.RESOURCE_LIMIT || attempt == 2) {
+                return response
+            }
+            delay(50L * (attempt + 1))
+        }
+        error("Unreachable admission retry")
+    }
+
+    private suspend fun <T> invokeRuntimeFileOnce(
+        providerId: String,
         bytes: ByteArray,
         suffix: String,
         invocationId: String,
@@ -265,7 +292,7 @@ class ProviderRuntimeClient(
             remote: IProviderRuntimeService,
             descriptor: ParcelFileDescriptor,
         ) -> T,
-    ): T {
+    ): T = INVOCATION_ADMISSION.withSlot(providerId) {
         val file = File.createTempFile(
             ".provider-runtime-",
             suffix,
@@ -286,7 +313,7 @@ class ProviderRuntimeClient(
                     ParcelFileDescriptor.MODE_READ_ONLY,
                 )
                 reportBinding(ProviderRuntimeBindingPhase.INVOKE_STARTED)
-                return descriptor.use {
+                descriptor.use {
                     block(lease.bound.remote, it)
                 }.also {
                     reportBinding(ProviderRuntimeBindingPhase.INVOKE_COMPLETED)
@@ -446,6 +473,9 @@ class ProviderRuntimeClient(
     }
 
     private companion object {
+        // Shared by reading, pages, torrent and installation validation. The
+        // isolated service retains its independent hard admission limit.
+        private val INVOCATION_ADMISSION = ProviderInvocationAdmission()
         private val BINDING_IDLE_EXECUTOR = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "tsuzuki-provider-runtime-binding-idle").apply { isDaemon = true }
         }

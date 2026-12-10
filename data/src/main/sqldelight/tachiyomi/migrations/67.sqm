@@ -1,0 +1,11 @@
+-- Older cursor hints have no immutable inventory witness and remain additive only.
+ALTER TABLE tsuzuki_provider_provisional_cursors ADD COLUMN native_prefix TEXT;
+
+-- Preserve ordering even when a complete Provider inventory contains zero rows.
+CREATE TABLE tsuzuki_provider_inventory_watermarks(
+    canonical_title_id TEXT NOT NULL,
+    producer_id TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    PRIMARY KEY(canonical_title_id, producer_id),
+    FOREIGN KEY(canonical_title_id) REFERENCES tsuzuki_titles(id) ON DELETE CASCADE
+);

@@ -23,6 +23,11 @@ interface ChapterEvidenceRepository {
 
     suspend fun getByCanonicalTitleId(canonicalTitleId: String): List<PersistedChapterEvidence>
 
+    /** A completed empty inventory must also supersede delayed additive observations. */
+    suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> = emptyMap()
+
+    suspend fun markProviderInventoryComplete(canonicalTitleId: String, producerId: String, observedAt: Long) = Unit
+
     suspend fun getSupportSnapshot(canonicalTitleId: String): ChapterEvidenceSupportSnapshot {
         val evidence = getByCanonicalTitleId(canonicalTitleId)
         val mappedCanonicalChapterIds = evidence.mapNotNullTo(linkedSetOf()) {

@@ -1,6 +1,6 @@
 name: MangaAll independent catalog Android instrumentation compile
 
-# Compile-only guard for the live Host catalog probe. No external requests,
+# Offline regressions and compile guard for the live Host catalog probe. No external requests,
 # emulator, APK publication or claims of canonical reconciliation.
 on:
   pull_request:
@@ -31,6 +31,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           java-version-file: .github/.java-version
@@ -39,13 +41,32 @@ jobs:
         with:
           cache-read-only: true
       - name: Validate opt-in Android runner shell and Kotlin format
+        id: format
         run: |
           bash -n .github/scripts/run_mangaall_live_catalog_android.sh
-          ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck
+          ./gradlew :app:spotlessKotlinCheck :domain:spotlessKotlinCheck :data:spotlessKotlinCheck
+      - name: Report complete formatter patch from disposable checkout
+        if: failure() && steps.format.outcome == 'failure'
+        run: |
+          # Diagnostic only: the failed check stays red. No credentials or push.
+          status=0
+          ./gradlew :app:spotlessKotlinApply :domain:spotlessKotlinApply :data:spotlessKotlinApply || status=$?
+          git --no-pager diff --no-ext-diff -- app/src domain/src data/src
+          exit "$status"
       - name: Verify independent catalog resolver contract on this exact revision
         run: |
           ./gradlew :domain:testDebugUnitTest \
-            --tests tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentityTest
+            --tests tachiyomi.domain.tsuzuki.catalog.interactor.ResolveMangaAllIndependentCatalogIdentityTest \
+            --tests tachiyomi.domain.tsuzuki.provider.reading.NativeMangaDotInventoryPrefixTest \
+            --tests tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidenceTest \
+            --tests tachiyomi.domain.tsuzuki.provider.reading.RefreshProviderReadingChaptersTest \
+            --tests tachiyomi.domain.tsuzuki.chapter.evidence.RefreshChapterEvidenceProviderReadingTest \
+            --tests tachiyomi.domain.tsuzuki.integration.interactor.ResolveCanonicalMetadataTest
+      - name: Verify durable inventory generation and stale empty snapshot against SQLite
+        run: |
+          ./gradlew :data:testDebugUnitTest \
+            --tests tachiyomi.data.tsuzuki.provider.ProviderReadingBindingRepositoryImplTest \
+            --tests tachiyomi.data.tsuzuki.ChapterEvidenceRepositoryImplTest
       - name: Verify real catalog artifact sanitization without network or created candidates
         run: python3 -m unittest discover -s .github/scripts -p 'test_validate_mangaall_catalog_attestation.py'
       - name: Verify independent identity to canonical metadata provenance

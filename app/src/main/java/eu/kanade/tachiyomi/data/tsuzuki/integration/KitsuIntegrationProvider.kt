@@ -110,6 +110,7 @@ class KitsuIntegrationProvider private constructor(
         } ?: return@captureResult item
         if (credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
             item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
+            credits.titles?.preferred?.trim()?.equals(item.title.trim(), ignoreCase = true) != true ||
             credits.staff.nodes.size > 32
         ) {
             return@captureResult item
@@ -121,8 +122,8 @@ class KitsuIntegrationProvider private constructor(
             .filter { it.isNotBlank() && it.length <= 128 }
             .distinct()
         item.copy(
-            authors = names("story", "story & art"),
-            artists = names("art", "story & art"),
+            authors = names("story", "story & art").ifEmpty { item.authors },
+            artists = names("art", "story & art").ifEmpty { item.artists },
         )
     }
 

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.addon.repository.AddonRepository
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.UserListProvider
+import tachiyomi.domain.tsuzuki.provider.ProviderRegistry
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import tachiyomi.domain.tsuzuki.repository.ExternalLibraryRepository
 
@@ -47,6 +48,7 @@ class DiagnosticRuntimeSnapshotTest {
             integrationRegistry = integrations,
             canonicalTitleRepository = titles,
             externalLibraryRepository = library,
+            providerRegistry = mockk<ProviderRegistry>(relaxed = true),
         ).build()
 
         assertTrue(snapshot.contains("installed_addons=3"))

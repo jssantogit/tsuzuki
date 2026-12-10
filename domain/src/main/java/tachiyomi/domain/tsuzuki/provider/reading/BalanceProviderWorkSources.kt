@@ -1,0 +1,49 @@
+package tachiyomi.domain.tsuzuki.provider.reading
+
+/**
+ * Round-robin only among already corroborated source families. This affects
+ * collection order, never identity, binding selection or Reader authority.
+ */
+internal fun balanceWorkSources(sources: List<ProviderWorkSourceAssessment>): List<ProviderWorkSourceAssessment> {
+    val families = sources.distinctBy { it.ref }.groupBy { source ->
+        MangaAllReadingIdentity.sourceId(source.ref) ?: source.ref.providerId.value
+    }.values
+    return buildList {
+        val count = families.maxOfOrNull { it.size } ?: 0
+        for (index in 0 until count) {
+            families.forEach { family -> family.getOrNull(index)?.let(::add) }
+        }
+    }
+}
+
+/**
+ * Spend a bounded alternative budget without allowing duplicate HIDs from one
+ * family to consume slots still needed by another eligible source family.
+ */
+internal fun reserveSourceFamilySlots(
+    sources: List<ProviderWorkSourceAssessment>,
+    attempted: Set<ProviderBindingRef>,
+    preferredFamily: String?,
+    supportedFamilies: Set<String>,
+    limit: Int,
+): List<ProviderWorkSourceAssessment> {
+    val visited = attempted.mapNotNull(MangaAllReadingIdentity::sourceId).toMutableSet()
+    preferredFamily?.let(visited::add)
+    val selected = mutableListOf<ProviderWorkSourceAssessment>()
+    val ordered = balanceWorkSources(sources).filterNot { it.ref in attempted }
+    for (source in ordered) {
+        val family = MangaAllReadingIdentity.sourceId(source.ref) ?: continue
+        if (family !in supportedFamilies || family in visited) continue
+        if (attempted.size + selected.size >= limit) break
+        selected += source
+        visited += family
+    }
+    for (source in ordered) {
+        val family = MangaAllReadingIdentity.sourceId(source.ref) ?: continue
+        if (family !in supportedFamilies || source in selected) continue
+        val reserved = (supportedFamilies - visited).size
+        if (attempted.size + selected.size + reserved >= limit) break
+        selected += source
+    }
+    return selected
+}

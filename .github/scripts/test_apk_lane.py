@@ -42,6 +42,7 @@ class ApkLaneTest(unittest.TestCase):
             "tsuzuki/default-amoled-refinement-20261206",
             "tsuzuki/owned-visual-presets-20261206",
             "tsuzuki/ui-consolidation-main-20261208",
+            "tsuzuki/mangaall-code11-host-consolidation-20261209",
         ):
             lane = resolve_lane(branch)
             self.assertEqual(lane["lane"], "release")

@@ -1,5 +1,6 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import tachiyomi.domain.tsuzuki.identity.foldLatinIdentityDiacritics
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import java.text.Normalizer
 
@@ -17,28 +18,28 @@ import java.text.Normalizer
 object ProviderWorkSourcePortfolio {
 
     /**
-     * Only the actual signed MangaFire implementation, standalone or embedded
-     * inside MangaAll, currently supplies detail/coverage evidence strong enough
-     * for the established provisional work-source portfolio.
-     *
-     * MangaDex/MangaDot still contribute lookup/chapter evidence, but their
-     * similarly named records must not borrow MangaFire's author authority.
-     * MangaFire's standalone facet stays English in this version.
+     * Candidates enter only with source-scoped detail, creator and bounded
+     * coverage evidence. Standalone MangaFire remains English. MangaAll's
+     * embedded MangaDex lane may enter provisionally when its exact HID, verified
+     * authors and requested facet are corroborated; it never inherits MangaFire
+     * authority, and it does not prove edition equivalence.
      */
     fun trustedCandidates(
         providerId: ProviderId,
         facetId: String?,
         candidates: List<ProviderWorkCandidate>,
+        providerVersionCode: Long = 11L,
     ): List<ProviderWorkCandidate> = when (providerId.value) {
         MANGAFIRE_PROVIDER_ID -> candidates
         MANGAALL_PROVIDER_ID -> candidates.filter { candidate ->
             when {
-                facetId == "en" && candidate.externalWorkId.startsWith(MANGAALL_MANGAFIRE_PREFIX) ->
+                MangaAllReadingIdentity.supportsSourceLanguage("mangafire", facetId, providerVersionCode) &&
+                    candidate.externalWorkId.startsWith(MANGAALL_MANGAFIRE_PREFIX) ->
                     MANGAFIRE_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGAFIRE_PREFIX))
-                facetId in setOf("en", "pt-br") &&
+                MangaAllReadingIdentity.supportsSourceLanguage("mangadex", facetId, providerVersionCode) &&
                     candidate.externalWorkId.startsWith(MANGAALL_MANGADEX_PREFIX) -> {
-                    // Exact detail + expanded authors + observed numeric chapters
-                    // from the requested facet; title-only matches never qualify.
+                    // Exact detail + expanded authors + observed source rows from the requested
+                    // facet; unnumbered rows remain provisional, never fabricated as C1.
                     MANGADEX_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGADEX_PREFIX)) &&
                         candidate.detailOutcome in VERIFIED_SOURCE_DETAILS &&
                         candidate.authors.isNotEmpty() &&
@@ -61,7 +62,7 @@ object ProviderWorkSourcePortfolio {
         val normalizedQuery = normalizeTitle(queryTitle)
         require(normalizedQuery.isNotEmpty()) { "Portfolio query title cannot be empty" }
         val expectedAuthors = independentlyVerifiedAuthors
-            ?.mapNotNull(::normalizeCreator)
+            ?.flatMap(::creatorKeys)
             ?.toSet()
             ?.takeIf { it.isNotEmpty() }
 
@@ -70,13 +71,15 @@ object ProviderWorkSourcePortfolio {
                 .plus(candidate.aliases.asSequence())
                 .any { normalizeTitle(it) == normalizedQuery }
             val detailVerified = candidate.detailOutcome in VERIFIED_SOURCE_DETAILS
-            val sourceAuthors = candidate.authors.mapNotNull(::normalizeCreator).toSet()
+            val sourceAuthors = candidate.authors.flatMap(::creatorKeys).toSet()
             val verification = when {
                 !exactTitle -> ProviderWorkVerification.TITLE_UNVERIFIED
                 expectedAuthors == null -> ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED
                 !detailVerified -> ProviderWorkVerification.SOURCE_DETAIL_UNVERIFIED
                 sourceAuthors.isEmpty() -> ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE
-                sourceAuthors.none { it in expectedAuthors } -> ProviderWorkVerification.AUTHOR_CONFLICT
+                sourceAuthors.none { it in expectedAuthors } &&
+                    !hasCatalogAttestedRomanization(providerId, candidate, independentlyVerifiedAuthors.orEmpty()) ->
+                    ProviderWorkVerification.AUTHOR_CONFLICT
                 else -> ProviderWorkVerification.AUTHOR_CORROBORATED
             }
             val qualified = hasSourceAttestedAlternateEdition(
@@ -120,8 +123,66 @@ object ProviderWorkSourcePortfolio {
             mangaFireUrlAttestsEditionVariant(providerId, candidate, normalizedBase)
     }
 
+    // Only a catalog's independently attested native credit may establish
+    // a transliteration comparison. Never compare two similar Latin names.
+    private fun hasCatalogAttestedRomanization(
+        providerId: ProviderId,
+        candidate: ProviderWorkCandidate,
+        verifiedNames: Set<String>,
+    ): Boolean {
+        if (providerId.value != MANGAALL_PROVIDER_ID ||
+            (
+                !candidate.externalWorkId.startsWith(MANGAALL_MANGADEX_PREFIX) &&
+                    !candidate.externalWorkId.startsWith("mangadot:")
+                )
+        ) {
+            return false
+        }
+        return candidate.authors.any { source ->
+            HangulCreatorRomanization.matchesUnique(verifiedNames, source)
+        }
+    }
+
+    private fun creatorKeys(name: String): Set<String> = buildSet {
+        val normalized = Normalizer.normalize(name, Normalizer.Form.NFC)
+        // A public creator credit may explicitly publish the Latin spelling
+        // followed by its Hangul spelling in parentheses. Treat each complete
+        // spelling as independently usable, not a concatenation of both.
+        // Never split arbitrary Latin parentheticals, labels or partial names.
+        val spellings = buildSet {
+            add(normalized)
+            BILINGUAL_KOREAN_CREDIT.matchEntire(normalized.trim())?.let {
+                val native = it.groupValues[2]
+                if (native.count { char -> char in '가'..'힣' } in 2..32) {
+                    add(it.groupValues[1])
+                    add(native)
+                }
+            }
+        }
+        for (spelling in spellings) {
+            normalizeCreator(spelling)?.let(::add)
+            // Romanized full names may spell one explicitly hyphenated token
+            // with or without a hyphen. Do not concatenate independent words,
+            // infer a missing surname or alter single-token pseudonyms.
+            if (spelling.trim().split(WHITESPACE).size >= 2) {
+                val joined = EXPLICIT_NAME_HYPHEN.replace(spelling) {
+                    it.groupValues[1] + it.groupValues[2]
+                }
+                if (joined != spelling) normalizeCreator(joined)?.let(::add)
+            }
+        }
+    }
+
     private fun normalizeCreator(name: String): String? {
-        val tokens = name.trim().lowercase()
+        // Korean catalogs may insert a space between a surname and given
+        // name. Preserve the full Hangul sequence, including its order;
+        // ignore only whitespace in an entirely Hangul credit. This is not
+        // phonetic transliteration or a Latin pseudonym matching rule.
+        val trimmed = name.trim()
+        if (HANGUL_CREDIT.matches(trimmed)) {
+            return "hangul:" + trimmed.replace(WHITESPACE, "")
+        }
+        val tokens = trimmed.lowercase()
             .split(CREATOR_SEPARATORS)
             .filter(String::isNotBlank)
             .takeIf { it.isNotEmpty() }
@@ -134,8 +195,7 @@ object ProviderWorkSourcePortfolio {
         // pseudonyms (e.g. "ONE") into a broader identity.
         val normalized = if (tokens.size >= 2) {
             tokens.map { token ->
-                val withoutMacrons = Normalizer.normalize(token, Normalizer.Form.NFKD)
-                    .replace(CREATOR_COMBINING_MARKS, "")
+                val withoutMacrons = foldLatinIdentityDiacritics(token)
                 JAPANESE_LONG_YO.replace(withoutMacrons) { match -> match.value.dropLast(1) }
             }
         } else {
@@ -144,8 +204,10 @@ object ProviderWorkSourcePortfolio {
         return normalized.sorted().joinToString(" ")
     }
 
-    private fun normalizeTitle(title: String): String =
-        title.trim().lowercase().replace(WHITESPACE, " ")
+    internal fun normalizeTitle(title: String): String =
+        Normalizer.normalize(title, Normalizer.Form.NFC)
+            .replace('’', '\'').replace('‘', '\'').replace('ʼ', '\'')
+            .trim().lowercase().replace(WHITESPACE, " ")
 
     private fun explicitlyQualifiedEdition(sourceTitle: String, normalizedBase: String): Boolean {
         val name = normalizeTitle(sourceTitle)
@@ -218,8 +280,12 @@ object ProviderWorkSourcePortfolio {
         ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
     )
     private val WHITESPACE = Regex("\\s+")
-    private val CREATOR_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
-    private val CREATOR_COMBINING_MARKS = Regex("\\p{M}+")
+    private val CREATOR_SEPARATORS = Regex("[^\\p{L}\\p{N}\\p{M}]+")
+    private val HANGUL_CREDIT = Regex("""[가-힣]+(?:\s+[가-힣]+)*""")
+    private val BILINGUAL_KOREAN_CREDIT = Regex(
+        """([\p{IsLatin}][\p{IsLatin}\p{M} ,.'’_\-‐‑]{0,127}?)\s*\(([가-힣]+(?:\s+[가-힣]+)*)\)""",
+    )
+    private val EXPLICIT_NAME_HYPHEN = Regex("([A-Za-z])[-‐‑]([A-Za-z])")
     private val JAPANESE_LONG_YO = Regex("(?:ry|ky|gy|sh|ch|j|ny|hy|by|py|my)ou")
     private val EDITION_MARKERS = listOf(
         "colored",
@@ -242,6 +308,10 @@ enum class ProviderWorkVerification {
     TITLE_UNVERIFIED,
 }
 
+/** Negative work evidence shared by source selection and existing Reader bindings. */
+internal fun ProviderWorkVerification.blocksReadingSource(): Boolean =
+    this == ProviderWorkVerification.AUTHOR_CONFLICT || this == ProviderWorkVerification.TITLE_UNVERIFIED
+
 enum class ProviderSourceEditionQualification {
     /** No source-attested variant label; this is NOT confirmation of original edition. */
     UNRESOLVED,
@@ -255,8 +325,9 @@ data class ProviderWorkSourceAssessment(
     val sourceChapterPageAttested: Boolean = false,
 ) {
     /**
-     * A first page with source IDs and numerically valid chapter labels permits
-     * *provisional, per-HID* observation only. No editorial equivalence is asserted.
+     * A first page with valid source chapter IDs permits *provisional, per-HID*
+     * observation, including entries whose source does not provide a number. Such
+     * rows remain unnumbered evidence and never create canonical chapters by themselves.
      */
     val canCollectProvisionalChapters: Boolean
         get() = workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&

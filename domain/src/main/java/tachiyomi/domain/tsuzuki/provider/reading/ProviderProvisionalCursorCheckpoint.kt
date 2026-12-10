@@ -12,11 +12,19 @@ data class ProviderProvisionalCursorCheckpoint(
     val configurationFingerprint: String,
     val nextCursor: ProviderCursor,
     val completedPages: Int,
+    val nativePrefix: NativeMangaDotInventoryPrefix? = null,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
         require(providerVersionCode >= 0)
         require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
+        require(
+            nativePrefix == null ||
+                (
+                    MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                        nativePrefix.matches(ref, nextCursor)
+                    ),
+        )
     }
 }
 
@@ -33,6 +41,7 @@ data class ProviderProvisionalCursorProgress(
     val nextCursor: ProviderCursor?,
     val completedPages: Int,
     val recordedAt: Long,
+    val nativePrefix: NativeMangaDotInventoryPrefix? = null,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
@@ -40,6 +49,13 @@ data class ProviderProvisionalCursorProgress(
         require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
         require(recordedAt >= 0)
         require(expectedCursor != nextCursor || nextCursor == null)
+        require(
+            nativePrefix == null ||
+                (
+                    MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                        nextCursor != null && nativePrefix.matches(ref, nextCursor)
+                    ),
+        )
     }
 }
 
@@ -59,4 +75,23 @@ interface ProviderProvisionalCursorRepository {
      * overwrite a newer cursor, and a finished source only removes its own state.
      */
     suspend fun commit(progress: ProviderProvisionalCursorProgress)
+
+    /**
+     * Remove an invalid operational hint using the same cursor CAS. This
+     * does not advance inventory or detach any durable chapter evidence.
+     */
+    suspend fun discard(checkpoint: ProviderProvisionalCursorCheckpoint, recordedAt: Long) {
+        commit(
+            ProviderProvisionalCursorProgress(
+                canonicalTitleId = checkpoint.canonicalTitleId,
+                ref = checkpoint.ref,
+                providerVersionCode = checkpoint.providerVersionCode,
+                configurationFingerprint = checkpoint.configurationFingerprint,
+                expectedCursor = checkpoint.nextCursor,
+                nextCursor = null,
+                completedPages = checkpoint.completedPages,
+                recordedAt = recordedAt,
+            ),
+        )
+    }
 }

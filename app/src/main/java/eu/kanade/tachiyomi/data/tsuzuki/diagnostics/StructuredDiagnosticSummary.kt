@@ -51,6 +51,16 @@ object StructuredDiagnosticSummary {
             appendLine("warnings: $warnings")
             appendLine("invariant_violations: $invariants")
             appendLine("dropped_history_events: $droppedEvents")
+            appendLine("  dropped_history_events counts recorded writer drops, not retention eviction.")
+            if (events.isNotEmpty()) {
+                appendLine("Retained history by subsystem:")
+                events.groupBy(EventRow::subsystem).toSortedMap().forEach { (subsystem, rows) ->
+                    appendLine(
+                        "  $subsystem events=${rows.size} first_ms=${rows.minOf(EventRow::timestampMillis)} " +
+                            "last_ms=${rows.maxOf(EventRow::timestampMillis)}",
+                    )
+                }
+            }
             appendLine()
             appendLine("Recorder health:")
             appendLine("  received=${health.eventsReceived}")

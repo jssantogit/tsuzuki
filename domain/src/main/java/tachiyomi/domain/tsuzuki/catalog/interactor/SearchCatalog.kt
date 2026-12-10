@@ -5,8 +5,10 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.catalog.model.projectEnrichedCatalogWithVerifiedIdentity
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import java.text.Normalizer
 import kotlin.coroutines.cancellation.CancellationException
@@ -84,6 +86,9 @@ class SearchCatalog(
     } catch (e: Throwable) {
         Result.failure(e)
     }
+
+    fun projectEnriched(items: List<CatalogItem>): CatalogPresentationProjection =
+        projectEnrichedCatalogWithVerifiedIdentity(items, searchIntegrations::refreshProjectedRatings)
 
     suspend fun enrich(page: CatalogPage): CatalogPage = page.copy(
         items = searchIntegrations.enrichRatings(page.items),

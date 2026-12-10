@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.provider.reading
 import dev.zacsweers.metro.Inject
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceRepository
+import tachiyomi.domain.tsuzuki.chapter.evidence.PersistedChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ProducerKind
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterVolume
@@ -137,6 +138,21 @@ enum class ProviderReadingIdentityRejectionReason {
     MIXED_REJECTIONS,
 }
 
+/** Closed causes for individual mapped rows, even if another source is readable. */
+enum class ProviderReadingOptionRejectionReason {
+    CHAPTER_IDENTITY_REJECTED,
+    MISSING_CHAPTER_KEY,
+    SOURCE_NOT_AUTHORIZED,
+    SOURCE_LANGUAGE_MISSING,
+    SOURCE_LANGUAGE_MISMATCH,
+    SOURCE_KEY_OR_FACET_REJECTED,
+}
+
+data class ProviderReadingOptionRejection(
+    val reason: ProviderReadingOptionRejectionReason,
+    val identityReason: ProviderReadingIdentityRejectionReason? = null,
+)
+
 @Inject
 class ResolveProviderChapterReading(
     private val canonicalChapterRepository: CanonicalChapterRepository,
@@ -151,7 +167,26 @@ class ResolveProviderChapterReading(
     private val volumeParser: ParseCanonicalChapterVolume = ParseCanonicalChapterVolume(),
 ) {
 
-    suspend fun options(canonicalChapterId: String): List<ProviderChapterReadingOption> {
+    suspend fun options(canonicalChapterId: String): List<ProviderChapterReadingOption> =
+        evaluateOptions(canonicalChapterId)
+
+    /** Uses exactly the same decision pipeline as Reader, without opening pages. */
+    suspend fun auditMangaAllOptionRejections(
+        canonicalChapterId: String,
+    ): Map<String, Map<ProviderReadingOptionRejection, Int>> {
+        val counts = mutableMapOf<String, MutableMap<ProviderReadingOptionRejection, Int>>()
+        evaluateOptions(canonicalChapterId) { ref, rejection ->
+            val source = ref?.let(MangaAllReadingIdentity::sourceId) ?: return@evaluateOptions
+            val reasons = counts.getOrPut(source) { mutableMapOf() }
+            reasons[rejection] = (reasons[rejection] ?: 0) + 1
+        }
+        return counts
+    }
+
+    private suspend fun evaluateOptions(
+        canonicalChapterId: String,
+        audit: ((ProviderBindingRef?, ProviderReadingOptionRejection) -> Unit)? = null,
+    ): List<ProviderChapterReadingOption> {
         val chapter = canonicalChapterRepository.getById(canonicalChapterId) ?: return emptyList()
         providerRegistry.awaitReady()
         val registrations = providerRegistry.providers().associateBy { it.descriptor.id }
@@ -161,6 +196,10 @@ class ResolveProviderChapterReading(
         // A later verified source lookup may reveal that a previously auto-bound
         // HID is a colored/omnibus variant. Never silently keep serving it as
         // the base edition. An explicit user-confirmed edition remains intact.
+        val conflictingWorkProducers = associations.asSequence()
+            .filter { it.workVerification.blocksReadingSource() }
+            .map { it.ref.evidenceProducerId() }
+            .toSet()
         val attestedVariantProducers = associations.asSequence()
             // Source-attested negative edition evidence does not need author
             // corroboration: it cannot prove an alternate HID, only disqualify
@@ -168,9 +207,10 @@ class ResolveProviderChapterReading(
             .filter { it.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT }
             .map { it.ref.evidenceProducerId() }
             .toSet()
-        val bindings = bindingRepository.getByTitle(chapter.canonicalTitleId)
-            .asSequence()
+        val allBindings = bindingRepository.getByTitle(chapter.canonicalTitleId)
+        val bindings = allBindings.asSequence()
             .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
+            .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
             .filter { binding ->
                 binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                     binding.ref.evidenceProducerId() !in attestedVariantProducers
@@ -201,30 +241,61 @@ class ResolveProviderChapterReading(
                 }
             }
         }
-        if (sources.isEmpty()) return emptyList()
+        if (sources.isEmpty() && audit == null) return emptyList()
+        val knownRefs = if (audit == null) {
+            emptyMap()
+        } else {
+            buildMap {
+                allBindings.forEach { put(it.ref.evidenceProducerId(), it.ref) }
+                associations.forEach { putIfAbsent(it.ref.evidenceProducerId(), it.ref) }
+            }.filterValues { MangaAllReadingIdentity.sourceId(it) != null }
+        }
+        // The detailed MangaALL-only audit has no work to do for other
+        // providers. Avoid a second diagnostic evidence scan in that case.
+        if (audit != null && knownRefs.isEmpty()) return emptyList()
+
+        fun reject(
+            persisted: PersistedChapterEvidence,
+            reason: ProviderReadingOptionRejectionReason,
+            identityReason: ProviderReadingIdentityRejectionReason? = null,
+        ): ProviderChapterReadingOption? {
+            audit?.invoke(
+                knownRefs[persisted.evidence.producerId],
+                ProviderReadingOptionRejection(reason, identityReason),
+            )
+            return null
+        }
 
         return evidenceRepository.getByCanonicalTitleId(chapter.canonicalTitleId)
             .asSequence()
             .filter { persisted ->
                 persisted.mappedCanonicalChapterId == canonicalChapterId &&
                     persisted.evidence.producerKind == ProducerKind.PROVIDER &&
-                    persisted.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
-            }
-            .filter { persisted ->
-                // The same typed validation powers Reader and the no-match
-                // diagnostic. Keep acceptance and rejection attribution aligned.
-                identityRejectionReason(chapter, persisted.evidence) == null
+                    persisted.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
+                    (audit == null || persisted.evidence.producerId in knownRefs)
             }
             .mapNotNull { persisted ->
-                val providerChapterId = persisted.evidence.externalChapterKey ?: return@mapNotNull null
-                val (bindingId, ref) = sources[persisted.evidence.producerId] ?: return@mapNotNull null
-                if (!MangaAllReadingIdentity.accepts(
-                        ref,
-                        providerChapterId,
-                        persisted.evidence.providerMetadata?.language,
+                val identityReason = identityRejectionReason(chapter, persisted.evidence)
+                if (identityReason != null) {
+                    return@mapNotNull reject(
+                        persisted,
+                        ProviderReadingOptionRejectionReason.CHAPTER_IDENTITY_REJECTED,
+                        identityReason,
                     )
-                ) {
-                    return@mapNotNull null
+                }
+                val providerChapterId = persisted.evidence.externalChapterKey
+                    ?: return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.MISSING_CHAPTER_KEY)
+                val (bindingId, ref) = sources[persisted.evidence.producerId]
+                    ?: return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED)
+                val language = persisted.evidence.providerMetadata?.language
+                if (!MangaAllReadingIdentity.accepts(ref, providerChapterId, language)) {
+                    val reason = when {
+                        language == null -> ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISSING
+                        !language.equals(ref.facetId, ignoreCase = true) ->
+                            ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISMATCH
+                        else -> ProviderReadingOptionRejectionReason.SOURCE_KEY_OR_FACET_REJECTED
+                    }
+                    return@mapNotNull reject(persisted, reason)
                 }
                 ProviderChapterReadingOption(
                     canonicalChapterId = canonicalChapterId,
@@ -396,6 +467,10 @@ class ResolveProviderChapterReading(
         val registrations = providerRegistry.providers().associateBy { it.descriptor.id }
         val associations = workSourceAssociationRepository.getByTitle(chapter.canonicalTitleId)
         val allBindings = bindingRepository.getByTitle(chapter.canonicalTitleId)
+        val conflictingWorkProducers = associations.asSequence()
+            .filter { it.workVerification.blocksReadingSource() }
+            .map { it.ref.evidenceProducerId() }
+            .toSet()
         val attestedVariantProducers = associations.asSequence()
             // Source-attested negative edition evidence does not need author
             // corroboration: it cannot prove an alternate HID, only disqualify
@@ -406,6 +481,7 @@ class ResolveProviderChapterReading(
         val eligibleProducers = buildSet {
             allBindings
                 .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
+                .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
                 .filter { binding ->
                     binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                         binding.ref.evidenceProducerId() !in attestedVariantProducers

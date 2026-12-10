@@ -3,8 +3,8 @@ package tachiyomi.core.provider.runtime
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ProviderInvocationLimiter(
-    private val maxGlobalInvocations: Int = 8,
-    private val maxInvocationsPerProvider: Int = 2,
+    private val maxGlobalInvocations: Int = DEFAULT_GLOBAL_INVOCATIONS,
+    private val maxInvocationsPerProvider: Int = DEFAULT_PROVIDER_INVOCATIONS,
 ) {
 
     private var globalInvocations = 0
@@ -70,7 +70,9 @@ class ProviderInvocationLimiter(
         }
     }
 
-    private companion object {
-        val PROVIDER_ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+    companion object {
+        const val DEFAULT_GLOBAL_INVOCATIONS = 8
+        const val DEFAULT_PROVIDER_INVOCATIONS = 2
+        private val PROVIDER_ID = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
     }
 }

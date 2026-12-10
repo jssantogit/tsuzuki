@@ -334,6 +334,75 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
+    fun `native page cap expands only for authorized code11 snapshots`() = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val nativeBinding = binding.copy(
+            ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"),
+        )
+        for ((version, grant) in listOf(11L to true, 11L to false, 10L to true)) {
+            var calls = 0
+            var published = emptyList<ChapterEvidence>()
+            val refresher = RefreshProviderReadingChapters(
+                gateway = gateway(expectedProviderId = mangaAll, nativeGrant = grant) {
+                    calls++
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(
+                                ProviderChapterObservation(
+                                    "mangadot:uploads:$calls",
+                                    "Chapter $calls",
+                                    language = "en",
+                                ),
+                            ),
+                            nextCursor = if (calls == 33) null else ProviderCursor("page-$calls"),
+                        ),
+                    )
+                },
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                publishSnapshot = { _, _, _, evidence -> published = evidence },
+            )
+
+            val result = refresher.execute(
+                nativeBinding,
+                allowPartialPageLimit = true,
+                nativeSnapshotVersionCode = version,
+            )
+            val authorized = version == 11L && grant
+            result shouldBe ProviderCallResult.Success(if (authorized) 33 else 32)
+            calls shouldBe (if (authorized) 33 else 32)
+            published.size shouldBe (if (authorized) 33 else 0)
+        }
+    }
+
+    @Test
+    fun `resumed scan never exceeds the cumulative checkpoint page budget`() = runBlocking {
+        var calls = 0
+        val accepted = mutableListOf<String?>()
+        val refresher = RefreshProviderReadingChapters(
+            gateway = gateway {
+                calls++
+                ProviderCallResult.Success(
+                    ProviderPage(
+                        items = listOf(ProviderChapterObservation("chapter-$calls", "Chapter $calls")),
+                        nextCursor = ProviderCursor("page-$calls"),
+                    ),
+                )
+            },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+            onPageAccepted = { accepted += it?.value },
+        )
+        refresher.execute(
+            binding,
+            startingCursor = ProviderCursor("old"),
+            allowPartialPageLimit = true,
+            completedPagesBeforeResume = MAX_PROVISIONAL_CURSOR_PAGES - 1,
+        ) shouldBe ProviderCallResult.Success(1)
+        calls shouldBe 1
+        accepted shouldBe listOf("page-1")
+    }
+
+    @Test
     fun `provisional MangaAll source scans 4341 unique chapters without a complete snapshot`() = runBlocking {
         val pageSizes = List(16) { 256 } + 245
         val accepted = mutableListOf<String?>()
@@ -446,11 +515,96 @@ class RefreshProviderReadingChaptersTest {
         acceptedPages shouldBe 1
     }
 
+    @Test
+    fun `MangaDex UUID case variants cannot enter an inventory twice`() = runBlocking {
+        val dexBinding = binding.copy(
+            ref = ProviderBindingRef(
+                ProviderId("app.tsuzuki.mangaall"),
+                "en",
+                "mangadex:11111111-2222-4333-8444-555555555555",
+            ),
+        )
+        val id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        val accepted = mutableListOf<String?>()
+        val refresher = RefreshProviderReadingChapters(
+            gateway = gateway(expectedProviderId = dexBinding.ref.providerId) { request ->
+                ProviderCallResult.Success(
+                    ProviderPage(
+                        listOf(
+                            ProviderChapterObservation(
+                                "mangadex:" + if (request.cursor == null) id else id.uppercase(),
+                                "Chapter 1",
+                            ),
+                        ),
+                        nextCursor = if (request.cursor == null) ProviderCursor("second") else null,
+                    ),
+                )
+            },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+            onPageAccepted = { accepted += it?.value },
+        )
+        refresher.execute(dexBinding) shouldBe ProviderCallResult.Failure(
+            ProviderError(ProviderErrorCode.MALFORMED_RESULT, retryable = false),
+        )
+        accepted shouldBe listOf("second")
+    }
+
+    @Test
+    fun `structural failures are reported as failed chapter attempts not successful HTTP pages`() = runBlocking {
+        for (duplicateChapter in listOf(true, false)) {
+            val finished = mutableListOf<Triple<Int, Int?, ProviderErrorCode?>>()
+            val accepted = mutableListOf<String?>()
+            var calls = 0
+            val refresher = RefreshProviderReadingChapters(
+                gateway = gateway {
+                    calls++
+                    val id = if (duplicateChapter) "same" else "chapter-$calls"
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(ProviderChapterObservation(id, "Chapter $calls")),
+                            nextCursor = ProviderCursor("repeated"),
+                        ),
+                    )
+                },
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                publishSnapshot = null,
+                onPageFinished = { page, count, error, _ -> finished += Triple(page, count, error) },
+                onPageAccepted = { accepted += it?.value },
+            )
+            refresher.execute(binding, allowPartialPageLimit = true) shouldBe ProviderCallResult.Failure(
+                ProviderError(ProviderErrorCode.MALFORMED_RESULT, retryable = false),
+            )
+            finished shouldBe listOf(Triple(1, 1, null), Triple(2, null, ProviderErrorCode.MALFORMED_RESULT))
+            accepted shouldBe listOf("repeated")
+        }
+    }
+
+    @Test
+    fun `terminal empty inventory remains a successful zero-row chapter observation`() = runBlocking {
+        val finished = mutableListOf<Triple<Int, Int?, ProviderErrorCode?>>()
+        val refresher = RefreshProviderReadingChapters(
+            gateway = gateway { ProviderCallResult.Success(ProviderPage(emptyList(), null)) },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+            onPageFinished = { page, count, error, _ -> finished += Triple(page, count, error) },
+        )
+        refresher.execute(binding) shouldBe ProviderCallResult.Success(0)
+        finished shouldBe listOf(Triple(1, 0, null))
+    }
+
     private fun gateway(
+        expectedProviderId: ProviderId = providerId,
+        nativeGrant: Boolean = false,
         chapters: suspend (
             ProviderReadingChaptersRequest,
         ) -> ProviderCallResult<ProviderPage<ProviderChapterObservation>>,
     ) = object : ProviderReadingGateway {
+        override suspend fun supportsNativeChapterCoverage(
+            binding: ProviderBindingRef,
+            artifactVersionCode: Long,
+        ): Boolean = nativeGrant
+
         override suspend fun lookup(
             providerId: ProviderId,
             request: ProviderReadingLookupRequest,
@@ -460,7 +614,7 @@ class RefreshProviderReadingChaptersTest {
             providerId: ProviderId,
             request: ProviderReadingChaptersRequest,
         ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
-            providerId shouldBe this@RefreshProviderReadingChaptersTest.providerId
+            providerId shouldBe expectedProviderId
             return chapters(request)
         }
 

@@ -1,0 +1,120 @@
+package tachiyomi.domain.tsuzuki.provider.reading
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+
+class MangaAllNativeChapterCoverageTest {
+
+    private val binding = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:42")
+    private val candidate = ProviderWorkCandidate(
+        externalWorkId = binding.externalWorkId,
+        title = "Work",
+        url = "https://mangadot.net/manga/42",
+        authors = listOf("Writer"),
+        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+    )
+    private val row = ProviderChapterObservation(
+        providerChapterId = "mangadot:uploads:7",
+        rawLabel = "Chapter 1",
+        rawNumber = 1.0,
+        language = "en",
+    )
+
+    @Test
+    fun `native preview records observed rows without inventing numbers or editorial authority`() {
+        val numberless = row.copy(providerChapterId = "mangadot:chapters:8", rawNumber = null)
+        val projected = MangaAllNativeChapterCoverage.project(
+            11L,
+            binding,
+            candidate,
+            ProviderPage(listOf(row, numberless), null),
+        )!!
+        projected.coverageObservedCount shouldBe 2
+        projected.coverageMinMilli shouldBe 1000
+        projected.coverageMaxMilli shouldBe 1000
+        val unnumbered = MangaAllNativeChapterCoverage.project(
+            11L,
+            binding,
+            candidate,
+            ProviderPage(listOf(numberless), null),
+        )!!
+        unnumbered.coverageObservedCount shouldBe 1
+        unnumbered.coverageMinMilli shouldBe null
+        unnumbered.coverageMaxMilli shouldBe null
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            binding.providerId,
+            binding.facetId,
+            candidate.title,
+            setOf("Writer"),
+            listOf(projected),
+        ).single()
+        assessment.canCollectProvisionalChapters shouldBe true
+        assessment.canPromoteChapters shouldBe false
+        assessment.canOpenReader shouldBe false
+    }
+
+    @Test
+    fun `code12 native preview permits four exact facets while code11 remains restricted`() {
+        for (language in listOf("en", "pt-br", "pt", "es")) {
+            val ref = binding.copy(facetId = language)
+            val page = ProviderPage(listOf(row.copy(language = language)), null)
+            MangaAllNativeChapterCoverage.project(12L, ref, candidate, page)?.coverageObservedCount shouldBe 1
+            MangaAllNativeChapterCoverage.project(11L, ref, candidate, page)
+                ?.coverageObservedCount shouldBe if (language in setOf("en", "pt-br")) 1 else null
+        }
+    }
+
+    @Test
+    fun `native preview rejects wrong version work source language origin and malformed rows`() {
+        val page = ProviderPage(listOf(row), null)
+        MangaAllNativeChapterCoverage.project(10L, binding, candidate, page) shouldBe null
+        MangaAllNativeChapterCoverage.project(13L, binding, candidate, page) shouldBe null
+        MangaAllNativeChapterCoverage.project(11L, binding.copy(facetId = "es"), candidate, page) shouldBe null
+        MangaAllNativeChapterCoverage.project(
+            11L,
+            binding,
+            candidate.copy(externalWorkId = "mangadot:43"),
+            page,
+        ) shouldBe null
+        MangaAllNativeChapterCoverage.project(
+            11L,
+            binding,
+            candidate.copy(url = "https://other.example/manga/42"),
+            page,
+        ) shouldBe null
+        MangaAllNativeChapterCoverage.project(
+            11L,
+            binding,
+            candidate.copy(authors = emptyList()),
+            page,
+        ) shouldBe null
+        MangaAllNativeChapterCoverage.project(
+            11L,
+            binding,
+            candidate.copy(detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED),
+            page,
+        ) shouldBe null
+        for (invalid in listOf(
+            row.copy(providerChapterId = "mangadex:7"),
+            row.copy(providerChapterId = "mangadot:7"),
+            row.copy(language = "pt-br"),
+            row.copy(language = null),
+            row.copy(rawNumber = -1.0),
+            row.copy(rawNumber = 1.0001),
+        )) {
+            MangaAllNativeChapterCoverage.project(
+                11L,
+                binding,
+                candidate,
+                ProviderPage(listOf(invalid), null),
+            ) shouldBe null
+        }
+        MangaAllNativeChapterCoverage.project(
+            11L,
+            binding,
+            candidate,
+            ProviderPage(listOf(row, row), null),
+        ) shouldBe null
+    }
+}

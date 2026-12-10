@@ -14,12 +14,14 @@ getMangaAllSourceSelection:
 SELECT canonical_title_id, language, external_work_id, selected_at
 FROM tsuzuki_mangaall_source_selections
 WHERE canonical_title_id = :canonicalTitleId AND language = :language
+AND catalog_identity_fingerprint IS NULL
 LIMIT 1;
 
 getLatestMangaAllSourceSelection:
 SELECT canonical_title_id, language, external_work_id, selected_at
 FROM tsuzuki_mangaall_source_selections
 WHERE canonical_title_id = :canonicalTitleId
+AND catalog_identity_fingerprint IS NULL
 ORDER BY selected_at DESC, language ASC
 LIMIT 1;
 
@@ -36,8 +38,14 @@ WHERE EXISTS (
       AND provider_id = 'app.tsuzuki.mangaall'
       AND facet_id = :language
       AND external_work_id = :externalWorkId
+      AND catalog_identity_fingerprint IS NULL
+      AND work_verification IN (
+          'AUTHOR_CORROBORATED', 'CANONICAL_METADATA_UNVERIFIED',
+          'SOURCE_DETAIL_UNVERIFIED', 'MISSING_AUTHOR_EVIDENCE'
+      )
 )
 ON CONFLICT(canonical_title_id, language) DO UPDATE SET
     external_work_id = excluded.external_work_id,
-    selected_at = excluded.selected_at
+    selected_at = excluded.selected_at,
+    catalog_identity_fingerprint = NULL
 WHERE excluded.selected_at >= tsuzuki_mangaall_source_selections.selected_at;

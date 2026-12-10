@@ -28,6 +28,22 @@ class StructuredDiagnosticHistoryTest {
     lateinit var temporaryDirectory: Path
 
     @Test
+    fun `streaming export reports actual retained range and honors capture boundaries`() {
+        val history = history(temporaryDirectory.resolve("streaming").toFile())
+        history.submit(safeEvent(timestamp = 10))
+        history.submit(safeEvent(timestamp = 20))
+        history.submit(safeEvent(timestamp = 30))
+        val output = StringBuilder()
+        val report = history.exportTo(output, 15, 25)
+        output.lines().filter(String::isNotBlank).size shouldBe 1
+        output.contains("\"timestampMillis\":20") shouldBe true
+        output.contains("\"timestampMillis\":10") shouldBe false
+        report.contains("records=1 first_ms=20 last_ms=20") shouldBe true
+        report.contains("export_complete=true") shouldBe true
+        history.close()
+    }
+
+    @Test
     fun `only sanitized events are persisted and history survives reopening`() {
         val directory = temporaryDirectory.resolve("history").toFile()
         val history = history(directory)

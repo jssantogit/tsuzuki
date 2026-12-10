@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.integration
 
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicCreatorApi
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaCredits
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicMangaTitles
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffConnection
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuPublicStaffPageInfo
 import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserLibraryApi
@@ -301,7 +302,7 @@ class KitsuIntegrationProviderTest {
             ),
             pageInfo = KitsuPublicStaffPageInfo(false),
         )
-        val verified = KitsuPublicMangaCredits("42", "MANGA", staff)
+        val verified = KitsuPublicMangaCredits("42", "MANGA", staff, KitsuPublicMangaTitles("Work"))
         suspend fun detailWith(credits: KitsuPublicMangaCredits?): CatalogItem {
             val provider = KitsuIntegrationProvider.forTest(
                 delegate = KitsuCatalogProvider(
@@ -327,6 +328,8 @@ class KitsuIntegrationProviderTest {
         detailWith(verified.copy(subtype = "NOVEL")).artists shouldBe emptyList()
         detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
             .authors shouldBe emptyList()
+        detailWith(verified.copy(titles = null)).authors shouldBe emptyList()
+        detailWith(verified.copy(titles = KitsuPublicMangaTitles("Another work"))).artists shouldBe emptyList()
         detailWith(null).authors shouldBe emptyList()
     }
 

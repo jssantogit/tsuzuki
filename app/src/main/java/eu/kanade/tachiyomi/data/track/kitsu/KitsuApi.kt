@@ -18,8 +18,16 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import logcat.LogPriority
@@ -33,6 +41,151 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
 import kotlin.time.Instant
 import tachiyomi.domain.track.model.Track as DomainTrack
+
+/**
+ * Build the public-credit query with a literal server-side ID variable.
+ * Construct the variable marker as a character so Kotlin never interpolates it.
+ */
+internal fun kitsuPublicCreatorCreditsQuery(): String {
+    val idVariable = '\u0024'.toString() + "id"
+    return listOf(
+        "query Credits(" + idVariable + ": ID!) {",
+        "  findMangaById(id: " + idVariable + ") {",
+        "    id",
+        "    subtype",
+        "    titles { preferred }",
+        "    staff(first: 32) {",
+        "      nodes { role person { name } }",
+        "      pageInfo { hasNextPage }",
+        "    }",
+        "  }",
+        "}",
+    ).joinToString("\n")
+}
+
+internal fun requireCompleteKitsuPublicCreatorCredits(
+    id: String,
+    credits: KitsuPublicMangaCredits,
+): KitsuPublicMangaCredits {
+    if (credits.id != id || credits.staff.pageInfo.hasNextPage || credits.staff.nodes.size > 32) {
+        throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    }
+    return credits
+}
+
+internal fun requireExactKitsuPublicCreatorWork(
+    id: String,
+    expectedTitle: String,
+    credits: KitsuPublicMangaCredits,
+): KitsuPublicMangaCredits {
+    requireCompleteKitsuPublicCreatorCredits(id, credits)
+    val preferredTitle = credits.titles?.preferred?.trim()
+    if (!credits.subtype.equals("MANGA", ignoreCase = true) ||
+        preferredTitle.isNullOrEmpty() ||
+        !preferredTitle.equals(expectedTitle, ignoreCase = true)
+    ) {
+        throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    }
+    return credits
+}
+
+internal fun shouldRetryKitsuPublicCreatorFailure(kind: KitsuPublicCreatorFailureKind): Boolean =
+    kind == KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
+
+internal fun shouldRetryKitsuPublicCreatorHttpStatus(code: Int): Boolean = code in 500..599
+
+internal enum class KitsuPublicCreatorFailureKind {
+    ACCESS_STOP,
+    RATE_LIMITED,
+    TRANSIENT_FAILURE,
+    INCOMPLETE,
+    FAILED,
+}
+
+/** Structured GraphQL rejection; deliberately excludes provider messages and payloads. */
+internal class KitsuPublicCreatorFailure(
+    val kind: KitsuPublicCreatorFailureKind,
+) : Exception("Kitsu public creator request failed: ${kind.name}")
+
+/**
+ * Classify only structured GraphQL extensions. A message that happens to contain
+ * words such as "403" is not sufficient evidence of an access refusal.
+ */
+internal fun classifyKitsuPublicCreatorErrors(
+    errors: List<JsonObject>,
+): KitsuPublicCreatorFailureKind {
+    val extensions = errors.mapNotNull { it["extensions"] as? JsonObject }
+    val codes = extensions.mapNotNull { extension ->
+        (extension["code"] as? JsonPrimitive)?.contentOrNull?.trim()?.uppercase()
+    }
+    val statuses = extensions.flatMap { extension ->
+        listOf("status", "statusCode", "status_code", "httpStatus", "http_status").mapNotNull { key ->
+            val value = extension[key] as? JsonPrimitive ?: return@mapNotNull null
+            value.intOrNull ?: value.contentOrNull?.toIntOrNull()
+        }
+    }
+    val accessStopCodes = setOf(
+        "FORBIDDEN",
+        "UNAUTHENTICATED",
+        "UNAUTHORIZED",
+        "ACCESS_DENIED",
+        "PERMISSION_DENIED",
+        "AUTHENTICATION_REQUIRED",
+    )
+    val rateLimitCodes = setOf(
+        "RATE_LIMITED",
+        "RATE_LIMIT",
+        "RATE_LIMIT_EXCEEDED",
+        "TOO_MANY_REQUESTS",
+        "THROTTLED",
+    )
+    return when {
+        statuses.any { it == 401 || it == 403 } || codes.any(accessStopCodes::contains) ->
+            KitsuPublicCreatorFailureKind.ACCESS_STOP
+        statuses.any { it == 429 } || codes.any(rateLimitCodes::contains) ->
+            KitsuPublicCreatorFailureKind.RATE_LIMITED
+        statuses.any { it in 500..599 } -> KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
+        else -> KitsuPublicCreatorFailureKind.FAILED
+    }
+}
+
+internal fun KitsuPublicCreatorResponse.requireCreditsOrThrow(): KitsuPublicMangaCredits? {
+    if (errors.isNotEmpty()) {
+        throw KitsuPublicCreatorFailure(classifyKitsuPublicCreatorErrors(errors))
+    }
+    val root = data ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    return root.findMangaById
+}
+
+/** Inspect errors before decoding potentially malformed partial data. */
+internal fun Json.decodeKitsuPublicCreatorCredits(response: JsonObject): KitsuPublicMangaCredits? {
+    val errors = response["errors"]
+    if (errors != null) {
+        val entries = errors as? JsonArray
+            ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+        if (entries.isNotEmpty()) {
+            val structured = entries.filterIsInstance<JsonObject>()
+            val kind = classifyKitsuPublicCreatorErrors(structured)
+            throw KitsuPublicCreatorFailure(
+                if (structured.size != entries.size && kind == KitsuPublicCreatorFailureKind.FAILED) {
+                    KitsuPublicCreatorFailureKind.INCOMPLETE
+                } else {
+                    kind
+                },
+            )
+        }
+    }
+    val data = response["data"] as? JsonObject
+        ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    val manga = data["findMangaById"]
+        ?: throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    if (manga == JsonNull) return null
+    return try {
+        decodeFromJsonElement<KitsuPublicMangaCredits>(manga)
+    } catch (_: SerializationException) {
+        throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.INCOMPLETE)
+    }
+}
 
 class KitsuApi(
     private val trackerId: Long,
@@ -485,6 +638,13 @@ class KitsuApi(
             getGraphqlCreatorCredits(id)
         } catch (error: CancellationException) {
             throw error
+        } catch (error: KitsuPublicCreatorFailure) {
+            if (error.kind == KitsuPublicCreatorFailureKind.ACCESS_STOP ||
+                error.kind == KitsuPublicCreatorFailureKind.RATE_LIMITED
+            ) {
+                throw error
+            }
+            null
         } catch (_: Exception) {
             null
         }
@@ -504,18 +664,7 @@ class KitsuApi(
     }
 
     private suspend fun getGraphqlCreatorCredits(id: String): KitsuPublicMangaCredits? {
-        val query = $"""
-            |query Credits($id: ID!) {
-              |findMangaById(id: $id) {
-                |id
-                |subtype
-                |staff(first: 32) {
-                  |nodes { role person { name } }
-                  |pageInfo { hasNextPage }
-                |}
-              |}
-            |}
-        """.trimMargin()
+        val query = kitsuPublicCreatorCreditsQuery()
         val payload = buildJsonObject {
             put("query", query)
             putJsonObject("variables") { put("id", id) }
@@ -525,14 +674,17 @@ class KitsuApi(
             with(json) {
                 val response = client.newCall(
                     POST(GRAPHQL_API_URL, body = payload.toString().toRequestBody(jsonMime)),
-                )
-                    .awaitSuccess()
-                    .parseAs<KitsuPublicCreatorResponse>()
-                check(response.errors.isEmpty())
-                val credits = response.data?.findMangaById ?: return@withIOContext null
-                check(credits.id == id && !credits.staff.pageInfo.hasNextPage)
-                check(credits.staff.nodes.size <= 32)
-                credits
+                ).await().use {
+                    when (it.code) {
+                        401, 403 -> throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.ACCESS_STOP)
+                        429 -> throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.RATE_LIMITED)
+                        in 500..599 -> throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE)
+                    }
+                    if (!it.isSuccessful) throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.FAILED)
+                    it.parseAs<JsonObject>()
+                }
+                val credits = decodeKitsuPublicCreatorCredits(response) ?: return@withIOContext null
+                requireCompleteKitsuPublicCreatorCredits(id, credits)
             }
         }
     }
