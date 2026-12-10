@@ -1790,7 +1790,7 @@ class CollectProviderReadingEvidence private constructor(
 
     /** Derive active families from the installed version, not the theoretical research registry. */
     private fun supportedCollectionFamilies(target: ReadingTarget): Set<String> =
-        PLANNED_MANGAALL_FAMILIES.filterTo(linkedSetOf()) { family ->
+        (PLANNED_MANGAALL_FAMILIES + "webcomics").filterTo(linkedSetOf()) { family ->
             MangaAllReadingIdentity.supportsSourceLanguage(
                 family,
                 target.facetId,
@@ -2413,7 +2413,7 @@ class CollectProviderReadingEvidence private constructor(
                 val perSource = mutableMapOf<String, Int>()
                 candidates.withIndex().filter { (_, work) ->
                     val source = work.externalWorkId.substringBefore(':')
-                    if (source !in PLANNED_MANGAALL_FAMILIES) {
+                    if (source !in (PLANNED_MANGAALL_FAMILIES + "webcomics")) {
                         false
                     } else {
                         val seen = perSource[source] ?: 0
