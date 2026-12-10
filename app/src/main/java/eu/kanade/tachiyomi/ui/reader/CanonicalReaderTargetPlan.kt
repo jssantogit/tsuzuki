@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader
 
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.reader.model.PreparedChapterContent
 import tachiyomi.domain.tsuzuki.reader.model.PreparedHttpPage
 
@@ -28,17 +29,20 @@ sealed interface CanonicalReaderTargetPlan {
     data class HttpPages(
         override val canonicalChapterId: String,
         val pages: List<PreparedHttpPage>,
+        val selectedProviderOption: ProviderChapterReadingOption? = null,
     ) : CanonicalReaderTargetPlan
 }
 
 fun planCanonicalReaderTarget(
     canonicalChapterId: String,
     target: PreparedChapterContent,
+    selectedProviderOption: ProviderChapterReadingOption? = null,
 ): CanonicalReaderTargetPlan {
     return when (target) {
         is PreparedChapterContent.HttpPages -> CanonicalReaderTargetPlan.HttpPages(
             canonicalChapterId = canonicalChapterId,
             pages = target.pages,
+            selectedProviderOption = selectedProviderOption,
         )
         is PreparedChapterContent.MihonOperational -> CanonicalReaderTargetPlan.Mihon(
             canonicalChapterId = canonicalChapterId,
