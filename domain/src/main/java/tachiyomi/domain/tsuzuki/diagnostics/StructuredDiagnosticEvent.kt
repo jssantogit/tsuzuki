@@ -137,6 +137,7 @@ enum class DiagnosticEventName {
     READER_SOURCE_SELECTED,
     READER_PAGES_READY,
     READER_PAGE_LOAD,
+    READER_PAGE_PRESENTATION,
     READER_CANDIDATE_FUNNEL,
     READER_CANDIDATE_PUBLICATION,
     READER_OPEN_COMPLETED,
@@ -253,6 +254,7 @@ enum class DiagnosticAttribute {
     PROVIDER_READER_OPTION_REJECTION_REASON,
     READER_KNOWN_WORK_COUNT,
     READER_FACET_OBSERVED,
+    READER_PRESENTATION_PHASE,
     READER_ELIGIBLE_WORK_COUNT,
     READER_MATCHING_UNMAPPED_COUNT,
     READER_PRE_DEDUP_COUNT,
@@ -530,6 +532,14 @@ enum class DiagnosticProviderReaderOptionRejectionReason : DiagnosticSafeCode {
     SOURCE_LANGUAGE_MISSING,
     SOURCE_LANGUAGE_MISMATCH,
     SOURCE_KEY_OR_FACET_REJECTED,
+}
+
+enum class DiagnosticReaderPresentationPhase : DiagnosticSafeCode {
+    PREPARE_STARTED,
+    IMAGE_READY,
+    VISIBLE_DRAW,
+    IMAGE_FAILED,
+    VIEW_CANCELLED,
 }
 
 enum class DiagnosticSourceScheduleReason : DiagnosticSafeCode {
@@ -1073,6 +1083,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
+        DiagnosticAttribute.READER_PRESENTATION_PHASE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticReaderPresentationPhase }
         DiagnosticAttribute.SOURCE_SCHEDULE_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticSourceScheduleReason }
         DiagnosticAttribute.MANGAALL_NETWORK_SOURCE -> (value as? DiagnosticAttributeValue.Code)

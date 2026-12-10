@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.CanonicalReaderTargetPlan
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPagePresentationTrace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticReaderPresentationPhase
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -149,6 +151,15 @@ internal class ProviderHttpPageLoader(
         }
     }
 
+    fun beginPresentation(index: Int): ReaderPagePresentationTrace? {
+        if (!diagnostics.detailedCaptureActive || isRecycled) return null
+        val trace = diagnosticTrace?.child() ?: return null
+        val started = System.nanoTime()
+        return ReaderPagePresentationTrace { phase, outcome ->
+            recordPage(trace, index, outcome, started, presentationPhase = phase)
+        }
+    }
+
     /** The actual image transfer boundary, distinct from upstream page metadata and bitmap decode. */
     private fun recordPage(
         trace: DiagnosticTrace?,
@@ -157,19 +168,23 @@ internal class ProviderHttpPageLoader(
         started: Long,
         bytes: Long? = null,
         error: ProviderHttpPageException? = null,
+        presentationPhase: DiagnosticReaderPresentationPhase? = null,
     ) {
         if (trace == null) return
         runCatching {
             trace.event(
                 subsystem = DiagnosticSubsystem.READER,
-                name = DiagnosticEventName.READER_PAGE_LOAD,
-                stage = DiagnosticStage.IMAGE_LOAD,
+                name = if (presentationPhase == null) DiagnosticEventName.READER_PAGE_LOAD else DiagnosticEventName.READER_PAGE_PRESENTATION,
+                stage = if (presentationPhase == null) DiagnosticStage.IMAGE_LOAD else DiagnosticStage.RENDER,
                 outcome = outcome,
                 severity = if (outcome == DiagnosticOutcome.FAILED) DiagnosticSeverity.WARN else DiagnosticSeverity.INFO,
                 durationMillis = ((System.nanoTime() - started) / 1_000_000L).coerceIn(0L, 86_400_000L),
                 attributes = buildMap {
                     put(DiagnosticAttribute.PAGE_INDEX, DiagnosticAttributeValue.Number(index.toLong()))
                     put(DiagnosticAttribute.PAGE_COUNT, DiagnosticAttributeValue.Number(requests.size.toLong()))
+                    presentationPhase?.let {
+                        put(DiagnosticAttribute.READER_PRESENTATION_PHASE, DiagnosticAttributeValue.Code(it))
+                    }
                     canonicalChapterId?.let { diagnostics.canonicalTitleReference("reader-chapter:$it") }?.let {
                         put(DiagnosticAttribute.CANONICAL_CHAPTER_REF, DiagnosticAttributeValue.Text(it))
                     }

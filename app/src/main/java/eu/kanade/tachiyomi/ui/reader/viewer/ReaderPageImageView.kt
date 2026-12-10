@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.Animatable
@@ -59,6 +60,31 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private var pageView: View? = null
 
     private var config: Config? = null
+    private var presentation: ReaderPagePresentationTrace? = null
+    private var presentationGeneration = 0L
+
+    internal fun beginPresentation(trace: ReaderPagePresentationTrace?) {
+        cancelPresentation()
+        presentation = trace
+    }
+
+    internal fun cancelPresentation() {
+        presentation?.cancel()
+        presentation = null
+        presentationGeneration++
+    }
+
+    internal fun failPresentation() {
+        presentation?.failed()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        // A visible Android View draw, not a GPU/compositor frame acknowledgement.
+        if (presentation != null && pageView?.isVisible == true) {
+            presentation?.drawn(isShown && isVisibleOnScreen())
+        }
+    }
 
     var onImageLoaded: (() -> Unit)? = null
     var onImageLoadError: ((Throwable?) -> Unit)? = null
@@ -72,12 +98,14 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     @CallSuper
     open fun onImageLoaded() {
+        presentation?.ready()
         onImageLoaded?.invoke()
         background = pageBackground
     }
 
     @CallSuper
     open fun onImageLoadError(error: Throwable?) {
+        failPresentation()
         onImageLoadError?.invoke(error)
     }
 
@@ -97,16 +125,19 @@ open class ReaderPageImageView @JvmOverloads constructor(
             if (isReady) {
                 landscapeZoom(forward)
             } else {
+                val generation = presentationGeneration
                 setOnImageEventListener(
                     object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
                         override fun onReady() {
+                            if (generation != presentationGeneration) return
                             setupZoom(config)
                             landscapeZoom(forward)
                             this@ReaderPageImageView.onImageLoaded()
                         }
 
                         override fun onImageLoadError(e: Exception) {
-                            onImageLoadError(e)
+                            if (generation != presentationGeneration) return
+                            this@ReaderPageImageView.onImageLoadError(e)
                         }
                     },
                 )
@@ -162,6 +193,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     fun recycle() = pageView?.let {
+        cancelPresentation()
         when (it) {
             is SubsamplingScaleImageView -> it.recycle()
             is AppCompatImageView -> it.dispose()
@@ -272,15 +304,18 @@ open class ReaderPageImageView @JvmOverloads constructor(
         setMinimumScaleType(config.minimumScaleType)
         setMinimumDpi(1) // Just so that very small image will be fit for initial load
         setCropBorders(config.cropBorders)
+        val generation = presentationGeneration
         setOnImageEventListener(
             object : SubsamplingScaleImageView.DefaultOnImageEventListener() {
                 override fun onReady() {
+                    if (generation != presentationGeneration) return
                     setupZoom(config)
                     if (isVisibleOnScreen()) landscapeZoom(true)
                     this@ReaderPageImageView.onImageLoaded()
                 }
 
                 override fun onImageLoadError(e: Exception) {
+                    if (generation != presentationGeneration) return
                     this@ReaderPageImageView.onImageLoadError(e)
                 }
             },
@@ -304,6 +339,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     .diskCachePolicy(CachePolicy.DISABLED)
                     .target(
                         onSuccess = { result ->
+                            if (generation != presentationGeneration) return@target
                             val image = result as BitmapImage
                             setImage(ImageSource.bitmap(image.bitmap))
                             isVisible = true
@@ -311,7 +347,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     )
                     .listener(
                         onError = { _, result ->
-                            onImageLoadError(result.throwable)
+                            if (generation == presentationGeneration) this@ReaderPageImageView.onImageLoadError(result.throwable)
                         },
                     )
                     .size(ViewSizeResolver(this@ReaderPageImageView))
@@ -375,12 +411,14 @@ open class ReaderPageImageView @JvmOverloads constructor(
             setZoomTransitionDuration(config.zoomDuration.getSystemScaledDuration())
         }
 
+        val generation = presentationGeneration
         val request = ImageRequest.Builder(context)
             .data(data)
             .memoryCachePolicy(CachePolicy.DISABLED)
             .diskCachePolicy(CachePolicy.DISABLED)
             .target(
                 onSuccess = { result ->
+                    if (generation != presentationGeneration) return@target
                     val drawable = result.asDrawable(context.resources)
                     setImageDrawable(drawable)
                     (drawable as? Animatable)?.start()
@@ -390,7 +428,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
             )
             .listener(
                 onError = { _, result ->
-                    onImageLoadError(result.throwable)
+                    if (generation == presentationGeneration) this@ReaderPageImageView.onImageLoadError(result.throwable)
                 },
             )
             .crossfade(false)
