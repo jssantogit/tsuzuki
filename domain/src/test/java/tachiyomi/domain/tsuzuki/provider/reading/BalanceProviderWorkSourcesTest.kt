@@ -1,6 +1,11 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 
@@ -82,5 +87,61 @@ class BalanceProviderWorkSourcesTest {
         result shouldBe listOf(dex) + candidates
         MangaAllReadingIdentity.supportsRequestedLanguage(assessment("mangaball:one").ref, 12L) shouldBe false
         plannedMangaAllSourceFamily(assessment("mangaball:one").ref) shouldBe "mangaball"
+    }
+
+    @Test
+    fun `expanded lanes start two sources and never starve the next healthy family`() = runTest {
+        val releaseFirst = CompletableDeferred<Unit>()
+        val releaseSecond = CompletableDeferred<Unit>()
+        val starts = mutableListOf<Int>()
+        val finishes = mutableListOf<Int>()
+        val job = async {
+            collectSourceLanes(listOf(1, 2, 3), parallelism = 2) { source ->
+                starts += source
+                when (source) {
+                    1 -> releaseFirst.await()
+                    2 -> releaseSecond.await()
+                }
+                finishes += source
+            }
+        }
+        runCurrent()
+        starts shouldBe listOf(1, 2)
+        releaseSecond.complete(Unit)
+        runCurrent()
+        starts shouldBe listOf(1, 2, 3)
+        finishes shouldBe listOf(2, 3)
+        releaseFirst.complete(Unit)
+        job.await()
+        finishes shouldBe listOf(2, 3, 1)
+    }
+
+    @Test
+    fun `deadline cancels in-flight lanes and leaves queued sources untouched`() = runTest {
+        val blocker = CompletableDeferred<Unit>()
+        val starts = mutableListOf<Int>()
+        val cancelled = mutableListOf<Int>()
+        val result = withTimeoutOrNull(100) {
+            collectSourceLanes(listOf(1, 2, 3), parallelism = 2) { source ->
+                starts += source
+                try {
+                    blocker.await()
+                } finally {
+                    cancelled += source
+                }
+            }
+        }
+        result shouldBe null
+        starts shouldBe listOf(1, 2)
+        cancelled.toSet() shouldBe setOf(1, 2)
+    }
+
+    @Test
+    fun `legacy single lane preserves sequential ordering`() = runTest {
+        val order = mutableListOf<Int>()
+        collectSourceLanes(listOf(1, 2, 3), parallelism = 1) { source ->
+            order += source
+        }
+        order shouldBe listOf(1, 2, 3)
     }
 }
