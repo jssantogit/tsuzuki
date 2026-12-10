@@ -40,6 +40,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticChapterReconcilePhase
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
@@ -308,7 +309,9 @@ class RefreshChapterEvidence private constructor(
                     succeeded = true
                 } finally {
                     val millis = phaseStart.elapsedNow().inWholeMilliseconds.coerceAtLeast(0)
-                    if (millis >= 16L) {
+                    if (millis >= 16L || !succeeded || phase == DiagnosticChapterReconcilePhase.DELTA_WRITE ||
+                        phase == DiagnosticChapterReconcilePhase.PROVIDER_SNAPSHOT_WRITE
+                    ) {
                         trace.event(
                             subsystem = DiagnosticSubsystem.CHAPTER,
                             name = DiagnosticEventName.CHAPTER_RECONCILE_PHASE,
@@ -335,7 +338,13 @@ class RefreshChapterEvidence private constructor(
                     }
                     if (delta.isNotEmpty()) {
                         timedLocalPhase(DiagnosticChapterReconcilePhase.DELTA_WRITE, delta.size) {
-                            reconcileChapterEvidence.execute(canonicalTitleId, delta)
+                            if (structuredDiagnostics.detailedCaptureActive) {
+                                val writes = reconcileChapterEvidence.executeAndProject(canonicalTitleId, delta) { it }
+                                // Emit only after the enclosing transaction returns successfully.
+                                recordProviderReconciledWrites(trace, writes)
+                            } else {
+                                reconcileChapterEvidence.execute(canonicalTitleId, delta)
+                            }
                         }
                         delta.forEach { observation -> stagedEvidence[observation.id] = observation }
                     }
@@ -599,6 +608,42 @@ class RefreshChapterEvidence private constructor(
                 durationMillis = started.elapsedNow().inWholeMilliseconds.coerceAtLeast(0),
             )
             Result.failure(error)
+        }
+    }
+
+    /** Count committed additive writes, not claimed source coverage or total rows in storage. */
+    private fun recordProviderReconciledWrites(
+        trace: DiagnosticTrace,
+        writes: List<PersistedChapterEvidence>,
+    ) {
+        runCatching {
+            writes.filter { it.evidence.producerKind == ProducerKind.PROVIDER }
+                .groupBy { it.evidence.producerId }
+                .forEach { (producer, rows) ->
+                    val first = rows.first().evidence
+                    val family = first.externalChapterKey.orEmpty().substringBefore(':', "").uppercase()
+                    val source = DiagnosticMangaAllNetworkSource.entries.firstOrNull { it.name == family }
+                        ?: DiagnosticMangaAllNetworkSource.UNKNOWN
+                    val mapped = rows.count { it.mappedCanonicalChapterId != null }
+                    trace.child().event(
+                        subsystem = DiagnosticSubsystem.CHAPTER,
+                        name = DiagnosticEventName.PROVIDER_READING_RECONCILED_WRITES,
+                        stage = DiagnosticStage.PERSIST,
+                        outcome = if (mapped == rows.size) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
+                        attributes = buildMap {
+                            put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(source))
+                            put(DiagnosticAttribute.ITEM_COUNT, DiagnosticAttributeValue.Number(rows.size.toLong()))
+                            put(DiagnosticAttribute.PERSISTED_MAPPED_COUNT, DiagnosticAttributeValue.Number(mapped.toLong()))
+                            put(DiagnosticAttribute.PERSISTED_UNMAPPED_COUNT, DiagnosticAttributeValue.Number((rows.size - mapped).toLong()))
+                            first.providerMetadata?.language?.let {
+                                put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it))
+                            }
+                            structuredDiagnostics.catalogItemReference("provider-evidence", producer)?.let {
+                                put(DiagnosticAttribute.CATALOG_ITEM_REF, DiagnosticAttributeValue.Text(it))
+                            }
+                        },
+                    )
+                }
         }
     }
 

@@ -461,26 +461,71 @@ class CollectProviderReadingEvidence private constructor(
     suspend fun commitProvisionalCursors(progress: List<ProviderProvisionalCursorProgress>) {
         val repository = provisionalCursorRepository ?: return
         for (advance in progress) {
-            val registration = providerRegistry.registration(advance.ref.providerId) ?: continue
-            if (registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ||
+            fun report(reason: DiagnosticSourceScheduleReason, outcome: DiagnosticOutcome) =
+                traceSourceSchedule(
+                    advance.canonicalTitleId, advance.ref, reason, outcome,
+                    name = DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE,
+                )
+
+            val registration = providerRegistry.registration(advance.ref.providerId)
+            if (registration == null ||
+                registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ||
                 registration.descriptor.version.code != advance.providerVersionCode ||
                 registration.configurationFingerprint != advance.configurationFingerprint
             ) {
+                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.SKIPPED)
                 continue
             }
-            val source = workSourceAssociationRepository?.get(advance.ref) ?: continue
-            if (source.canonicalTitleId != advance.canonicalTitleId ||
+            val source = workSourceAssociationRepository?.get(advance.ref)
+            if (source == null || source.canonicalTitleId != advance.canonicalTitleId ||
                 source.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
                 source.editionQualification != ProviderSourceEditionQualification.UNRESOLVED
             ) {
+                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
                 continue
             }
             if (MangaAllNativeChapterCoverage.supports(advance.providerVersionCode, advance.ref) &&
                 !gateway.supportsNativeChapterCoverage(advance.ref, advance.providerVersionCode)
             ) {
+                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
                 continue
             }
-            repository.commit(advance)
+            report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_REQUESTED, DiagnosticOutcome.STARTED)
+            try {
+                repository.commit(advance)
+            } catch (error: CancellationException) {
+                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.CANCELLED)
+                throw error
+            } catch (error: Exception) {
+                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.FAILED)
+                throw error
+            }
+            // Readback is diagnostic only, not an atomic CAS acknowledgement.
+            // Another refresh can legitimately advance the row before this read.
+            if (diagnostics.detailedCaptureActive) {
+                try {
+                    val persisted = repository.get(
+                        advance.canonicalTitleId, advance.ref,
+                        advance.providerVersionCode, advance.configurationFingerprint,
+                    )
+                    val matches = if (advance.nextCursor == null) {
+                        persisted == null
+                    } else {
+                        persisted?.nextCursor == advance.nextCursor &&
+                            persisted.completedPages == advance.completedPages &&
+                            persisted.nativePrefix == advance.nativePrefix
+                    }
+                    report(
+                        if (matches) DiagnosticSourceScheduleReason.CURSOR_READBACK_MATCHED
+                        else DiagnosticSourceScheduleReason.CURSOR_READBACK_DIFFERENT,
+                        if (matches) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    report(DiagnosticSourceScheduleReason.CURSOR_READBACK_FAILED, DiagnosticOutcome.FAILED)
+                }
+            }
         }
     }
 
@@ -2691,6 +2736,7 @@ class CollectProviderReadingEvidence private constructor(
         reason: DiagnosticSourceScheduleReason,
         outcome: DiagnosticOutcome,
         observed: Int? = null,
+        name: DiagnosticEventName = DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE,
     ) {
         if (!diagnostics.detailedCaptureActive || ref.providerId.value != "app.tsuzuki.mangaall") return
         runCatching {
@@ -2700,7 +2746,7 @@ class CollectProviderReadingEvidence private constructor(
                     timestampMillis = clock().coerceAtLeast(0L),
                     severity = DiagnosticSeverity.DEBUG,
                     subsystem = DiagnosticSubsystem.CHAPTER,
-                    name = DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE,
+                    name = name,
                     sessionId = diagnostics.sessionId,
                     operationId = null,
                     stage = DiagnosticStage.READ,
