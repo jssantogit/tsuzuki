@@ -285,7 +285,14 @@ class ReaderViewModel(
     // ORIGINAL Provider CDN URL without reaching the network. Production always
     // creates the regular policy-enforcing Provider HTTP loader.
     private var providerHttpLoaderFactory: (CanonicalReaderTargetPlan.HttpPages) -> ReaderChapterLoader =
-        { plan -> ProviderHttpChapterLoader.from(context, plan) }
+        { plan ->
+            ProviderHttpChapterLoader.from(
+                context = context,
+                plan = plan,
+                diagnostics = structuredDiagnostics,
+                canonicalTitleId = state.value.canonicalTitleId,
+            )
+        }
 
     private data class CanonicalReaderSession(
         val canonicalChapterId: String,

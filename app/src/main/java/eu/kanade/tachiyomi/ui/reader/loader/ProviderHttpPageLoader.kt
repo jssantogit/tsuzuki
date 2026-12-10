@@ -18,6 +18,18 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import tachiyomi.core.provider.runtime.ProviderNetworkPolicy
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.reader.model.PreparedHttpPage
 import java.io.File
 import java.io.FileOutputStream
@@ -30,6 +42,8 @@ import kotlin.coroutines.resumeWithException
 internal class ProviderHttpPageException(
     message: String,
     cause: Throwable? = null,
+    val httpStatus: Int? = null,
+    val diagnosticFailure: DiagnosticProviderHttpFailure? = null,
 ) : IOException(message, cause)
 
 internal class ProviderHttpPageLoader(
@@ -37,6 +51,9 @@ internal class ProviderHttpPageLoader(
     cacheRoot: File,
     client: OkHttpClient = OkHttpClient(),
     private val maxImageBytes: Long = DEFAULT_MAX_IMAGE_BYTES,
+    private val diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+    private val canonicalTitleId: String? = null,
+    private val canonicalChapterId: String? = null,
 ) : PageLoader() {
 
     private val client = client.newBuilder()
@@ -45,6 +62,16 @@ internal class ProviderHttpPageLoader(
         .build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+    private val diagnosticTrace by lazy {
+        runCatching {
+            DiagnosticTrace.start(
+                recorder = diagnostics,
+                workflow = DiagnosticWorkflow.READER_OPEN,
+                canonicalTitleId = canonicalTitleId,
+                subsystem = DiagnosticSubsystem.READER,
+            )
+        }.getOrNull()
+    }
     private val directory = File(
         cacheRoot,
         "provider-reader-${UUID.randomUUID()}",
@@ -75,12 +102,16 @@ internal class ProviderHttpPageLoader(
         val request = requests.getOrNull(page.index)
             ?: throw ProviderHttpPageException("Provider Reader page index is invalid")
         val target = pageFile(page.index)
+        val trace = if (diagnostics.detailedCaptureActive) diagnosticTrace?.child() else null
+        val started = System.nanoTime()
 
         if (page.status == Page.State.Ready && target.isFile) {
             page.stream = { target.inputStream() }
+            recordPage(trace, page.index, DiagnosticOutcome.HIT, started, target.length())
             return
         }
 
+        recordPage(trace, page.index, DiagnosticOutcome.STARTED, started)
         page.status = Page.State.DownloadImage
         try {
             download(
@@ -89,15 +120,18 @@ internal class ProviderHttpPageLoader(
             )
             if (isRecycled) {
                 target.delete()
+                recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
                 return
             }
             page.stream = { target.inputStream() }
             page.status = Page.State.Ready
+            recordPage(trace, page.index, DiagnosticOutcome.READY, started, target.length())
         } catch (error: CancellationException) {
             target.delete()
             // Cancellation belongs to the viewer/lifecycle, not the image
             // error UI. A future request may retry if the loader still lives.
             page.status = Page.State.Queue
+            recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
             throw error
         } catch (error: Exception) {
             target.delete()
@@ -111,6 +145,48 @@ internal class ProviderHttpPageLoader(
             // StandaloneCoroutine instead of showing the existing retry UI.
             // Keep the typed failure on the page; match HttpPageLoader.
             page.status = Page.State.Error(failure)
+            recordPage(trace, page.index, DiagnosticOutcome.FAILED, started, error = failure)
+        }
+    }
+
+    /** The actual image transfer boundary, distinct from upstream page metadata and bitmap decode. */
+    private fun recordPage(
+        trace: DiagnosticTrace?,
+        index: Int,
+        outcome: DiagnosticOutcome,
+        started: Long,
+        bytes: Long? = null,
+        error: ProviderHttpPageException? = null,
+    ) {
+        if (trace == null) return
+        runCatching {
+            trace.event(
+                subsystem = DiagnosticSubsystem.READER,
+                name = DiagnosticEventName.READER_PAGE_LOAD,
+                stage = DiagnosticStage.IMAGE_LOAD,
+                outcome = outcome,
+                severity = if (outcome == DiagnosticOutcome.FAILED) DiagnosticSeverity.WARN else DiagnosticSeverity.INFO,
+                durationMillis = ((System.nanoTime() - started) / 1_000_000L).coerceIn(0L, 86_400_000L),
+                attributes = buildMap {
+                    put(DiagnosticAttribute.PAGE_INDEX, DiagnosticAttributeValue.Number(index.toLong()))
+                    put(DiagnosticAttribute.PAGE_COUNT, DiagnosticAttributeValue.Number(requests.size.toLong()))
+                    canonicalChapterId?.let { diagnostics.canonicalTitleReference("reader-chapter:$it") }?.let {
+                        put(DiagnosticAttribute.CANONICAL_CHAPTER_REF, DiagnosticAttributeValue.Text(it))
+                    }
+                    bytes?.let { put(DiagnosticAttribute.PAGE_BYTES, DiagnosticAttributeValue.Number(it)) }
+                    error?.httpStatus?.let { put(DiagnosticAttribute.HTTP_STATUS, DiagnosticAttributeValue.Number(it.toLong())) }
+                    error?.let {
+                        val failure = it.diagnosticFailure ?: when (it.cause) {
+                            is java.net.UnknownHostException -> DiagnosticProviderHttpFailure.DNS
+                            is java.net.SocketTimeoutException -> DiagnosticProviderHttpFailure.READ_TIMEOUT
+                            is java.net.ConnectException -> DiagnosticProviderHttpFailure.CONNECT
+                            is javax.net.ssl.SSLException -> DiagnosticProviderHttpFailure.TLS
+                            else -> DiagnosticProviderHttpFailure.UNKNOWN
+                        }
+                        put(DiagnosticAttribute.PROVIDER_HTTP_FAILURE, DiagnosticAttributeValue.Code(failure))
+                    }
+                },
+            )
         }
     }
 
@@ -190,12 +266,15 @@ internal class ProviderHttpPageLoader(
                                 if (!value.isSuccessful) {
                                     throw ProviderHttpPageException(
                                         "Provider Reader HTTP response was not successful",
+                                        httpStatus = value.code,
+                                        diagnosticFailure = DiagnosticProviderHttpFailure.HTTP_STATUS,
                                     )
                                 }
                                 val declaredLength = value.body.contentLength()
                                 if (declaredLength > maxImageBytes) {
                                     throw ProviderHttpPageException(
                                         "Provider Reader page exceeds the image byte limit",
+                                        diagnosticFailure = DiagnosticProviderHttpFailure.RESPONSE_LIMIT,
                                     )
                                 }
 
@@ -211,6 +290,7 @@ internal class ProviderHttpPageLoader(
                                             if (total > maxImageBytes) {
                                                 throw ProviderHttpPageException(
                                                     "Provider Reader page exceeds the image byte limit",
+                                                    diagnosticFailure = DiagnosticProviderHttpFailure.RESPONSE_LIMIT,
                                                 )
                                             }
                                             output.write(buffer, 0, read)
@@ -284,12 +364,17 @@ internal class ProviderHttpChapterLoader(
             context: Context,
             plan: CanonicalReaderTargetPlan.HttpPages,
             client: OkHttpClient = OkHttpClient(),
+            diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            canonicalTitleId: String? = null,
         ): ProviderHttpChapterLoader =
             ProviderHttpChapterLoader(
                 ProviderHttpPageLoader(
                     requests = plan.pages,
                     cacheRoot = File(context.cacheDir, "provider-reader"),
                     client = client,
+                    diagnostics = diagnostics,
+                    canonicalTitleId = canonicalTitleId,
+                    canonicalChapterId = plan.canonicalChapterId,
                 ),
             )
     }

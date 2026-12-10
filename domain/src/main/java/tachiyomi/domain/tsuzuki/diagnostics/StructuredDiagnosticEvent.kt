@@ -111,6 +111,7 @@ enum class DiagnosticEventName {
     CHAPTER_EVIDENCE_RECONCILED,
     CHAPTER_RECONCILE_PHASE,
     CHAPTER_UI_PHASE,
+    CHAPTER_UI_SNAPSHOT,
     APP_FRAME_STALL,
     CHAPTER_REFRESH_COMPLETED,
     PROVIDER_READING_EVIDENCE,
@@ -128,6 +129,7 @@ enum class DiagnosticEventName {
     READER_OPEN_STARTED,
     READER_SOURCE_SELECTED,
     READER_PAGES_READY,
+    READER_PAGE_LOAD,
     READER_OPEN_COMPLETED,
     READER_PROGRESS_RECORDED,
 
@@ -279,6 +281,7 @@ enum class DiagnosticAttribute {
     PROVIDER_RETRYABLE,
     ADDON_ID,
     CANONICAL_TITLE_REF,
+    CANONICAL_CHAPTER_REF,
     MIHON_MANGA_REF,
     CATALOG_ITEM_REF,
     CATALOG_IDENTITY_REF,
@@ -306,6 +309,12 @@ enum class DiagnosticAttribute {
     PAGE_INDEX,
     BINDING_COUNT,
     CHAPTER_COUNT,
+    CHAPTER_INFERRED_COUNT,
+    CHAPTER_PROVISIONAL_COUNT,
+    CHAPTER_CONFLICTED_COUNT,
+    METADATA_SOURCE_COUNT,
+    GENRE_COUNT,
+    PAGE_BYTES,
     VARIANT_COUNT,
     QUEUE_DEPTH,
 
@@ -343,6 +352,8 @@ enum class DiagnosticAttribute {
     PROVIDER_P2P_LINE,
 
     COVER_PRESENT,
+    AUTHOR_PRESENT,
+    DESCRIPTION_PRESENT,
     SOURCE_ARTWORK_PRESENT,
     CANONICAL_ARTWORK_PRESENT,
     REQUEST_DATA_PRESENT,
@@ -518,6 +529,13 @@ enum class DiagnosticChapterUiPhase : DiagnosticSafeCode {
     ROWS_BUILD,
     METADATA_ROW_MERGE,
     CHAPTER_SORT,
+    CACHED_PUBLICATION,
+    REFRESH_STARTED,
+    PROGRESSIVE_PUBLICATION,
+    METADATA_PUBLICATION,
+    FINAL_PUBLICATION,
+    REFRESH_FAILED,
+    REFRESH_CANCELLED,
 }
 
 /** Closed Binder lifecycle stages; no provider payload, URI, error message or token. */
@@ -863,6 +881,11 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.PAGE_INDEX,
         DiagnosticAttribute.BINDING_COUNT,
         DiagnosticAttribute.CHAPTER_COUNT,
+        DiagnosticAttribute.CHAPTER_INFERRED_COUNT,
+        DiagnosticAttribute.CHAPTER_PROVISIONAL_COUNT,
+        DiagnosticAttribute.CHAPTER_CONFLICTED_COUNT,
+        DiagnosticAttribute.METADATA_SOURCE_COUNT,
+        DiagnosticAttribute.GENRE_COUNT,
         DiagnosticAttribute.VARIANT_COUNT,
         DiagnosticAttribute.QUEUE_DEPTH,
         DiagnosticAttribute.RATING_SOURCE_COUNT,
@@ -905,6 +928,9 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.TORRENT_CANDIDATE_METADATA_UNAVAILABLE_COUNT,
         -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..MAX_COUNT }
 
+        DiagnosticAttribute.PAGE_BYTES ->
+            (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..64L * 1024 * 1024 }
+
         DiagnosticAttribute.CANONICAL_CHAPTER_BASE_NUMBER ->
             (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..MAX_COUNT }
 
@@ -928,6 +954,8 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.AUTO_CONFIRM_ATTEMPTED,
         DiagnosticAttribute.AMBIGUOUS,
         DiagnosticAttribute.COVER_PRESENT,
+        DiagnosticAttribute.AUTHOR_PRESENT,
+        DiagnosticAttribute.DESCRIPTION_PRESENT,
         DiagnosticAttribute.PROVIDER_COVERAGE_HAS_MORE,
         DiagnosticAttribute.SOURCE_ARTWORK_PRESENT,
         DiagnosticAttribute.CANONICAL_ARTWORK_PRESENT,
@@ -1027,6 +1055,7 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.PROVIDER_ERROR_CODE -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { providerErrorCodePattern.matches(it.value) }
         DiagnosticAttribute.CANONICAL_TITLE_REF,
+        DiagnosticAttribute.CANONICAL_CHAPTER_REF,
         DiagnosticAttribute.MIHON_MANGA_REF,
         DiagnosticAttribute.CATALOG_ITEM_REF,
         DiagnosticAttribute.CATALOG_IDENTITY_REF,

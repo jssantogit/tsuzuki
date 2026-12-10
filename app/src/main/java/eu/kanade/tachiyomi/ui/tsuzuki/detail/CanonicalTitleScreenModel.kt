@@ -54,6 +54,8 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
@@ -536,6 +538,7 @@ class CanonicalTitleScreenModel(
                     _state.value = current.withIntegrationMetadata(cachedIntegrationMetadata)
                 }
             }
+            recordPublishedSnapshot(canonicalTitleId, DiagnosticChapterUiPhase.CACHED_PUBLICATION)
             logcat {
                 "TsuzukiPerf detail cached chapters=" +
                     "${(_state.value as? CanonicalTitleScreenState.Loaded)?.chapters?.size ?: 0} " +
@@ -555,11 +558,24 @@ class CanonicalTitleScreenModel(
         forceChapterRefresh: Boolean,
     ) {
         val refreshStart = TimeSource.Monotonic.markNow()
+        val trace = if (structuredDiagnostics.detailedCaptureActive) {
+            runCatching {
+                DiagnosticTrace.start(
+                    recorder = structuredDiagnostics,
+                    workflow = DiagnosticWorkflow.CHAPTER_REFRESH,
+                    canonicalTitleId = canonicalTitleId,
+                    subsystem = DiagnosticSubsystem.APP,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
         val before = _state.value as? CanonicalTitleScreenState.Loaded
         if (before != null) {
             _state.value = before.copy(isRefreshing = true, refreshError = null)
         }
 
+        recordPublishedSnapshot(canonicalTitleId, DiagnosticChapterUiPhase.REFRESH_STARTED, trace)
         try {
             val refreshResults = coroutineScope {
                 val chapterRefresh = async {
@@ -567,7 +583,7 @@ class CanonicalTitleScreenModel(
                         canonicalTitleId = canonicalTitleId,
                         forceRefresh = forceChapterRefresh,
                         onStageReconciled = {
-                            publishChapterRefreshStage(canonicalTitleId)
+                            publishChapterRefreshStage(canonicalTitleId, trace)
                         },
                     ).exceptionOrNull()
                 }
@@ -613,6 +629,12 @@ class CanonicalTitleScreenModel(
                         chapters = mergedChapters,
                         refreshError = metadataResult.exceptionOrNull(),
                     )
+                    recordPublishedSnapshot(
+                        canonicalTitleId,
+                        DiagnosticChapterUiPhase.METADATA_PUBLICATION,
+                        trace,
+                        refreshStart.elapsedNow().inWholeMilliseconds,
+                    )
                 }
 
                 val chapterError = chapterRefresh.await()
@@ -652,7 +674,19 @@ class CanonicalTitleScreenModel(
                     readingStartInProgress = current.readingStartInProgress,
                 )
             }
+            recordPublishedSnapshot(
+                canonicalTitleId,
+                DiagnosticChapterUiPhase.FINAL_PUBLICATION,
+                trace,
+                refreshStart.elapsedNow().inWholeMilliseconds,
+            )
         } catch (error: CancellationException) {
+            recordPublishedSnapshot(
+                canonicalTitleId,
+                DiagnosticChapterUiPhase.REFRESH_CANCELLED,
+                trace,
+                refreshStart.elapsedNow().inWholeMilliseconds,
+            )
             throw error
         } catch (error: Throwable) {
             val current = _state.value as? CanonicalTitleScreenState.Loaded
@@ -660,10 +694,19 @@ class CanonicalTitleScreenModel(
                 isRefreshing = false,
                 refreshError = error,
             ) ?: CanonicalTitleScreenState.Error(error)
+            recordPublishedSnapshot(
+                canonicalTitleId,
+                DiagnosticChapterUiPhase.REFRESH_FAILED,
+                trace,
+                refreshStart.elapsedNow().inWholeMilliseconds,
+            )
         }
     }
 
-    private suspend fun publishChapterRefreshStage(canonicalTitleId: String) {
+    private suspend fun publishChapterRefreshStage(
+        canonicalTitleId: String,
+        trace: DiagnosticTrace?,
+    ) {
         val current = (_state.value as? CanonicalTitleScreenState.Loaded)
             ?.takeIf { it.title.id == canonicalTitleId }
             ?: return
@@ -685,6 +728,61 @@ class CanonicalTitleScreenModel(
             isRefreshing = true,
             refreshError = current.refreshError,
         )
+        recordPublishedSnapshot(canonicalTitleId, DiagnosticChapterUiPhase.PROGRESSIVE_PUBLICATION, trace)
+    }
+
+    /** Capture actual published state, not merely the database result before preservation/merge. */
+    private fun recordPublishedSnapshot(
+        titleId: String,
+        phase: DiagnosticChapterUiPhase,
+        trace: DiagnosticTrace? = null,
+        durationMillis: Long? = null,
+    ) {
+        if (!structuredDiagnostics.detailedCaptureActive) return
+        runCatching {
+            val loaded = (_state.value as? CanonicalTitleScreenState.Loaded)?.takeIf { it.title.id == titleId }
+            val rows = loaded?.chapters.orEmpty()
+            val inferred = rows.count(CanonicalChapterDetailItem::inferredFromCount)
+            val provisional = rows.count { !it.inferredFromCount && it.confirmation == CanonicalChapterConfirmation.PROVISIONAL }
+            val conflicted = rows.count { !it.inferredFromCount && it.confirmation == CanonicalChapterConfirmation.CONFLICTED }
+            val outcome = when {
+                phase == DiagnosticChapterUiPhase.REFRESH_CANCELLED -> DiagnosticOutcome.CANCELLED
+                phase == DiagnosticChapterUiPhase.REFRESH_FAILED || loaded == null -> DiagnosticOutcome.FAILED
+                loaded.refreshError != null -> DiagnosticOutcome.PARTIAL
+                rows.isEmpty() -> DiagnosticOutcome.EMPTY
+                inferred + provisional + conflicted > 0 -> DiagnosticOutcome.PARTIAL
+                else -> DiagnosticOutcome.SUCCEEDED
+            }
+            val publicationTrace = trace?.child() ?: DiagnosticTrace.start(
+                recorder = structuredDiagnostics,
+                workflow = DiagnosticWorkflow.OPEN_TITLE,
+                canonicalTitleId = titleId,
+                subsystem = DiagnosticSubsystem.APP,
+            )
+            publicationTrace.event(
+                subsystem = DiagnosticSubsystem.APP,
+                name = DiagnosticEventName.CHAPTER_UI_SNAPSHOT,
+                stage = DiagnosticStage.RENDER,
+                outcome = outcome,
+                durationMillis = durationMillis,
+                attributes = mapOf(
+                    DiagnosticAttribute.CHAPTER_UI_PHASE to DiagnosticAttributeValue.Code(phase),
+                    DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(rows.size.toLong()),
+                    DiagnosticAttribute.CHAPTER_COUNT to DiagnosticAttributeValue.Number((rows.size - inferred).toLong()),
+                    DiagnosticAttribute.CHAPTER_INFERRED_COUNT to DiagnosticAttributeValue.Number(inferred.toLong()),
+                    DiagnosticAttribute.CHAPTER_PROVISIONAL_COUNT to DiagnosticAttributeValue.Number(provisional.toLong()),
+                    DiagnosticAttribute.CHAPTER_CONFLICTED_COUNT to DiagnosticAttributeValue.Number(conflicted.toLong()),
+                    DiagnosticAttribute.METADATA_SOURCE_COUNT to DiagnosticAttributeValue.Number(loaded?.metadataSources.orEmpty().size.toLong()),
+                    DiagnosticAttribute.GENRE_COUNT to DiagnosticAttributeValue.Number(loaded?.genres.orEmpty().size.toLong()),
+                    DiagnosticAttribute.AUTHOR_PRESENT to DiagnosticAttributeValue.Flag(!loaded?.author.isNullOrBlank()),
+                    DiagnosticAttribute.DESCRIPTION_PRESENT to DiagnosticAttributeValue.Flag(!loaded?.description.isNullOrBlank()),
+                    DiagnosticAttribute.COVER_PRESENT to DiagnosticAttributeValue.Flag(loaded?.coverUrl != null || loaded?.sourceCover != null),
+                    DiagnosticAttribute.RATING_PRESENT to DiagnosticAttributeValue.Flag(loaded?.ratingValue != null || loaded?.ratings.orEmpty().isNotEmpty()),
+                    DiagnosticAttribute.TSUZUKI_RATING_PRESENT to DiagnosticAttributeValue.Flag(loaded?.tsuzukiRating != null),
+                    DiagnosticAttribute.COMPLETED to DiagnosticAttributeValue.Flag(loaded?.isRefreshing == false),
+                ),
+            )
+        }
     }
 
     /** Separate slow local chapter loading and main-thread row building from network timing. */

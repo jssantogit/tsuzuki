@@ -15,6 +15,11 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.reader.model.PreparedHttpPage
 import java.io.IOException
 import java.nio.file.Path
@@ -26,6 +31,46 @@ class ProviderHttpPageLoaderTest {
 
     @TempDir
     lateinit var tempDir: Path
+
+    @Test
+    fun `image transfer logs include terminal HTTP status without request secrets`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().code(403).build())
+        val events = mutableListOf<StructuredDiagnosticEvent>()
+        val recorder = object : StructuredDiagnosticRecorder {
+            override val sessionId = "00000000-0000-0000-0000-000000000001"
+            override val detailedCaptureActive = true
+            override fun canonicalTitleReference(canonicalTitleId: String): String? = null
+            override fun mihonMangaReference(mihonMangaId: Long): String? = null
+            override fun record(event: StructuredDiagnosticEvent) { events += event }
+        }
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(
+                PreparedHttpPage(
+                    url = server.url("/page?token=secret").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                ),
+            ),
+            cacheRoot = tempDir.toFile(),
+            diagnostics = recorder,
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            val transfers = events.filter { it.name == DiagnosticEventName.READER_PAGE_LOAD }
+            transfers.map { it.outcome } shouldBe listOf(DiagnosticOutcome.STARTED, DiagnosticOutcome.FAILED)
+            transfers.first().operationId shouldBe transfers.last().operationId
+            transfers.last().attributes["http_status"] shouldBe DiagnosticAttributeValue.Number(403L)
+            transfers.last().attributes["page_index"] shouldBe DiagnosticAttributeValue.Number(0L)
+            events.toString().contains("secret") shouldBe false
+            (page.status is Page.State.Error) shouldBe true
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
 
     @Test
     fun `loads validated Provider page with declared headers and no redirects`() = runTest {
