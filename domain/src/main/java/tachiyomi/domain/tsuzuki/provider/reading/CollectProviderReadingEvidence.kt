@@ -576,6 +576,11 @@ class CollectProviderReadingEvidence private constructor(
             onPreferredBindingSelected(binding)
             onStageChanged(DiagnosticStage.READ)
             val descriptor = target.registration.descriptor
+            if (descriptor.id.value == "app.tsuzuki.mangaall" &&
+                !MangaAllReadingIdentity.supportsRequestedLanguage(binding.ref, descriptor.version.code)
+            ) {
+                return ProviderReadingEvidenceCollection(complete = false)
+            }
             val fingerprint = target.registration.configurationFingerprint
             val cursorStore = provisionalCursorRepository
             val checkpointAuthorized = descriptor.id.value == "app.tsuzuki.mangaall" &&
@@ -1401,6 +1406,7 @@ class CollectProviderReadingEvidence private constructor(
             providerId = target.registration.descriptor.id,
             facetId = target.facetId,
             candidates = matches,
+            providerVersionCode = target.registration.descriptor.version.code,
         ) + if (nativePreviews != null) {
             observeNativeSourcePreviews(
                 canonicalTitleId,
@@ -1471,7 +1477,7 @@ class CollectProviderReadingEvidence private constructor(
         preferredInventoryEmpty: Boolean,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
-        val fullSupplementation = descriptor.version.code == 11L
+        val fullSupplementation = descriptor.version.code in setOf(11L, 12L)
         val supportedFacets = if (fullSupplementation) MANGAALL_MANGADEX_LANGUAGES else setOf("en", "pt-br")
         if (descriptor.id.value != "app.tsuzuki.mangaall" ||
             target.facetId !in supportedFacets ||
@@ -1557,10 +1563,10 @@ class CollectProviderReadingEvidence private constructor(
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
     ): ProviderReadingEvidenceCollection {
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
-        val fullSupplementation = target.registration.descriptor.version.code == 11L
+        val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L)
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
         val supportedFamilies = listOf("mangadex", "mangadot", "mangafire").filter {
-            MangaAllReadingIdentity.supportsSourceLanguage(it, target.facetId)
+            MangaAllReadingIdentity.supportsSourceLanguage(it, target.facetId, target.registration.descriptor.version.code)
         }.toSet()
         val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
         for ((queryIndex, title) in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES).withIndex()) {
@@ -1586,6 +1592,7 @@ class CollectProviderReadingEvidence private constructor(
                                 providerId = target.registration.descriptor.id,
                                 facetId = target.facetId,
                                 candidates = exact,
+                                providerVersionCode = target.registration.descriptor.version.code,
                             )
                         }
                         ProviderWorkSourcePortfolio.assess(

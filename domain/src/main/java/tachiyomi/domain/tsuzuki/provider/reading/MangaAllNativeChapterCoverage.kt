@@ -10,10 +10,16 @@ import kotlin.math.roundToInt
  */
 object MangaAllNativeChapterCoverage {
 
+    fun supportsFacet(version: Long, facetId: String?): Boolean =
+        when (version) {
+            11L -> facetId in setOf("en", "pt-br")
+            12L -> facetId in MANGAALL_MANGADEX_LANGUAGES
+            else -> false
+        }
+
     fun supports(version: Long, binding: ProviderBindingRef): Boolean =
-        version == 11L &&
+        supportsFacet(version, binding.facetId) &&
             binding.providerId.value == "app.tsuzuki.mangaall" &&
-            binding.facetId in setOf("en", "pt-br") &&
             binding.externalWorkId.startsWith("mangadot:") &&
             WORK_KEY.matches(binding.externalWorkId.removePrefix("mangadot:"))
 

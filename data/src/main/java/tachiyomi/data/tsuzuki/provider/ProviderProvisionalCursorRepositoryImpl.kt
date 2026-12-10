@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.provider.reading.MangaAllNativeChapterCoverage
 import tachiyomi.domain.tsuzuki.provider.reading.NativeMangaDotInventoryPrefix
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
@@ -42,7 +43,10 @@ class ProviderProvisionalCursorRepositoryImpl(
                     nextCursor = ProviderCursor(cursor),
                     completedPages = pages.toInt(),
                     nativePrefix = NativeMangaDotInventoryPrefix.decode(prefix)
-                        ?.takeIf { providerVersionCode == 11L && it.matches(ref, ProviderCursor(cursor)) },
+                        ?.takeIf {
+                            MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                                it.matches(ref, ProviderCursor(cursor))
+                        },
                 )
             },
         ).awaitAsOneOrNull()

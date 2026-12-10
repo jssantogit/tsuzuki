@@ -18,7 +18,13 @@ data class ProviderProvisionalCursorCheckpoint(
         require(canonicalTitleId.isNotBlank())
         require(providerVersionCode >= 0)
         require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
-        require(nativePrefix == null || (providerVersionCode == 11L && nativePrefix.matches(ref, nextCursor)))
+        require(
+            nativePrefix == null ||
+                (
+                    MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                        nativePrefix.matches(ref, nextCursor)
+                    ),
+        )
     }
 }
 
@@ -45,7 +51,10 @@ data class ProviderProvisionalCursorProgress(
         require(expectedCursor != nextCursor || nextCursor == null)
         require(
             nativePrefix == null ||
-                (providerVersionCode == 11L && nextCursor != null && nativePrefix.matches(ref, nextCursor)),
+                (
+                    MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                        nextCursor != null && nativePrefix.matches(ref, nextCursor)
+                    ),
         )
     }
 }

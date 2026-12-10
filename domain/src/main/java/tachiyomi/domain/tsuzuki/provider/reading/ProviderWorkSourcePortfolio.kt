@@ -28,13 +28,15 @@ object ProviderWorkSourcePortfolio {
         providerId: ProviderId,
         facetId: String?,
         candidates: List<ProviderWorkCandidate>,
+        providerVersionCode: Long = 11L,
     ): List<ProviderWorkCandidate> = when (providerId.value) {
         MANGAFIRE_PROVIDER_ID -> candidates
         MANGAALL_PROVIDER_ID -> candidates.filter { candidate ->
             when {
-                facetId == "en" && candidate.externalWorkId.startsWith(MANGAALL_MANGAFIRE_PREFIX) ->
+                MangaAllReadingIdentity.supportsSourceLanguage("mangafire", facetId, providerVersionCode) &&
+                    candidate.externalWorkId.startsWith(MANGAALL_MANGAFIRE_PREFIX) ->
                     MANGAFIRE_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGAFIRE_PREFIX))
-                MangaAllReadingIdentity.supportsSourceLanguage("mangadex", facetId) &&
+                MangaAllReadingIdentity.supportsSourceLanguage("mangadex", facetId, providerVersionCode) &&
                     candidate.externalWorkId.startsWith(MANGAALL_MANGADEX_PREFIX) -> {
                     // Exact detail + expanded authors + observed source rows from the requested
                     // facet; unnumbered rows remain provisional, never fabricated as C1.

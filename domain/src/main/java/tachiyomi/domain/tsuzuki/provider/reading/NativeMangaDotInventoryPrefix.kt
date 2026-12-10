@@ -34,7 +34,7 @@ data class NativeMangaDotInventoryPrefix(
         private const val MAX_ENCODED_LENGTH = MAX_ROWS * 40 + 128
         private val GENERATION = Regex("[a-f0-9]{16}")
         private val CHAPTER_KEY = Regex("mangadot:(uploads|chapters):[1-9][0-9]{0,15}")
-        private val CURSOR = Regex("m1:([1-9][0-9]{0,15}):(en|pt-br):([a-f0-9]{16}):([1-9][0-9]{0,4})")
+        private val CURSOR = Regex("m1:([1-9][0-9]{0,15}):(en|pt-br|pt|es):([a-f0-9]{16}):([1-9][0-9]{0,4})")
 
         fun decode(encoded: String?): NativeMangaDotInventoryPrefix? {
             if (encoded == null || encoded.length > MAX_ENCODED_LENGTH) return null
@@ -60,7 +60,7 @@ data class NativeMangaDotInventoryPrefix(
             newKeys: List<String>,
             observedAt: Long,
         ): NativeMangaDotInventoryPrefix? {
-            if (!MangaAllNativeChapterCoverage.supports(11L, ref) || newKeys.isEmpty()) return null
+            if (!MangaAllNativeChapterCoverage.supports(12L, ref) || newKeys.isEmpty()) return null
             if (startingCursor != null) {
                 if (previous == null || !previous.matches(ref, startingCursor) ||
                     previous.observedAt != observedAt
@@ -82,7 +82,7 @@ data class NativeMangaDotInventoryPrefix(
         }
 
         private fun parseCursor(ref: ProviderBindingRef, cursor: ProviderCursor): NativeCursor? {
-            if (!MangaAllNativeChapterCoverage.supports(11L, ref)) return null
+            if (!MangaAllNativeChapterCoverage.supports(12L, ref)) return null
             val match = CURSOR.matchEntire(cursor.value) ?: return null
             if (match.groupValues[1] != ref.externalWorkId.removePrefix("mangadot:") ||
                 match.groupValues[2] != ref.facetId
