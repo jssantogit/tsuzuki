@@ -15,9 +15,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.diagnosticRatingValues
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -349,13 +351,18 @@ class ResolveCanonicalMetadata private constructor(
             val rejectedIdentities = ConcurrentHashMap.newKeySet<IntegrationId>()
             val candidates = coroutineScope {
                 identities.mapNotNull { identity ->
-                    val provider = providers[identity.provider] ?: return@mapNotNull null
+                    val provider = providers[identity.provider]
+                    if (provider == null) {
+                        recordMetadataRejection(trace, identity.provider, "disabled")
+                        return@mapNotNull null
+                    }
                     async {
                         provider.fetch(
                             identity,
                             verifiedIds,
                             onTransportFailure = { transportFailures.add(provider.integrationId) },
                             onIdentityRejection = { rejectedIdentities.add(provider.integrationId) },
+                            onRejected = { reason -> recordMetadataRejection(trace, identity.provider, reason) },
                         )
                     }
                 }.awaitAll().filterNotNull()
@@ -441,7 +448,22 @@ class ResolveCanonicalMetadata private constructor(
                         DiagnosticAttributeValue.Number((tsuzukiRatingSources.size - verifiedRatingSources).toLong()),
                     DiagnosticAttribute.TSUZUKI_RATING_PRESENT to
                         DiagnosticAttributeValue.Flag(tsuzukiRating != null),
-                ),
+                ) + if (diagnosticRecorder.detailedCaptureActive) {
+                    diagnosticRatingValues(
+                        ratings.map { rating ->
+                            CatalogScore(
+                                provider = rating.providerId.value,
+                                value = rating.value.value,
+                                maxValue = rating.value.maxValue,
+                                voteCount = rating.value.voteCount,
+                                identityEvidence = rating.value.identityEvidence,
+                            )
+                        },
+                        tsuzukiRating,
+                    )
+                } else {
+                    emptyMap()
+                },
             )
 
             val resolved = ResolvedMetadata(
@@ -692,11 +714,30 @@ class ResolveCanonicalMetadata private constructor(
         }
     }
 
+    private fun recordMetadataRejection(trace: DiagnosticTrace, provider: String, reason: String) {
+        if (!diagnosticRecorder.detailedCaptureActive) return
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.METADATA,
+            name = DiagnosticEventName.METADATA_PROVIDER_RESULT,
+            stage = DiagnosticStage.READ,
+            outcome = when (reason) {
+                "failed" -> DiagnosticOutcome.FAILED
+                "disabled", "empty" -> DiagnosticOutcome.EMPTY
+                else -> DiagnosticOutcome.REJECTED
+            },
+            attributes = mapOf(
+                DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(provider),
+                DiagnosticAttribute.METADATA_REJECTION_REASON to DiagnosticAttributeValue.Text(reason),
+            ),
+        )
+    }
+
     private suspend fun MetadataProvider.fetch(
         identity: ExternalIdentity,
         verifiedIds: Map<String, Set<String>>,
         onTransportFailure: () -> Unit = {},
         onIdentityRejection: () -> Unit = {},
+        onRejected: (String) -> Unit = {},
     ): Candidate? {
         val result = try {
             getDetails(identity.externalId)
@@ -709,13 +750,18 @@ class ResolveCanonicalMetadata private constructor(
         if (error is CancellationException) throw error
         if (error != null) {
             onTransportFailure()
+            onRejected("failed")
             return null
         }
-        val item = result.getOrNull() ?: return null
+        val item = result.getOrNull() ?: run {
+            onRejected("empty")
+            return null
+        }
         // Never stamp the requested identity onto a detail response for a
         // different work. Unknown crosswalks are not new canonical identities.
         if (item.provider != integrationId.value || item.providerId != identity.externalId) {
             onIdentityRejection()
+            onRejected("owner_mismatch")
             return null
         }
         if (item.externalIds.any { (provider, id) ->
@@ -724,6 +770,7 @@ class ResolveCanonicalMetadata private constructor(
             }
         ) {
             onIdentityRejection()
+            onRejected("crosswalk_conflict")
             return null
         }
         return Candidate(
