@@ -23,4 +23,39 @@ class ReaderCandidateFunnelTest {
         rows.getValue(ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGABALL, "pt")).finalOptions shouldBe 0
         funnel.facets.size shouldBe 1
     }
+
+    @Test
+    fun `distinguishes mapped evidence rejected candidates and deduplicated options by facet`() {
+        val funnel = ReaderCandidateFunnel()
+        val providerId = ProviderId("app.tsuzuki.mangaall")
+        val brazil = ProviderBindingRef(providerId, "pt-br", "mangaball:work")
+        val portugal = ProviderBindingRef(providerId, "pt", "mangaball:work")
+        val english = ProviderBindingRef(providerId, "en", "atsumaru:work")
+        val reason = ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED)
+        funnel.work(brazil, true)
+        funnel.work(portugal, false)
+        funnel.work(english, true)
+        funnel.observe(brazil, mapped = true, matchingUnmapped = false)
+        funnel.observe(brazil, mapped = true, matchingUnmapped = false)
+        funnel.accepted(brazil)
+        funnel.accepted(brazil)
+        funnel.final(brazil)
+        funnel.observe(portugal, mapped = true, matchingUnmapped = false)
+        funnel.reject(portugal, reason)
+        funnel.observe(english, mapped = false, matchingUnmapped = true)
+        val rows = funnel.reportingFacets()
+        val br = rows.getValue(ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGABALL, "pt-br"))
+        br.mappedRows shouldBe 2
+        br.preDedup shouldBe 2
+        br.finalOptions shouldBe 1
+        val pt = rows.getValue(ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGABALL, "pt"))
+        pt.knownWorks shouldBe 1
+        pt.eligibleWorks shouldBe 0
+        pt.rejections[reason] shouldBe 1
+        pt.finalOptions shouldBe 0
+        val en = rows.getValue(ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.ATSUMARU, "en"))
+        en.matchingUnmapped shouldBe 1
+        en.mappedRows shouldBe 0
+        rows.values.sumOf { it.finalOptions } shouldBe 1
+    }
 }
