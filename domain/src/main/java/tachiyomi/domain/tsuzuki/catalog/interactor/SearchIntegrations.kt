@@ -25,7 +25,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
-import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
@@ -108,7 +108,7 @@ class SearchIntegrations(
 
     /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
     fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> =
-        refreshProjectedRatings(mergeCatalogItemsByVerifiedIdentity(items))
+        refreshProjectedRatings(mergeSearchCatalogItemsByVerifiedIdentity(items))
 
     /**
      * Refresh rating provenance after a projection has already decided which cards to display.
@@ -447,7 +447,7 @@ class SearchIntegrations(
         nativeItems: List<CatalogItem>,
     ): List<CatalogItem> = prioritizeCatalogSearchResults(
         query.query,
-        mergeCatalogItemsByVerifiedIdentity(nativeItems),
+        mergeSearchCatalogItemsByVerifiedIdentity(nativeItems),
     )
 
     private fun baseSearchCacheKey(

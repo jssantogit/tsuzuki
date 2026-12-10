@@ -533,6 +533,46 @@ data class CatalogPresentationProjection(
 )
 
 /**
+ * Search must not turn a contradicted crosswalk into a shared alias, score or work.
+ * Reject the specific source claim when its published target is present and its
+ * known format or publication date contradicts that target. Other independently
+ * compatible rows can still consolidate. Keep the rejected native row selectable.
+ */
+internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
+    val nativeRows = items.groupBy { it.provider to it.providerId }
+    val checked = items.map { item ->
+        val contradicted = item.externalIds.any { (provider, id) ->
+            nativeRows[provider to id].orEmpty().any { target ->
+                val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
+                    target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
+                formatConflict || conflictsSearchPublicationDate(item, target)
+            }
+        }
+        if (contradicted) item.withQuarantinedIdentity() else item
+    }
+    // A shared third-party key can also connect rows without a native target.
+    // Quarantine all remaining ambiguous members instead of inventing a winner.
+    val merged = mergeCatalogItemsByVerifiedIdentity(checked)
+    val byIdentity = checked.flatMap { row -> row.identityKeys().map { it to row } }
+        .groupBy({ it.first }, { it.second })
+    return merged.flatMap { row ->
+        val members = row.identityKeys().flatMap { byIdentity[it].orEmpty() }.distinct()
+        val incompatible = members.any { left ->
+            members.any { right ->
+                conflictsSearchPublicationDate(left, right) ||
+                    (left.format != CatalogItemFormat.UNKNOWN &&
+                        right.format != CatalogItemFormat.UNKNOWN && left.format != right.format)
+            }
+        }
+        if (incompatible) {
+            mergeCatalogItemsByVerifiedIdentity(members.map { it.withQuarantinedIdentity() })
+        } else {
+            listOf(row)
+        }
+    }.distinctBy { it.provider to it.providerId }
+}
+
+/**
  * Verified IDs may arrive only during rating enrichment. Consolidate them
  * before visual grouping and retain exact-group score provenance. Never
  * upgrade a visual-only match into a canonical crosswalk.
@@ -541,7 +581,7 @@ fun projectEnrichedCatalogWithVerifiedIdentity(
     items: List<CatalogItem>,
     refreshRatings: (List<CatalogItem>) -> List<CatalogItem>,
 ): CatalogPresentationProjection {
-    val merged = refreshRatings(mergeCatalogItemsByVerifiedIdentity(items))
+    val merged = refreshRatings(mergeSearchCatalogItemsByVerifiedIdentity(items))
     val visual = collapseFastCatalogPresentationWithGroups(merged)
     val sourceRows = items.groupBy { it.provider to it.providerId }
     val visualGroups = visual.groups.associateBy { it.representative.provider to it.representative.providerId }
@@ -594,7 +634,7 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
     fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
         val left = items[leftIndex]
         val right = items[rightIndex]
-        if (left.hasIdentityConflict || right.hasIdentityConflict) return false
+        // Visual grouping never promotes crosswalks or imports quarantined ratings.
         if (
             left.format != CatalogItemFormat.UNKNOWN &&
             right.format != CatalogItemFormat.UNKNOWN &&

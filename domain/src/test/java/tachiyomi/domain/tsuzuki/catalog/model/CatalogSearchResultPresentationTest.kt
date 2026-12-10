@@ -32,6 +32,50 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
+        val original = CatalogItem(
+            provider = "kitsu",
+            providerId = "38",
+            title = "One Piece",
+            startDate = "1997-07-22",
+            externalIds = mapOf("mal" to "21"),
+            score = CatalogScore("kitsu", 80.0, 100.0),
+        )
+        val peer = original.copy(
+            provider = "mal",
+            providerId = "21",
+            externalIds = emptyMap(),
+            score = CatalogScore("mal", 8.0),
+            scores = listOf(CatalogScore("mal", 8.0)),
+        )
+        val spinoff = original.copy(
+            provider = "bangumi",
+            providerId = "episode-a",
+            title = "One Piece: Episode A",
+            startDate = "2020-01-01",
+            score = CatalogScore("bangumi", 6.0),
+            scores = listOf(CatalogScore("bangumi", 6.0)),
+        )
+        val projection = projectEnrichedCatalogWithVerifiedIdentity(listOf(original, peer, spinoff)) { it }
+        projection.items.map { it.providerId } shouldBe listOf("38", "episode-a")
+        projection.items.first().scores.map { it.provider }.toSet() shouldBe setOf("kitsu", "mal")
+        projection.items.first().externalIds["bangumi"] shouldBe null
+        projection.items.last().externalIds shouldBe mapOf("bangumi" to "episode-a")
+        projection.items.last().hasIdentityConflict shouldBe true
+        projection.groups.single().suppressedEvidenceRetained shouldBe setOf("mal" to "21")
+    }
+
+    @Test
+    fun `third party crosswalk cannot merge incompatible publication dates or import scores`() {
+        val first = naruto.copy(startDate = "1999-01-01", externalIds = mapOf("kitsu" to "38"))
+        val second = first.copy(provider = "bangumi", providerId = "other", startDate = "2001-01-01")
+        val result = projectEnrichedCatalogWithVerifiedIdentity(listOf(first, second)) { it }
+        result.items.map { it.providerId } shouldBe listOf("1", "other")
+        result.items.all { it.hasIdentityConflict && it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+        result.groups shouldBe emptyList()
+    }
+
+    @Test
     fun `exact work takes priority without losing identities`() {
         prioritizeCatalogSearchResults("naruto", listOf(eight, sequel, naruto, nine)) shouldBe
             listOf(naruto, eight, sequel, nine)
