@@ -189,16 +189,14 @@ class ResolveCanonicalMetadata private constructor(
     suspend fun resolveReadingIdentity(canonicalTitleId: String): Result<ResolvedMetadata> {
         registry.awaitReady()
         val fingerprint = registry.configurationFingerprint()
-        val identities = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
+        val observedIdentities = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
             .filter(ExternalIdentity::verified)
             .filterNot { it.provider.startsWith("app.tsuzuki.mangaall") }
-            .groupBy(ExternalIdentity::provider)
-            .values
-            .mapNotNull { rows -> rows.distinctBy(ExternalIdentity::externalId).singleOrNull() }
+        val groups = observedIdentities.groupBy(ExternalIdentity::provider)
+        val identities = groups.values.mapNotNull { rows -> rows.distinctBy(ExternalIdentity::externalId).singleOrNull() }
         val providers = registry.metadataProviders(IntegrationCapability.METADATA_STAFF)
             .associateBy { it.integrationId.value }
-        val verifiedIds = identities.groupBy(ExternalIdentity::provider)
-            .mapValues { (_, rows) -> rows.map(ExternalIdentity::externalId).toSet() }
+        val verifiedIds = groups.mapValues { (_, rows) -> rows.map(ExternalIdentity::externalId).toSet() }
         val candidates = coroutineScope {
             identities.mapNotNull { identity ->
                 val provider = providers[identity.provider] ?: return@mapNotNull null
@@ -225,10 +223,10 @@ class ResolveCanonicalMetadata private constructor(
         return Result.success(
             ResolvedMetadata(
                 authors = select(candidates, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
-                    it.authors.takeIf(List<String>::isNotEmpty)
+                    it.authors.takeIf { authors -> authors.isNotEmpty() }
                 },
                 artists = select(candidates, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
-                    it.artists.takeIf(List<String>::isNotEmpty)
+                    it.artists.takeIf { artists -> artists.isNotEmpty() }
                 },
                 externalIds = identities.associate { IntegrationId(it.provider) to it.externalId },
             ),

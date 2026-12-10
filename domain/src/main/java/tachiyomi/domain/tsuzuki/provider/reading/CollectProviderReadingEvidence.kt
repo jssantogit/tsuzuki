@@ -508,6 +508,7 @@ class CollectProviderReadingEvidence private constructor(
             onPreferredBindingSelected(binding)
             onStageChanged(DiagnosticStage.READ)
             var published: ProviderReadingEvidenceSnapshot? = null
+            val validatedEvidence = mutableListOf<ChapterEvidence>()
             var lastPageNumber = 0
             val refresher = RefreshProviderReadingChapters(
                 gateway = gateway,
@@ -542,7 +543,7 @@ class CollectProviderReadingEvidence private constructor(
                     if (diagnostics.detailedCaptureActive) {
                         traceReadingPageDetail(canonicalTitleId, target, binding.ref, lastPageNumber, page)
                     }
-                    onPageCollected(binding.ref, page, observedAt)
+                    validatedEvidence += onPageCollected(binding.ref, page, observedAt)
                 },
                 onPageObserved = { pages, observations ->
                     lastPageNumber = pages
@@ -567,7 +568,16 @@ class CollectProviderReadingEvidence private constructor(
                         bindings = 1,
                         errorCode = result.error.code,
                     )
-                    ProviderReadingEvidenceCollection(bindingCount = 1, complete = false)
+                    // A transport failure after verified pages is not an empty
+                    // inventory. Keep those pages additive, never authoritative.
+                    // Structural limits and malformed results still fail closed.
+                    val recoverable = result.error.code in RECOVERABLE_LOOKUP_ERRORS &&
+                        !blocksCollection(binding)
+                    ProviderReadingEvidenceCollection(
+                        bindingCount = 1,
+                        complete = false,
+                        partialEvidence = if (recoverable) validatedEvidence else emptyList(),
+                    )
                 }
                 is ProviderCallResult.Success -> {
                     val snapshot = published ?: return ProviderReadingEvidenceCollection(
@@ -662,6 +672,13 @@ class CollectProviderReadingEvidence private constructor(
                         errorCode = result.error.code,
                         malformedStage = result.error.malformedStage,
                     )
+                    if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
+                        result.error.code in RECOVERABLE_LOOKUP_ERRORS
+                    ) {
+                        incompleteLookup = true
+                        unresolved = true
+                        continue
+                    }
                     return result
                 }
                 is ProviderCallResult.Success -> {
@@ -750,6 +767,7 @@ class CollectProviderReadingEvidence private constructor(
             // only when every rival supplies positive, contradictory authors.
             // A missing creator, two same-author HIDs, or an explicit edition
             // qualifier remains unresolved.
+            val canonicalCreatorKeys = canonicalCreators?.mapNotNull(::normalizedCreator)?.toSet()
             val authorCorroborated = matches.takeIf { it.size > 1 }?.singleOrNull { contender ->
                 canonicalCreators != null &&
                     !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
@@ -757,10 +775,10 @@ class CollectProviderReadingEvidence private constructor(
                         contender,
                         title,
                     ) &&
-                    contender.authors.any { normalizedCreator(it) in canonicalCreators } &&
+                    contender.authors.any { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() } &&
                     matches.filter { it.externalWorkId != contender.externalWorkId }.all { rival ->
                         rival.authors.isNotEmpty() &&
-                            rival.authors.none { normalizedCreator(it) in canonicalCreators }
+                            rival.authors.none { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() }
                     }
             }
             // Only one currently readable English source may be selected when
@@ -779,7 +797,7 @@ class CollectProviderReadingEvidence private constructor(
                             title,
                         ) &&
                             work.authors.isNotEmpty() &&
-                            work.authors.any { normalizedCreator(it) in canonicalCreators }
+                            work.authors.any { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() }
                     }
                 }
                 ?.singleOrNull { work ->
@@ -967,7 +985,15 @@ class CollectProviderReadingEvidence private constructor(
             }
             return ProviderCallResult.Success(BindingDiscovery(binding = binding))
         }
-        return ProviderCallResult.Success(BindingDiscovery(unresolved = unresolved))
+        return ProviderCallResult.Success(
+            BindingDiscovery(
+                unresolved = unresolved,
+                workSources = collectedWorkSources.values
+                    .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
+                    .take(MAX_COVERAGE_CONTENDERS),
+                nativePreviews = nativePreviews.toMap(),
+            ),
+        )
     }
 
     private data class NativePreview(
@@ -1842,7 +1868,8 @@ class CollectProviderReadingEvidence private constructor(
                     put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
                 }
                 put("query_index", DiagnosticAttributeValue.Number((queryIndex + 1).toLong()))
-                if (target.registration.descriptor.id.value == "app.tsuzuki.mangafire") {
+                target.facetId?.let { put("language", DiagnosticAttributeValue.Text(it)) }
+                if (target.registration.descriptor.id.value in setOf("app.tsuzuki.mangafire", "app.tsuzuki.mangaall")) {
                     put("provider_lookup_title", DiagnosticAttributeValue.Text(queryTitle.take(256)))
                 }
                 candidateCount?.let { put("candidate_count", DiagnosticAttributeValue.Number(it.toLong())) }
@@ -2308,7 +2335,8 @@ class CollectProviderReadingEvidence private constructor(
                     entries.map { it.externalId }.distinct().singleOrNull()?.let { provider to it }
                 }.toMap()
             val providers = integrations.metadataProviders(IntegrationCapability.METADATA_STAFF)
-            resolveVerifiedCreatorAliases(metadata, verifiedIds, providers).mapNotNull(::normalizedCreator).toSet()
+            resolveVerifiedCreatorAliases(metadata, verifiedIds, providers)
+                .map(String::trim).filter(String::isNotBlank).toSet()
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -2321,7 +2349,7 @@ class CollectProviderReadingEvidence private constructor(
         credit: ProvenancedMetadata<List<String>>?,
     ): Set<String> = credit
         ?.takeIf { it.externalId != null && metadata.externalIds[it.providerId] == it.externalId }
-        ?.value.orEmpty().mapNotNull(::normalizedCreator).toSet()
+        ?.value.orEmpty().map(String::trim).filter(String::isNotBlank).toSet()
 
     private fun normalizedCreator(value: String): String? {
         // Author order can differ across sources (e.g. ARAKAWA Hiromu).
