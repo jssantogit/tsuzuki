@@ -21,4 +21,42 @@ class BalanceProviderWorkSourcesTest {
         balanceWorkSources(listOf(dex1, dex2, dex3, fire, dot, dex1)) shouldBe
             listOf(dex1, fire, dot, dex2, dex3)
     }
+
+    @Test
+    fun `reserve missing source families across multiple title lookups`() {
+        fun assessment(id: String) = ProviderWorkSourceAssessment(
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "es", id),
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            sourceChapterPageAttested = true,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+        )
+        val families = setOf("mangadex", "mangadot", "mangafire")
+        val dex1 = assessment("mangadex:one")
+        val dex2 = assessment("mangadex:two")
+        val dex3 = assessment("mangadex:three")
+        val dot = assessment("mangadot:5")
+        val fire = assessment("mangafire:four")
+        val initial = reserveSourceFamilySlots(
+            listOf(dex1, dex2, dex3),
+            emptySet(),
+            null,
+            families,
+            3,
+        )
+        initial shouldBe listOf(dex1)
+        reserveSourceFamilySlots(
+            listOf(dex2, dex3, dot, fire),
+            initial.map { it.ref }.toSet(),
+            null,
+            families,
+            3,
+        ) shouldBe listOf(dot, fire)
+        reserveSourceFamilySlots(
+            listOf(dex1, dex2, dex3),
+            emptySet(),
+            "mangadex",
+            families,
+            3,
+        ) shouldBe listOf(dex1)
+    }
 }
