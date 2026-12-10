@@ -4,6 +4,8 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 
@@ -30,5 +32,17 @@ class MangaAllRouterDiagnosticTest {
         decode("""{"stage":"lookup","source":"kagane","outcome":"received","received":-1}""") shouldBe null
         decode("""{"stage":"lookup","source":"kagane","outcome":"started","language":"secret"}""") shouldBe null
         decode("""{"stage":"lookup","source":"kagane","outcome":"started"}""", "app.tsuzuki.other") shouldBe null
+    }
+
+    @Test
+    fun `new source page delivery survives structured diagnostic sanitization`() {
+        val event = checkNotNull(
+            decode("""{"stage":"pages","source":"webcomics","language":"pt-br","outcome":"received","published":12,"elapsedMs":100}"""),
+        )
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+        sanitized.stage shouldBe DiagnosticStage.READER
+        sanitized.attributes[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS)
+        sanitized.attributes[DiagnosticAttribute.ROUTER_PUBLISHED_COUNT] shouldBe DiagnosticAttributeValue.Number(12)
     }
 }
