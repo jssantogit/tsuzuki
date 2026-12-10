@@ -13,7 +13,11 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
+import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidence
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceCollection
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceSnapshot
 
@@ -118,6 +122,46 @@ class RefreshChapterEvidenceProviderReadingTest {
         coVerify(exactly = 1) { reconcile.execute(canonicalTitleId, listOf(evidence)) }
         coVerify(exactly = 0) {
             reconcile.executeProviderSnapshot(any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `cursor commit follows durable complete snapshot and never follows a failed snapshot write`() = runTest {
+        val titleId = "title-1"
+        val producerId = "provider-binding:fixture"
+        val progress = ProviderProvisionalCursorProgress(
+            canonicalTitleId = titleId,
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317"),
+            providerVersionCode = 11L,
+            configurationFingerprint = "active",
+            expectedCursor = ProviderCursor("old"),
+            nextCursor = ProviderCursor("next"),
+            completedPages = 2,
+            recordedAt = 42L,
+        )
+        for (writeSucceeds in listOf(true, false)) {
+            val operations = mutableListOf<String>()
+            val collector = mockk<CollectProviderReadingEvidence>()
+            coEvery { collector.execute(titleId) } returns ProviderReadingEvidenceCollection(
+                snapshots = listOf(ProviderReadingEvidenceSnapshot(producerId, 42L, emptyList())),
+                cursorProgress = listOf(progress),
+            )
+            coEvery { collector.commitProvisionalCursors(listOf(progress)) } coAnswers {
+                operations += "cursor"
+            }
+            val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
+            coEvery { reconcile.executeProviderSnapshot(titleId, producerId, 42L, emptyList()) } coAnswers {
+                operations += "snapshot"
+                check(writeSucceeds) { "Simulated durable snapshot write failure" }
+            }
+            val registry = mockk<IntegrationRegistry>(relaxed = true)
+            coEvery { registry.awaitReady() } returns Unit
+            every { registry.chapterEvidenceProviders() } returns emptyList()
+
+            val result = RefreshChapterEvidence(registry, reconcile, collector).execute(titleId)
+
+            result.isSuccess shouldBe writeSucceeds
+            operations shouldBe if (writeSucceeds) listOf("snapshot", "cursor") else listOf("snapshot")
         }
     }
 
