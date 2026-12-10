@@ -3312,12 +3312,89 @@ class CollectProviderReadingEvidenceTest {
             result.snapshots.single().evidence.size shouldBe (if (populated) 1 else 0)
             result.partialEvidence.size shouldBe (if (grant) 1 else 0)
             result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
-            lookups shouldBe (if (grant) 1 else 0)
+            lookups shouldBe 1
             val expectedReads = listOf(preferred.ref.externalWorkId) +
                 if (grant) listOf(dot.externalWorkId) else emptyList()
             reads shouldBe expectedReads
             bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
         }
+    }
+
+    @Test
+    fun `completed code11 preferred source also collects corroborated Dex and Fire alternatives`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val preferred = ProviderReadingBinding(
+            id = "preferred-dot",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 3L,
+            updatedAt = 4L,
+        )
+        val bindings = MemoryBindingRepository().apply { upsert(preferred) }
+        val dexId = "mangadex:11111111-2222-4333-8444-555555555555"
+        val fireId = "mangafire:work-1"
+        val dex = ProviderWorkCandidate(
+            externalWorkId = dexId,
+            title = "Dandadan",
+            language = "en",
+            authors = listOf("Arakawa Hiromu"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+            coverageMinMilli = 1_000,
+            coverageMaxMilli = 1_000,
+        )
+        val fire = dex.copy(externalWorkId = fireId)
+        val reads = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(listOf(dex, fire), null)) },
+                chaptersHandler = { request ->
+                    val hid = request.binding.externalWorkId
+                    reads += hid
+                    val chapterId = when (hid) {
+                        preferred.ref.externalWorkId -> "mangadot:uploads:7"
+                        dexId -> "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                        fireId -> "mangafire:chapter-1"
+                        else -> error("Unexpected source")
+                    }
+                    ProviderCallResult.Success(
+                        ProviderPage(listOf(ProviderChapterObservation(chapterId, "Chapter 1", 1.0, language = "en")), null),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeSourceGrant = true,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        result.snapshots.single().producerId shouldBe preferred.ref.evidenceProducerId()
+        result.snapshots.single().evidence.size shouldBe 1
+        result.partialEvidence.size shouldBe 2
+        result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
+        reads shouldBe listOf(preferred.ref.externalWorkId, dexId, fireId)
+        bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
     }
 
     @Test

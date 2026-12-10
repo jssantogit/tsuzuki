@@ -1200,8 +1200,10 @@ class CollectProviderReadingEvidence private constructor(
         preferredInventoryEmpty: Boolean,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
+        val fullSupplementation = descriptor.version.code == 11L
+        val supportedFacets = if (fullSupplementation) MANGAALL_MANGADEX_LANGUAGES else setOf("en", "pt-br")
         if (descriptor.id.value != "app.tsuzuki.mangaall" ||
-            target.facetId !in setOf("en", "pt-br") ||
+            target.facetId !in supportedFacets ||
             workSourceAssociationRepository == null
         ) {
             return primary
@@ -1212,7 +1214,12 @@ class CollectProviderReadingEvidence private constructor(
                 ?: return primary
             // A failed primary transport is NOT proof of an empty inventory.
             // Only the explicit native grant can open this independent lane.
-            val nativeOnly = primary.snapshots.isEmpty() || !preferredInventoryEmpty
+            // On code11 a terminal preferred snapshot, populated or empty, is
+            // not the end of discovery. Independently verified alternatives
+            // from every supported adapter remain eligible for collection.
+            // Keep the conservative native-only recovery after primary failure,
+            // and do not change the older signed package's discovery contract.
+            val nativeOnly = primary.snapshots.isEmpty() || (!fullSupplementation && !preferredInventoryEmpty)
             if (nativeOnly && (
                     MangaAllReadingIdentity.sourceId(preferred.ref) == "mangadot" ||
                         !gateway.supportsNativeMangaDotCoverage(descriptor.id, target.facetId, descriptor.version.code)
