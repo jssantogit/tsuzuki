@@ -643,7 +643,7 @@ class RefreshChapterEvidence private constructor(
                                     (
                                         rows.size -
                                             mapped
-                                    ).toLong(),
+                                        ).toLong(),
                                 ),
                             )
                             first.providerMetadata?.language?.let {
