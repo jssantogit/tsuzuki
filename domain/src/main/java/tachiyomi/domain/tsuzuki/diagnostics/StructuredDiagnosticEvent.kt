@@ -130,6 +130,8 @@ enum class DiagnosticEventName {
     READER_SOURCE_SELECTED,
     READER_PAGES_READY,
     READER_PAGE_LOAD,
+    READER_CANDIDATE_FUNNEL,
+    READER_CANDIDATE_PUBLICATION,
     READER_OPEN_COMPLETED,
     READER_PROGRESS_RECORDED,
 
@@ -242,6 +244,11 @@ enum class DiagnosticAttribute {
     PROVIDER_READER_NO_MATCH_REASON,
     PROVIDER_READER_IDENTITY_REJECTION_REASON,
     PROVIDER_READER_OPTION_REJECTION_REASON,
+    READER_KNOWN_WORK_COUNT,
+    READER_ELIGIBLE_WORK_COUNT,
+    READER_MATCHING_UNMAPPED_COUNT,
+    READER_PRE_DEDUP_COUNT,
+    READER_VISIBLE_COUNT,
 
     // Source-attested chapter structure for an opt-in selected Reader option.
     PROVIDER_READER_SOURCE_NUMBER_MILLI,
@@ -513,6 +520,18 @@ enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {
     MANGADEX,
     MANGADOT,
     MANGAFIRE,
+    COMICK,
+    MANGABALL,
+    COMIKEY,
+    MANHWAWEB,
+    MANGALIVRE,
+    WEBTOON,
+    MANGATOON,
+    COMIX,
+    ATSUMARU,
+    KAGANE,
+    ONISAGA,
+    UNKNOWN,
 }
 
 /** Bounded content-free checkpoints for identifying the expensive part of a canonical refresh. */
@@ -873,6 +892,11 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.PROVIDER_READER_ELIGIBLE_MAPPED_COUNT,
         DiagnosticAttribute.PROVIDER_READER_MAPPED_KNOWN_SOURCE_COUNT,
         DiagnosticAttribute.PROVIDER_READER_MAPPED_ACTIVE_SOURCE_COUNT,
+        DiagnosticAttribute.READER_KNOWN_WORK_COUNT,
+        DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT,
+        DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT,
+        DiagnosticAttribute.READER_PRE_DEDUP_COUNT,
+        DiagnosticAttribute.READER_VISIBLE_COUNT,
         DiagnosticAttribute.OBSERVATION_COUNT,
         DiagnosticAttribute.ITEM_COUNT,
         DiagnosticAttribute.ACCEPTED_COUNT,

@@ -1358,6 +1358,20 @@ class ResolveProviderChapterReadingTest {
             "mangafire:729pj" to "mangafire:101",
         )
         options.map { it.contentSourceId } shouldBe listOf("mangafire")
+        val evaluation = reader.optionsWithFunnel(chapter.id)
+        evaluation.options shouldBe options
+        val fireCounts = evaluation.funnel.facets.getValue(ReaderCandidateFacet.from(fire.ref))
+        fireCounts.knownWorks shouldBe 1
+        fireCounts.eligibleWorks shouldBe 1
+        fireCounts.observedRows shouldBe 3
+        fireCounts.mappedRows shouldBe 3
+        fireCounts.preDedup shouldBe 1
+        fireCounts.finalOptions shouldBe 1
+        fireCounts.rejections.values.sum() shouldBe 2
+        val dexCounts = evaluation.funnel.facets.getValue(ReaderCandidateFacet.from(dex.ref))
+        dexCounts.mappedRows shouldBe 2
+        dexCounts.finalOptions shouldBe 0
+        dexCounts.rejections.values.sum() shouldBe 2
         reader.auditMangaAllOptionRejections(chapter.id) shouldBe mapOf(
             "mangadex" to mapOf(
                 ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.SOURCE_KEY_OR_FACET_REJECTED) to 2,

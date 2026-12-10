@@ -1,0 +1,69 @@
+package tachiyomi.domain.tsuzuki.provider.reading
+
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
+
+/** Diagnostic classification only; recognizing a source does not authorize it. */
+data class ReaderCandidateFacet(
+    val source: DiagnosticMangaAllNetworkSource,
+    val language: String?,
+) {
+    companion object {
+        fun from(ref: ProviderBindingRef): ReaderCandidateFacet {
+            val prefix = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "").uppercase()
+            val source = DiagnosticMangaAllNetworkSource.entries.firstOrNull { it.name == prefix }
+                ?: DiagnosticMangaAllNetworkSource.UNKNOWN
+            return ReaderCandidateFacet(source, ref.facetId?.lowercase()?.takeIf { it in setOf("en", "pt", "pt-br", "es") })
+        }
+    }
+}
+
+data class ReaderCandidateCounts(
+    var knownWorks: Int = 0,
+    var eligibleWorks: Int = 0,
+    var observedRows: Int = 0,
+    var matchingUnmapped: Int = 0,
+    var mappedRows: Int = 0,
+    var preDedup: Int = 0,
+    var finalOptions: Int = 0,
+    val rejections: MutableMap<ProviderReadingOptionRejection, Int> = mutableMapOf(),
+)
+
+/** Opt-in, count-only accumulator scoped to one actual resolver invocation. */
+class ReaderCandidateFunnel {
+    val facets = linkedMapOf<ReaderCandidateFacet, ReaderCandidateCounts>()
+    var unattributedMapped: Int = 0
+
+    private fun counts(ref: ProviderBindingRef): ReaderCandidateCounts =
+        facets.getOrPut(ReaderCandidateFacet.from(ref)) { ReaderCandidateCounts() }
+
+    fun work(ref: ProviderBindingRef, eligible: Boolean) {
+        val row = counts(ref)
+        row.knownWorks++
+        if (eligible) row.eligibleWorks++
+    }
+
+    fun observe(ref: ProviderBindingRef, mapped: Boolean, matchingUnmapped: Boolean) {
+        val row = counts(ref)
+        row.observedRows++
+        if (mapped) row.mappedRows++
+        if (matchingUnmapped) row.matchingUnmapped++
+    }
+
+    fun reject(ref: ProviderBindingRef, rejection: ProviderReadingOptionRejection) {
+        val row = counts(ref)
+        row.rejections[rejection] = (row.rejections[rejection] ?: 0) + 1
+    }
+
+    fun accepted(ref: ProviderBindingRef) {
+        if (ref.providerId.value == "app.tsuzuki.mangaall") counts(ref).preDedup++
+    }
+
+    fun final(ref: ProviderBindingRef) {
+        if (ref.providerId.value == "app.tsuzuki.mangaall") counts(ref).finalOptions++
+    }
+}
+
+data class ReaderCandidateEvaluation(
+    val options: List<ProviderChapterReadingOption>,
+    val funnel: ReaderCandidateFunnel,
+)

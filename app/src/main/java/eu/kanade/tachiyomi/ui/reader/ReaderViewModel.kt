@@ -108,6 +108,8 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderIdentityRejectionReason
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderOptionRejectionReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -118,6 +120,8 @@ import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.SourceMappingAvailability
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
+import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateEvaluation
+import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFacet
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
 import tachiyomi.domain.tsuzuki.reader.interactor.GetAdjacentCanonicalChapter
 import tachiyomi.domain.tsuzuki.reader.interactor.PrepareCanonicalChapterForReader
@@ -1030,25 +1034,132 @@ class ReaderViewModel(
     /** Only Chapter-specific MangaAll reading options are surfaced here. */
     fun refreshProviderSourceOptions(canonicalChapterId: String) {
         viewModelScope.launchIO {
+            val started = System.nanoTime()
+            val trace = if (structuredDiagnostics.detailedCaptureActive) {
+                runCatching {
+                    DiagnosticTrace.start(
+                        recorder = structuredDiagnostics,
+                        workflow = DiagnosticWorkflow.READER_OPEN,
+                        canonicalTitleId = state.value.canonicalTitleId,
+                        subsystem = DiagnosticSubsystem.READER,
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
+            var evaluation: ReaderCandidateEvaluation? = null
+            var outcome = DiagnosticOutcome.SUCCEEDED
             val options = try {
-                resolveProviderChapterReading.options(canonicalChapterId)
-                    .filter { it.providerId.value == "app.tsuzuki.mangaall" }
+                val resolved = if (trace != null) {
+                    resolveProviderChapterReading.optionsWithFunnel(canonicalChapterId).also { evaluation = it }.options
+                } else {
+                    resolveProviderChapterReading.options(canonicalChapterId)
+                }
+                resolved.filter { it.providerId.value == "app.tsuzuki.mangaall" }
             } catch (error: CancellationException) {
+                recordReaderCandidatePublication(trace, canonicalChapterId, started, DiagnosticOutcome.CANCELLED, emptyList(), null)
                 throw error
             } catch (error: Throwable) {
+                outcome = DiagnosticOutcome.FAILED
                 logcat(LogPriority.ERROR, error) { "Failed to query MangaAll Reader source alternatives" }
                 emptyList()
             }
-            withUIContext {
-                mutableState.update { state ->
-                    val selector = state.dialog as? Dialog.ContentSelector
-                    if (selector?.canonicalChapterId == canonicalChapterId) {
-                        state.copy(providerSourceOptions = options)
-                    } else {
-                        state
-                    }
+            val published = withUIContext {
+                val selector = mutableState.value.dialog as? Dialog.ContentSelector
+                if (selector?.canonicalChapterId == canonicalChapterId) {
+                    mutableState.update { it.copy(providerSourceOptions = options) }
+                    true
+                } else {
+                    false
                 }
             }
+            val publication = when {
+                outcome == DiagnosticOutcome.FAILED -> outcome
+                !published -> DiagnosticOutcome.SKIPPED
+                options.isEmpty() -> DiagnosticOutcome.EMPTY
+                else -> DiagnosticOutcome.SUCCEEDED
+            }
+            recordReaderCandidatePublication(trace, canonicalChapterId, started, publication, options, evaluation)
+        }
+    }
+
+    /** Count the exact list published to the selector and the entries its label gate can render. */
+    private fun recordReaderCandidatePublication(
+        trace: DiagnosticTrace?,
+        chapterId: String,
+        started: Long,
+        outcome: DiagnosticOutcome,
+        options: List<ProviderChapterReadingOption>,
+        evaluation: ReaderCandidateEvaluation?,
+    ) {
+        if (trace == null) return
+        runCatching {
+            val chapterRef = structuredDiagnostics.canonicalTitleReference("reader-chapter:$chapterId")
+            val common = chapterRef?.let {
+                mapOf(DiagnosticAttribute.CANONICAL_CHAPTER_REF to DiagnosticAttributeValue.Text(it))
+            }.orEmpty()
+            val published = outcome == DiagnosticOutcome.SUCCEEDED || outcome == DiagnosticOutcome.EMPTY
+            val visible = if (published) options.filter { readerProviderSourceName(it.contentSourceId) != null } else emptyList()
+            val visibleCounts = visible.groupingBy { ReaderCandidateFacet.from(it.bindingRef()) }.eachCount()
+            evaluation?.funnel?.facets?.forEach { (facet, counts) ->
+                val facetAttributes = buildMap {
+                    putAll(common)
+                    put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(facet.source))
+                    facet.language?.let { put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it)) }
+                }
+                trace.child().event(
+                    subsystem = DiagnosticSubsystem.READER,
+                    name = DiagnosticEventName.READER_CANDIDATE_FUNNEL,
+                    stage = DiagnosticStage.BINDING,
+                    outcome = if (counts.finalOptions > 0) DiagnosticOutcome.CANDIDATES else DiagnosticOutcome.EMPTY,
+                    attributes = facetAttributes + mapOf(
+                        DiagnosticAttribute.READER_KNOWN_WORK_COUNT to DiagnosticAttributeValue.Number(counts.knownWorks.toLong()),
+                        DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT to DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()),
+                        DiagnosticAttribute.OBSERVATION_COUNT to DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
+                        DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT to DiagnosticAttributeValue.Number(counts.matchingUnmapped.toLong()),
+                        DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
+                        DiagnosticAttribute.READER_PRE_DEDUP_COUNT to DiagnosticAttributeValue.Number(counts.preDedup.toLong()),
+                        DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(counts.finalOptions.toLong()),
+                        DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number((visibleCounts[facet] ?: 0).toLong()),
+                    ),
+                )
+                counts.rejections.forEach { (rejection, count) ->
+                    trace.child().event(
+                        subsystem = DiagnosticSubsystem.READER,
+                        name = DiagnosticEventName.READER_CANDIDATE_FUNNEL,
+                        stage = DiagnosticStage.BINDING,
+                        outcome = DiagnosticOutcome.REJECTED,
+                        attributes = facetAttributes + buildMap {
+                            put(DiagnosticAttribute.REJECTED_COUNT, DiagnosticAttributeValue.Number(count.toLong()))
+                            put(
+                                DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON,
+                                DiagnosticAttributeValue.Code(DiagnosticProviderReaderOptionRejectionReason.valueOf(rejection.reason.name)),
+                            )
+                            rejection.identityReason?.let {
+                                put(
+                                    DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON,
+                                    DiagnosticAttributeValue.Code(DiagnosticProviderReaderIdentityRejectionReason.valueOf(it.name)),
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            trace.event(
+                subsystem = DiagnosticSubsystem.READER,
+                name = DiagnosticEventName.READER_CANDIDATE_PUBLICATION,
+                stage = DiagnosticStage.RENDER,
+                outcome = outcome,
+                durationMillis = ((System.nanoTime() - started) / 1_000_000L).coerceIn(0L, 86_400_000L),
+                attributes = common + mapOf(
+                    DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(options.size.toLong()),
+                    DiagnosticAttribute.ACCEPTED_COUNT to DiagnosticAttributeValue.Number(if (published) options.size.toLong() else 0L),
+                    DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number(visible.size.toLong()),
+                    DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(
+                        (evaluation?.funnel?.unattributedMapped ?: 0).toLong(),
+                    ),
+                ),
+            )
         }
     }
 

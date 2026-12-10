@@ -170,6 +170,13 @@ class ResolveProviderChapterReading(
     suspend fun options(canonicalChapterId: String): List<ProviderChapterReadingOption> =
         evaluateOptions(canonicalChapterId)
 
+    /** Observe the same evaluation that supplies the selector, without a second repository read. */
+    suspend fun optionsWithFunnel(canonicalChapterId: String): ReaderCandidateEvaluation {
+        val funnel = ReaderCandidateFunnel()
+        val options = evaluateOptions(canonicalChapterId, funnel = funnel)
+        return ReaderCandidateEvaluation(options, funnel)
+    }
+
     /** Uses exactly the same decision pipeline as Reader, without opening pages. */
     suspend fun auditMangaAllOptionRejections(
         canonicalChapterId: String,
@@ -185,6 +192,7 @@ class ResolveProviderChapterReading(
 
     private suspend fun evaluateOptions(
         canonicalChapterId: String,
+        funnel: ReaderCandidateFunnel? = null,
         audit: ((ProviderBindingRef?, ProviderReadingOptionRejection) -> Unit)? = null,
     ): List<ProviderChapterReadingOption> {
         val chapter = canonicalChapterRepository.getById(canonicalChapterId) ?: return emptyList()
@@ -241,14 +249,19 @@ class ResolveProviderChapterReading(
                 }
             }
         }
-        if (sources.isEmpty() && audit == null) return emptyList()
-        val knownRefs = if (audit == null) {
+        if (sources.isEmpty() && audit == null && funnel == null) return emptyList()
+        val knownRefs = if (audit == null && funnel == null) {
             emptyMap()
         } else {
             buildMap {
                 allBindings.forEach { put(it.ref.evidenceProducerId(), it.ref) }
                 associations.forEach { putIfAbsent(it.ref.evidenceProducerId(), it.ref) }
-            }.filterValues { MangaAllReadingIdentity.sourceId(it) != null }
+            }.filterValues {
+                if (funnel != null) it.providerId.value == "app.tsuzuki.mangaall" else MangaAllReadingIdentity.sourceId(it) != null
+            }
+        }
+        funnel?.let { counts ->
+            knownRefs.forEach { (producer, ref) -> counts.work(ref, producer in sources) }
         }
         // The detailed MangaALL-only audit has no work to do for other
         // providers. Avoid a second diagnostic evidence scan in that case.
@@ -259,16 +272,28 @@ class ResolveProviderChapterReading(
             reason: ProviderReadingOptionRejectionReason,
             identityReason: ProviderReadingIdentityRejectionReason? = null,
         ): ProviderChapterReadingOption? {
-            audit?.invoke(
-                knownRefs[persisted.evidence.producerId],
-                ProviderReadingOptionRejection(reason, identityReason),
-            )
+            val rejection = ProviderReadingOptionRejection(reason, identityReason)
+            val ref = knownRefs[persisted.evidence.producerId]
+            audit?.invoke(ref, rejection)
+            if (ref != null) funnel?.reject(ref, rejection)
             return null
         }
 
-        return evidenceRepository.getByCanonicalTitleId(chapter.canonicalTitleId)
+        val options = evidenceRepository.getByCanonicalTitleId(chapter.canonicalTitleId)
             .asSequence()
             .filter { persisted ->
+                if (funnel != null && persisted.evidence.producerKind == ProducerKind.PROVIDER &&
+                    persisted.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+                ) {
+                    val ref = knownRefs[persisted.evidence.producerId]
+                    if (ref != null) {
+                        val mapped = persisted.mappedCanonicalChapterId == canonicalChapterId
+                        val matchingUnmapped = !mapped && identityRejectionReason(chapter, persisted.evidence) == null
+                        funnel.observe(ref, mapped, matchingUnmapped)
+                    } else if (persisted.mappedCanonicalChapterId == canonicalChapterId) {
+                        funnel.unattributedMapped++
+                    }
+                }
                 persisted.mappedCanonicalChapterId == canonicalChapterId &&
                     persisted.evidence.producerKind == ProducerKind.PROVIDER &&
                     persisted.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
@@ -297,6 +322,7 @@ class ResolveProviderChapterReading(
                     }
                     return@mapNotNull reject(persisted, reason)
                 }
+                funnel?.accepted(ref)
                 ProviderChapterReadingOption(
                     canonicalChapterId = canonicalChapterId,
                     bindingId = bindingId,
@@ -318,6 +344,8 @@ class ResolveProviderChapterReading(
                 ),
             )
             .toList()
+        funnel?.let { counts -> options.forEach { counts.final(it.bindingRef()) } }
+        return options
     }
 
     private fun identityRejectionReason(
