@@ -269,8 +269,14 @@ class PrepareCanonicalChapterForReader(
                 put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(facet.source))
                 facet.language?.let { put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it)) }
                 put(DiagnosticAttribute.READER_FACET_OBSERVED, DiagnosticAttributeValue.Flag(facet in funnel.facets))
-                put(DiagnosticAttribute.READER_KNOWN_WORK_COUNT, DiagnosticAttributeValue.Number(counts.knownWorks.toLong()))
-                put(DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT, DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()))
+                put(
+                    DiagnosticAttribute.READER_KNOWN_WORK_COUNT,
+                    DiagnosticAttributeValue.Number(counts.knownWorks.toLong()),
+                )
+                put(
+                    DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT,
+                    DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()),
+                )
                 put(
                     DiagnosticAttribute.PROVIDER_READER_OBSERVED_EVIDENCE_COUNT,
                     DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
@@ -283,7 +289,10 @@ class PrepareCanonicalChapterForReader(
                     DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT,
                     DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
                 )
-                put(DiagnosticAttribute.READER_PRE_DEDUP_COUNT, DiagnosticAttributeValue.Number(counts.preDedup.toLong()))
+                put(
+                    DiagnosticAttribute.READER_PRE_DEDUP_COUNT,
+                    DiagnosticAttributeValue.Number(counts.preDedup.toLong()),
+                )
                 put(DiagnosticAttribute.CANDIDATE_COUNT, DiagnosticAttributeValue.Number(counts.finalOptions.toLong()))
             }
             trace.event(

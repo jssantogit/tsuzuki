@@ -12,7 +12,10 @@ data class ReaderCandidateFacet(
             val prefix = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "").uppercase()
             val source = DiagnosticMangaAllNetworkSource.entries.firstOrNull { it.name == prefix }
                 ?: DiagnosticMangaAllNetworkSource.UNKNOWN
-            return ReaderCandidateFacet(source, ref.facetId?.lowercase()?.takeIf { it in setOf("en", "pt", "pt-br", "es") })
+            return ReaderCandidateFacet(
+                source,
+                ref.facetId?.lowercase()?.takeIf { it in setOf("en", "pt", "pt-br", "es") },
+            )
         }
     }
 }

@@ -127,7 +127,10 @@ class PrepareCanonicalChapterProviderFallbackTest {
             )
         }
         val resolver = mockk<ResolveProviderChapterReading>()
-        coEvery { resolver.optionsWithFunnel(chapter.id) } returns ReaderCandidateEvaluation(options, ReaderCandidateFunnel())
+        coEvery { resolver.optionsWithFunnel(chapter.id) } returns ReaderCandidateEvaluation(
+            options,
+            ReaderCandidateFunnel(),
+        )
         coEvery { resolver.uniqueUserConfirmedOption(chapter.id, options) } returns null
         val reader = PrepareCanonicalChapterForReader(
             resolveChapterContent = emptyAddonResolver(),
@@ -242,7 +245,10 @@ class PrepareCanonicalChapterProviderFallbackTest {
             )
         }
         val resolver = mockk<ResolveProviderChapterReading>()
-        coEvery { resolver.optionsWithFunnel(chapter.id) } returns ReaderCandidateEvaluation(options, ReaderCandidateFunnel())
+        coEvery { resolver.optionsWithFunnel(chapter.id) } returns ReaderCandidateEvaluation(
+            options,
+            ReaderCandidateFunnel(),
+        )
         coEvery { resolver.uniqueUserConfirmedOption(chapter.id, options) } returns null
         val torrent = mockk<PrepareProviderChapterTorrent>()
         coEvery { torrent.prepare(chapter.id, any()) } coAnswers {

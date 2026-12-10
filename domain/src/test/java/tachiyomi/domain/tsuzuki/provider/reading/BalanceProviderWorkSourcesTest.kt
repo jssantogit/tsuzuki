@@ -64,6 +64,7 @@ class BalanceProviderWorkSourcesTest {
             3,
         ) shouldBe listOf(dex1)
     }
+
     @Test
     fun `expanded family research budget reserves all missing families before duplicate editions`() {
         fun assessment(id: String) = ProviderWorkSourceAssessment(

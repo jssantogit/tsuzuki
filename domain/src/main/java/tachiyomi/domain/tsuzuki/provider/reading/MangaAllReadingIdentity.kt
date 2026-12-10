@@ -25,7 +25,8 @@ object MangaAllReadingIdentity {
     // Production publication still requires group-removal enforcement, credits
     // and physical verification of MangaDex@Home image delivery.
     // A package-wide pages capability alone never establishes readability.
-    private val readerReadySources = setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga", "webcomics")
+    private val readerReadySources =
+        setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga", "webcomics")
     private val code13Languages = mapOf(
         "mangaball" to MANGAALL_MANGADEX_LANGUAGES,
         "atsumaru" to setOf("en"),
@@ -88,25 +89,35 @@ object MangaAllReadingIdentity {
         }
         val language = ref.facetId?.lowercase() ?: return false
         if (!supportsRequestedLanguage(ref, version)) return false
-        if (workSource == "mangaball" && (!simpleId.matches(workLocalId) || !simpleId.matches(chapterLocalId))) return false
+        if (workSource == "mangaball" &&
+            (!simpleId.matches(workLocalId) || !simpleId.matches(chapterLocalId))
+        ) {
+            return false
+        }
         if (workSource == "atsumaru") {
             val workPattern = Regex("[A-Za-z0-9_-]{1,64}")
             if (!workPattern.matches(workLocalId) || !chapterLocalId.startsWith("$workLocalId:") ||
                 !workPattern.matches(chapterLocalId.removePrefix("$workLocalId:"))
-            ) return false
+            ) {
+                return false
+            }
         }
         if (workSource == "onisaga") {
             if (!Regex("[a-z0-9-]{1,100}").matches(workLocalId) ||
                 !chapterLocalId.startsWith("$workLocalId:") ||
                 !Regex("[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}").matches(chapterLocalId.removePrefix("$workLocalId:"))
-            ) return false
+            ) {
+                return false
+            }
         }
         if (workSource == "webcomics") {
             val id = Regex("[0-9a-f]{24}")
             if (!id.matches(workLocalId) ||
                 !chapterLocalId.startsWith("$workLocalId:") ||
                 !id.matches(chapterLocalId.removePrefix("$workLocalId:"))
-            ) return false
+            ) {
+                return false
+            }
         }
         // MangaDot IDs encode the upstream image endpoint to prevent accidental
         // uploads/chapters ambiguity and malformed IDs reaching the Reader.

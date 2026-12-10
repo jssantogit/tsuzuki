@@ -623,7 +623,11 @@ class ProviderWorkSourcePortfolioTest {
         trusted(candidate.copy(authors = emptyList())) shouldBe emptyList()
         trusted(candidate.copy(externalWorkId = "webcomics:bad")) shouldBe emptyList()
         val assessment = ProviderWorkSourcePortfolio.assess(
-            provider, "pt-br", candidate.title, setOf("Tatsuki Fujimoto"), trusted(candidate),
+            provider,
+            "pt-br",
+            candidate.title,
+            setOf("Tatsuki Fujimoto"),
+            trusted(candidate),
         ).single()
         assessment.canCollectProvisionalChapters shouldBe true
         assessment.canOpenReader shouldBe false
@@ -641,11 +645,13 @@ class ProviderWorkSourcePortfolioTest {
             val candidate = original.copy(externalWorkId = id, language = facet, authors = listOf("Ji-Hun Kang"))
             fun assess(item: ProviderWorkCandidate, names: Set<String>) =
                 ProviderWorkSourcePortfolio.assess(provider, facet, item.title, names, listOf(item)).single()
-            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 13L) shouldBe listOf(candidate)
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 13L) shouldBe
+                listOf(candidate)
             ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 12L) shouldBe emptyList()
             assess(candidate, setOf("강 지훈")).canCollectProvisionalChapters shouldBe true
             assess(candidate, setOf("강 지훈")).canOpenReader shouldBe false
-            assess(candidate.copy(authors = listOf("Kang")), setOf("강 지훈")).workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+            assess(candidate.copy(authors = listOf("Kang")), setOf("강 지훈")).workVerification shouldBe
+                ProviderWorkVerification.AUTHOR_CONFLICT
             assess(candidate, setOf("Ji-Hoon Kang")).workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
             assess(candidate.copy(detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED), setOf("강 지훈"))
                 .workVerification shouldBe ProviderWorkVerification.SOURCE_DETAIL_UNVERIFIED

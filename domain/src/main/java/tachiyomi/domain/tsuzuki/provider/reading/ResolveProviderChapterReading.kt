@@ -257,7 +257,11 @@ class ResolveProviderChapterReading(
                 allBindings.forEach { put(it.ref.evidenceProducerId(), it.ref) }
                 associations.forEach { putIfAbsent(it.ref.evidenceProducerId(), it.ref) }
             }.filterValues {
-                if (funnel != null) it.providerId.value == "app.tsuzuki.mangaall" else MangaAllReadingIdentity.sourceId(it) != null
+                if (funnel != null) {
+                    it.providerId.value == "app.tsuzuki.mangaall"
+                } else {
+                    MangaAllReadingIdentity.sourceId(it) != null
+                }
             }
         }
         funnel?.let { counts ->
@@ -313,7 +317,13 @@ class ResolveProviderChapterReading(
                 val (bindingId, ref) = sources[persisted.evidence.producerId]
                     ?: return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED)
                 val language = persisted.evidence.providerMetadata?.language
-                if (!MangaAllReadingIdentity.accepts(ref, providerChapterId, language, registrations[ref.providerId]?.descriptor?.version?.code)) {
+                if (!MangaAllReadingIdentity.accepts(
+                        ref,
+                        providerChapterId,
+                        language,
+                        registrations[ref.providerId]?.descriptor?.version?.code,
+                    )
+                ) {
                     val reason = when {
                         language == null -> ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISSING
                         !language.equals(ref.facetId, ignoreCase = true) ->

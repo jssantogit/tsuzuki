@@ -633,8 +633,19 @@ class RefreshChapterEvidence private constructor(
                         attributes = buildMap {
                             put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(source))
                             put(DiagnosticAttribute.ITEM_COUNT, DiagnosticAttributeValue.Number(rows.size.toLong()))
-                            put(DiagnosticAttribute.PERSISTED_MAPPED_COUNT, DiagnosticAttributeValue.Number(mapped.toLong()))
-                            put(DiagnosticAttribute.PERSISTED_UNMAPPED_COUNT, DiagnosticAttributeValue.Number((rows.size - mapped).toLong()))
+                            put(
+                                DiagnosticAttribute.PERSISTED_MAPPED_COUNT,
+                                DiagnosticAttributeValue.Number(mapped.toLong()),
+                            )
+                            put(
+                                DiagnosticAttribute.PERSISTED_UNMAPPED_COUNT,
+                                DiagnosticAttributeValue.Number(
+                                    (
+                                        rows.size -
+                                            mapped
+                                    ).toLong(),
+                                ),
+                            )
                             first.providerMetadata?.language?.let {
                                 put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it))
                             }
