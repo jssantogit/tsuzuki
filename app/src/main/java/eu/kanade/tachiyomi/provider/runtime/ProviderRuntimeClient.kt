@@ -7,12 +7,14 @@ import android.content.ServiceConnection
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
 import tachiyomi.core.provider.runtime.ProviderInvocationAdmission
 import tachiyomi.core.provider.runtime.ProviderPackageValidationRequest
+import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
 import tachiyomi.core.provider.runtime.ProviderRuntimeLimitsDto
@@ -261,7 +263,27 @@ class ProviderRuntimeClient(
         }
     }
 
-    private suspend fun <T> withRuntimeFile(
+    private suspend fun withRuntimeFile(
+        providerId: String,
+        bytes: ByteArray,
+        suffix: String,
+        invocationId: String,
+        block: suspend (IProviderRuntimeService, ParcelFileDescriptor) -> ProviderRuntimeInvocationResponse,
+    ): ProviderRuntimeInvocationResponse {
+        // Cancellation of the host waiter can precede the remote lease release.
+        // RESOURCE_LIMIT at this Binder boundary means admission was refused
+        // before execution; do not retry failures returned by provider scripts.
+        for (attempt in 0..2) {
+            val response = invokeRuntimeFileOnce(providerId, bytes, suffix, invocationId, block)
+            if (response.failure != ProviderRuntimeFailureCode.RESOURCE_LIMIT || attempt == 2) {
+                return response
+            }
+            delay(50L * (attempt + 1))
+        }
+        error("Unreachable admission retry")
+    }
+
+    private suspend fun <T> invokeRuntimeFileOnce(
         providerId: String,
         bytes: ByteArray,
         suffix: String,
