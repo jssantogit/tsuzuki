@@ -42,6 +42,7 @@ on:
       - main
       - 'tsuzuki/**'
       - 'mangaall/**'
+      - 'research/mangaall-code13-ball-host-20261210'
       - 'fix/**'
       - 'fix/canonical-chapter-resolver-hardening'
       - 'audit/**'
