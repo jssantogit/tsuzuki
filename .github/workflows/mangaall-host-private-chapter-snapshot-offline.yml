@@ -74,6 +74,8 @@ jobs:
           changed = pathlib.Path("/tmp/mangaall-host-snapshot-changed.txt").read_text().splitlines()
           allowed = {
               "app/src/main/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGateway.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/provider/runtime/ProviderHostInvocation.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/runtime/MangaAllFutureHostBinderPolicyTest.kt",
               "app/src/main/java/mihon/app/di/AppBindings.kt",
               "app/src/test/java/eu/kanade/tachiyomi/provider/reading/ScriptProviderReadingGatewayTest.kt",
               "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllCode11PackageIntegrationTest.kt",

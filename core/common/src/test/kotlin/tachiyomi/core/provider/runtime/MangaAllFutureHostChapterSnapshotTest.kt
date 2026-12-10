@@ -288,8 +288,10 @@ class MangaAllFutureHostChapterSnapshotTest {
     fun code12_snapshot_scope_preserves_exact_pt_and_es(): Unit = runBlocking {
         val (legacy, legacyCalls) = fixture { source(400, 0) }
         for (language in listOf("pt", "es")) {
-            (runCatching { legacy.start("mangadot:131", language) }.exceptionOrNull()
-                is ProviderHostServiceException) shouldBe true
+            (
+                runCatching { legacy.start("mangadot:131", language) }.exceptionOrNull()
+                    is ProviderHostServiceException
+                ) shouldBe true
             val (service, calls) = fixture(
                 expectedUrl = "https://mangadot.net/api/manga/131/chapters/list?lang=$language",
                 allowedLanguages = setOf("en", "pt-br", "pt", "es"),
@@ -299,8 +301,10 @@ class MangaAllFutureHostChapterSnapshotTest {
             val first = service.start("mangadot:131", language)
             val cursor = first.nextCursor!!
             val other = if (language == "pt") "es" else "pt"
-            (runCatching { service.next("mangadot:131", other, cursor) }.exceptionOrNull()
-                is ProviderHostServiceException) shouldBe true
+            (
+                runCatching { service.next("mangadot:131", other, cursor) }.exceptionOrNull()
+                    is ProviderHostServiceException
+                ) shouldBe true
             service.next("mangadot:131", language, cursor)
             calls() shouldBe 1
         }
