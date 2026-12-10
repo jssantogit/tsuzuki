@@ -46,6 +46,14 @@ object ProviderWorkSourcePortfolio {
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
+                MangaAllReadingIdentity.supportsSourceLanguage("mangaball", facetId, providerVersionCode) &&
+                    candidate.externalWorkId.startsWith("mangaball:") -> {
+                    MANGABALL_HID.matches(candidate.externalWorkId.removePrefix("mangaball:")) &&
+                        candidate.detailOutcome in VERIFIED_SOURCE_DETAILS &&
+                        candidate.authors.isNotEmpty() &&
+                        candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
+                        candidate.coverageObservedCount?.let { it > 0 } == true
+                }
                 else -> false
             }
         }
@@ -275,6 +283,7 @@ object ProviderWorkSourcePortfolio {
         "special-edition",
     )
 
+    private val MANGABALL_HID = Regex("[A-Za-z0-9_-]{1,128}")
     private val VERIFIED_SOURCE_DETAILS = setOf(
         ProviderWorkDetailOutcome.VERIFIED_WITH_ALIASES,
         ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,

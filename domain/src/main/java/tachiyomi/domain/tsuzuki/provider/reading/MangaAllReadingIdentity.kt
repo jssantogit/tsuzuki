@@ -25,14 +25,18 @@ object MangaAllReadingIdentity {
     // Production publication still requires group-removal enforcement, credits
     // and physical verification of MangaDex@Home image delivery.
     // A package-wide pages capability alone never establishes readability.
-    private val readerReadySources = setOf("mangafire", "mangadot", "mangadex")
+    private val readerReadySources = legacyLanguages.keys + "mangaball"
+
+    /** Versioned registry; unknown versions do not implicitly gain a source. */
+    fun sourceFamilies(version: Long, language: String?): Set<String> =
+        readerReadySources.filter { supportsSourceLanguage(it, language, version) }.toSet()
 
     /** Content source for UI/diagnostics, distinct from the one Provider ID. */
     fun sourceId(ref: ProviderBindingRef): String? {
         if (ref.providerId.value != PROVIDER_ID) return null
         val source = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "")
         val localId = ref.externalWorkId.substringAfter(':', missingDelimiterValue = "")
-        return source.takeIf { it in legacyLanguages && localId.isNotBlank() }
+        return source.takeIf { it in readerReadySources && localId.isNotBlank() }
     }
 
     /**
@@ -41,9 +45,13 @@ object MangaAllReadingIdentity {
      * is a query capability, never proof of upstream translation availability.
      */
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
-        if (source !in legacyLanguages) return false
+        if (source !in readerReadySources) return false
+        if (source == "mangaball") {
+            return (version == null || version == 13L) &&
+                language?.lowercase() in MANGAALL_MANGADEX_LANGUAGES
+        }
         val languages = when {
-            version == null || version == 12L -> MANGAALL_MANGADEX_LANGUAGES
+            version == null || version in setOf(12L, 13L) -> MANGAALL_MANGADEX_LANGUAGES
             version == 11L && source == "mangadex" -> MANGAALL_MANGADEX_LANGUAGES
             version in 1L..11L -> legacyLanguages.getValue(source)
             else -> emptySet()
@@ -90,6 +98,10 @@ object MangaAllReadingIdentity {
         if (workSource == "mangadex") {
             val uuid = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
             if (!uuid.matches(workLocalId) || !uuid.matches(chapterLocalId)) return false
+        }
+        if (workSource == "mangaball") {
+            val publicId = Regex("[A-Za-z0-9_-]{1,128}")
+            if (!publicId.matches(workLocalId) || !publicId.matches(chapterLocalId)) return false
         }
         return reportedLanguage?.lowercase() == language
     }

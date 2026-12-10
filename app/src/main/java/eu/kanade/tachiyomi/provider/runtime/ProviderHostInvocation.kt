@@ -121,7 +121,7 @@ data class ProviderHostInvocationPolicy(
                     "https://mangadot.net" in manifest.permissions.network?.origins.orEmpty(),
                 allowedSecrets = manifest.permissions.secrets,
             ).let { policy ->
-                if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code == 12L) {
+                if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code in setOf(12L, 13L)) {
                     policy.copy(
                         mangaAllChapterSnapshotLanguages =
                             manifest.contentLanguages.intersect(setOf("en", "pt-br", "pt", "es")),
