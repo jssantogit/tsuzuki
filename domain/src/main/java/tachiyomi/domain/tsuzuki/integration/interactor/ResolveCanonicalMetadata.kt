@@ -738,7 +738,13 @@ class ResolveCanonicalMetadata private constructor(
                     DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(rating.providerId.value),
                     DiagnosticAttribute.IDENTITY_VERIFIED to DiagnosticAttributeValue.Flag(true),
                     DiagnosticAttribute.RATING_PRESENT to DiagnosticAttributeValue.Flag(true),
-                ),
+                ) + if (diagnosticRecorder.detailedCaptureActive) {
+                    diagnosticRatingPermyriad(rating.value.value, rating.value.maxValue)?.let {
+                        mapOf(DiagnosticAttribute.RATING_VALUE_PERMYRIAD to DiagnosticAttributeValue.Number(it))
+                    }.orEmpty()
+                } else {
+                    emptyMap()
+                },
             )
         }
         val existingProviderIds = exactRatings.map { it.providerId.value }.toSet()
@@ -778,7 +784,13 @@ class ResolveCanonicalMetadata private constructor(
                                 DiagnosticAttributeValue.Flag(match?.verifiedIdentity == true),
                             DiagnosticAttribute.RATING_PRESENT to
                                 DiagnosticAttributeValue.Flag(match != null),
-                        ),
+                        ) + if (diagnosticRecorder.detailedCaptureActive && match != null) {
+                            diagnosticRatingPermyriad(match.rating.value, match.rating.scaleMax)?.let {
+                                mapOf(DiagnosticAttribute.RATING_VALUE_PERMYRIAD to DiagnosticAttributeValue.Number(it))
+                            }.orEmpty()
+                        } else {
+                            emptyMap()
+                        },
                     )
                     match?.let { match ->
                         val attribution = registry.manifests()

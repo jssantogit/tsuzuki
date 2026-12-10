@@ -371,9 +371,16 @@ internal fun diagnosticRatingValues(item: CatalogItem): Map<DiagnosticAttribute,
         if (!score.provider.matches(Regex("[a-zA-Z0-9_.-]{1,64}"))) return@mapNotNull null
         val evidence = if (score.identityEvidence == RatingIdentityEvidence.VERIFIED) "v" else "c"
         "${score.provider}:$value:$evidence"
-    }.joinToString(";")
-    if (scores.isNotBlank()) {
-        put(DiagnosticAttribute.CATALOG_RATING_VALUES, DiagnosticAttributeValue.Text(scores.take(512)))
+    }
+    val bounded = buildString {
+        for (score in scores) {
+            if (length + score.length + 1 > 512) break
+            if (isNotEmpty()) append(';')
+            append(score)
+        }
+    }
+    if (bounded.isNotBlank()) {
+        put(DiagnosticAttribute.CATALOG_RATING_VALUES, DiagnosticAttributeValue.Text(bounded))
     }
     item.tsuzukiRating?.let { rating ->
         diagnosticRatingPermyriad(rating.value, rating.maxValue)?.let {

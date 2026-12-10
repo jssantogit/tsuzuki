@@ -1890,10 +1890,6 @@ class CollectProviderReadingEvidence private constructor(
             return
         }
         runCatching {
-            // MangaAll is one Provider with several content sources. Sampling
-            // only the first 20 hits hides later sources when MangaDex fills
-            // the front of the lookup. Keep a bounded, source-balanced sample
-            // while preserving the upstream candidate index in diagnostics.
             // Detailed smoke captures retain every bounded MangaALL lookup candidate.
             val sampled = candidates.withIndex().take(MAX_LOOKUP_ITEMS)
             sampled.forEach { (index, work) ->

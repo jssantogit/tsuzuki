@@ -222,6 +222,8 @@ class StructuredDiagnosticHistory internal constructor(
         var first: Long? = null
         var last: Long? = null
         var retainedBytes = 0L
+        var captureStartSeen = false
+        var captureStopSeen = false
         val complete = try {
             withRootLock {
                 if (!isEnabled()) return@withRootLock false
@@ -242,6 +244,8 @@ class StructuredDiagnosticHistory internal constructor(
                             ) continue
                             output.append(line).append('\n')
                             count++
+                            if (line.contains("\"name\":\"capture_session_started\"")) captureStartSeen = true
+                            if (line.contains("\"name\":\"capture_session_stopped\"")) captureStopSeen = true
                             first = minOf(first ?: timestamp, timestamp)
                             last = maxOf(last ?: timestamp, timestamp)
                         }
@@ -253,7 +257,8 @@ class StructuredDiagnosticHistory internal constructor(
             false
         }
         return "records=$count first_ms=$first last_ms=$last invalid_records=$invalid " +
-            "retained_bytes=$retainedBytes cap_bytes=$maxBytes flush_ok=$flushed export_complete=$complete"
+            "retained_bytes=$retainedBytes cap_bytes=$maxBytes flush_ok=$flushed export_complete=$complete " +
+            "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen"
     }
 
     override fun close() {
