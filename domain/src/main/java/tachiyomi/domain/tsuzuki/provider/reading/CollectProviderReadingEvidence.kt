@@ -654,7 +654,12 @@ class CollectProviderReadingEvidence private constructor(
                     if (diagnostics.detailedCaptureActive) {
                         traceReadingPageDetail(canonicalTitleId, target, binding.ref, lastPageNumber, page)
                     }
-                    validatedEvidence += onPageCollected(binding.ref, page, observedAt)
+                    val accepted = onPageCollected(binding.ref, page, observedAt)
+                    validatedEvidence += accepted
+                    traceSourceProgress(
+                        canonicalTitleId, binding.ref, DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
+                        page = lastPageNumber, received = page.size, accepted = accepted.size,
+                    )
                     pageObservedAt = observedAt
                     if (proofActive) {
                         pageKeys = page.takeIf { rows ->
@@ -664,6 +669,10 @@ class CollectProviderReadingEvidence private constructor(
                 },
                 onPageAccepted = { next ->
                     acceptedPages++
+                    traceSourceProgress(
+                        canonicalTitleId, binding.ref, DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
+                        page = acceptedPages + (saved?.completedPages ?: 0), terminal = next == null,
+                    )
                     if (proofActive) {
                         val extended = pageKeys?.let { keys ->
                             NativeMangaDotInventoryPrefix.extend(
@@ -1890,6 +1899,10 @@ class CollectProviderReadingEvidence private constructor(
                     onPageAccepted = { nextCursor ->
                         lastAcceptedCursor = nextCursor
                         acceptedPages++
+                        traceSourceProgress(
+                            canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
+                            page = acceptedPages + (saved?.completedPages ?: 0), terminal = nextCursor == null,
+                        )
                     },
                     onPageStarted = { index ->
                         activePage = index
@@ -1985,10 +1998,15 @@ class CollectProviderReadingEvidence private constructor(
             // A concurrent negative observation supersedes the earlier lookup
             // assessment. Do not publish provisional pages or advance its cursor.
             if (!provisionalAssociationAuthorized(canonicalTitleId, source.ref)) continue
-            trustedPages.forEach { (page, pageObservedAt) ->
+            trustedPages.forEachIndexed { index, (page, pageObservedAt) ->
                 // Reuse the provisional evidence already built for timeout salvage.
                 // Rehashing the same chapter IDs would allocate a second copy.
-                evidence += onPageCollected(source.ref, page, pageObservedAt)
+                val accepted = onPageCollected(source.ref, page, pageObservedAt)
+                evidence += accepted
+                traceSourceProgress(
+                    canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
+                    page = index + 1 + (saved?.completedPages ?: 0), received = page.size, accepted = accepted.size,
+                )
             }
             if (trustedPages.isNotEmpty() && acceptedPages > 0) {
                 val pageCount = (saved?.completedPages ?: 0) + acceptedPages
@@ -2586,6 +2604,59 @@ class CollectProviderReadingEvidence private constructor(
                     stage = DiagnosticStage.READ,
                     outcome = DiagnosticOutcome.PARTIAL,
                     attributes = attributes,
+                ),
+            )
+        }
+    }
+
+    /** Per-facet conversion and pagination counters. No cursor, release ID or source text. */
+    private fun traceSourceProgress(
+        titleId: String,
+        ref: ProviderBindingRef,
+        name: DiagnosticEventName,
+        page: Int,
+        received: Int? = null,
+        accepted: Int? = null,
+        terminal: Boolean? = null,
+    ) {
+        if (!diagnostics.detailedCaptureActive || ref.providerId.value != "app.tsuzuki.mangaall") return
+        runCatching {
+            val facet = ReaderCandidateFacet.from(ref)
+            val outcome = when {
+                terminal == false -> DiagnosticOutcome.PARTIAL
+                received != null && accepted == 0 && received > 0 -> DiagnosticOutcome.REJECTED
+                received != null && accepted != null && accepted < received -> DiagnosticOutcome.PARTIAL
+                received == 0 -> DiagnosticOutcome.EMPTY
+                else -> DiagnosticOutcome.SUCCEEDED
+            }
+            diagnostics.record(
+                StructuredDiagnosticEvent(
+                    timestampMillis = clock().coerceAtLeast(0L),
+                    severity = DiagnosticSeverity.DEBUG,
+                    subsystem = DiagnosticSubsystem.CHAPTER,
+                    name = name,
+                    sessionId = diagnostics.sessionId,
+                    operationId = null,
+                    stage = DiagnosticStage.READ,
+                    outcome = outcome,
+                    attributes = buildMap {
+                        put("provider_id", DiagnosticAttributeValue.Text(ref.providerId.value))
+                        put("mangaall_network_source", DiagnosticAttributeValue.Code(facet.source))
+                        facet.language?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                        diagnostics.canonicalTitleReference(titleId)?.let {
+                            put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
+                        }
+                        diagnostics.catalogItemReference(ref.providerId.value, ref.externalWorkId)?.let {
+                            put("catalog_item_ref", DiagnosticAttributeValue.Text(it))
+                        }
+                        put("page_index", DiagnosticAttributeValue.Number(page.toLong()))
+                        received?.let { put("observation_count", DiagnosticAttributeValue.Number(it.toLong())) }
+                        accepted?.let { put("accepted_count", DiagnosticAttributeValue.Number(it.toLong())) }
+                        if (received != null && accepted != null) {
+                            put("rejected_count", DiagnosticAttributeValue.Number((received - accepted).coerceAtLeast(0).toLong()))
+                        }
+                        terminal?.let { put("provider_coverage_has_more", DiagnosticAttributeValue.Flag(!it)) }
+                    },
                 ),
             )
         }
