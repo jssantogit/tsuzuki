@@ -25,11 +25,12 @@ object MangaAllReadingIdentity {
     // Production publication still requires group-removal enforcement, credits
     // and physical verification of MangaDex@Home image delivery.
     // A package-wide pages capability alone never establishes readability.
-    private val readerReadySources = setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga")
+    private val readerReadySources = setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga", "webcomics")
     private val code13Languages = mapOf(
         "mangaball" to MANGAALL_MANGADEX_LANGUAGES,
         "atsumaru" to setOf("en"),
         "onisaga" to MANGAALL_MANGADEX_LANGUAGES,
+        "webcomics" to setOf("en", "pt-br", "es"),
     )
     private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
 
@@ -98,6 +99,13 @@ object MangaAllReadingIdentity {
             if (!Regex("[a-z0-9-]{1,100}").matches(workLocalId) ||
                 !chapterLocalId.startsWith("$workLocalId:") ||
                 !Regex("[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}").matches(chapterLocalId.removePrefix("$workLocalId:"))
+            ) return false
+        }
+        if (workSource == "webcomics") {
+            val id = Regex("[0-9a-f]{24}")
+            if (!id.matches(workLocalId) ||
+                !chapterLocalId.startsWith("$workLocalId:") ||
+                !id.matches(chapterLocalId.removePrefix("$workLocalId:"))
             ) return false
         }
         // MangaDot IDs encode the upstream image endpoint to prevent accidental
