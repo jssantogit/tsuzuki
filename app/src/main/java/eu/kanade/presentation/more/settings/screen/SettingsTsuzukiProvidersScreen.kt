@@ -566,6 +566,12 @@ class SettingsTsuzukiProviderDetailScreen(
                         )
                     }
 
+                    if (showKaganeWebProbe(current)) {
+                        item(key = "kagane_web_probe") {
+                            KaganeWebProbeAction()
+                        }
+                    }
+
                     item(key = "capabilities_header") {
                         ProviderSectionHeader(stringResource(MR.strings.tsuzuki_providers_capabilities))
                     }
