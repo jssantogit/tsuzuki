@@ -152,13 +152,23 @@ object ProviderWorkSourcePortfolio {
         verifiedNames: Set<String>,
     ): Boolean {
         if (providerId.value != MANGAALL_PROVIDER_ID ||
-            (
-                !candidate.externalWorkId.startsWith(MANGAALL_MANGADEX_PREFIX) &&
-                    !candidate.externalWorkId.startsWith("mangadot:")
-                )
+            candidate.detailOutcome !in VERIFIED_SOURCE_DETAILS
         ) {
             return false
         }
+        // Use the same complete-Hangul-credit comparison for new catalog
+        // adapters with explicit creator records, not title-only candidates.
+        val source = candidate.externalWorkId.substringBefore(':', "")
+        val localId = candidate.externalWorkId.substringAfter(':', "")
+        val supported = when (source) {
+            "mangadex" -> MANGADEX_HID.matches(localId)
+            "mangadot" -> localId.isNotBlank()
+            "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}").matches(localId)
+            "onisaga" -> Regex("[a-z0-9-]{1,100}").matches(localId)
+            "webcomics" -> Regex("[0-9a-f]{24}").matches(localId)
+            else -> false
+        }
+        if (!supported) return false
         return candidate.authors.any { source ->
             HangulCreatorRomanization.matchesUnique(verifiedNames, source)
         }
