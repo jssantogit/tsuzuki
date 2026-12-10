@@ -46,6 +46,27 @@ object ProviderWorkSourcePortfolio {
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
+                providerVersionCode == 13L -> {
+                    // Expanded source lanes may supply provisional evidence, never
+                    // automatic edition authority. Require the same independent
+                    // detail/creator/observed chapter contract as MangaDex.
+                    val source = candidate.externalWorkId.substringBefore(':')
+                    val localId = candidate.externalWorkId.substringAfter(':', "")
+                    val pattern = when (source) {
+                        "mangaball" -> Regex("[A-Za-z0-9_-]{1,128}")
+                        "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}")
+                        "onisaga" -> Regex("[a-z0-9-]{1,100}")
+                        "webcomics" -> Regex("[0-9a-f]{24}")
+                        else -> null
+                    }
+                    pattern?.matches(localId) == true &&
+                        MangaAllReadingIdentity.supportsSourceLanguage(source, facetId, providerVersionCode) &&
+                        candidate.detailOutcome in VERIFIED_SOURCE_DETAILS &&
+                        candidate.authors.isNotEmpty() &&
+                        candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
+                        candidate.coverageObservedCount?.let { it > 0 } == true &&
+                        (candidate.language == null || candidate.language.equals(facetId, ignoreCase = true))
+                }
                 else -> false
             }
         }
