@@ -76,7 +76,8 @@ data class ProviderReadingEvidenceSnapshot(
             require(prefix.observedAt == observedAt && prefix.matches(checkpoint.ref, checkpoint.nextCursor))
             require(MangaAllNativeChapterCoverage.supports(checkpoint.providerVersionCode, checkpoint.ref))
             require(evidence.isNotEmpty() && evidence.all { it.canonicalTitleId == checkpoint.canonicalTitleId })
-            require(evidence.none { it.externalChapterKey in prefix.chapterKeys })
+            val priorKeys = prefix.chapterKeys.toHashSet()
+            require(evidence.none { it.externalChapterKey in priorKeys })
         }
     }
 }

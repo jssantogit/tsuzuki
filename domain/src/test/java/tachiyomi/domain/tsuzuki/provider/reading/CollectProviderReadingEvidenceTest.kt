@@ -3517,6 +3517,112 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `preferred native generation resumes using a durable prefix and original observation time`() = runBlocking<Unit> {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(provider, "en", "mangadot:317")
+        val binding = ProviderReadingBinding(
+            id = "preferred",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ref,
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CORROBORATED,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                1L,
+            ),
+        )
+        val bindings = MemoryBindingRepository().apply { upsert(binding) }
+        val cursors = mockk<ProviderProvisionalCursorRepository>()
+        var checkpoint: ProviderProvisionalCursorCheckpoint? = null
+        coEvery { cursors.get(any(), any(), any(), any()) } answers { checkpoint }
+        coEvery { cursors.commit(any()) } coAnswers {
+            val progress = firstArg<ProviderProvisionalCursorProgress>()
+            checkpoint = progress.nextCursor?.let {
+                ProviderProvisionalCursorCheckpoint(
+                    progress.canonicalTitleId,
+                    progress.ref,
+                    progress.providerVersionCode,
+                    progress.configurationFingerprint,
+                    it,
+                    progress.completedPages,
+                    progress.nativePrefix,
+                )
+            }
+        }
+        val next = ProviderCursor("m1:317:en:0123456789abcdef:1")
+        var outage = true
+        var now = 42L
+        var grant = true
+        fun collector() = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = provider, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(emptyList(), null)) },
+                chaptersHandler = { request ->
+                    when (request.cursor) {
+                        null -> ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(ProviderChapterObservation("mangadot:uploads:1", "Chapter 1", language = "en")),
+                                next,
+                            ),
+                        )
+                        next -> if (outage) {
+                            ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, true))
+                        } else {
+                            ProviderCallResult.Success(
+                                ProviderPage(
+                                    listOf(
+                                        ProviderChapterObservation("mangadot:uploads:2", "Chapter 2", language = "en"),
+                                    ),
+                                    null,
+                                ),
+                            )
+                        }
+                        else -> error("Unexpected cursor")
+                    }
+                },
+                expectedProviderId = provider,
+                nativeCoverage = { candidate, version -> grant && candidate == ref && version == 11L },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { now },
+            workSourceAssociationRepository = associations,
+            provisionalCursorRepository = cursors,
+        )
+        val firstCollector = collector()
+        val first = firstCollector.execute(canonicalTitle.id)
+        first.complete shouldBe false
+        first.snapshots shouldBe emptyList()
+        first.partialEvidence.single().observedAt shouldBe 42L
+        firstCollector.commitProvisionalCursors(first.cursorProgress)
+        val saved = checkNotNull(checkpoint)
+        saved.nativePrefix?.chapterKeys shouldBe listOf("mangadot:uploads:1")
+        saved.nativePrefix?.observedAt shouldBe 42L
+        now = 80L
+        outage = false
+        val reopened = collector()
+        val second = reopened.execute(canonicalTitle.id)
+        val snapshot = second.snapshots.single()
+        snapshot.resumedFrom shouldBe saved
+        snapshot.evidence.single().externalChapterKey shouldBe "mangadot:uploads:2"
+        snapshot.evidence.single().observedAt shouldBe 42L
+        second.partialEvidence shouldBe emptyList()
+        second.complete shouldBe true
+        reopened.canPublishResumedSnapshot(saved) shouldBe true
+        grant = false
+        reopened.canPublishResumedSnapshot(saved) shouldBe false
+    }
+
+    @Test
     fun `completed code11 preferred source also collects corroborated Dex and Fire alternatives`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")

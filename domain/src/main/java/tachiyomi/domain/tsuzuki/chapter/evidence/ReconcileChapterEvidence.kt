@@ -164,6 +164,13 @@ class ReconcileChapterEvidence internal constructor(
                         .filter { it.evidence.producerKind == ProducerKind.PROVIDER && it.evidence.producerId == producerId }
                     if (sourceRows.any { it.evidence.observedAt > snapshotObservedAt }) return@withTransaction null
                     val byKey = sourceRows.associateBy { it.evidence.externalChapterKey }
+                    if (evidence.any { suffix ->
+                            val prior = byKey[suffix.externalChapterKey]?.evidence
+                            prior != null && prior.observedAt == snapshotObservedAt && suffix.copy(id = prior.id) != prior
+                        }
+                    ) {
+                        return@withTransaction null
+                    }
                     val prefix = mutableListOf<ChapterEvidence>()
                     for (key in prefixKeys) {
                         val row = byKey[key]?.evidence ?: return@withTransaction null

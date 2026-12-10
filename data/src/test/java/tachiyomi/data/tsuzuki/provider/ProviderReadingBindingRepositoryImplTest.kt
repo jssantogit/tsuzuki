@@ -18,6 +18,7 @@ import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllSourceSelection
+import tachiyomi.domain.tsuzuki.provider.reading.NativeMangaDotInventoryPrefix
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingAvailability
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingVerification
@@ -327,6 +328,40 @@ class ProviderReadingBindingRepositoryImplTest {
         val reopened = ProviderProvisionalCursorRepositoryImpl(database)
         reopened.get("title", ref, 7, "active")?.nextCursor shouldBe ProviderCursor("page-nine")
         reopened.get("title", ref, 7, "active")?.completedPages shouldBe 8
+    }
+
+    @Test
+    fun `native cursor witness survives repository reconstruction and rejects stale CAS`() = runBlocking {
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+        val generation = "0123456789abcdef"
+        val prefix = NativeMangaDotInventoryPrefix(generation, 42L, listOf("mangadot:uploads:1"))
+        val first = ProviderProvisionalCursorProgress(
+            canonicalTitleId = "title",
+            ref = ref,
+            providerVersionCode = 11L,
+            configurationFingerprint = "active",
+            expectedCursor = null,
+            nextCursor = ProviderCursor("m1:317:en:$generation:1"),
+            completedPages = 1,
+            recordedAt = 100L,
+            nativePrefix = prefix,
+        )
+        ProviderProvisionalCursorRepositoryImpl(database).commit(first)
+        val reopened = ProviderProvisionalCursorRepositoryImpl(database)
+        reopened.get("title", ref, 11L, "active")?.nativePrefix shouldBe prefix
+
+        val second = first.copy(
+            expectedCursor = first.nextCursor,
+            nextCursor = ProviderCursor("m1:317:en:$generation:2"),
+            completedPages = 2,
+            nativePrefix = prefix.copy(chapterKeys = prefix.chapterKeys + "mangadot:chapters:2"),
+        )
+        reopened.commit(second)
+        reopened.commit(first)
+        reopened.get("title", ref, 11L, "active")?.nativePrefix shouldBe second.nativePrefix
+        reopened.get("title", ref.copy(facetId = "pt-br"), 11L, "active") shouldBe null
+        reopened.commit(second.copy(expectedCursor = second.nextCursor, nextCursor = null, nativePrefix = null))
+        reopened.get("title", ref, 11L, "active") shouldBe null
     }
 
     private fun workSource(hid: String) = ProviderWorkSourceAssociation(
