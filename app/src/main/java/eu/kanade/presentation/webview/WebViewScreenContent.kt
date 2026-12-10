@@ -3,10 +3,12 @@ package eu.kanade.presentation.webview
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.os.Message
+import android.webkit.CookieManager
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebSettings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -45,6 +47,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.webview.OfficialReaderSite
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
@@ -69,7 +72,7 @@ class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
 }
 
 @Composable
-fun WebViewScreenContent(
+internal fun WebViewScreenContent(
     onNavigateUp: () -> Unit,
     initialTitle: String?,
     url: String,
@@ -79,6 +82,7 @@ fun WebViewScreenContent(
     onClearCookies: (String) -> Unit,
     headers: Map<String, String> = emptyMap(),
     onUrlChange: (String) -> Unit = {},
+    officialReaderSite: OfficialReaderSite? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
 
@@ -109,6 +113,10 @@ fun WebViewScreenContent(
         object : AccompanistWebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                if (officialReaderSite != null && (url == null || !officialReaderSite.allowsNavigation(url))) {
+                    view.stopLoading()
+                    return
+                }
                 url?.let {
                     currentUrl = it
                     onUrlChange(it)
@@ -117,6 +125,7 @@ fun WebViewScreenContent(
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                if (officialReaderSite != null) return
                 scope.launch {
                     val html = view.getHtml()
                     showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
@@ -129,6 +138,7 @@ fun WebViewScreenContent(
                 isReload: Boolean,
             ) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                if (officialReaderSite != null && (url == null || !officialReaderSite.allowsNavigation(url))) return
                 url?.let {
                     currentUrl = it
                     onUrlChange(it)
@@ -140,6 +150,11 @@ fun WebViewScreenContent(
                 request: WebResourceRequest?,
             ): Boolean {
                 val url = request?.url?.toString() ?: return false
+                if (officialReaderSite != null) {
+                    // Let the ordinary WebView navigation stack handle the
+                    // site itself. Never forward source headers or rewrite requests.
+                    return !officialReaderSite.allowsNavigation(url)
+                }
 
                 // Ignore intents urls
                 if (url.startsWith("intent://")) return true
@@ -165,6 +180,7 @@ fun WebViewScreenContent(
                 isUserGesture: Boolean,
                 resultMsg: Message,
             ): Boolean {
+                if (officialReaderSite != null) return false
                 // if it wasn't initiated by a user gesture, we should ignore it like a normal browser would
                 if (isUserGesture) {
                     windowStack.push(WebViewWindow(resultMsg, WebViewNavigator(coroutineScope)))
@@ -333,20 +349,35 @@ fun WebViewScreenContent(
                     .padding(contentPadding),
                 navigator = navigator,
                 onCreated = { webView ->
-                    webView.setDefaultSettings()
+                    if (officialReaderSite != null) {
+                        // Ordinary browser renderer, default UA and first-party
+                        // session. No source-specific JS bridge or header injection.
+                        @Suppress("SetJavaScriptEnabled")
+                        webView.settings.javaScriptEnabled = true
+                        webView.settings.domStorageEnabled = true
+                        webView.settings.allowFileAccess = false
+                        webView.settings.allowContentAccess = false
+                        webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        webView.settings.setSupportMultipleWindows(false)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+                    } else {
+                        webView.setDefaultSettings()
+                    }
 
                     // Debug mode (chrome://inspect/#devices)
-                    if (BuildConfig.DEBUG &&
+                    if (officialReaderSite == null && BuildConfig.DEBUG &&
                         0 != webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
                     ) {
                         WebView.setWebContentsDebuggingEnabled(true)
                     }
 
-                    webView.setUserAgent(headers["user-agent"] ?: defaultUserAgentProvider())
+                    if (officialReaderSite == null) {
+                        webView.setUserAgent(headers["user-agent"] ?: defaultUserAgentProvider())
+                    }
                 },
                 onDispose = { webView ->
                     val window = windowStack.items.find { it.webView == webView }
-                    if (window == null) {
+                    if (officialReaderSite != null || window == null) {
                         // If we couldn't find any window on the stack that owns this WebView, it means that we can
                         // safely dispose of it because the window containing it has been closed.
                         webView.destroy()
