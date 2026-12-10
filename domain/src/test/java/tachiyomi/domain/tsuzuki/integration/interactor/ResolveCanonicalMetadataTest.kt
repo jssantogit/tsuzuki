@@ -12,11 +12,14 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -265,6 +268,20 @@ class ResolveCanonicalMetadataTest {
             "rating_corroborated_source_count" to DiagnosticAttributeValue.Number(0),
             "tsuzuki_rating_present" to DiagnosticAttributeValue.Flag(true),
         )
+
+        val detailed = RecordingDiagnosticRecorder(detailedCaptureActive = true)
+        ResolveCanonicalMetadata(
+            repository,
+            registry,
+            mockk(relaxed = true),
+            detailed,
+        ).execute(TITLE_ID).getOrThrow()
+        val captured = detailed.events.single { it.name == DiagnosticEventName.TSUZUKI_RATING_COMPUTED }
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(captured))
+        val values = sanitized.attributes[DiagnosticAttribute.CATALOG_RATING_VALUES] as DiagnosticAttributeValue.Text
+        values.value.split(';').toSet() shouldBe setOf("kitsu:8000:v", "mal:8400:v")
+        sanitized.attributes[DiagnosticAttribute.TSUZUKI_RATING_PERMYRIAD] shouldBe
+            DiagnosticAttributeValue.Number(8200)
     }
 
     @Test
@@ -487,16 +504,23 @@ class ResolveCanonicalMetadataTest {
                 externalIds = mapOf("mal" to "wrong"),
             ),
         )
-        for (detail in wrongDetails) {
+        for ((index, detail) in wrongDetails.withIndex()) {
             val registry = FakeRegistry(listOf(FakeMetadataProvider("kitsu", detail), mal))
+            val recorder = RecordingDiagnosticRecorder(detailedCaptureActive = true)
             val resolved = ResolveCanonicalMetadata(
                 repository,
                 registry,
                 mockk(relaxed = true),
-                NoOpStructuredDiagnosticRecorder,
+                recorder,
             ).execute(TITLE_ID).getOrThrow()
             resolved.title?.value shouldBe "Verified title"
             resolved.authors?.value shouldBe listOf("Verified writer")
+            val rejected = recorder.events.single {
+                it.name == DiagnosticEventName.METADATA_PROVIDER_RESULT && it.outcome == DiagnosticOutcome.REJECTED
+            }
+            val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(rejected))
+            sanitized.attributes[DiagnosticAttribute.METADATA_REJECTION_REASON] shouldBe
+                DiagnosticAttributeValue.Text(if (index == 2) "crosswalk_conflict" else "owner_mismatch")
         }
     }
 
@@ -621,7 +645,9 @@ class ResolveCanonicalMetadataTest {
             )
     }
 
-    private class RecordingDiagnosticRecorder : StructuredDiagnosticRecorder {
+    private class RecordingDiagnosticRecorder(
+        override val detailedCaptureActive: Boolean = false,
+    ) : StructuredDiagnosticRecorder {
         override val sessionId: String = "d2719c3b-4518-4d6b-9b09-2834381a322c"
         val events = mutableListOf<StructuredDiagnosticEvent>()
 
