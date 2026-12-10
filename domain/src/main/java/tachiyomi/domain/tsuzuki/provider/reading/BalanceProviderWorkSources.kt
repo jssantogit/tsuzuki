@@ -1,5 +1,12 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
 /**
  * Round-robin only among already corroborated source families. This affects
  * collection order, never identity, binding selection or Reader authority.
@@ -64,3 +71,25 @@ internal fun plannedMangaAllSourceFamily(ref: ProviderBindingRef): String? {
 internal val PLANNED_MANGAALL_FAMILIES = setOf(
     "mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga", "webcomics", "comikey",
 )
+
+/**
+ * Bound in-flight alternative-source collections independently from lookup.
+ * Legacy callers use one lane; expanded sources may use two. Cancellation
+ * propagates to every queued/in-flight child, so no late evidence can escape
+ * the caller's refresh deadline.
+ */
+internal suspend fun <T> collectSourceLanes(
+    sources: List<T>,
+    parallelism: Int,
+    collect: suspend (T) -> Unit,
+) {
+    require(parallelism > 0)
+    val gate = Semaphore(parallelism)
+    coroutineScope {
+        sources.map { source ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                gate.withPermit { collect(source) }
+            }
+        }.awaitAll()
+    }
+}
