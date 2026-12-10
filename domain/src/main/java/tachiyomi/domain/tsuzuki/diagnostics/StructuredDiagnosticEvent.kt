@@ -578,6 +578,7 @@ enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {
     ATSUMARU,
     KAGANE,
     ONISAGA,
+    WEBCOMICS,
     UNKNOWN,
 }
 
