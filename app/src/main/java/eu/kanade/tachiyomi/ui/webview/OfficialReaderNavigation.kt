@@ -26,7 +26,7 @@ internal enum class OfficialReaderSite(val origin: String, val displayName: Stri
             raw.any { it.isWhitespace() || it == '\\' || it.isISOControl() } ||
             '%' in raw || '?' in raw || '#' in raw
         ) return false
-        // Validate the original path too: HttpUrl normalizes dot segments.
+        // Validate the original path too: URL parsers may normalize dot segments.
         if (!raw.startsWith("$origin/")) return false
         val parts = raw.removePrefix("$origin/").split('/')
         if (parts == listOf("")) return true
