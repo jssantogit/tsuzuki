@@ -543,6 +543,7 @@ class PrepareCanonicalChapterForReader(
                     "mangaball" -> DiagnosticMangaAllNetworkSource.MANGABALL
                     "atsumaru" -> DiagnosticMangaAllNetworkSource.ATSUMARU
                     "onisaga" -> DiagnosticMangaAllNetworkSource.ONISAGA
+                    "webcomics" -> DiagnosticMangaAllNetworkSource.WEBCOMICS
                     else -> null
                 }?.let { source ->
                     mapOf(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE to DiagnosticAttributeValue.Code(source))
