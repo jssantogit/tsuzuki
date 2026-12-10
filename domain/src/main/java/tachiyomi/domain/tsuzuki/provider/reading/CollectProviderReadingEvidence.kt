@@ -1630,6 +1630,13 @@ class CollectProviderReadingEvidence private constructor(
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
         val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L, 13L)
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
+        val accumulatedEvidence = mutableListOf<ChapterEvidence>()
+        val accumulatedProgress = mutableListOf<ProviderProvisionalCursorProgress>()
+        fun partialResult() = ProviderReadingEvidenceCollection(
+            complete = false,
+            partialEvidence = accumulatedEvidence.toList(),
+            cursorProgress = accumulatedProgress.toList(),
+        )
         val supportedFamilies = supportedCollectionFamilies(target)
         val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
         for ((queryIndex, title) in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES).withIndex()) {
@@ -1772,12 +1779,14 @@ class CollectProviderReadingEvidence private constructor(
                     onProvisionalCursorReady = onProvisionalCursorReady,
                 )
                 if (!fullSupplementation) return collected
+                accumulatedEvidence += collected.partialEvidence
+                accumulatedProgress += collected.cursorProgress
                 val visitedFamilies = attemptedRefs.mapNotNull(MangaAllReadingIdentity::sourceId).toSet() +
                     listOfNotNull(preferredFamily)
                 if (attemptedRefs.size >= maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size) ||
                     visitedFamilies.containsAll(supportedFamilies)
                 ) {
-                    return collected
+                    return partialResult()
                 }
                 // Another independently attested title may expose the missing
                 // source. Already collected HIDs are not read again in this round.
@@ -1787,7 +1796,11 @@ class CollectProviderReadingEvidence private constructor(
         // Only an exhaustively checked set of alternative queries can affirm
         // that the previously completed preferred-empty snapshot is complete.
         // Failed or bounded lookups remain partial and are retried later.
-        return ProviderReadingEvidenceCollection(complete = allLookupsComplete && attemptedRefs.isEmpty())
+        return if (attemptedRefs.isEmpty()) {
+            ProviderReadingEvidenceCollection(complete = allLookupsComplete)
+        } else {
+            partialResult()
+        }
     }
 
     /** Derive active families from the installed version, not the theoretical research registry. */
@@ -2109,18 +2122,18 @@ class CollectProviderReadingEvidence private constructor(
                     },
                     observed = trustedPages.sumOf { it.first.size },
                 )
-                // A concurrent negative observation supersedes the earlier lookup
-                // assessment. Do not publish provisional pages or advance its cursor.
-                if ((preview != null && !nativeCoverageStillAuthorized(target, source.ref)) ||
-                    !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
-                ) {
-                    traceSourceSchedule(
-                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
-                        DiagnosticOutcome.REJECTED,
-                    )
-                    return@collectSourceLanes
-                }
                 publicationMutex.withLock {
+                    // Revalidate after waiting for another source's publication.
+                    // Revoked identity may not advance the cursor or leak evidence.
+                    if ((preview != null && !nativeCoverageStillAuthorized(target, source.ref)) ||
+                        !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                    ) {
+                        traceSourceSchedule(
+                            canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
+                            DiagnosticOutcome.REJECTED,
+                        )
+                        return@withLock
+                    }
                     trustedPages.forEachIndexed { index, (page, pageObservedAt) ->
                         // Reuse the provisional evidence already built for timeout salvage.
                         // Rehashing the same chapter IDs would allocate a second copy.
