@@ -181,4 +181,16 @@ class MangaAllReadingIdentityTest {
         MangaAllReadingIdentity.supportsSourceLanguage("atsumaru", "pt-br", 13L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("atsumaru", "en", 12L) shouldBe false
     }
+
+    @Test
+    fun `OniSaga uses exact work unit release and language in code13`() {
+        for (language in listOf("en", "pt-br", "pt", "es")) {
+            val ref = ProviderBindingRef(mangaAllId, language, "onisaga:fixture")
+            MangaAllReadingIdentity.accepts(ref, "onisaga:fixture:unit:release", language, 13L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, "onisaga:fixture:unit:release", language, 12L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "onisaga:other:unit:release", language, 13L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "onisaga:fixture:release", language, 13L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "onisaga:fixture:unit:release", null, 13L) shouldBe false
+        }
+    }
 }
