@@ -84,6 +84,22 @@ jobs:
               "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/KitsuIntegrationProviderTest.kt",
               "app/src/test/java/eu/kanade/tachiyomi/data/track/kitsu/KitsuRestCreatorCreditsTest.kt",
               "app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderViewModel.kt",
+              # Explicitly reviewed post-smoke diagnostics, admission, projection and SQLite regressions.
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticCaptureState.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticRecorderHealth.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticRuntimeSnapshot.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/LocalStructuredDiagnosticHistory.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticRecordingPipeline.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticSummary.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/provider/runtime/ProviderRuntimeClient.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/catalog/CatalogScreenModel.kt",
+              "app/src/main/java/eu/kanade/tachiyomi/util/CrashLogUtil.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/DiagnosticRuntimeSnapshotTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/LocalStructuredDiagnosticHistoryTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticRecordingPipelineTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/diagnostics/StructuredDiagnosticSummaryTest.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllDisposableSqlite.kt",
+              "app/src/test/java/eu/kanade/tachiyomi/provider/reading/MangaAllSqliteReaderPolicyTest.kt",
           }
           actual = {p for p in changed if p.startswith("app/src/")}
           assert actual <= allowed, "Unreviewed application paths: " + str(actual - allowed)
