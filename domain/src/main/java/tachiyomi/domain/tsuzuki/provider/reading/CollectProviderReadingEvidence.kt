@@ -352,7 +352,15 @@ class CollectProviderReadingEvidence private constructor(
                             // identity error or resource violation must not salvage untrusted pages.
                             val stillEnabled = providerRegistry.registration(target.registration.descriptor.id) ==
                                 target.registration &&
-                                (preferredBinding?.let { !blocksCollection(it) } ?: true)
+                                (preferredBinding?.let { binding ->
+                                    !blocksCollection(binding) &&
+                                        (
+                                            !MangaAllNativeChapterCoverage.supports(
+                                                target.registration.descriptor.version.code,
+                                                binding.ref,
+                                            ) || nativeCoverageStillAuthorized(target, binding.ref)
+                                            )
+                                } ?: true)
                             val primary = (
                                 finished ?: ProviderReadingEvidenceCollection(
                                     // READ is entered only after a verified binding was selected
@@ -637,9 +645,11 @@ class CollectProviderReadingEvidence private constructor(
                     }
                     validatedEvidence += onPageCollected(binding.ref, page, observedAt)
                     pageObservedAt = observedAt
-                    pageKeys = page.takeIf { rows ->
-                        rows.all { MangaAllReadingIdentity.accepts(binding.ref, it.providerChapterId, it.language) }
-                    }?.map(ProviderChapterObservation::providerChapterId)
+                    if (proofActive) {
+                        pageKeys = page.takeIf { rows ->
+                            rows.all { MangaAllReadingIdentity.accepts(binding.ref, it.providerChapterId, it.language) }
+                        }?.map(ProviderChapterObservation::providerChapterId)
+                    }
                 },
                 onPageAccepted = { next ->
                     acceptedPages++

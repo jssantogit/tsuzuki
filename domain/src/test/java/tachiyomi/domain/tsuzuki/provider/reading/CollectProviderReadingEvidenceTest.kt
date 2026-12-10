@@ -3517,7 +3517,7 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
-    fun `preferred native generation resumes using a durable prefix and original observation time`() = runBlocking<Unit> {
+    fun `native resume preserves generation witness and original observation time`() = runBlocking<Unit> {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val ref = ProviderBindingRef(provider, "en", "mangadot:317")
         val binding = ProviderReadingBinding(

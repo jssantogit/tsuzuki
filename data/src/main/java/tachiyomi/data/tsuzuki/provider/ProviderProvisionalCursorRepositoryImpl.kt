@@ -42,7 +42,7 @@ class ProviderProvisionalCursorRepositoryImpl(
                     nextCursor = ProviderCursor(cursor),
                     completedPages = pages.toInt(),
                     nativePrefix = NativeMangaDotInventoryPrefix.decode(prefix)
-                        ?.takeIf { it.matches(ref, ProviderCursor(cursor)) },
+                        ?.takeIf { providerVersionCode == 11L && it.matches(ref, ProviderCursor(cursor)) },
                 )
             },
         ).awaitAsOneOrNull()

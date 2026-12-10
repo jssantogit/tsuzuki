@@ -373,7 +373,8 @@ class RefreshChapterEvidence private constructor(
                                 evidence = snapshot.evidence,
                             )
                         } else {
-                            restored = reconcileChapterEvidence.executeResumedProviderSnapshot(checkpoint, snapshot.evidence)
+                            restored =
+                                reconcileChapterEvidence.executeResumedProviderSnapshot(checkpoint, snapshot.evidence)
                         }
                     }
                     val reconciled = if (snapshot.resumedFrom == null) {

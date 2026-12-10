@@ -161,12 +161,17 @@ class ReconcileChapterEvidence internal constructor(
                     emptyList()
                 } else {
                     val sourceRows = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
-                        .filter { it.evidence.producerKind == ProducerKind.PROVIDER && it.evidence.producerId == producerId }
+                        .filter {
+                            it.evidence.producerKind == ProducerKind.PROVIDER &&
+                                it.evidence.producerId == producerId
+                        }
                     if (sourceRows.any { it.evidence.observedAt > snapshotObservedAt }) return@withTransaction null
                     val byKey = sourceRows.associateBy { it.evidence.externalChapterKey }
                     if (evidence.any { suffix ->
                             val prior = byKey[suffix.externalChapterKey]?.evidence
-                            prior != null && prior.observedAt == snapshotObservedAt && suffix.copy(id = prior.id) != prior
+                            prior != null &&
+                                prior.observedAt == snapshotObservedAt &&
+                                suffix.copy(id = prior.id) != prior
                         }
                     ) {
                         return@withTransaction null
