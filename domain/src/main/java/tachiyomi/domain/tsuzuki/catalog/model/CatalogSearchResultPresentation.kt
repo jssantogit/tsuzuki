@@ -540,6 +540,41 @@ data class CatalogPresentationProjection(
  * canonical identity remains governed by the verified reconciliation path. Known format/year
  * conflicts, incompatible creator credits and distinctive sequel/side-story suffixes stay separate.
  */
+/**
+ * Verified IDs may arrive only during rating enrichment. Consolidate them
+ * before visual grouping and retain exact-group score provenance. Never
+ * upgrade a visual-only match into a canonical crosswalk.
+ */
+fun projectEnrichedCatalogWithVerifiedIdentity(
+    items: List<CatalogItem>,
+    refreshRatings: (List<CatalogItem>) -> List<CatalogItem>,
+): CatalogPresentationProjection {
+    val merged = refreshRatings(mergeCatalogItemsByVerifiedIdentity(items))
+    val visual = collapseFastCatalogPresentationWithGroups(merged)
+    val sourceRows = items.groupBy { it.provider to it.providerId }
+    val visualGroups = visual.groups.associateBy { it.representative.provider to it.representative.providerId }
+    val groups = visual.items.mapNotNull { representative ->
+        val key = representative.provider to representative.providerId
+        val visuallySuppressed = visualGroups[key]?.suppressed.orEmpty()
+        val exactKeys = representative.identityKeys() - key
+        val exactRows = exactKeys.flatMap { sourceRows[it].orEmpty() }
+        val visualRows = visuallySuppressed.flatMap { hidden ->
+            hidden.identityKeys().flatMap { sourceRows[it].orEmpty() }
+        }
+        val suppressed = (exactRows + visualRows).distinctBy { it.provider to it.providerId }
+        if (suppressed.isEmpty()) {
+            null
+        } else {
+            CatalogPresentationGroup(
+                representative = representative,
+                suppressed = suppressed,
+                suppressedEvidenceRetained = exactRows.map { it.provider to it.providerId }.toSet(),
+            )
+        }
+    }
+    return CatalogPresentationProjection(visual.items, groups)
+}
+
 fun collapseFastCatalogPresentation(items: List<CatalogItem>): List<CatalogItem> =
     collapseFastCatalogPresentationWithGroups(items).items
 
@@ -559,6 +594,7 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
     fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
         val left = items[leftIndex]
         val right = items[rightIndex]
+        if (left.hasIdentityConflict || right.hasIdentityConflict) return false
         if (
             left.format != CatalogItemFormat.UNKNOWN &&
             right.format != CatalogItemFormat.UNKNOWN &&

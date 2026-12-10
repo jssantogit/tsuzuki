@@ -388,7 +388,7 @@ class CatalogScreenModel(
                     } else {
                         val rawItems = page.items.toMutableList()
                         val initialProjection = withContext(computationDispatcher) {
-                            collapseFastCatalogPresentationWithGroups(rawItems.toList())
+                            searchCatalog.projectEnriched(rawItems.toList())
                         }
                         trace.recordCatalogProjection(
                             recorder = diagnosticRecorder,
@@ -413,7 +413,7 @@ class CatalogScreenModel(
                                         if (isCurrentSearch(query, generation)) {
                                             val snapshot = rawItems.toList()
                                             val projection = withContext(computationDispatcher) {
-                                                collapseFastCatalogPresentationWithGroups(snapshot)
+                                                searchCatalog.projectEnriched(snapshot)
                                             }
                                             trace.recordCatalogProjection(
                                                 recorder = diagnosticRecorder,
@@ -432,8 +432,10 @@ class CatalogScreenModel(
                                     searchCatalog.enrichProgressively(page) { index, item ->
                                         if (!isCurrentSearch(query, generation)) return@enrichProgressively
                                         if (index in rawItems.indices) {
-                                            rawItems[index] = item
-                                            projectionSignals.trySend(Unit)
+                                            if (rawItems[index] != item) {
+                                                rawItems[index] = item
+                                                projectionSignals.trySend(Unit)
+                                            }
                                         }
                                     }
                                 } finally {
@@ -443,7 +445,7 @@ class CatalogScreenModel(
                             }
                             if (isCurrentSearch(query, generation)) {
                                 val finalProjection = withContext(computationDispatcher) {
-                                    collapseFastCatalogPresentationWithGroups(enriched.items)
+                                    searchCatalog.projectEnriched(enriched.items)
                                 }
                                 trace.recordCatalogProjection(
                                     recorder = diagnosticRecorder,

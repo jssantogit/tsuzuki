@@ -11,6 +11,27 @@ class CatalogSearchResultPresentationTest {
     private val sequel = CatalogItem("mal", "2", "Naruto Gaiden", format = CatalogItemFormat.MANGA)
 
     @Test
+    fun `late verified crosswalk consolidates different titles and preserves both native ratings`() {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "m1",
+            title = "English title",
+            score = CatalogScore("mal", 8.0, 10.0),
+        )
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "Unrelated native spelling",
+            externalIds = mapOf("mal" to "m1"),
+            score = CatalogScore("kitsu", 90.0, 100.0),
+        )
+        val projection = projectEnrichedCatalogWithVerifiedIdentity(listOf(mal, kitsu)) { it }
+        projection.items.single().scores.map { it.provider }.toSet() shouldBe setOf("mal", "kitsu")
+        projection.groups.single().suppressedEvidenceRetained shouldBe setOf("kitsu" to "k1")
+        projection.items.single().externalIds["kitsu"] shouldBe "k1"
+    }
+
+    @Test
     fun `exact work takes priority without losing identities`() {
         prioritizeCatalogSearchResults("naruto", listOf(eight, sequel, naruto, nine)) shouldBe
             listOf(naruto, eight, sequel, nine)
