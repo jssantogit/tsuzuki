@@ -306,6 +306,12 @@ private fun recordCatalogItemSnapshot(
         put(DiagnosticAttribute.EXTERNAL_ID_COUNT, DiagnosticAttributeValue.Number(item.externalIds.size.toLong()))
         put(DiagnosticAttribute.IDENTITY_CONFLICT, DiagnosticAttributeValue.Flag(item.hasIdentityConflict))
         putAll(ratingAttributes(item))
+        if (recorder.detailedCaptureActive) {
+            put(DiagnosticAttribute.CATALOG_TITLE, DiagnosticAttributeValue.Text(item.title.take(256)))
+            put(DiagnosticAttribute.CREATOR_COUNT, DiagnosticAttributeValue.Number(item.authors.size.toLong()))
+            put(DiagnosticAttribute.ARTIST_COUNT, DiagnosticAttributeValue.Number(item.artists.size.toLong()))
+            putAll(diagnosticRatingValues(item))
+        }
     }
     trace.child().event(
         subsystem = DiagnosticSubsystem.CATALOG,
@@ -357,3 +363,35 @@ private fun ratingProviderIds(item: CatalogItem): Set<String> = buildSet {
 
 private fun effectiveScores(item: CatalogItem): List<CatalogScore> =
     item.scores.ifEmpty { listOfNotNull(item.score) }
+
+/** Detailed capture only; normalized score in 0..10000, with evidence class per integration. */
+internal fun diagnosticRatingValues(item: CatalogItem): Map<DiagnosticAttribute, DiagnosticAttributeValue> = buildMap {
+    val scores = effectiveScores(item).take(12).mapNotNull { score ->
+        val value = diagnosticRatingPermyriad(score.value, score.maxValue) ?: return@mapNotNull null
+        if (!score.provider.matches(Regex("[a-zA-Z0-9_.-]{1,64}"))) return@mapNotNull null
+        val evidence = if (score.identityEvidence == RatingIdentityEvidence.VERIFIED) "v" else "c"
+        "${score.provider}:$value:$evidence"
+    }
+    val bounded = buildString {
+        for (score in scores) {
+            if (length + score.length + 1 > 512) break
+            if (isNotEmpty()) append(';')
+            append(score)
+        }
+    }
+    if (bounded.isNotBlank()) {
+        put(DiagnosticAttribute.CATALOG_RATING_VALUES, DiagnosticAttributeValue.Text(bounded))
+    }
+    item.tsuzukiRating?.let { rating ->
+        diagnosticRatingPermyriad(rating.value, rating.maxValue)?.let {
+            put(DiagnosticAttribute.TSUZUKI_RATING_PERMYRIAD, DiagnosticAttributeValue.Number(it))
+        }
+    }
+}
+
+internal fun diagnosticRatingPermyriad(value: Double, max: Double): Long? =
+    if (value.isFinite() && max.isFinite() && max > 0 && value in 0.0..max) {
+        kotlin.math.round(value / max * 10_000).toLong()
+    } else {
+        null
+    }

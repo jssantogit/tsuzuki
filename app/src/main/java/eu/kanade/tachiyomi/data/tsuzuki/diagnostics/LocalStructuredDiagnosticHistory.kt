@@ -32,6 +32,7 @@ class LocalStructuredDiagnosticHistory(
         StructuredDiagnosticHistory(
             directory = File(context.noBackupFilesDir, CATALOG_DIAGNOSTICS_DIRECTORY),
             persistenceEnabled = ::isPersistenceEnabled,
+            maxBytes = CATALOG_HISTORY_BYTES,
         )
     }
 
@@ -49,6 +50,12 @@ class LocalStructuredDiagnosticHistory(
         val catalog = bestEffort { catalogHistory.snapshot(flushTimeoutMillis = flushTimeoutMillis) }.getOrDefault("")
         if (!isPersistenceEnabled()) return ""
         return mergeDiagnosticHistory(runtime, catalog)
+    }
+
+    fun exportLane(catalog: Boolean, output: Appendable, window: DiagnosticCaptureWindow?): String {
+        if (!isPersistenceEnabled()) return "export_complete=false reason=incognito"
+        val store = if (catalog) catalogHistory else history
+        return store.exportTo(output, window?.startedAtMillis, window?.endedAtMillis)
     }
 
     fun flush(timeoutMillis: Long = 2_000): Boolean {
@@ -81,7 +88,8 @@ class LocalStructuredDiagnosticHistory(
     private companion object {
         const val DIAGNOSTICS_DIRECTORY = "tsuzuki/diagnostics"
         const val CATALOG_DIAGNOSTICS_DIRECTORY = "tsuzuki/diagnostics-catalog"
-        const val READING_AND_RUNTIME_HISTORY_BYTES = 16L * 1024 * 1024
+        const val READING_AND_RUNTIME_HISTORY_BYTES = 128L * 1024 * 1024
+        const val CATALOG_HISTORY_BYTES = 384L * 1024 * 1024
     }
 }
 
