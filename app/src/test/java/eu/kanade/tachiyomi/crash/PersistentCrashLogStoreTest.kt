@@ -19,6 +19,7 @@ class PersistentCrashLogStoreTest {
         store.record(
             thread = Thread("startup-thread"),
             exception = IllegalStateException("bootstrap failed"),
+            diagnosticContext = "subsystem=READER event=READER_PAGE_LOAD outcome=STARTED",
         )
 
         val reopened = PersistentCrashLogStore(directory)
@@ -28,6 +29,8 @@ class PersistentCrashLogStoreTest {
         report shouldContain "timestamp_ms=1234"
         report shouldContain "thread=startup-thread"
         report shouldContain "IllegalStateException: bootstrap failed"
+        report shouldContain "Last structured operations in crashed process:"
+        report shouldContain "subsystem=READER event=READER_PAGE_LOAD outcome=STARTED"
     }
 
     @Test

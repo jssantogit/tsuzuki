@@ -511,7 +511,7 @@ class CollectProviderReadingEvidence private constructor(
                     val matches = if (advance.nextCursor == null) {
                         persisted == null
                     } else {
-                        persisted?.nextCursor == advance.nextCursor &&
+                        persisted != null && persisted.nextCursor == advance.nextCursor &&
                             persisted.completedPages == advance.completedPages &&
                             persisted.nativePrefix == advance.nativePrefix
                     }

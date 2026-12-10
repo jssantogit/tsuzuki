@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.data.coil.MangaCoverFetcher
 import eu.kanade.tachiyomi.data.coil.MangaCoverKeyer
 import eu.kanade.tachiyomi.data.coil.MangaKeyer
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCrashContextStore
 import eu.kanade.tachiyomi.data.tsuzuki.supabase.SupabaseSyncJob
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
@@ -106,6 +107,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject private lateinit var migrations: Set<Migration>
 
+    @Inject private lateinit var diagnosticCrashContextStore: DiagnosticCrashContextStore
+
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
     override fun attachBaseContext(base: Context) {
@@ -141,6 +144,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         graph.inject(this)
+        GlobalExceptionHandler.installDiagnosticContext(diagnosticCrashContextStore::describe)
         setupInjekt()
         // Host-only P2P events must reach exportable structured history, not just logcat.
         ProviderP2pDiagnostics.installRecorder(graph.structuredDiagnosticRecorder)

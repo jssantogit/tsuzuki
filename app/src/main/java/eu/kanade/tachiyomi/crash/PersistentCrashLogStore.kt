@@ -23,7 +23,7 @@ class PersistentCrashLogStore internal constructor(
         environment = buildEnvironment(),
     )
 
-    fun record(thread: Thread, exception: Throwable) {
+    fun record(thread: Thread, exception: Throwable, diagnosticContext: String? = null) {
         bestEffort {
             directory.mkdirs()
             val report = buildString {
@@ -32,6 +32,10 @@ class PersistentCrashLogStore internal constructor(
                 appendLine("thread=${thread.name.take(MAX_THREAD_NAME_CHARS)}")
                 if (environment.isNotBlank()) {
                     appendLine(environment)
+                }
+                if (!diagnosticContext.isNullOrBlank()) {
+                    appendLine("Last structured operations in crashed process:")
+                    appendLine(diagnosticContext.take(MAX_CONTEXT_CHARS))
                 }
                 appendLine()
                 append(exception.stackTraceToString().take(MAX_REPORT_CHARS))
@@ -80,6 +84,7 @@ class PersistentCrashLogStore internal constructor(
 
         const val CRASH_DIRECTORY = "tsuzuki/crash"
         const val CRASH_FILE = "last_uncaught_crash.txt"
+        const val MAX_CONTEXT_CHARS = 16 * 1024
         const val MAX_REPORT_CHARS = 256 * 1024
         const val MAX_THREAD_NAME_CHARS = 128
     }

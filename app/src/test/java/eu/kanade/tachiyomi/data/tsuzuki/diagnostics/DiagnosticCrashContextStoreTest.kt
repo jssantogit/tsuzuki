@@ -32,6 +32,8 @@ class DiagnosticCrashContextStoreTest {
         )!!
 
         store.observe(event)
+        store.observe(event.copy(subsystem = DiagnosticSubsystem.READER, name = DiagnosticEventName.READER_PAGE_LOAD))
+        store.observe(event)
 
         val description = store.describe()
         assertTrue(description.contains("last_subsystem=ARTWORK"))
@@ -39,6 +41,8 @@ class DiagnosticCrashContextStoreTest {
         assertTrue(description.contains("last_workflow=ARTWORK_RESOLUTION"))
         assertTrue(description.contains("workflow_ref=00000000"))
         assertTrue(description.contains("operation_ref=00000000"))
+        assertTrue(description.contains("subsystem=READER event=READER_PAGE_LOAD"))
+        assertTrue(description.contains("subsystem=ARTWORK event=INVARIANT_VIOLATION"))
         assertFalse(description.contains("http"))
         assertFalse(description.contains("title"))
     }

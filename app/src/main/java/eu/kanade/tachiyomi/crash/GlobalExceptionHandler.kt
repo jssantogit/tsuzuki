@@ -13,8 +13,12 @@ class GlobalExceptionHandler private constructor(
     private val crashLogStore: PersistentCrashLogStore,
 ) : Thread.UncaughtExceptionHandler {
 
+    @Volatile
+    private var diagnosticContext: (() -> String)? = null
+
     override fun uncaughtException(thread: Thread, exception: Throwable) {
-        crashLogStore.record(thread, exception)
+        val context = runCatching { diagnosticContext?.invoke() }.getOrNull()
+        crashLogStore.record(thread, exception, context)
         runCatching {
             logcat(priority = LogPriority.ERROR, throwable = exception)
         }
@@ -55,6 +59,11 @@ class GlobalExceptionHandler private constructor(
                 crashLogStore = PersistentCrashLogStore(applicationContext),
             )
             Thread.setDefaultUncaughtExceptionHandler(handler)
+        }
+
+        /** Installed only after successful graph initialization; never initializes DI in the crash path. */
+        fun installDiagnosticContext(describe: () -> String) {
+            (Thread.getDefaultUncaughtExceptionHandler() as? GlobalExceptionHandler)?.diagnosticContext = describe
         }
 
         fun getThrowableFromIntent(intent: Intent): Throwable? =
