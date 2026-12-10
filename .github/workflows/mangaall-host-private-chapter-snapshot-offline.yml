@@ -143,7 +143,28 @@ jobs:
             echo 'MANGAALL_HOST_PRIVATE_SNAPSHOT|signed_code10=UNCHANGED|quickjs_bindings=UNCHANGED|network=NONE'
           fi
       - name: Kotlin formatting
-        run: ./gradlew :core:common:spotlessKotlinCheck --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log="$(mktemp "$RUNNER_TEMP/tsuzuki-format.XXXXXX")"
+          trap 'rm -f "$build_log"' EXIT
+          delays=(60 120)
+          for attempt in 0 1 2; do
+            if ./gradlew :core:common:spotlessKotlinCheck --stacktrace 2>&1 | tee "$build_log"; then
+              exit 0
+            else
+              status=$?
+            fi
+            # Do not retry formatter violations, compiler errors or unrelated failures.
+            if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+              exit "$status"
+            fi
+            if (( attempt == 2 )); then
+              exit "$status"
+            fi
+            echo "::warning::Maven Central HTTP 429; retrying after ${delays[$attempt]} seconds"
+            sleep "${delays[$attempt]}"
+          done
       - name: Full private snapshot capacity regression on JVM
         run: ./gradlew :core:common:testDebugUnitTest --tests 'tachiyomi.core.provider.runtime.MangaAllFutureHostChapterSnapshotTest' --stacktrace
       - name: Report only closed snapshot assertion diagnostics on failure

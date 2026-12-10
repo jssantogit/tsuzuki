@@ -224,7 +224,28 @@ jobs:
           cache-read-only: true
 
       - name: Check code format
-        run: ./gradlew spotlessCheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_log="$(mktemp "$RUNNER_TEMP/tsuzuki-format.XXXXXX")"
+          trap 'rm -f "$build_log"' EXIT
+          delays=(60 120)
+          for attempt in 0 1 2; do
+            if ./gradlew spotlessCheck 2>&1 | tee "$build_log"; then
+              exit 0
+            else
+              status=$?
+            fi
+            # Do not retry formatter violations, compiler errors or unrelated failures.
+            if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+              exit "$status"
+            fi
+            if (( attempt == 2 )); then
+              exit "$status"
+            fi
+            echo "::warning::Maven Central HTTP 429; retrying after ${delays[$attempt]} seconds"
+            sleep "${delays[$attempt]}"
+          done
 
   tests:
     name: Tests — ${{ matrix.name }}
