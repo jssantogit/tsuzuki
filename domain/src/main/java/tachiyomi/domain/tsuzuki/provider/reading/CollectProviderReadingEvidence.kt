@@ -2221,6 +2221,49 @@ class CollectProviderReadingEvidence private constructor(
             return
         }
         runCatching {
+            if (providerId == "app.tsuzuki.mangaall") {
+                // Count every returned row before the bounded detail sample. These
+                // counters do not imply that a missing family was queried upstream.
+                val exactIds = matches.mapTo(hashSetOf()) { it.externalWorkId }
+                val groups = candidates.groupBy { work ->
+                    ReaderCandidateFacet.from(
+                        ProviderBindingRef(
+                            target.registration.descriptor.id,
+                            work.language ?: target.facetId,
+                            work.externalWorkId,
+                        ),
+                    )
+                }
+                for ((facet, rows) in groups) {
+                    val matched = rows.count { it.externalWorkId in exactIds }
+                    val attributes = buildMap<String, DiagnosticAttributeValue> {
+                        put("provider_id", DiagnosticAttributeValue.Text(providerId))
+                        put("mangaall_network_source", DiagnosticAttributeValue.Code(facet.source))
+                        facet.language?.let { put("language", DiagnosticAttributeValue.Text(it)) }
+                        target.facetId?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                        diagnostics.canonicalTitleReference(canonicalTitleId)?.let {
+                            put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
+                        }
+                        put("query_index", DiagnosticAttributeValue.Number((queryIndex + 1).toLong()))
+                        put("candidate_count", DiagnosticAttributeValue.Number(rows.size.toLong()))
+                        put("accepted_count", DiagnosticAttributeValue.Number(matched.toLong()))
+                        put("rejected_count", DiagnosticAttributeValue.Number((rows.size - matched).toLong()))
+                    }
+                    diagnostics.record(
+                        StructuredDiagnosticEvent(
+                            timestampMillis = clock().coerceAtLeast(0L),
+                            severity = DiagnosticSeverity.DEBUG,
+                            subsystem = DiagnosticSubsystem.CHAPTER,
+                            name = DiagnosticEventName.PROVIDER_READING_LOOKUP_COUNTS,
+                            sessionId = diagnostics.sessionId,
+                            operationId = null,
+                            stage = DiagnosticStage.LOOKUP,
+                            outcome = if (matched > 0) DiagnosticOutcome.CANDIDATES else DiagnosticOutcome.EMPTY,
+                            attributes = attributes,
+                        ),
+                    )
+                }
+            }
             // MangaAll is one Provider with several content sources. Sampling
             // only the first 20 hits hides later sources when MangaDex fills
             // the front of the lookup. Keep a bounded, source-balanced sample
@@ -2374,11 +2417,10 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 // Keep failures attributable to one internal MangaAll adapter
                 // without exposing external chapter IDs or source-written URLs.
-                val source = when (MangaAllReadingIdentity.sourceId(ref)) {
-                    "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
-                    "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
-                    "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
-                    else -> null
+                val source = if (ref.providerId.value == "app.tsuzuki.mangaall") {
+                    ReaderCandidateFacet.from(ref).source
+                } else {
+                    null
                 }
                 source?.let { put("mangaall_network_source", DiagnosticAttributeValue.Code(it)) }
                 itemCount?.let { put("item_count", DiagnosticAttributeValue.Number(it.toLong())) }
