@@ -60,7 +60,7 @@ class BalanceProviderWorkSourcesTest {
         ) shouldBe listOf(dex1)
     }
     @Test
-    fun `eight family research budget reserves all missing families before duplicate editions`() {
+    fun `expanded family research budget reserves all missing families before duplicate editions`() {
         fun assessment(id: String) = ProviderWorkSourceAssessment(
             ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", id),
             workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
@@ -76,7 +76,7 @@ class BalanceProviderWorkSourcesTest {
             emptySet(),
             null,
             PLANNED_MANGAALL_FAMILIES,
-            8,
+            PLANNED_MANGAALL_FAMILIES.size,
             ::plannedMangaAllSourceFamily,
         )
         result shouldBe listOf(dex) + candidates
