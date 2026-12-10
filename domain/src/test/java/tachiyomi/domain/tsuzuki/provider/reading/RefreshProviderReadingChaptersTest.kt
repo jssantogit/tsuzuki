@@ -334,7 +334,7 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
-    fun `authorized native snapshot can finish beyond ordinary page cap without relaxing other sources`() = runBlocking {
+    fun `native page cap expands only for authorized code11 snapshots`() = runBlocking {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val nativeBinding = binding.copy(
             ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"),
