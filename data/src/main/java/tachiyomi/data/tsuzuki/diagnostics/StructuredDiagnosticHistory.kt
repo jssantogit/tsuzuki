@@ -219,6 +219,11 @@ class StructuredDiagnosticHistory internal constructor(
         val flushed = flush()
         var count = 0L
         var invalid = 0L
+        var droppedMarkers = 0L
+        var droppedReported = 0L
+        var oldestRetained: Long? = null
+        var newestRetained: Long? = null
+        var retainedSegments = 0
         var first: Long? = null
         var last: Long? = null
         var retainedBytes = 0L
@@ -230,6 +235,7 @@ class StructuredDiagnosticHistory internal constructor(
                 pruneExpired(clockMillis().coerceAtLeast(0))
                 val files = segmentFiles().sortedBy { it.name }
                 retainedBytes = files.sumOf(File::length)
+                retainedSegments = files.size
                 files.forEach { file ->
                     file.useLines(StandardCharsets.UTF_8) { lines ->
                         for (line in lines) {
@@ -239,6 +245,8 @@ class StructuredDiagnosticHistory internal constructor(
                                 invalid++
                                 continue
                             }
+                            oldestRetained = minOf(oldestRetained ?: timestamp, timestamp)
+                            newestRetained = maxOf(newestRetained ?: timestamp, timestamp)
                             if ((startMillis != null && timestamp < startMillis) ||
                                 (endMillis != null && timestamp > endMillis)
                             ) {
@@ -246,6 +254,15 @@ class StructuredDiagnosticHistory internal constructor(
                             }
                             output.append(line).append('\n')
                             count++
+                            if (line.contains("\"recordType\":\"dropped_events\"")) {
+                                droppedMarkers++
+                                val reported = EXPORT_DROP_COUNT.find(line)?.groupValues?.get(1)?.toLongOrNull()
+                                if (reported == null) {
+                                    invalid++
+                                } else {
+                                    droppedReported += minOf(reported, Long.MAX_VALUE - droppedReported)
+                                }
+                            }
                             if (line.contains("\"name\":\"capture_session_started\"")) captureStartSeen = true
                             if (line.contains("\"name\":\"capture_session_stopped\"")) captureStopSeen = true
                             first = minOf(first ?: timestamp, timestamp)
@@ -258,8 +275,16 @@ class StructuredDiagnosticHistory internal constructor(
         } catch (_: Exception) {
             false
         }
+        val unreportedDrops = droppedEvents.get()
+        val queuedEvents = synchronized(pendingLock) { pendingEvents.size }
+        val lossDetected = invalid > 0 || droppedReported > 0 || unreportedDrops > 0
+        val exportComplete = complete && flushed && !lossDetected
         return "records=$count first_ms=$first last_ms=$last invalid_records=$invalid " +
-            "retained_bytes=$retainedBytes cap_bytes=$maxBytes flush_ok=$flushed export_complete=$complete " +
+            "retained_bytes=$retainedBytes cap_bytes=$maxBytes retained_segments=$retainedSegments " +
+            "oldest_retained_ms=$oldestRetained newest_retained_ms=$newestRetained " +
+            "flush_ok=$flushed export_read_complete=$complete export_complete=$exportComplete " +
+            "drop_markers=$droppedMarkers dropped_events_reported=$droppedReported " +
+            "unreported_drops=$unreportedDrops pending_events=$queuedEvents loss_detected=$lossDetected " +
             "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen"
     }
 
@@ -505,6 +530,8 @@ class StructuredDiagnosticHistory internal constructor(
         private val SUPPORTED_RECORD_TYPES = setOf("event", "dropped_events")
         private val EXPORT_TIMESTAMP =
             Regex("""^\{"schemaVersion":2,"recordType":"(?:event|dropped_events)","timestampMillis":(\d+),""")
+
+        private val EXPORT_DROP_COUNT = Regex(""""count":(\d+)""")
 
         private val ROOT_LOCK = ReentrantLock()
         private val processExecutor: ExecutorService by lazy {

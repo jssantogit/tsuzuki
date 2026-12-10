@@ -40,6 +40,8 @@ class StructuredDiagnosticHistoryTest {
         output.contains("\"timestampMillis\":10") shouldBe false
         report.contains("records=1 first_ms=20 last_ms=20") shouldBe true
         report.contains("export_complete=true") shouldBe true
+        report.contains("oldest_retained_ms=10 newest_retained_ms=30") shouldBe true
+        report.contains("loss_detected=false") shouldBe true
         history.close()
     }
 
@@ -230,6 +232,10 @@ class StructuredDiagnosticHistoryTest {
         val snapshot = history.snapshot()
         snapshot.contains("dropped_events") shouldBe true
         snapshot.contains("\"count\":2") shouldBe true
+        val report = history.exportTo(StringBuilder(), null, null)
+        report.contains("dropped_events_reported=2") shouldBe true
+        report.contains("export_complete=false") shouldBe true
+        report.contains("loss_detected=true") shouldBe true
         history.close()
         executor.shutdownNow()
     }
