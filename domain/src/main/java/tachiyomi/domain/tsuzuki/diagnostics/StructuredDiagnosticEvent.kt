@@ -121,6 +121,7 @@ enum class DiagnosticEventName {
     PROVIDER_READING_PAGE_DETAIL,
     PROVIDER_READING_PAGE_EVIDENCE,
     PROVIDER_READING_CURSOR_STATE,
+    PROVIDER_READING_SOURCE_SCHEDULE,
     PROVIDER_READING_BINDING,
     PROVIDER_READING_CANDIDATE,
     PROVIDER_READING_LOOKUP_COUNTS,
@@ -258,6 +259,7 @@ enum class DiagnosticAttribute {
     ROUTER_DUPLICATE_COUNT,
     ROUTER_MATCHED_COUNT,
     ROUTER_RESUMED,
+    SOURCE_SCHEDULE_REASON,
 
     // Source-attested chapter structure for an opt-in selected Reader option.
     PROVIDER_READER_SOURCE_NUMBER_MILLI,
@@ -523,6 +525,20 @@ enum class DiagnosticProviderReaderOptionRejectionReason : DiagnosticSafeCode {
     SOURCE_LANGUAGE_MISSING,
     SOURCE_LANGUAGE_MISMATCH,
     SOURCE_KEY_OR_FACET_REJECTED,
+}
+
+enum class DiagnosticSourceScheduleReason : DiagnosticSafeCode {
+    QUEUED,
+    CONTENDER_LIMIT,
+    IDENTITY_OR_EDITION_REJECTED,
+    CURSOR_PAGE_LIMIT,
+    STALE_PREVIEW,
+    AUTHORIZATION_CHANGED,
+    COLLECTION_STARTED,
+    COLLECTION_FINISHED,
+    COLLECTION_PARTIAL,
+    COLLECTION_FAILED,
+    COLLECTION_TIMEOUT,
 }
 
 enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {
@@ -1042,6 +1058,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
+        DiagnosticAttribute.SOURCE_SCHEDULE_REASON -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticSourceScheduleReason }
         DiagnosticAttribute.MANGAALL_NETWORK_SOURCE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticMangaAllNetworkSource }
         DiagnosticAttribute.PROVIDER_RUNTIME_PHASE -> (value as? DiagnosticAttributeValue.Code)

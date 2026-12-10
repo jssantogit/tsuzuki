@@ -25,6 +25,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderLookupDecision
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderMalformedResultStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderWorkVerification
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSourceScheduleReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
@@ -1790,10 +1791,25 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderReadingEvidenceCollection {
         val evidence = mutableListOf<ChapterEvidence>()
         val progress = mutableListOf<ProviderProvisionalCursorProgress>()
-        for (source in balanceWorkSources(sources).take(MAX_COVERAGE_CONTENDERS)) {
+        val ordered = balanceWorkSources(sources)
+        val selected = ordered.take(MAX_COVERAGE_CONTENDERS)
+        val selectedRefs = selected.mapTo(hashSetOf()) { it.ref }
+        ordered.forEach { source ->
+            val queued = source.ref in selectedRefs
+            traceSourceSchedule(
+                canonicalTitleId, source.ref,
+                if (queued) DiagnosticSourceScheduleReason.QUEUED else DiagnosticSourceScheduleReason.CONTENDER_LIMIT,
+                if (queued) DiagnosticOutcome.ACCEPTED else DiagnosticOutcome.PARTIAL,
+            )
+        }
+        for (source in selected) {
             if (!source.canCollectProvisionalChapters ||
                 !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
             ) {
+                traceSourceSchedule(
+                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.IDENTITY_OR_EDITION_REJECTED,
+                    DiagnosticOutcome.REJECTED,
+                )
                 continue
             }
             val versionCode = target.registration.descriptor.version.code
@@ -1815,11 +1831,21 @@ class CollectProviderReadingEvidence private constructor(
                     pageCount = saved.completedPages,
                 )
             }
-            if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) continue
+            if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
+                traceSourceSchedule(
+                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
+                    DiagnosticOutcome.PARTIAL,
+                )
+                continue
+            }
             val preview = nativePreviews[source.ref]
             if (preview != null &&
                 (preview.checkpoint != saved || !nativeCoverageStillAuthorized(target, source.ref))
             ) {
+                traceSourceSchedule(
+                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.STALE_PREVIEW,
+                    DiagnosticOutcome.REJECTED,
+                )
                 continue
             }
             val sourceGateway = if (preview == null) {
@@ -1888,6 +1914,9 @@ class CollectProviderReadingEvidence private constructor(
             var activePage = 0
             var lastAcceptedCursor: ProviderCursor? = saved?.nextCursor
             var acceptedPages = 0
+            traceSourceSchedule(
+                canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.COLLECTION_STARTED, DiagnosticOutcome.STARTED,
+            )
             val result = withTimeoutOrNull(MAX_WORK_SOURCE_COLLECTION_MILLIS) {
                 RefreshProviderReadingChapters(
                     gateway = sourceGateway,
@@ -1994,10 +2023,36 @@ class CollectProviderReadingEvidence private constructor(
                     observed = result.value,
                 )
             }
-            if (preview != null && !nativeCoverageStillAuthorized(target, source.ref)) continue
+            val terminal = result is ProviderCallResult.Success && acceptedPages > 0 && lastAcceptedCursor == null
+            val scheduleReason = when (result) {
+                null -> DiagnosticSourceScheduleReason.COLLECTION_TIMEOUT
+                is ProviderCallResult.Failure -> DiagnosticSourceScheduleReason.COLLECTION_FAILED
+                is ProviderCallResult.Success -> if (terminal) {
+                    DiagnosticSourceScheduleReason.COLLECTION_FINISHED
+                } else {
+                    DiagnosticSourceScheduleReason.COLLECTION_PARTIAL
+                }
+            }
+            traceSourceSchedule(
+                canonicalTitleId, source.ref, scheduleReason,
+                when (result) {
+                    null -> DiagnosticOutcome.TIMEOUT
+                    is ProviderCallResult.Failure -> DiagnosticOutcome.FAILED
+                    is ProviderCallResult.Success -> if (terminal) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL
+                },
+                observed = trustedPages.sumOf { it.first.size },
+            )
             // A concurrent negative observation supersedes the earlier lookup
             // assessment. Do not publish provisional pages or advance its cursor.
-            if (!provisionalAssociationAuthorized(canonicalTitleId, source.ref)) continue
+            if ((preview != null && !nativeCoverageStillAuthorized(target, source.ref)) ||
+                !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+            ) {
+                traceSourceSchedule(
+                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
+                    DiagnosticOutcome.REJECTED,
+                )
+                continue
+            }
             trustedPages.forEachIndexed { index, (page, pageObservedAt) ->
                 // Reuse the provisional evidence already built for timeout salvage.
                 // Rehashing the same chapter IDs would allocate a second copy.
@@ -2604,6 +2659,45 @@ class CollectProviderReadingEvidence private constructor(
                     stage = DiagnosticStage.READ,
                     outcome = DiagnosticOutcome.PARTIAL,
                     attributes = attributes,
+                ),
+            )
+        }
+    }
+
+    /** Explains why a known source never reached collection, even with another source available. */
+    private fun traceSourceSchedule(
+        titleId: String,
+        ref: ProviderBindingRef,
+        reason: DiagnosticSourceScheduleReason,
+        outcome: DiagnosticOutcome,
+        observed: Int? = null,
+    ) {
+        if (!diagnostics.detailedCaptureActive || ref.providerId.value != "app.tsuzuki.mangaall") return
+        runCatching {
+            val facet = ReaderCandidateFacet.from(ref)
+            diagnostics.record(
+                StructuredDiagnosticEvent(
+                    timestampMillis = clock().coerceAtLeast(0L),
+                    severity = DiagnosticSeverity.DEBUG,
+                    subsystem = DiagnosticSubsystem.CHAPTER,
+                    name = DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE,
+                    sessionId = diagnostics.sessionId,
+                    operationId = null,
+                    stage = DiagnosticStage.READ,
+                    outcome = outcome,
+                    attributes = buildMap {
+                        put("provider_id", DiagnosticAttributeValue.Text(ref.providerId.value))
+                        put("mangaall_network_source", DiagnosticAttributeValue.Code(facet.source))
+                        put("source_schedule_reason", DiagnosticAttributeValue.Code(reason))
+                        facet.language?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                        diagnostics.canonicalTitleReference(titleId)?.let {
+                            put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
+                        }
+                        diagnostics.catalogItemReference(ref.providerId.value, ref.externalWorkId)?.let {
+                            put("catalog_item_ref", DiagnosticAttributeValue.Text(it))
+                        }
+                        observed?.let { put("observation_count", DiagnosticAttributeValue.Number(it.toLong())) }
+                    },
                 ),
             )
         }
