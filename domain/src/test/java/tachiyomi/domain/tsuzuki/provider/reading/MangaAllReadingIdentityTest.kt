@@ -193,4 +193,18 @@ class MangaAllReadingIdentityTest {
             MangaAllReadingIdentity.accepts(ref, "onisaga:fixture:unit:release", null, 13L) shouldBe false
         }
     }
+
+    @Test
+    fun `Webcomics accepts only exact free-reader source identities and supported facets`() {
+        val work = "a".repeat(24)
+        val chapter = "b".repeat(24)
+        for (language in listOf("en", "pt-br", "es")) {
+            val ref = ProviderBindingRef(mangaAllId, language, "webcomics:$work")
+            MangaAllReadingIdentity.accepts(ref, "webcomics:$work:$chapter", language, 13L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, "webcomics:$work:$chapter", language, 12L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "webcomics:$work:$chapter", "pt", 13L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "webcomics:$chapter:$chapter", language, 13L) shouldBe false
+        }
+        MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", 13L) shouldBe false
+    }
 }
