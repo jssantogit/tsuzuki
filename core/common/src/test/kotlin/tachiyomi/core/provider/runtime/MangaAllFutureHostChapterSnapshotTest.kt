@@ -58,6 +58,7 @@ class MangaAllFutureHostChapterSnapshotTest {
     private fun fixture(
         existingStorage: FileProviderStorageHostService? = null,
         expectedUrl: String = "https://mangadot.net/api/manga/131/chapters/list?lang=en",
+        allowedLanguages: Set<String> = setOf("en", "pt-br"),
         rawSource: () -> String,
     ): Pair<MangaAllFutureHostChapterSnapshot, () -> Int> {
         val owner = ProviderResourceOwner(providerId, "test-invocation")
@@ -87,6 +88,7 @@ class MangaAllFutureHostChapterSnapshotTest {
             ),
             clock = { now },
             generation = nextNonce,
+            allowedLanguages = allowedLanguages,
         )
         return service to { calls }
     }
@@ -280,6 +282,29 @@ class MangaAllFutureHostChapterSnapshotTest {
         ids.first() shouldBe "mangadot:uploads:13100001"
         ids.last() shouldBe "mangadot:uploads:13104341"
         calls() shouldBe 1
+    }
+
+    @Test
+    fun code12_snapshot_scope_preserves_exact_pt_and_es(): Unit = runBlocking {
+        val (legacy, legacyCalls) = fixture { source(400, 0) }
+        for (language in listOf("pt", "es")) {
+            (runCatching { legacy.start("mangadot:131", language) }.exceptionOrNull()
+                is ProviderHostServiceException) shouldBe true
+            val (service, calls) = fixture(
+                expectedUrl = "https://mangadot.net/api/manga/131/chapters/list?lang=$language",
+                allowedLanguages = setOf("en", "pt-br", "pt", "es"),
+            ) {
+                source(400, 0).replace("\"language\":\"en\"", "\"language\":\"$language\"")
+            }
+            val first = service.start("mangadot:131", language)
+            val cursor = first.nextCursor!!
+            val other = if (language == "pt") "es" else "pt"
+            (runCatching { service.next("mangadot:131", other, cursor) }.exceptionOrNull()
+                is ProviderHostServiceException) shouldBe true
+            service.next("mangadot:131", language, cursor)
+            calls() shouldBe 1
+        }
+        legacyCalls() shouldBe 0
     }
 
     @Test

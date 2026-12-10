@@ -59,6 +59,28 @@ class MangaAllFutureHostBinderPolicyTest {
     }
 
     @Test
+    fun code12_snapshot_languages_are_manifest_and_capability_scoped() {
+        val languages = setOf("en", "pt-br", "pt", "es")
+        val legacy = ProviderHostInvocationPolicy.fromManifest(
+            manifest().copy(contentLanguages = languages),
+            "legacy-languages",
+        )
+        legacy.mangaAllChapterSnapshotLanguages shouldBe setOf("en", "pt-br")
+        val candidate = ProviderHostInvocationPolicy.fromManifest(
+            manifest(code = 12).copy(contentLanguages = languages),
+            "candidate-languages",
+        )
+        candidate.mangaAllChapterSnapshotLanguages shouldBe languages
+        candidate.forCapability("reading.lookup").mangaAllChapterSnapshotLanguages shouldBe emptySet()
+        candidate.storageEnabled shouldBe false
+        val partial = ProviderHostInvocationPolicy.fromManifest(
+            manifest(code = 12).copy(contentLanguages = setOf("es")),
+            "partial-languages",
+        )
+        partial.mangaAllChapterSnapshotLanguages shouldBe setOf("es")
+    }
+
+    @Test
     fun future_snapshot_and_generic_storage_permissions_are_independent() {
         val normal = ProviderHostInvocationPolicy.fromManifest(
             manifest(code = 10, grant = false, storage = true),
