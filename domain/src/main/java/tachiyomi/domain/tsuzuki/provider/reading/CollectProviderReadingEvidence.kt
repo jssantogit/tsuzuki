@@ -2320,10 +2320,7 @@ class CollectProviderReadingEvidence private constructor(
         return tokens.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(" ")
     }
 
-    private fun normalize(value: String): String = value
-        .trim()
-        .lowercase()
-        .replace(WHITESPACE, " ")
+    private fun normalize(value: String): String = ProviderWorkSourcePortfolio.normalizeTitle(value)
 
     private fun bindingId(
         canonicalTitleId: String,
