@@ -350,6 +350,14 @@ enum class DiagnosticAttribute {
     COMPLETED,
     IDENTITY_VERIFIED,
     RATING_PRESENT,
+    CATALOG_TITLE,
+    RATING_VALUE_PERMYRIAD,
+    TSUZUKI_RATING_PERMYRIAD,
+    CATALOG_RATING_VALUES,
+    CREATOR_COUNT,
+    ARTIST_COUNT,
+    REQUESTED_LANGUAGE,
+    METADATA_REJECTION_REASON,
     RATING_SOURCE_COUNT,
     RATING_VERIFIED_SOURCE_COUNT,
     RATING_CORROBORATED_SOURCE_COUNT,
@@ -824,6 +832,8 @@ object StructuredDiagnosticSanitizer {
         value: DiagnosticAttributeValue,
     ): DiagnosticAttributeValue? = when (attribute) {
         DiagnosticAttribute.SOURCE_ID -> (value as? DiagnosticAttributeValue.Number)
+        DiagnosticAttribute.CREATOR_COUNT,
+        DiagnosticAttribute.ARTIST_COUNT,
         DiagnosticAttribute.SOURCE_COUNT,
         DiagnosticAttribute.PREFERRED_SOURCE_COUNT,
         DiagnosticAttribute.TARGET_SOURCE_COUNT,
@@ -994,6 +1004,7 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { providerChapterIdPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_WORK_URL -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { providerWorkUrlPattern.matches(it.value) }
+        DiagnosticAttribute.CATALOG_TITLE,
         DiagnosticAttribute.PROVIDER_WORK_TITLE,
         DiagnosticAttribute.PROVIDER_WORK_ALIASES,
         DiagnosticAttribute.PROVIDER_LOOKUP_TITLE,
@@ -1003,6 +1014,7 @@ object StructuredDiagnosticSanitizer {
                     text.value.all { char -> char.code >= 32 && char.code != 127 && char.code != 0x2028 }
             }
 
+        DiagnosticAttribute.REQUESTED_LANGUAGE,
         DiagnosticAttribute.LANGUAGE -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { languageTagPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_ID,
@@ -1021,6 +1033,16 @@ object StructuredDiagnosticSanitizer {
         -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { pseudonymousReferencePattern.matches(it.value) }
 
+        DiagnosticAttribute.RATING_VALUE_PERMYRIAD,
+        DiagnosticAttribute.TSUZUKI_RATING_PERMYRIAD,
+        -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0L..10_000L }
+        DiagnosticAttribute.CATALOG_RATING_VALUES -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf {
+                it.value.length in 1..512 &&
+                    it.value.matches(Regex("[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc](;[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc])*"))
+            }
+        DiagnosticAttribute.METADATA_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf { it.value in setOf("disabled", "failed", "empty", "owner_mismatch", "crosswalk_conflict") }
         DiagnosticAttribute.CONFIDENCE_SCORE -> (value as? DiagnosticAttributeValue.Number)
             ?.takeIf { it.value in 0..100 }
         DiagnosticAttribute.CONFIDENCE_BUCKET -> (value as? DiagnosticAttributeValue.Code)

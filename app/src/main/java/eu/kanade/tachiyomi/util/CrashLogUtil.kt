@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticRuntimeSnapshot
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LocalStructuredDiagnosticHistory
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatCapture
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatFailure
-import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.StructuredDiagnosticSummary
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.collectForExport
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.network.NetworkPreferences
@@ -33,6 +32,9 @@ import kotlinx.datetime.toLocalDateTime
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
 import java.io.File
+import java.io.OutputStreamWriter
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.time.Clock
 
 @Inject
@@ -57,14 +59,7 @@ class CrashLogUtil(
             val extensionsInfo = getExtensionsInfo()
             val exceptionText = exception?.toString()
             val reportFile = withContext(Dispatchers.IO) {
-                val flushed = structuredHistory.flush(timeoutMillis = 500)
-                if (!flushed) diagnosticRecorderHealth.exportFlushTimedOut()
-                val fullHistory = structuredHistory.snapshot(flushTimeoutMillis = 0)
-                val history = diagnosticCaptureState.filterForExport(fullHistory)
-                val diagnosticSummary = StructuredDiagnosticSummary.build(
-                    structuredHistory = history,
-                    health = diagnosticRecorderHealth.snapshot(),
-                )
+                val window = diagnosticCaptureState.latestWindow()
                 val captureWindow = diagnosticCaptureState.describeWindow()
                 val verboseLogging = networkPreferences.verboseLogging.get()
                 val runtimeSnapshot = buildString {
@@ -83,23 +78,42 @@ class CrashLogUtil(
                 } catch (_: Exception) {
                     LogcatCapture.unavailable(LogcatFailure.START_FAILED)
                 }
-                val report = CrashLogReportComposer.compose(
-                    debugInfo = debugInfo,
-                    extensionsInfo = extensionsInfo,
-                    exception = exceptionText,
-                    diagnosticSummary = diagnosticSummary,
-                    structuredHistory = history,
-                    logcat = logcat,
-                    runtimeSnapshot = runtimeSnapshot,
-                    captureWindow = captureWindow,
-                    crashContext = crashContext,
-                    persistentCrash = persistentCrash,
-                )
-                context.createFileInCacheDir("tsuzuki_logs.txt").apply { writeText(report) }
+                context.createFileInCacheDir("tsuzuki_logs.zip").apply {
+                    ZipOutputStream(outputStream().buffered()).use { zip ->
+                        val summaries = mutableListOf<String>()
+                        for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
+                            zip.putNextEntry(ZipEntry(name))
+                            val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
+                            val result = structuredHistory.exportLane(catalog, writer, window)
+                            writer.flush()
+                            zip.closeEntry()
+                            summaries += "$name $result"
+                        }
+                        val health = diagnosticRecorderHealth.snapshot()
+                        val report = CrashLogReportComposer.compose(
+                            debugInfo = debugInfo,
+                            extensionsInfo = extensionsInfo,
+                            exception = exceptionText,
+                            diagnosticSummary = summaries.joinToString("\n") +
+                                "\nWriter health: $health" +
+                                "\nCounts refer to retained records; cap rotation can evict earlier history. " +
+                                "Compare first/last timestamps with capture window.",
+                            structuredHistory = "See runtime.jsonl and catalog.jsonl in this archive.",
+                            logcat = logcat,
+                            runtimeSnapshot = runtimeSnapshot,
+                            captureWindow = captureWindow,
+                            crashContext = crashContext,
+                            persistentCrash = persistentCrash,
+                        )
+                        zip.putNextEntry(ZipEntry("report.txt"))
+                        zip.write(report.toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
+                }
             }
 
             val uri = reportFile.getUriCompat(context)
-            context.startActivity(uri.toShareIntent(context, "text/plain"))
+            context.startActivity(uri.toShareIntent(context, "application/zip"))
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {
@@ -116,6 +130,7 @@ class CrashLogUtil(
         var cachedReportsCleared = true
         listOfNotNull(
             context.externalCacheDir?.let { File(it, "tsuzuki_logs.txt") },
+            context.externalCacheDir?.let { File(it, "tsuzuki_logs.zip") },
             context.externalCacheDir?.let { File(it, "mihon_crash_logs.txt") },
             File(context.cacheDir, "tsuzuki_startup_crash.txt"),
         ).forEach { file ->

@@ -1894,25 +1894,8 @@ class CollectProviderReadingEvidence private constructor(
             // only the first 20 hits hides later sources when MangaDex fills
             // the front of the lookup. Keep a bounded, source-balanced sample
             // while preserving the upstream candidate index in diagnostics.
-            val sampled = if (providerId == "app.tsuzuki.mangaall") {
-                val perSource = mutableMapOf<String, Int>()
-                candidates.withIndex().filter { (_, work) ->
-                    val source = work.externalWorkId.substringBefore(':')
-                    if (source !in setOf("mangadex", "mangadot", "mangafire")) {
-                        false
-                    } else {
-                        val seen = perSource[source] ?: 0
-                        if (seen >= MAX_DIAGNOSTIC_CANDIDATES_PER_SOURCE) {
-                            false
-                        } else {
-                            perSource[source] = seen + 1
-                            true
-                        }
-                    }
-                }.take(MAX_DIAGNOSTIC_CANDIDATES)
-            } else {
-                candidates.withIndex().take(MAX_DIAGNOSTIC_CANDIDATES)
-            }
+            // Detailed smoke captures retain every bounded MangaALL lookup candidate.
+            val sampled = candidates.withIndex().take(MAX_LOOKUP_ITEMS)
             sampled.forEach { (index, work) ->
                 val facetMatches = target.facetId == null ||
                     work.language == null ||
@@ -1946,6 +1929,8 @@ class CollectProviderReadingEvidence private constructor(
                         DiagnosticAttributeValue.Number(target.registration.descriptor.version.code.toLong()),
                     )
                     work.language?.let { put("language", DiagnosticAttributeValue.Text(it)) }
+                    target.facetId?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                    put("creator_count", DiagnosticAttributeValue.Number(work.authors.size.toLong()))
                     diagnostics.canonicalTitleReference(canonicalTitleId)?.let {
                         put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
                     }
@@ -2404,7 +2389,5 @@ class CollectProviderReadingEvidence private constructor(
         const val MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES = 2
         const val MAX_EMPTY_BINDING_FALLBACK_QUERIES = 3
         const val MAX_LOOKUP_ITEMS = 2_000
-        const val MAX_DIAGNOSTIC_CANDIDATES = 20
-        const val MAX_DIAGNOSTIC_CANDIDATES_PER_SOURCE = 6
     }
 }

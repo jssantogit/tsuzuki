@@ -170,9 +170,9 @@ class DiagnosticCaptureState(
         const val KEY_LAST_START = "last_start"
         const val KEY_LAST_END = "last_end"
 
-        const val DEFAULT_CAPTURE_DURATION_MILLIS = 15L * 60 * 1_000
+        const val DEFAULT_CAPTURE_DURATION_MILLIS = 120L * 60 * 1_000
         const val MIN_CAPTURE_DURATION_MILLIS = 60_000L
-        const val MAX_CAPTURE_DURATION_MILLIS = 30L * 60 * 1_000
+        const val MAX_CAPTURE_DURATION_MILLIS = 120L * 60 * 1_000
     }
 }
 

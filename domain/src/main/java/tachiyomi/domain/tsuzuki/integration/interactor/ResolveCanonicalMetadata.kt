@@ -17,6 +17,8 @@ import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.diagnosticRatingPermyriad
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.diagnosticRatingValues
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -284,9 +286,13 @@ class ResolveCanonicalMetadata private constructor(
                 .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).toSet() }
             val candidates = coroutineScope {
                 identities.mapNotNull { identity ->
-                    val provider = providers[identity.provider] ?: return@mapNotNull null
+                    val provider = providers[identity.provider]
+                    if (provider == null) {
+                        traceMetadataAttempt(trace, identity, DiagnosticOutcome.SKIPPED, "disabled")
+                        return@mapNotNull null
+                    }
                     async {
-                        provider.fetch(identity, verifiedIds)
+                        provider.fetch(identity, verifiedIds, trace)
                     }
                 }.awaitAll().filterNotNull()
             }
@@ -353,7 +359,13 @@ class ResolveCanonicalMetadata private constructor(
                         DiagnosticAttributeValue.Number((tsuzukiRatingSources.size - verifiedRatingSources).toLong()),
                     DiagnosticAttribute.TSUZUKI_RATING_PRESENT to
                         DiagnosticAttributeValue.Flag(tsuzukiRating != null),
-                ),
+                ) + if (diagnosticRecorder.detailedCaptureActive && tsuzukiRating != null) {
+                    diagnosticRatingPermyriad(tsuzukiRating.value, tsuzukiRating.maxValue)?.let {
+                        mapOf(DiagnosticAttribute.TSUZUKI_RATING_PERMYRIAD to DiagnosticAttributeValue.Number(it))
+                    }.orEmpty()
+                } else {
+                    emptyMap()
+                },
             )
 
             val resolved = ResolvedMetadata(
@@ -607,25 +619,71 @@ class ResolveCanonicalMetadata private constructor(
     private suspend fun MetadataProvider.fetch(
         identity: ExternalIdentity,
         verifiedIds: Map<String, Set<String>>,
+        trace: DiagnosticTrace,
     ): Candidate? {
         val result = getDetails(identity.externalId)
         val error = result.exceptionOrNull()
         if (error is CancellationException) throw error
-        val item = result.getOrNull() ?: return null
+        val item = result.getOrNull() ?: run {
+            traceMetadataAttempt(
+                trace, identity,
+                if (result.isFailure) DiagnosticOutcome.FAILED else DiagnosticOutcome.EMPTY,
+                if (result.isFailure) "failed" else "empty",
+            )
+            return null
+        }
         // Never stamp the requested identity onto a detail response for a
         // different work. Unknown crosswalks are not new canonical identities.
-        if (item.provider != integrationId.value || item.providerId != identity.externalId) return null
+        if (item.provider != integrationId.value || item.providerId != identity.externalId) {
+            traceMetadataAttempt(trace, identity, DiagnosticOutcome.REJECTED, "owner_mismatch")
+            return null
+        }
         if (item.externalIds.any { (provider, id) ->
                 (provider == integrationId.value && id != identity.externalId) ||
                     verifiedIds[provider]?.let { id !in it } == true
             }
         ) {
+            traceMetadataAttempt(trace, identity, DiagnosticOutcome.REJECTED, "crosswalk_conflict")
             return null
         }
+        traceMetadataAttempt(trace, identity, DiagnosticOutcome.ACCEPTED, item = item)
         return Candidate(
             providerId = integrationId,
             externalId = identity.externalId,
             item = item,
+        )
+    }
+
+    private fun traceMetadataAttempt(
+        trace: DiagnosticTrace,
+        identity: ExternalIdentity,
+        outcome: DiagnosticOutcome,
+        reason: String? = null,
+        item: CatalogItem? = null,
+    ) {
+        if (!diagnosticRecorder.detailedCaptureActive) return
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.METADATA,
+            name = DiagnosticEventName.METADATA_PROVIDER_RESULT,
+            stage = DiagnosticStage.MATCH,
+            outcome = outcome,
+            attributes = buildMap {
+                put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(identity.provider))
+                diagnosticRecorder.catalogIdentityReference(identity.provider, identity.externalId)?.let {
+                    put(DiagnosticAttribute.CATALOG_IDENTITY_REF, DiagnosticAttributeValue.Text(it))
+                }
+                diagnosticRecorder.catalogItemReference(identity.provider, identity.externalId)?.let {
+                    put(DiagnosticAttribute.CATALOG_ITEM_REF, DiagnosticAttributeValue.Text(it))
+                }
+                reason?.let { put(DiagnosticAttribute.METADATA_REJECTION_REASON, DiagnosticAttributeValue.Text(it)) }
+                item?.let {
+                    put(DiagnosticAttribute.CATALOG_TITLE, DiagnosticAttributeValue.Text(it.title.take(256)))
+                    put(DiagnosticAttribute.CREATOR_COUNT, DiagnosticAttributeValue.Number(it.authors.size.toLong()))
+                    put(DiagnosticAttribute.ARTIST_COUNT, DiagnosticAttributeValue.Number(it.artists.size.toLong()))
+                    put(DiagnosticAttribute.EXTERNAL_ID_COUNT, DiagnosticAttributeValue.Number(it.externalIds.size.toLong()))
+                    putAll(diagnosticRatingValues(it))
+                }
+            },
         )
     }
 
