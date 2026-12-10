@@ -50,9 +50,11 @@ class DefaultStructuredDiagnosticRecorder(
         if (providerId.isBlank()) null else pseudonymousReference("catalog-identity:$providerId", externalId)
 
     override fun record(event: StructuredDiagnosticEvent) {
-        runCatching { StructuredDiagnosticSanitizer.sanitize(event) }
-            .getOrNull()
-            ?.let(crashContextStore::observe)
+        if (runCatching { history.persistenceAllowed() }.getOrDefault(false)) {
+            runCatching { StructuredDiagnosticSanitizer.sanitize(event) }
+                .getOrNull()
+                ?.let(crashContextStore::observe)
+        }
         pipeline.record(event)
     }
 
@@ -60,7 +62,13 @@ class DefaultStructuredDiagnosticRecorder(
         if (identifier.isBlank()) return null
         return try {
             val digest = MessageDigest.getInstance("SHA-256")
-            digest.update(pseudonymSalt)
+            // The opt-in capture owns a private random salt, allowing correlation
+            // across process restarts during the same capture. Outside it, use a
+            // fresh per-process salt. Neither salt nor raw identifier is exported.
+            val salt = runCatching {
+                if (history.persistenceAllowed()) captureState.referenceSalt() else null
+            }.getOrNull()
+            digest.update(salt ?: pseudonymSalt)
             digest.update(kind.toByteArray(Charsets.UTF_8))
             digest.update(0.toByte())
             digest.digest(identifier.toByteArray(Charsets.UTF_8)).take(REFERENCE_BYTES).joinToString("") {

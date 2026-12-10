@@ -144,7 +144,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         graph.inject(this)
-        GlobalExceptionHandler.installDiagnosticContext(diagnosticCrashContextStore::describe)
+        GlobalExceptionHandler.installDiagnosticContext {
+            if (basePreferences.incognitoMode.get()) "" else diagnosticCrashContextStore.describe()
+        }
         setupInjekt()
         // Host-only P2P events must reach exportable structured history, not just logcat.
         ProviderP2pDiagnostics.installRecorder(graph.structuredDiagnosticRecorder)
@@ -188,6 +190,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                     }
                 }
                 if (enabled) {
+                    diagnosticCrashContextStore.clear()
                     disableIncognitoReceiver.register()
                     notify(
                         Notifications.ID_INCOGNITO_MODE,

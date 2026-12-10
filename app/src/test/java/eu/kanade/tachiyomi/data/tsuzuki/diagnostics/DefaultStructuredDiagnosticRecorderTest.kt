@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 
+import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -14,13 +15,13 @@ class DefaultStructuredDiagnosticRecorderTest {
         val captureState = mockk<DiagnosticCaptureState>(relaxed = true)
         val crashContextStore = mockk<DiagnosticCrashContextStore>(relaxed = true)
         val recorder = DefaultStructuredDiagnosticRecorder(
-            mockk(),
+            mockk<LocalStructuredDiagnosticHistory>(relaxed = true),
             DiagnosticRecorderHealth(),
             captureState,
             crashContextStore,
         )
         val otherProcess = DefaultStructuredDiagnosticRecorder(
-            mockk(),
+            mockk<LocalStructuredDiagnosticHistory>(relaxed = true),
             DiagnosticRecorderHealth(),
             captureState,
             crashContextStore,
@@ -49,5 +50,28 @@ class DefaultStructuredDiagnosticRecorderTest {
         assertNull(recorder.mihonMangaReference(0))
         assertNull(recorder.catalogItemReference("", "k1"))
         assertNull(recorder.catalogIdentityReference("mal", ""))
+    }
+
+    @Test
+    fun `capture references survive recorder recreation but change with a new capture`() {
+        val history = mockk<LocalStructuredDiagnosticHistory>()
+        every { history.persistenceAllowed() } returns true
+        val state = mockk<DiagnosticCaptureState>()
+        every { state.referenceSalt() } returns ByteArray(32) { 1 }
+        fun recorder() = DefaultStructuredDiagnosticRecorder(
+            history,
+            DiagnosticRecorderHealth(),
+            state,
+            mockk(relaxed = true),
+        )
+        val first = recorder()
+        val second = recorder()
+        val previous = first.canonicalTitleReference("title")
+        assertNotEquals(first.sessionId, second.sessionId)
+        assertEquals(previous, second.canonicalTitleReference("title"))
+        every { state.referenceSalt() } returns ByteArray(32) { 2 }
+        assertNotEquals(previous, second.canonicalTitleReference("title"))
+        every { history.persistenceAllowed() } returns false
+        assertNotEquals(first.canonicalTitleReference("title"), second.canonicalTitleReference("title"))
     }
 }

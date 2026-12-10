@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
+import java.security.SecureRandom
 import java.util.UUID
 import kotlin.time.Clock
 
@@ -39,7 +40,9 @@ class DiagnosticCaptureState(
             startedAtMillis = now,
             expiresAtMillis = now + durationMillis,
         )
+        val referenceSalt = ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
         preferences.edit()
+            .putString(KEY_ACTIVE_REFERENCE_SALT, referenceSalt)
             .putString(KEY_ACTIVE_ID, capture.id)
             .putLong(KEY_ACTIVE_START, capture.startedAtMillis)
             .putLong(KEY_ACTIVE_EXPIRY, capture.expiresAtMillis)
@@ -103,6 +106,7 @@ class DiagnosticCaptureState(
     fun clear() {
         preferences.edit()
             .remove(KEY_ACTIVE_ID)
+            .remove(KEY_ACTIVE_REFERENCE_SALT)
             .remove(KEY_ACTIVE_START)
             .remove(KEY_ACTIVE_EXPIRY)
             .remove(KEY_LAST_ID)
@@ -112,6 +116,15 @@ class DiagnosticCaptureState(
     }
 
     fun isDetailedCaptureActive(): Boolean = current() != null
+
+    /** Private salt exists only for the active explicit capture, including after restart. */
+    @Synchronized
+    internal fun referenceSalt(): ByteArray? {
+        if (current() == null) return null
+        val value = preferences.getString(KEY_ACTIVE_REFERENCE_SALT, null) ?: return null
+        if (value.length != 64 || value.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+        return ByteArray(32) { index -> value.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
+    }
 
     fun filterForExport(structuredHistory: String): String {
         val window = latestWindow() ?: return structuredHistory
@@ -156,6 +169,7 @@ class DiagnosticCaptureState(
     private fun clearActive() {
         preferences.edit()
             .remove(KEY_ACTIVE_ID)
+            .remove(KEY_ACTIVE_REFERENCE_SALT)
             .remove(KEY_ACTIVE_START)
             .remove(KEY_ACTIVE_EXPIRY)
             .apply()
@@ -164,6 +178,7 @@ class DiagnosticCaptureState(
     private companion object {
         const val PREFERENCES_NAME = "tsuzuki_diagnostic_capture"
         const val KEY_ACTIVE_ID = "active_id"
+        const val KEY_ACTIVE_REFERENCE_SALT = "active_reference_salt"
         const val KEY_ACTIVE_START = "active_start"
         const val KEY_ACTIVE_EXPIRY = "active_expiry"
         const val KEY_LAST_ID = "last_id"
