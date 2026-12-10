@@ -3684,6 +3684,7 @@ class CollectProviderReadingEvidenceTest {
                 },
                 expectedProviderId = mangaAll,
                 nativeSourceGrant = true,
+                nativeCoverage = { ref, version -> ref == preferred.ref && version == 11L },
             ),
             bindingRepository = bindings,
             evidenceAdapter = ProviderChapterEvidenceAdapter(),

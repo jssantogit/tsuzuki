@@ -15,11 +15,14 @@ import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidence
+import tachiyomi.domain.tsuzuki.provider.reading.NativeMangaDotInventoryPrefix
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceCollection
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceSnapshot
+import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 
 class RefreshChapterEvidenceProviderReadingTest {
 
@@ -162,6 +165,76 @@ class RefreshChapterEvidenceProviderReadingTest {
 
             result.isSuccess shouldBe writeSucceeds
             operations shouldBe if (writeSucceeds) listOf("snapshot", "cursor") else listOf("snapshot")
+        }
+    }
+
+    @Test
+    fun `resumed native snapshot falls back to additive evidence if durable prefix cannot be recovered`() = runTest {
+        val titleId = "title-1"
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+        val generation = "0123456789abcdef"
+        val checkpoint = ProviderProvisionalCursorCheckpoint(
+            canonicalTitleId = titleId,
+            ref = ref,
+            providerVersionCode = 11L,
+            configurationFingerprint = "active",
+            nextCursor = ProviderCursor("m1:317:en:$generation:1"),
+            completedPages = 1,
+            nativePrefix = NativeMangaDotInventoryPrefix(generation, 42L, listOf("mangadot:uploads:1")),
+        )
+        val suffix = ChapterEvidence(
+            id = "native-2",
+            canonicalTitleId = titleId,
+            producerKind = ProducerKind.PROVIDER,
+            producerId = ref.evidenceProducerId(),
+            externalChapterKey = "mangadot:uploads:2",
+            rawLabel = "Chapter 2",
+            rawNumber = 2.0,
+            volume = null,
+            title = null,
+            observedAt = 42L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            providerMetadata = ProviderEvidenceMetadata(language = "en"),
+        )
+        val progress = ProviderProvisionalCursorProgress(
+            canonicalTitleId = titleId,
+            ref = ref,
+            providerVersionCode = 11L,
+            configurationFingerprint = "active",
+            expectedCursor = checkpoint.nextCursor,
+            nextCursor = null,
+            completedPages = 2,
+            recordedAt = 80L,
+        )
+        for (authorized in listOf(true, false)) {
+            val collector = mockk<CollectProviderReadingEvidence>(relaxed = true)
+            coEvery { collector.execute(titleId) } returns ProviderReadingEvidenceCollection(
+                snapshots = listOf(
+                    ProviderReadingEvidenceSnapshot(
+                        producerId = ref.evidenceProducerId(),
+                        observedAt = 42L,
+                        evidence = listOf(suffix),
+                        resumedFrom = checkpoint,
+                    ),
+                ),
+                cursorProgress = listOf(progress),
+            )
+            coEvery { collector.canPublishResumedSnapshot(checkpoint) } returns authorized
+            val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
+            coEvery { reconcile.executeResumedProviderSnapshot(checkpoint, listOf(suffix)) } returns null
+            val registry = mockk<IntegrationRegistry>(relaxed = true)
+            coEvery { registry.awaitReady() } returns Unit
+            every { registry.chapterEvidenceProviders() } returns emptyList()
+
+            RefreshChapterEvidence(registry, reconcile, collector).execute(titleId).isSuccess shouldBe true
+
+            coVerify(exactly = if (authorized) 1 else 0) {
+                reconcile.executeResumedProviderSnapshot(checkpoint, listOf(suffix))
+            }
+            coVerify(exactly = if (authorized) 1 else 0) { reconcile.execute(titleId, listOf(suffix)) }
+            coVerify(exactly = if (authorized) 1 else 0) { collector.commitProvisionalCursors(listOf(progress)) }
+            coVerify(exactly = 0) { reconcile.executeProviderSnapshot(any(), any(), any(), any()) }
         }
     }
 

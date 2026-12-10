@@ -350,8 +350,10 @@ class CollectProviderReadingEvidence private constructor(
                             }
                             // Preserve valid pages only for a genuine timeout. A malformed result,
                             // identity error or resource violation must not salvage untrusted pages.
-                            val stillEnabled = providerRegistry.registration(target.registration.descriptor.id) ==
-                                target.registration &&
+                            val registrationUnchanged = providerRegistry.registration(
+                                target.registration.descriptor.id,
+                            ) == target.registration
+                            val stillEnabled = registrationUnchanged &&
                                 (preferredBinding?.let { binding ->
                                     !blocksCollection(binding) &&
                                         (
@@ -386,7 +388,9 @@ class CollectProviderReadingEvidence private constructor(
                             // internal source being available. Give supplementation its
                             // own bounded lane after the primary deadline has finished.
                             val selected = preferredBinding
-                            if (stillEnabled && targetCreators != null && selected != null) {
+                            if (registrationUnchanged && targetCreators != null && selected != null &&
+                                !blocksCollection(selected)
+                            ) {
                                 collectSupplementarySources(
                                     canonicalTitleId,
                                     targetTitles,
