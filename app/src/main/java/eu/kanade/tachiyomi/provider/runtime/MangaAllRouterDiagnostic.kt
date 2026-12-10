@@ -17,7 +17,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import java.util.UUID
 
 private const val PREFIX = "mangaall_router_v1:"
-private val sources = setOf("mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga")
+private val sources = setOf("mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga", "webcomics", "comikey")
 private val keys = setOf(
     "stage", "source", "language", "outcome", "received", "matched", "filtered", "published",
     "duplicates", "deferred", "terminal", "elapsedMs", "resumed", "code", "httpStatus",
@@ -56,6 +56,7 @@ internal fun decodeMangaAllRouterDiagnostic(
         val stage = when (text("stage")) {
             "lookup" -> DiagnosticStage.LOOKUP
             "chapters" -> DiagnosticStage.READ
+            "pages" -> DiagnosticStage.READER
             else -> error("unknown stage")
         }
         val kind = text("outcome")
