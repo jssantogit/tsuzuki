@@ -2208,6 +2208,7 @@ class CollectProviderReadingEvidence private constructor(
                     put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
                 }
                 put("page_index", DiagnosticAttributeValue.Number(pageIndex.toLong()))
+                target.facetId?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
                 if (target.registration.descriptor.id.value == "app.tsuzuki.mangafire") {
                     put("provider_work_id", DiagnosticAttributeValue.Text(ref.externalWorkId))
                 }
@@ -2412,7 +2413,10 @@ class CollectProviderReadingEvidence private constructor(
     ) {
         runCatching {
             val attributes = buildMap<String, DiagnosticAttributeValue> {
-                target?.let { put("provider_id", DiagnosticAttributeValue.Text(it.registration.descriptor.id.value)) }
+                target?.let {
+                    put("provider_id", DiagnosticAttributeValue.Text(it.registration.descriptor.id.value))
+                    it.facetId?.let { facet -> put("requested_language", DiagnosticAttributeValue.Text(facet)) }
+                }
                 diagnostics.canonicalTitleReference(titleId)?.let {
                     put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
                 }
