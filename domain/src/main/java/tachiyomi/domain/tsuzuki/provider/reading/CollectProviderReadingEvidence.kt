@@ -208,7 +208,7 @@ class CollectProviderReadingEvidence private constructor(
                 cached
             } else if (canonicalMetadataResolver != null) {
                 val resolved = withTimeoutOrNull(MAX_CANONICAL_AUTHOR_BOOTSTRAP_MILLIS) {
-                    canonicalMetadataResolver.execute(canonicalTitleId)
+                    canonicalMetadataResolver.resolveReadingIdentity(canonicalTitleId)
                 }
                 canonicalAuthorState = when {
                     resolved == null -> DiagnosticProviderCanonicalAuthorState.FETCH_TIMEOUT
@@ -2401,7 +2401,7 @@ class CollectProviderReadingEvidence private constructor(
 
         // A missing catalog snapshot gets one bounded independent identity
         // fetch before source lookup, not an unbounded provider discovery.
-        const val MAX_CANONICAL_AUTHOR_BOOTSTRAP_MILLIS = 4_000L
+        const val MAX_CANONICAL_AUTHOR_BOOTSTRAP_MILLIS = 8_000L
         private val RECOVERABLE_LOOKUP_ERRORS = setOf(
             ProviderErrorCode.TIMEOUT,
             ProviderErrorCode.NETWORK_ERROR,

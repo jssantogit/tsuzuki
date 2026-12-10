@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.integration.interactor
 
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
@@ -37,6 +38,46 @@ import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 
 class ResolveCanonicalMetadataTest {
+
+    @Test
+    fun `reading identity preserves verified staff without waiting for ratings or stalled detail`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("kitsu", "k1"), identity("mal", "m1")),
+        )
+        val stalled = object : MetadataProvider {
+            override val integrationId = IntegrationId("kitsu")
+
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                delay(60_000)
+                error("Stalled detail must not finish")
+            }
+        }
+        val mal = FakeMetadataProvider(
+            "mal",
+            CatalogItem("mal", "m1", "Verified title", authors = listOf("Verified writer")),
+        )
+        val ratingProvider = object : RatingsProvider {
+            override val integrationId = IntegrationId("rating")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Reading identity must never request ratings")
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                error("Reading identity must never enrich ratings")
+        }
+        val resolved = ResolveCanonicalMetadata(
+            repository,
+            FakeRegistry(listOf(stalled, mal), ratingProviders = listOf(ratingProvider)),
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        ).resolveReadingIdentity(TITLE_ID).getOrThrow()
+
+        resolved.authors?.value shouldBe listOf("Verified writer")
+        resolved.authors?.externalId shouldBe "m1"
+        resolved.ratings shouldBe emptyList()
+        resolved.tsuzukiRating shouldBe null
+        resolved.synopsis shouldBe null
+    }
 
     @Test
     fun `field precedence is deterministic and provider specific`() = runTest {

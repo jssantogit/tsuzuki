@@ -732,7 +732,7 @@ class CollectProviderReadingEvidenceTest {
             DiagnosticProviderLookupDecision.AUTHOR_CORROBORATED,
         )
         coVerify(exactly = 1) { resolver.cached(canonicalTitle.id) }
-        coVerify(exactly = 0) { resolver.execute(canonicalTitle.id, false) }
+        coVerify(exactly = 0) { resolver.resolveReadingIdentity(canonicalTitle.id) }
         recorder.events.single {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.SUMMARY &&
@@ -985,7 +985,7 @@ class CollectProviderReadingEvidenceTest {
         coEvery { metadata.get(canonicalTitle.id) } returns null
         val resolver = mockk<ResolveCanonicalMetadata>()
         coEvery { resolver.cached(canonicalTitle.id) } returns cached
-        coEvery { resolver.execute(canonicalTitle.id, false) } returns Result.success(
+        coEvery { resolver.resolveReadingIdentity(canonicalTitle.id) } returns Result.success(
             ResolvedMetadata(
                 authors = ProvenancedMetadata(
                     listOf("Hiromu Arakawa"),
@@ -1047,7 +1047,7 @@ class CollectProviderReadingEvidenceTest {
         result.evidence.single().externalChapterKey shouldBe "chapter-one"
         bindings.getByTitle(canonicalTitle.id).single().ref.externalWorkId shouldBe "same-title-corroborated"
         coVerify(exactly = 1) { resolver.cached(canonicalTitle.id) }
-        coVerify(exactly = 1) { resolver.execute(canonicalTitle.id, false) }
+        coVerify(exactly = 1) { resolver.resolveReadingIdentity(canonicalTitle.id) }
         val authorEvent = recorder.events.single {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.SUMMARY &&
@@ -1083,7 +1083,7 @@ class CollectProviderReadingEvidenceTest {
         coEvery { resolver.cached(canonicalTitle.id) } returns cached
         // The same provider supplied the author's name, but this snapshot
         // does NOT prove the referenced external identity belongs to the work.
-        coEvery { resolver.execute(canonicalTitle.id, false) } returns Result.success(
+        coEvery { resolver.resolveReadingIdentity(canonicalTitle.id) } returns Result.success(
             ResolvedMetadata(
                 authors = ProvenancedMetadata(
                     listOf("Hiromu Arakawa"),
@@ -1137,7 +1137,7 @@ class CollectProviderReadingEvidenceTest {
         result.partialEvidence shouldBe emptyList()
         bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
         coVerify(exactly = 1) { resolver.cached(canonicalTitle.id) }
-        coVerify(exactly = 1) { resolver.execute(canonicalTitle.id, false) }
+        coVerify(exactly = 1) { resolver.resolveReadingIdentity(canonicalTitle.id) }
         val authorEvent = recorder.events.single {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.SUMMARY &&
@@ -3374,7 +3374,10 @@ class CollectProviderReadingEvidenceTest {
                         else -> error("Unexpected source")
                     }
                     ProviderCallResult.Success(
-                        ProviderPage(listOf(ProviderChapterObservation(chapterId, "Chapter 1", 1.0, language = "en")), null),
+                        ProviderPage(
+                            listOf(ProviderChapterObservation(chapterId, "Chapter 1", 1.0, language = "en")),
+                            null,
+                        ),
                     )
                 },
                 expectedProviderId = mangaAll,

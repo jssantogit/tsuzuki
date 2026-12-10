@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
@@ -176,6 +177,61 @@ class ResolveCanonicalMetadata private constructor(
                 snapshots.values.filter { it.configurationFingerprint == fingerprint }
                     .associate { it.canonicalTitleId to it.metadata }
             }.distinctUntilChanged(),
+        )
+    }
+
+    /**
+     * Reading identity is not the Details snapshot. Obtain independently owned
+     * staff/title observations without waiting for ratings, artwork or a slow
+     * unrelated integration. Never write this deliberately narrow result to
+     * the full metadata cache or use a reading provider to attest itself.
+     */
+    suspend fun resolveReadingIdentity(canonicalTitleId: String): Result<ResolvedMetadata> {
+        registry.awaitReady()
+        val fingerprint = registry.configurationFingerprint()
+        val identities = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
+            .filter(ExternalIdentity::verified)
+            .filterNot { it.provider.startsWith("app.tsuzuki.mangaall") }
+            .groupBy(ExternalIdentity::provider)
+            .values
+            .mapNotNull { rows -> rows.distinctBy(ExternalIdentity::externalId).singleOrNull() }
+        val providers = registry.metadataProviders(IntegrationCapability.METADATA_STAFF)
+            .associateBy { it.integrationId.value }
+        val verifiedIds = identities.groupBy(ExternalIdentity::provider)
+            .mapValues { (_, rows) -> rows.map(ExternalIdentity::externalId).toSet() }
+        val candidates = coroutineScope {
+            identities.mapNotNull { identity ->
+                val provider = providers[identity.provider] ?: return@mapNotNull null
+                async {
+                    try {
+                        withTimeoutOrNull(READING_IDENTITY_PROVIDER_TIMEOUT_MILLIS) {
+                            provider.fetch(identity, verifiedIds)
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (registry.configurationFingerprint() != fingerprint) {
+            return Result.failure(IllegalStateException("Reading identity configuration changed"))
+        }
+        persistTitleNames(canonicalTitleId, candidates)
+        if (registry.configurationFingerprint() != fingerprint) {
+            return Result.failure(IllegalStateException("Reading identity configuration changed"))
+        }
+        return Result.success(
+            ResolvedMetadata(
+                authors = select(candidates, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
+                    it.authors.takeIf(List<String>::isNotEmpty)
+                },
+                artists = select(candidates, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
+                    it.artists.takeIf(List<String>::isNotEmpty)
+                },
+                externalIds = identities.associate { IntegrationId(it.provider) to it.externalId },
+            ),
         )
     }
 
@@ -861,6 +917,7 @@ class ResolveCanonicalMetadata private constructor(
     )
 
     private companion object {
+        const val READING_IDENTITY_PROVIDER_TIMEOUT_MILLIS = 6_000L
         const val DEFAULT_METADATA_TTL_MILLIS = 15 * 60 * 1000L
         val METADATA_CAPABILITIES = listOf(
             IntegrationCapability.METADATA_BASIC,
