@@ -325,7 +325,7 @@ fun deduplicateCatalogItemsAcrossSectionsWithGroups(
 
 private val DISCOVER_FULL_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
-private fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
+internal fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
     if (!hasIdentityConflict) {
         externalIds.forEach { (providerId, externalId) ->

@@ -241,7 +241,9 @@ class StructuredDiagnosticHistory internal constructor(
                             }
                             if ((startMillis != null && timestamp < startMillis) ||
                                 (endMillis != null && timestamp > endMillis)
-                            ) continue
+                            ) {
+                                continue
+                            }
                             output.append(line).append('\n')
                             count++
                             if (line.contains("\"name\":\"capture_session_started\"")) captureStartSeen = true
@@ -501,7 +503,8 @@ class StructuredDiagnosticHistory internal constructor(
         private const val LOCK_FILE_NAME = ".structured-diagnostics.lock"
         private const val INSTANCE_DIRECTORY_PREFIX = "instance-"
         private val SUPPORTED_RECORD_TYPES = setOf("event", "dropped_events")
-        private val EXPORT_TIMESTAMP = Regex("""^\{"schemaVersion":2,"recordType":"(?:event|dropped_events)","timestampMillis":(\d+),""")
+        private val EXPORT_TIMESTAMP =
+            Regex("""^\{"schemaVersion":2,"recordType":"(?:event|dropped_events)","timestampMillis":(\d+),""")
 
         private val ROOT_LOCK = ReentrantLock()
         private val processExecutor: ExecutorService by lazy {
