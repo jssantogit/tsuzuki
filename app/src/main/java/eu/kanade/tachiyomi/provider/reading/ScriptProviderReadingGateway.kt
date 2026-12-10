@@ -29,6 +29,7 @@ import tachiyomi.domain.tsuzuki.provider.ProviderRegistration
 import tachiyomi.domain.tsuzuki.provider.ProviderRegistry
 import tachiyomi.domain.tsuzuki.provider.ProviderRuntimeKind
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllNativeChapterCoverage
+import tachiyomi.domain.tsuzuki.provider.reading.MangaAllReadingIdentity
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
@@ -153,8 +154,7 @@ class ScriptProviderReadingGateway internal constructor(
         artifactVersionCode: Long,
     ): Boolean {
         if (providerId.value != MANGAALL_PROVIDER_ID ||
-            artifactVersionCode != 11L ||
-            facetId !in setOf("en", "pt-br") ||
+            !MangaAllNativeChapterCoverage.supportsFacet(artifactVersionCode, facetId) ||
             packageSource !is StoredProviderScriptPackageSource
         ) {
             return false
@@ -185,6 +185,7 @@ class ScriptProviderReadingGateway internal constructor(
                 invocationId = invocationIdFactory(),
             ).forCapability(capability.id)
             ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in policy.allowedHostModules() &&
+                facetId in policy.mangaAllChapterSnapshotLanguages &&
                 registry.registration(providerId) == registration
         } catch (error: CancellationException) {
             throw error
@@ -393,8 +394,9 @@ class ScriptProviderReadingGateway internal constructor(
                     cursor = request.cursor?.value,
                 ),
             ),
+            packageGate = { active -> supportsActiveFacet(request.binding, active.versionCode) },
             nativeChapterStart = request.cursor == null &&
-                request.binding.facetId in setOf("en", "pt-br") &&
+                request.binding.facetId in setOf("en", "pt-br", "pt", "es") &&
                 request.binding.externalWorkId.matches(Regex("mangadot:[1-9][0-9]{0,15}")),
         ) { value, _ ->
             val decoded = json.decodeFromString<ChaptersPageDto>(value)
@@ -434,6 +436,7 @@ class ScriptProviderReadingGateway internal constructor(
                     diagnosticsVersion = 2,
                 ),
             ),
+            packageGate = { active -> supportsActiveFacet(request.binding, active.versionCode) },
         ) { value, active ->
             val decoded = json.decodeFromString<PagesResultDto>(value)
             when (decoded.type) {
@@ -502,6 +505,10 @@ class ScriptProviderReadingGateway internal constructor(
         }
     }
 
+    private fun supportsActiveFacet(ref: ProviderBindingRef, versionCode: Long): Boolean =
+        ref.providerId.value != MANGAALL_PROVIDER_ID ||
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, versionCode)
+
     private suspend fun <T> call(
         providerId: ProviderId,
         capability: ProviderCapabilityRef,
@@ -552,7 +559,7 @@ class ScriptProviderReadingGateway internal constructor(
         val invocationLimits = if (
             nativeChapterStart &&
             providerId.value == "app.tsuzuki.mangaall" &&
-            active.versionCode == 11L &&
+            active.versionCode in setOf(11L, 12L) &&
             ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in hostPolicy.allowedHostModules() &&
             limits == ProviderRuntimeLimitsDto()
         ) {

@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
 internal fun futureMangaAllChapterSnapshotPrefix(workId: String, language: String): String {
-    if (!Regex("mangadot:[1-9][0-9]{0,15}").matches(workId) || language !in setOf("en", "pt-br")) {
+    if (!Regex("mangadot:[1-9][0-9]{0,15}").matches(workId) || language !in setOf("en", "pt-br", "pt", "es")) {
         throw ProviderHostServiceException("Future MangaALL snapshot scope is invalid")
     }
     return "mangaall_private_chapters_" + workId.removePrefix("mangadot:") + "_" + language + "_"
@@ -317,7 +317,7 @@ class FileProviderStorageHostService(
         const val LOCK_WAIT_NANOS = 3_000_000_000L
         const val LOCK_RETRY_MILLIS = 20L
         val FUTURE_MANGAALL_LOCKS = ConcurrentHashMap<String, ReentrantLock>()
-        val FUTURE_MANGAALL_SCOPED_INDEX = Regex("mangaall_private_chapters_[1-9][0-9]{0,15}_(en|pt-br)_index")
+        val FUTURE_MANGAALL_SCOPED_INDEX = Regex("mangaall_private_chapters_[1-9][0-9]{0,15}_(en|pt-br|pt|es)_index")
         const val FUTURE_MANGAALL_INDEX_KEY = "mangaall_private_chapters_index"
         const val FUTURE_MANGAALL_PART_PREFIX = "mangaall_private_chapters_part_"
     }

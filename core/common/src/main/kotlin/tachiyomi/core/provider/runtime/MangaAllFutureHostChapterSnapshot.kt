@@ -38,11 +38,13 @@ internal class MangaAllFutureHostChapterSnapshot(
     private val generation: () -> String = {
         UUID.randomUUID().toString().replace("-", "").take(16)
     },
+    private val allowedLanguages: Set<String> = setOf("en", "pt-br"),
 ) {
     init {
         require(owner.providerId == "app.tsuzuki.mangaall") {
             "Future chapter snapshots are source-scoped to MangaALL"
         }
+        require(allowedLanguages.all { it in setOf("en", "pt-br", "pt", "es") })
     }
 
     private val json = Json {
@@ -443,7 +445,7 @@ internal class MangaAllFutureHostChapterSnapshot(
 
     private fun requireScope(workId: String, language: String): String {
         val match = WORK.matchEntire(workId) ?: fail("INVALID_MANGAALL_WORK_SCOPE")
-        if (language != "en" && language != "pt-br") fail("INVALID_MANGAALL_FACET")
+        if (language !in allowedLanguages) fail("INVALID_MANGAALL_FACET")
         return match.groupValues[1]
     }
 
@@ -546,7 +548,7 @@ internal class MangaAllFutureHostChapterSnapshot(
         val ID = Regex("[1-9][0-9]{0,15}")
         val NUMBER = Regex("[0-9]{1,6}(?:\\.[0-9]{1,3})?")
         val NONCE = Regex("[a-f0-9]{16}")
-        val CURSOR = Regex("m1:([1-9][0-9]{0,15}):(en|pt-br):([a-f0-9]{16}):([0-9]{1,5})")
+        val CURSOR = Regex("m1:([1-9][0-9]{0,15}):(en|pt-br|pt|es):([a-f0-9]{16}):([0-9]{1,5})")
         const val MAX_SOURCE_BYTES = 16 * 1024 * 1024
         const val MAX_ROWS = 16000
         const val MAX_PART = 48 * 1024

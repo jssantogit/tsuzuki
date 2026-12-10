@@ -1566,7 +1566,11 @@ class CollectProviderReadingEvidence private constructor(
         val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L)
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
         val supportedFamilies = listOf("mangadex", "mangadot", "mangafire").filter {
-            MangaAllReadingIdentity.supportsSourceLanguage(it, target.facetId, target.registration.descriptor.version.code)
+            MangaAllReadingIdentity.supportsSourceLanguage(
+                it,
+                target.facetId,
+                target.registration.descriptor.version.code,
+            )
         }.toSet()
         val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
         for ((queryIndex, title) in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES).withIndex()) {
