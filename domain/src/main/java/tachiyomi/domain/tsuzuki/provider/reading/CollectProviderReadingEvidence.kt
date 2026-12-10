@@ -354,15 +354,17 @@ class CollectProviderReadingEvidence private constructor(
                                 target.registration.descriptor.id,
                             ) == target.registration
                             val stillEnabled = registrationUnchanged &&
-                                (preferredBinding?.let { binding ->
-                                    !blocksCollection(binding) &&
-                                        (
-                                            !MangaAllNativeChapterCoverage.supports(
-                                                target.registration.descriptor.version.code,
-                                                binding.ref,
-                                            ) || nativeCoverageStillAuthorized(target, binding.ref)
-                                            )
-                                } ?: true)
+                                (
+                                    preferredBinding?.let { binding ->
+                                        !blocksCollection(binding) &&
+                                            (
+                                                !MangaAllNativeChapterCoverage.supports(
+                                                    target.registration.descriptor.version.code,
+                                                    binding.ref,
+                                                ) || nativeCoverageStillAuthorized(target, binding.ref)
+                                                )
+                                    } ?: true
+                                    )
                             val primary = (
                                 finished ?: ProviderReadingEvidenceCollection(
                                     // READ is entered only after a verified binding was selected
