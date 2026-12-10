@@ -13,6 +13,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.cancellation.CancellationException
@@ -365,8 +366,14 @@ private fun effectiveScores(item: CatalogItem): List<CatalogScore> =
     item.scores.ifEmpty { listOfNotNull(item.score) }
 
 /** Detailed capture only; normalized score in 0..10000, with evidence class per integration. */
-internal fun diagnosticRatingValues(item: CatalogItem): Map<DiagnosticAttribute, DiagnosticAttributeValue> = buildMap {
-    val scores = effectiveScores(item).take(12).mapNotNull { score ->
+internal fun diagnosticRatingValues(item: CatalogItem): Map<DiagnosticAttribute, DiagnosticAttributeValue> =
+    diagnosticRatingValues(effectiveScores(item), item.tsuzukiRating)
+
+internal fun diagnosticRatingValues(
+    ratings: List<CatalogScore>,
+    aggregate: TsuzukiRating?,
+): Map<DiagnosticAttribute, DiagnosticAttributeValue> = buildMap {
+    val scores = ratings.take(12).mapNotNull { score ->
         val value = diagnosticRatingPermyriad(score.value, score.maxValue) ?: return@mapNotNull null
         if (!score.provider.matches(Regex("[a-zA-Z0-9_.-]{1,64}"))) return@mapNotNull null
         val evidence = if (score.identityEvidence == RatingIdentityEvidence.VERIFIED) "v" else "c"
@@ -382,7 +389,7 @@ internal fun diagnosticRatingValues(item: CatalogItem): Map<DiagnosticAttribute,
     if (bounded.isNotBlank()) {
         put(DiagnosticAttribute.CATALOG_RATING_VALUES, DiagnosticAttributeValue.Text(bounded))
     }
-    item.tsuzukiRating?.let { rating ->
+    aggregate?.let { rating ->
         diagnosticRatingPermyriad(rating.value, rating.maxValue)?.let {
             put(DiagnosticAttribute.TSUZUKI_RATING_PERMYRIAD, DiagnosticAttributeValue.Number(it))
         }
