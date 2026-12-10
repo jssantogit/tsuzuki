@@ -516,7 +516,11 @@ class StructuredDiagnosticHistoryTest {
 
     @Test
     fun `streaming export identifies requested window older than retained history`() {
-        history(temporaryDirectory.resolve("retained-window").toFile(), now = 100L, maxBytes = maxBytesForTwoRecords()).use { store ->
+        history(
+            temporaryDirectory.resolve("retained-window").toFile(),
+            now = 100L,
+            maxBytes = maxBytesForTwoRecords(),
+        ).use { store ->
             repeat(5) { store.submit(safeEvent(timestamp = 100L + it)) }
             store.flush() shouldBe true
             val report = store.exportTo(StringBuilder(), 100L, 104L)
