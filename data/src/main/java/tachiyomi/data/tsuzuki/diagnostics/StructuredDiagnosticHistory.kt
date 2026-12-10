@@ -45,12 +45,13 @@ class StructuredDiagnosticHistory internal constructor(
     constructor(
         directory: File,
         persistenceEnabled: () -> Boolean,
+        maxBytes: Long = DEFAULT_MAX_BYTES,
     ) : this(
         directory = directory,
         persistenceEnabled = persistenceEnabled,
         writerExecutor = processExecutor,
         ownsWriterExecutor = false,
-        maxBytes = DEFAULT_MAX_BYTES,
+        maxBytes = maxBytes,
         maxAgeMillis = DEFAULT_MAX_AGE_MILLIS,
         clockMillis = System::currentTimeMillis,
     )

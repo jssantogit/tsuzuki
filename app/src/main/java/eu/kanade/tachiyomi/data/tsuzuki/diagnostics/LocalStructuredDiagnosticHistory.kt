@@ -7,6 +7,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.base.BasePreferences
 import kotlinx.coroutines.CancellationException
 import tachiyomi.data.tsuzuki.diagnostics.StructuredDiagnosticHistory
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.SanitizedStructuredDiagnosticEvent
 import java.io.File
 
@@ -21,25 +22,47 @@ class LocalStructuredDiagnosticHistory(
         StructuredDiagnosticHistory(
             directory = File(context.noBackupFilesDir, DIAGNOSTICS_DIRECTORY),
             persistenceEnabled = ::isPersistenceEnabled,
+            maxBytes = READING_AND_RUNTIME_HISTORY_BYTES,
+        )
+    }
+
+    // High-cardinality catalog projections must never rotate away the reading
+    // investigation. Separate sibling roots also isolate file-count quotas.
+    private val catalogHistory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        StructuredDiagnosticHistory(
+            directory = File(context.noBackupFilesDir, CATALOG_DIAGNOSTICS_DIRECTORY),
+            persistenceEnabled = ::isPersistenceEnabled,
         )
     }
 
     fun submit(event: SanitizedStructuredDiagnosticEvent) {
         if (!isPersistenceEnabled()) return
-        bestEffort { history.submit(event) }
+        bestEffort {
+            val destination = if (event.subsystem == DiagnosticSubsystem.CATALOG) catalogHistory else history
+            destination.submit(event)
+        }
     }
 
     fun snapshot(flushTimeoutMillis: Long = 2_000): String {
         if (!isPersistenceEnabled()) return ""
-        return bestEffort { history.snapshot(flushTimeoutMillis = flushTimeoutMillis) }.getOrDefault("")
+        val runtime = bestEffort { history.snapshot(flushTimeoutMillis = flushTimeoutMillis) }.getOrDefault("")
+        val catalog = bestEffort { catalogHistory.snapshot(flushTimeoutMillis = flushTimeoutMillis) }.getOrDefault("")
+        if (!isPersistenceEnabled()) return ""
+        return mergeDiagnosticHistory(runtime, catalog)
     }
 
     fun flush(timeoutMillis: Long = 2_000): Boolean {
         if (!isPersistenceEnabled()) return true
-        return bestEffort { history.flush(timeoutMillis) }.getOrDefault(false)
+        val runtime = bestEffort { history.flush(timeoutMillis) }.getOrDefault(false)
+        val catalog = bestEffort { catalogHistory.flush(timeoutMillis) }.getOrDefault(false)
+        return runtime && catalog
     }
 
-    fun clear(): Boolean = bestEffort { history.clear() }.getOrDefault(false)
+    fun clear(): Boolean {
+        val runtime = bestEffort { history.clear() }.getOrDefault(false)
+        val catalog = bestEffort { catalogHistory.clear() }.getOrDefault(false)
+        return runtime && catalog
+    }
 
     internal fun persistenceAllowed(): Boolean = isPersistenceEnabled()
 
@@ -57,5 +80,18 @@ class LocalStructuredDiagnosticHistory(
 
     private companion object {
         const val DIAGNOSTICS_DIRECTORY = "tsuzuki/diagnostics"
+        const val CATALOG_DIAGNOSTICS_DIRECTORY = "tsuzuki/diagnostics-catalog"
+        const val READING_AND_RUNTIME_HISTORY_BYTES = 16L * 1024 * 1024
     }
 }
+
+private val timestampField = Regex(""""timestampMillis":(\d+)""")
+
+internal fun mergeDiagnosticHistory(runtime: String, catalog: String): String =
+    sequenceOf(runtime, catalog)
+        .flatMap { it.lineSequence() }
+        .filter(String::isNotBlank)
+        .map { line -> (timestampField.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE) to line }
+        .sortedBy { it.first }
+        .joinToString("\n") { it.second }
+

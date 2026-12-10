@@ -216,7 +216,7 @@
     <string name="tsuzuki_logs_status_recording">Status: recording</string>
     <string name="tsuzuki_logs_status_stopped">Status: stopped</string>
     <string name="tsuzuki_logs_start">Start logs</string>
-    <string name="tsuzuki_logs_start_summary">Starts a detailed diagnostic capture for up to 15 minutes</string>
+    <string name="tsuzuki_logs_start_summary">Starts a detailed diagnostic capture for up to 60 minutes</string>
     <string name="tsuzuki_logs_stop">Stop logs</string>
     <string name="tsuzuki_logs_stop_summary">Stops the current capture and keeps it ready to share</string>
     <string name="tsuzuki_logs_clear">Clear logs</string>

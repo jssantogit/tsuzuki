@@ -2373,7 +2373,6 @@ class CollectProviderReadingEvidence private constructor(
             ProviderCapabilities.ReadingLookupV1,
             ProviderCapabilities.ReadingChaptersV1,
         )
-        val WHITESPACE = Regex("\\s+")
         val CREATOR_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
         val NUMERIC_CHAPTER_ID = Regex("^[0-9]{1,32}$")
         const val MAX_COVERAGE_CONTENDERS = 3
