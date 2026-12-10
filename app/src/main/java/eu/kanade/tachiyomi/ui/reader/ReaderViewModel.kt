@@ -296,6 +296,15 @@ class ReaderViewModel(
                 plan = plan,
                 diagnostics = structuredDiagnostics,
                 canonicalTitleId = state.value.canonicalTitleId,
+                refreshPages = plan.selectedProviderOption
+                    ?.takeIf { it.contentSourceId == "onisaga" }
+                    ?.let { option ->
+                        suspend {
+                            val result = resolveProviderChapterReading.preparedContent(option)
+                            val prepared = (result as? ProviderCallResult.Success)?.value as? PreparedChapterContent.HttpPages
+                            prepared?.pages ?: throw java.io.IOException("Provider page manifest refresh failed")
+                        }
+                    },
             )
         }
 
@@ -629,7 +638,7 @@ class ReaderViewModel(
                 }
             }
 
-        when (val plan = planCanonicalReaderTarget(canonicalChapterId, target)) {
+        when (val plan = planCanonicalReaderTarget(canonicalChapterId, target, selectedProviderOption)) {
             is CanonicalReaderTargetPlan.Mihon -> {
                 val manga = getManga.await(plan.mangaId)
                     ?: error("Requested manga of id ${plan.mangaId} not found")
