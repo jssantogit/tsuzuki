@@ -136,6 +136,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
 import java.util.Date
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
@@ -1007,6 +1008,8 @@ class ReaderViewModel(
         return Long.MIN_VALUE + (canonicalChapterId.hashCode().toLong() and 0x7FFFFFFFL)
     }
 
+    private val providerSourceRefreshGeneration = AtomicLong()
+
     private suspend fun showContentSelector(
         canonicalTitleId: String,
         canonicalChapterId: String,
@@ -1014,6 +1017,8 @@ class ReaderViewModel(
         recovery: ReaderRecovery? = null,
     ) {
         withUIContext {
+            // A reopened selector is a new publication target, even for the same chapter.
+            providerSourceRefreshGeneration.incrementAndGet()
             mutableState.update {
                 it.copy(
                     canonicalTitleId = canonicalTitleId,
@@ -1033,6 +1038,7 @@ class ReaderViewModel(
 
     /** Only Chapter-specific MangaAll reading options are surfaced here. */
     fun refreshProviderSourceOptions(canonicalChapterId: String) {
+        val generation = providerSourceRefreshGeneration.incrementAndGet()
         viewModelScope.launchIO {
             val started = System.nanoTime()
             val trace = if (structuredDiagnostics.detailedCaptureActive) {
@@ -1066,7 +1072,10 @@ class ReaderViewModel(
             }
             val published = withUIContext {
                 val selector = mutableState.value.dialog as? Dialog.ContentSelector
-                if (selector?.canonicalChapterId == canonicalChapterId) {
+                if (selector?.canonicalChapterId == canonicalChapterId &&
+                    providerSourceRefreshGeneration.get() == generation &&
+                    outcome != DiagnosticOutcome.FAILED
+                ) {
                     mutableState.update { it.copy(providerSourceOptions = options) }
                     true
                 } else {
@@ -1437,6 +1446,7 @@ class ReaderViewModel(
 
     fun dismissContentSelector() {
         val selector = mutableState.value.dialog as? Dialog.ContentSelector ?: return
+        providerSourceRefreshGeneration.incrementAndGet()
         mutableState.update { it.copy(dialog = null, recovery = null) }
         if (selector.closeReaderOnDismiss && canonicalSession == null) {
             eventChannel.trySend(Event.CloseReader)
