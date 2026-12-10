@@ -16,23 +16,27 @@ class DiagnosticCrashContextStoreTest {
     @Test
     fun `crash context exposes only safe structured last-event fields`() {
         val store = DiagnosticCrashContextStore()
-        val event = StructuredDiagnosticSanitizer.sanitize(
-            StructuredDiagnosticEvent(
-                timestampMillis = 1,
-                severity = DiagnosticSeverity.ERROR,
-                subsystem = DiagnosticSubsystem.ARTWORK,
-                name = DiagnosticEventName.INVARIANT_VIOLATION,
-                sessionId = "00000000-0000-0000-0000-000000000001",
-                workflowId = "00000000-0000-0000-0000-000000000002",
-                operationId = "00000000-0000-0000-0000-000000000003",
-                workflow = DiagnosticWorkflow.ARTWORK_RESOLUTION,
-                stage = DiagnosticStage.RENDER,
-                outcome = DiagnosticOutcome.FAILED,
+        val draft = StructuredDiagnosticEvent(
+            timestampMillis = 1,
+            severity = DiagnosticSeverity.ERROR,
+            subsystem = DiagnosticSubsystem.ARTWORK,
+            name = DiagnosticEventName.INVARIANT_VIOLATION,
+            sessionId = "00000000-0000-0000-0000-000000000001",
+            workflowId = "00000000-0000-0000-0000-000000000002",
+            operationId = "00000000-0000-0000-0000-000000000003",
+            workflow = DiagnosticWorkflow.ARTWORK_RESOLUTION,
+            stage = DiagnosticStage.RENDER,
+            outcome = DiagnosticOutcome.FAILED,
+        )
+        val event = checkNotNull(StructuredDiagnosticSanitizer.sanitize(draft))
+        val readerEvent = checkNotNull(
+            StructuredDiagnosticSanitizer.sanitize(
+                draft.copy(subsystem = DiagnosticSubsystem.READER, name = DiagnosticEventName.READER_PAGE_LOAD),
             ),
-        )!!
+        )
 
         store.observe(event)
-        store.observe(event.copy(subsystem = DiagnosticSubsystem.READER, name = DiagnosticEventName.READER_PAGE_LOAD))
+        store.observe(readerEvent)
         store.observe(event)
 
         val description = store.describe()
