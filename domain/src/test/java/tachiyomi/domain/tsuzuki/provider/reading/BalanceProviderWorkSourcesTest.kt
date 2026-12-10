@@ -80,7 +80,7 @@ class BalanceProviderWorkSourcesTest {
             ::plannedMangaAllSourceFamily,
         )
         result shouldBe listOf(dex) + candidates
-        MangaAllReadingIdentity.sourceId(assessment("mangaball:one").ref) shouldBe null
+        MangaAllReadingIdentity.supportsRequestedLanguage(assessment("mangaball:one").ref, 12L) shouldBe false
         plannedMangaAllSourceFamily(assessment("mangaball:one").ref) shouldBe "mangaball"
     }
 }

@@ -25,14 +25,19 @@ object MangaAllReadingIdentity {
     // Production publication still requires group-removal enforcement, credits
     // and physical verification of MangaDex@Home image delivery.
     // A package-wide pages capability alone never establishes readability.
-    private val readerReadySources = setOf("mangafire", "mangadot", "mangadex")
+    private val readerReadySources = setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru")
+    private val code13Languages = mapOf(
+        "mangaball" to MANGAALL_MANGADEX_LANGUAGES,
+        "atsumaru" to setOf("en"),
+    )
+    private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
 
     /** Content source for UI/diagnostics, distinct from the one Provider ID. */
     fun sourceId(ref: ProviderBindingRef): String? {
         if (ref.providerId.value != PROVIDER_ID) return null
         val source = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "")
         val localId = ref.externalWorkId.substringAfter(':', missingDelimiterValue = "")
-        return source.takeIf { it in legacyLanguages && localId.isNotBlank() }
+        return source.takeIf { (it in legacyLanguages || it in code13Languages) && localId.isNotBlank() }
     }
 
     /**
@@ -41,9 +46,12 @@ object MangaAllReadingIdentity {
      * is a query capability, never proof of upstream translation availability.
      */
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
+        if (source in code13Languages) {
+            return (version == null || version == 13L) && language?.lowercase() in code13Languages.getValue(source)
+        }
         if (source !in legacyLanguages) return false
         val languages = when {
-            version == null || version == 12L -> MANGAALL_MANGADEX_LANGUAGES
+            version == null || version in setOf(12L, 13L) -> MANGAALL_MANGADEX_LANGUAGES
             version == 11L && source == "mangadex" -> MANGAALL_MANGADEX_LANGUAGES
             version in 1L..11L -> legacyLanguages.getValue(source)
             else -> emptySet()
@@ -61,6 +69,7 @@ object MangaAllReadingIdentity {
         ref: ProviderBindingRef,
         providerChapterId: String,
         reportedLanguage: String?,
+        version: Long? = null,
     ): Boolean {
         if (ref.providerId.value != PROVIDER_ID) return true
         val workSource = sourceId(ref) ?: return false
@@ -76,7 +85,14 @@ object MangaAllReadingIdentity {
             return false
         }
         val language = ref.facetId?.lowercase() ?: return false
-        if (!supportsRequestedLanguage(ref)) return false
+        if (!supportsRequestedLanguage(ref, version)) return false
+        if (workSource == "mangaball" && (!simpleId.matches(workLocalId) || !simpleId.matches(chapterLocalId))) return false
+        if (workSource == "atsumaru") {
+            val workPattern = Regex("[A-Za-z0-9_-]{1,64}")
+            if (!workPattern.matches(workLocalId) || !chapterLocalId.startsWith("$workLocalId:") ||
+                !workPattern.matches(chapterLocalId.removePrefix("$workLocalId:"))
+            ) return false
+        }
         // MangaDot IDs encode the upstream image endpoint to prevent accidental
         // uploads/chapters ambiguity and malformed IDs reaching the Reader.
         if (

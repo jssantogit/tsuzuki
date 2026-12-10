@@ -277,6 +277,8 @@ class PrepareCanonicalChapterForReader(
                 "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
                 "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
                 "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
+                "mangaball" -> DiagnosticMangaAllNetworkSource.MANGABALL
+                "atsumaru" -> DiagnosticMangaAllNetworkSource.ATSUMARU
                 else -> continue
             }
             for ((rejection, count) in rejections) {
@@ -499,6 +501,8 @@ class PrepareCanonicalChapterForReader(
                     "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
                     "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
                     "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
+                "mangaball" -> DiagnosticMangaAllNetworkSource.MANGABALL
+                "atsumaru" -> DiagnosticMangaAllNetworkSource.ATSUMARU
                     else -> null
                 }?.let { source ->
                     mapOf(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE to DiagnosticAttributeValue.Code(source))

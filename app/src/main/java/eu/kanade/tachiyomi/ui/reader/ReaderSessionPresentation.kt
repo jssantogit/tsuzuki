@@ -77,6 +77,8 @@ internal fun readerProviderSourceName(id: String?): String? = when (id) {
     "mangadex" -> "MangaDex"
     "mangadot" -> "MangaDot"
     "mangafire" -> "MangaFire"
+    "mangaball" -> "MangaBall"
+    "atsumaru" -> "Atsumaru"
     else -> null
 }
 

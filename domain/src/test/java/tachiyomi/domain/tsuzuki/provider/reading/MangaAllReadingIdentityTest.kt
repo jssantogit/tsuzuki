@@ -28,6 +28,7 @@ class MangaAllReadingIdentityTest {
             ProviderBindingRef(mangaAllId, "en", "mangaball:416"),
             "mangaball:12",
             "en",
+            12L,
         ) shouldBe false
     }
 
@@ -163,5 +164,21 @@ class MangaAllReadingIdentityTest {
         MangaAllReadingIdentity.sourceId(standalone) shouldBe null
         MangaAllReadingIdentity.accepts(standalone, "1234", null) shouldBe true
         MangaAllReadingIdentity.accepts(standalone, "1234", "en") shouldBe true
+    }
+
+    @Test
+    fun `code13 direct candidates are scoped to exact language and work keys`() {
+        for (language in listOf("en", "pt-br", "pt", "es")) {
+            val ref = ProviderBindingRef(mangaAllId, language, "mangaball:work")
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 12L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "mangaball:chapter", language, 13L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, "mangaball:chapter", null, 13L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "atsumaru:work:chapter", language, 13L) shouldBe false
+        }
+        val atsu = ProviderBindingRef(mangaAllId, "en", "atsumaru:work")
+        MangaAllReadingIdentity.accepts(atsu, "atsumaru:work:chapter", "en", 13L) shouldBe true
+        MangaAllReadingIdentity.accepts(atsu, "atsumaru:other:chapter", "en", 13L) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("atsumaru", "pt-br", 13L) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("atsumaru", "en", 12L) shouldBe false
     }
 }

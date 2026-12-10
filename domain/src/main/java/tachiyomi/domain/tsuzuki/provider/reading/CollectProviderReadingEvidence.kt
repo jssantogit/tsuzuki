@@ -943,7 +943,7 @@ class CollectProviderReadingEvidence private constructor(
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            target.registration.descriptor.version.code == 12L
+            target.registration.descriptor.version.code in setOf(12L, 13L)
         val supportedFamilies = supportedCollectionFamilies(target)
         fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
             !fairDiscovery || sources.mapNotNull { MangaAllReadingIdentity.sourceId(it.ref) }
@@ -1539,7 +1539,7 @@ class CollectProviderReadingEvidence private constructor(
         preferredInventoryEmpty: Boolean,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
-        val fullSupplementation = descriptor.version.code in setOf(11L, 12L)
+        val fullSupplementation = descriptor.version.code in setOf(11L, 12L, 13L)
         val supportedFacets = if (fullSupplementation) MANGAALL_MANGADEX_LANGUAGES else setOf("en", "pt-br")
         if (descriptor.id.value != "app.tsuzuki.mangaall" ||
             target.facetId !in supportedFacets ||
@@ -1625,7 +1625,7 @@ class CollectProviderReadingEvidence private constructor(
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
     ): ProviderReadingEvidenceCollection {
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
-        val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L)
+        val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L, 13L)
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
         val supportedFamilies = supportedCollectionFamilies(target)
         val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
@@ -1721,13 +1721,13 @@ class CollectProviderReadingEvidence private constructor(
             ).filter { assessment ->
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
             }
-            val verified = if (target.registration.descriptor.version.code == 12L) {
+            val verified = if (target.registration.descriptor.version.code in setOf(12L, 13L)) {
                 reserveSourceFamilySlots(
                     eligible,
                     attemptedRefs,
                     preferredFamily,
                     supportedFamilies,
-                    MAX_COVERAGE_CONTENDERS,
+                    maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size),
                 )
             } else {
                 balanceWorkSources(eligible)
@@ -2410,7 +2410,7 @@ class CollectProviderReadingEvidence private constructor(
                 val perSource = mutableMapOf<String, Int>()
                 candidates.withIndex().filter { (_, work) ->
                     val source = work.externalWorkId.substringBefore(':')
-                    if (source !in setOf("mangadex", "mangadot", "mangafire")) {
+                    if (source !in PLANNED_MANGAALL_FAMILIES) {
                         false
                     } else {
                         val seen = perSource[source] ?: 0

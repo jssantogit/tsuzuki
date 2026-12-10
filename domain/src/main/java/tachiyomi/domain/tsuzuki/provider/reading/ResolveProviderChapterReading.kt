@@ -313,7 +313,7 @@ class ResolveProviderChapterReading(
                 val (bindingId, ref) = sources[persisted.evidence.producerId]
                     ?: return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED)
                 val language = persisted.evidence.providerMetadata?.language
-                if (!MangaAllReadingIdentity.accepts(ref, providerChapterId, language)) {
+                if (!MangaAllReadingIdentity.accepts(ref, providerChapterId, language, registrations[ref.providerId]?.descriptor?.version?.code)) {
                     val reason = when {
                         language == null -> ProviderReadingOptionRejectionReason.SOURCE_LANGUAGE_MISSING
                         !language.equals(ref.facetId, ignoreCase = true) ->
