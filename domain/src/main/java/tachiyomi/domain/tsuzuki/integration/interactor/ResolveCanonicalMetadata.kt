@@ -194,7 +194,9 @@ class ResolveCanonicalMetadata private constructor(
             .filter(ExternalIdentity::verified)
             .filterNot { it.provider.startsWith("app.tsuzuki.mangaall") }
         val groups = observedIdentities.groupBy(ExternalIdentity::provider)
-        val identities = groups.values.mapNotNull { rows -> rows.distinctBy(ExternalIdentity::externalId).singleOrNull() }
+        val identities = groups.values.mapNotNull { rows ->
+            rows.distinctBy(ExternalIdentity::externalId).singleOrNull()
+        }
         val providers = registry.metadataProviders(IntegrationCapability.METADATA_STAFF)
             .associateBy { it.integrationId.value }
         val verifiedIds = groups.mapValues { (_, rows) -> rows.map(ExternalIdentity::externalId).toSet() }
