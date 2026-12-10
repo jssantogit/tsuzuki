@@ -608,6 +608,93 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `fresh verified credits recover the same previously contradicted binding`() = runBlocking<Unit> {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(provider, "en", "mangadex:11111111-2222-4333-8444-555555555555")
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CONFLICT,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                1L,
+            ),
+        )
+        val bindings = MemoryBindingRepository()
+        val binding = ProviderReadingBinding(
+            id = "existing",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ref,
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        bindings.upsert(binding)
+        val id = IntegrationId("mal")
+        val resolver = mockk<ResolveCanonicalMetadata>()
+        coEvery { resolver.cached(canonicalTitle.id) } returns ResolvedMetadata(
+            authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), id, externalId = "mal-verified"),
+            externalIds = mapOf(id to "mal-verified"),
+        )
+        var reads = 0
+        var corrected = false
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = provider, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(
+                                ProviderWorkCandidate(
+                                    ref.externalWorkId,
+                                    "Dandadan",
+                                    language = "en",
+                                    authors = listOf(if (corrected) "Arakawa Hiromu" else "Different Creator"),
+                                    detailOutcome = ProviderWorkDetailOutcome.VERIFIED_WITH_ALIASES,
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                chaptersHandler = {
+                    it.binding shouldBe ref
+                    reads++
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(
+                                ProviderChapterObservation(
+                                    "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                    "Chapter 1",
+                                    1.0,
+                                    language = "en",
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                expectedProviderId = provider,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataResolver = resolver,
+            workSourceAssociationRepository = associations,
+        )
+        collector.execute(canonicalTitle.id).snapshots shouldBe emptyList()
+        reads shouldBe 0
+        corrected = true
+        collector.execute(canonicalTitle.id).snapshots.shouldHaveSize(1)
+        reads shouldBe 1
+        bindings.getByTitle(canonicalTitle.id).single() shouldBe binding
+        associations.get(ref)?.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+    }
+
+    @Test
     fun `existing available binding is reused without lookup`(): Unit = runBlocking {
         val recorder = CapturingProviderDiagnostics(captureActive = true)
         val bindings = MemoryBindingRepository()
