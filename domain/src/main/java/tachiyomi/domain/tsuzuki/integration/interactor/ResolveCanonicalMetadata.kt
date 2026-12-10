@@ -47,6 +47,7 @@ import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.model.TitleNameObservation
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import tachiyomi.domain.tsuzuki.repository.TitleNameObservationRepository
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
@@ -252,7 +253,7 @@ class ResolveCanonicalMetadata private constructor(
         }
 
         val resolve: suspend () -> Result<ResolvedMetadata> = {
-            resolveLive(canonicalTitleId, configurationFingerprint)
+            resolveLive(canonicalTitleId, configurationFingerprint, cached?.metadata)
         }
         val result = inFlightResolution?.execute(
             canonicalTitleId = canonicalTitleId,
@@ -269,7 +270,7 @@ class ResolveCanonicalMetadata private constructor(
 
         val metadata = result.getOrNull()
         if (metadata != null) {
-            snapshotRepository?.upsertIfNewer(
+            val committed = snapshotRepository?.upsertIfNewer(
                 CanonicalMetadataSnapshot(
                     canonicalTitleId = canonicalTitleId,
                     configurationFingerprint = configurationFingerprint,
@@ -283,15 +284,21 @@ class ResolveCanonicalMetadata private constructor(
                     IllegalStateException("Metadata integration configuration changed during refresh"),
                 )
             }
-            return Result.success(metadata)
+            return Result.success(committed?.metadata ?: metadata)
         }
 
-        return cached?.let { Result.success(it.metadata) } ?: result
+        // Do not resurrect an obsolete snapshot after identity reassignment.
+        val activeIds = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
+            .filter(ExternalIdentity::verified)
+            .associate { IntegrationId(it.provider) to it.externalId }
+        return cached?.takeIf { it.metadata.externalIds == activeIds }
+            ?.let { Result.success(it.metadata) } ?: result
     }
 
     private suspend fun resolveLive(
         canonicalTitleId: String,
         configurationFingerprint: String,
+        previous: ResolvedMetadata?,
     ): Result<ResolvedMetadata> {
         val trace = DiagnosticTrace.start(
             recorder = diagnosticRecorder,
@@ -336,11 +343,18 @@ class ResolveCanonicalMetadata private constructor(
 
             val verifiedIds = identities.groupBy(ExternalIdentity::provider)
                 .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).toSet() }
+            val transportFailures = ConcurrentHashMap.newKeySet<IntegrationId>()
+            val rejectedIdentities = ConcurrentHashMap.newKeySet<IntegrationId>()
             val candidates = coroutineScope {
                 identities.mapNotNull { identity ->
                     val provider = providers[identity.provider] ?: return@mapNotNull null
                     async {
-                        provider.fetch(identity, verifiedIds)
+                        provider.fetch(
+                            identity,
+                            verifiedIds,
+                            onTransportFailure = { transportFailures.add(provider.integrationId) },
+                            onIdentityRejection = { rejectedIdentities.add(provider.integrationId) },
+                        )
                     }
                 }.awaitAll().filterNotNull()
             }
@@ -369,7 +383,25 @@ class ResolveCanonicalMetadata private constructor(
                 identities = identities,
                 trace = trace,
                 configurationFingerprint = configurationFingerprint,
+                onTransportFailure = { transportFailures.add(it) },
             )
+
+            val currentIds = identities.associate { IntegrationId(it.provider) to it.externalId }
+            // Do not replace a known-good snapshot with an outage-degraded
+            // composition. A completed empty/mismatched response is not an outage.
+            // Leave its old freshness timestamp intact so the next refresh retries.
+            if (previous != null && previous.externalIds == currentIds &&
+                rejectedIdentities.isEmpty() &&
+                previous.contributingProviders().any { it in transportFailures }
+            ) {
+                trace.event(
+                    subsystem = DiagnosticSubsystem.METADATA,
+                    name = DiagnosticEventName.METADATA_RESOLVE_COMPLETED,
+                    stage = DiagnosticStage.COMPLETE,
+                    outcome = DiagnosticOutcome.PARTIAL,
+                )
+                return Result.failure(IllegalStateException("Previously resolved metadata temporarily unavailable"))
+            }
 
             val tsuzukiRatingSources = ratings.map { rating ->
                 TsuzukiRatingSource(
@@ -661,19 +693,35 @@ class ResolveCanonicalMetadata private constructor(
     private suspend fun MetadataProvider.fetch(
         identity: ExternalIdentity,
         verifiedIds: Map<String, Set<String>>,
+        onTransportFailure: () -> Unit = {},
+        onIdentityRejection: () -> Unit = {},
     ): Candidate? {
-        val result = getDetails(identity.externalId)
+        val result = try {
+            getDetails(identity.externalId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
         val error = result.exceptionOrNull()
         if (error is CancellationException) throw error
+        if (error != null) {
+            onTransportFailure()
+            return null
+        }
         val item = result.getOrNull() ?: return null
         // Never stamp the requested identity onto a detail response for a
         // different work. Unknown crosswalks are not new canonical identities.
-        if (item.provider != integrationId.value || item.providerId != identity.externalId) return null
+        if (item.provider != integrationId.value || item.providerId != identity.externalId) {
+            onIdentityRejection()
+            return null
+        }
         if (item.externalIds.any { (provider, id) ->
                 (provider == integrationId.value && id != identity.externalId) ||
                     verifiedIds[provider]?.let { id !in it } == true
             }
         ) {
+            onIdentityRejection()
             return null
         }
         return Candidate(
@@ -722,6 +770,7 @@ class ResolveCanonicalMetadata private constructor(
         identities: List<ExternalIdentity>,
         trace: DiagnosticTrace,
         configurationFingerprint: String,
+        onTransportFailure: (IntegrationId) -> Unit = {},
     ): List<ProvenancedMetadata<ResolvedRating>> = coroutineScope {
         val exactRatings = selectRatings(candidates)
         exactRatings.forEach { rating ->
@@ -752,6 +801,7 @@ class ResolveCanonicalMetadata private constructor(
                     ) ?: provider.ratingFor(seed)
                     val error = result.exceptionOrNull()
                     if (error is CancellationException) throw error
+                    if (error != null) onTransportFailure(provider.integrationId)
                     val match = result.getOrNull()
                     trace.child().event(
                         subsystem = DiagnosticSubsystem.METADATA,
@@ -810,6 +860,15 @@ class ResolveCanonicalMetadata private constructor(
                     { rating -> rating.providerId.value },
                 ),
             )
+    }
+
+    private fun ResolvedMetadata.contributingProviders(): Set<IntegrationId> = buildSet {
+        listOf(
+            title, synopsis, artworkUrl, status, format, editorialChapterCount,
+            authors, artists, genres, tags, startDate, endDate, editorialVolumeCount,
+        ).forEach { field -> field?.let { add(it.providerId) } }
+        ratings.forEach { add(it.providerId) }
+        ratingDetails?.let { add(it.providerId) }
     }
 
     private fun buildRatingSeed(
