@@ -41,9 +41,6 @@ class RefreshProviderReadingChapters internal constructor(
         require(startingCursor == null || publishSnapshot == null) {
             "An authoritative snapshot cannot resume without its preceding pages"
         }
-        require(!allowPartialPageLimit || publishSnapshot == null) {
-            "Only provisional sources can continue across page-limited rounds"
-        }
         if (binding.availability != ProviderBindingAvailability.AVAILABLE) {
             return failure(ProviderErrorCode.UNAVAILABLE)
         }

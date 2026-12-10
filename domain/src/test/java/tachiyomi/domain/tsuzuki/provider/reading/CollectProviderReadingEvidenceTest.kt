@@ -3321,6 +3321,105 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `preferred corroborated HID resumes persisted inventory after transient failure`() = runBlocking<Unit> {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(provider, "en", "mangadex:11111111-2222-4333-8444-555555555555")
+        val binding = ProviderReadingBinding(
+            id = "preferred",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ref,
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        val associations = MemoryWorkSourceAssociationRepository()
+        associations.observe(
+            ProviderWorkSourceAssociation(
+                canonicalTitle.id,
+                ref,
+                ProviderWorkVerification.AUTHOR_CORROBORATED,
+                ProviderSourceEditionQualification.UNRESOLVED,
+                1L,
+            ),
+        )
+        val cursors = mockk<ProviderProvisionalCursorRepository>()
+        var checkpoint: ProviderProvisionalCursorCheckpoint? = null
+        coEvery { cursors.get(any(), any(), any(), any()) } answers { checkpoint }
+        coEvery { cursors.commit(any()) } coAnswers {
+            val progress = firstArg<ProviderProvisionalCursorProgress>()
+            checkpoint = progress.nextCursor?.let {
+                ProviderProvisionalCursorCheckpoint(
+                    progress.canonicalTitleId, progress.ref, progress.providerVersionCode,
+                    progress.configurationFingerprint, it, progress.completedPages,
+                )
+            }
+        }
+        var outage = true
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = provider, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(emptyList(), null)) },
+                chaptersHandler = { request ->
+                    if (request.cursor == null) {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                        "Chapter 1",
+                                        1.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                ProviderCursor("next"),
+                            ),
+                        )
+                    } else if (outage) {
+                        ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, true))
+                    } else {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        "mangadex:bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                        "Chapter 2",
+                                        2.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                null,
+                            ),
+                        )
+                    }
+                },
+                expectedProviderId = provider,
+            ),
+            bindingRepository = MemoryBindingRepository().apply { upsert(binding) },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            workSourceAssociationRepository = associations,
+            provisionalCursorRepository = cursors,
+        )
+
+        val first = collector.execute(canonicalTitle.id)
+        first.snapshots shouldBe emptyList()
+        first.partialEvidence.single().rawNumber shouldBe 1.0
+        first.complete shouldBe false
+        collector.commitProvisionalCursors(first.cursorProgress)
+        checkpoint?.nextCursor shouldBe ProviderCursor("next")
+
+        outage = false
+        val second = collector.execute(canonicalTitle.id)
+        second.snapshots shouldBe emptyList()
+        second.partialEvidence.single().rawNumber shouldBe 2.0
+        second.complete shouldBe false
+        collector.commitProvisionalCursors(second.cursorProgress)
+        checkpoint shouldBe null
+    }
+
+    @Test
     fun `completed code11 preferred source also collects corroborated Dex and Fire alternatives`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")

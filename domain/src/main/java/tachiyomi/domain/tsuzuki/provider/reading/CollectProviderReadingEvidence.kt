@@ -313,7 +313,10 @@ class CollectProviderReadingEvidence private constructor(
                                     onStageChanged = { activeStage = it },
                                     onPreferredBindingSelected = { preferredBinding = it },
                                     onPreferredInventoryComplete = { preferredInventoryEmpty = it },
-                                    onProvisionalCursorReady = { readyCursors += it },
+                                    onProvisionalCursorReady = { advance ->
+                                        readyCursors.removeAll { it.ref == advance.ref }
+                                        readyCursors += advance
+                                    },
                                     onPageCollected = { binding, page, observedAt ->
                                         evidenceAdapter.toEvidence(
                                             canonicalTitleId = canonicalTitleId,
@@ -507,13 +510,34 @@ class CollectProviderReadingEvidence private constructor(
             }
             onPreferredBindingSelected(binding)
             onStageChanged(DiagnosticStage.READ)
+            val descriptor = target.registration.descriptor
+            val fingerprint = target.registration.configurationFingerprint
+            val cursorStore = provisionalCursorRepository
+            val checkpointAuthorized = descriptor.id.value == "app.tsuzuki.mangaall" &&
+                cursorStore != null &&
+                provisionalAssociationAuthorized(canonicalTitleId, binding.ref) &&
+                (!MangaAllNativeChapterCoverage.supports(descriptor.version.code, binding.ref) ||
+                    nativeCoverageStillAuthorized(target, binding.ref))
+            val saved = if (checkpointAuthorized) {
+                cursorStore?.get(canonicalTitleId, binding.ref, descriptor.version.code, fingerprint)
+            } else {
+                null
+            }
+            if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
+                cursorStore?.discard(saved, clock())
+                return ProviderReadingEvidenceCollection(bindingCount = 1, complete = false)
+            }
+            var progress: ProviderProvisionalCursorProgress? = null
+            var acceptedPages = 0
             var published: ProviderReadingEvidenceSnapshot? = null
             val validatedEvidence = mutableListOf<ChapterEvidence>()
             var lastPageNumber = 0
             val refresher = RefreshProviderReadingChapters(
                 gateway = gateway,
                 evidenceAdapter = evidenceAdapter,
-                publishSnapshot = { titleId, producerId, observedAt, evidence ->
+                // Resuming a cursor cannot reconstruct preceding pages in RAM.
+                // Keep the resumed generation additive rather than detach old releases.
+                publishSnapshot = if (saved != null) null else { titleId, producerId, observedAt, evidence ->
                     require(titleId == canonicalTitleId) {
                         "Provider reading snapshot belongs to another canonical title"
                     }
@@ -545,6 +569,26 @@ class CollectProviderReadingEvidence private constructor(
                     }
                     validatedEvidence += onPageCollected(binding.ref, page, observedAt)
                 },
+                onPageAccepted = { next ->
+                    acceptedPages++
+                    if (checkpointAuthorized &&
+                        provisionalAssociationAuthorized(canonicalTitleId, binding.ref) &&
+                        (saved?.completedPages ?: 0) + acceptedPages <= MAX_PROVISIONAL_CURSOR_PAGES
+                    ) {
+                        val advance = ProviderProvisionalCursorProgress(
+                            canonicalTitleId = canonicalTitleId,
+                            ref = binding.ref,
+                            providerVersionCode = descriptor.version.code,
+                            configurationFingerprint = fingerprint,
+                            expectedCursor = saved?.nextCursor,
+                            nextCursor = next,
+                            completedPages = (saved?.completedPages ?: 0) + acceptedPages,
+                            recordedAt = clock(),
+                        )
+                        progress = advance
+                        onProvisionalCursorReady(advance)
+                    }
+                },
                 onPageObserved = { pages, observations ->
                     lastPageNumber = pages
                     trace(
@@ -558,7 +602,13 @@ class CollectProviderReadingEvidence private constructor(
                     )
                 },
             )
-            when (val result = refresher.execute(binding)) {
+            when (
+                val result = refresher.execute(
+                    binding,
+                    startingCursor = saved?.nextCursor,
+                    allowPartialPageLimit = checkpointAuthorized,
+                )
+            ) {
                 is ProviderCallResult.Failure -> {
                     trace(
                         canonicalTitleId,
@@ -573,18 +623,33 @@ class CollectProviderReadingEvidence private constructor(
                     // Structural limits and malformed results still fail closed.
                     val recoverable = result.error.code in RECOVERABLE_LOOKUP_ERRORS &&
                         !blocksCollection(binding)
+                    if (saved != null && acceptedPages == 0 &&
+                        result.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
+                        result.error.httpStatus == null &&
+                        result.error.sourceFailureCode == null &&
+                        result.error.pageFailureStage == null &&
+                        result.error.malformedStage == null
+                    ) {
+                        // Expired native snapshots can be safely restarted on
+                        // the next refresh; discard the exact old generation.
+                        cursorStore?.discard(saved, clock())
+                    }
                     ProviderReadingEvidenceCollection(
                         bindingCount = 1,
                         complete = false,
                         partialEvidence = if (recoverable) validatedEvidence else emptyList(),
+                        cursorProgress = if (recoverable) listOfNotNull(progress) else emptyList(),
                     )
                 }
                 is ProviderCallResult.Success -> {
+                    if (blocksCollection(binding)) return ProviderReadingEvidenceCollection(complete = false)
                     val snapshot = published ?: return ProviderReadingEvidenceCollection(
                         bindingCount = 1,
                         complete = false,
+                        partialEvidence = validatedEvidence,
+                        cursorProgress = listOfNotNull(progress),
                     ).also {
-                        trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.FAILED, bindings = 1)
+                        trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.PARTIAL, bindings = 1)
                     }
                     trace(
                         canonicalTitleId,
@@ -602,6 +667,7 @@ class CollectProviderReadingEvidence private constructor(
                         snapshots = listOf(snapshot),
                         bindingCount = 1,
                         complete = true,
+                        cursorProgress = listOfNotNull(progress),
                     )
                 }
             }
@@ -741,7 +807,7 @@ class CollectProviderReadingEvidence private constructor(
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
-                            workSources = confirmed.take(MAX_COVERAGE_CONTENDERS),
+                            workSources = balanceWorkSources(confirmed).take(MAX_COVERAGE_CONTENDERS),
                             nativePreviews = nativePreviews.toMap(),
                         ),
                     )
@@ -946,7 +1012,7 @@ class CollectProviderReadingEvidence private constructor(
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
-                            workSources = confirmedSources.take(MAX_COVERAGE_CONTENDERS),
+                            workSources = balanceWorkSources(confirmedSources).take(MAX_COVERAGE_CONTENDERS),
                             nativePreviews = nativePreviews.toMap(),
                         ),
                     )
