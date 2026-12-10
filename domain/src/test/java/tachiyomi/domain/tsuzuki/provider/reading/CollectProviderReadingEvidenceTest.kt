@@ -3710,6 +3710,100 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code13 collects sixteen source language combinations`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val languages = setOf("en", "pt-br", "es", "pt")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val dexId = "mangadex:11111111-2222-4333-8444-555555555555"
+        val dotId = "mangadot:317"
+        val fireId = "mangafire:work-1"
+        val ballId = "mangaball:work-1"
+        val bindings = MemoryBindingRepository()
+        for (language in languages) {
+            bindings.upsert(
+                ProviderReadingBinding(
+                    id = "preferred-$language",
+                    canonicalTitleId = canonicalTitle.id,
+                    ref = ProviderBindingRef(mangaAll, language, dotId),
+                    verification = ProviderBindingVerification.USER_CONFIRMED,
+                    availability = ProviderBindingAvailability.AVAILABLE,
+                    createdAt = 3L,
+                    updatedAt = 4L,
+                ),
+            )
+        }
+        val reads = mutableListOf<ProviderBindingRef>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 13L, facets = languages),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    val dex = ProviderWorkCandidate(
+                        externalWorkId = dexId,
+                        title = "Dandadan",
+                        language = request.requestedLanguage,
+                        authors = listOf("Arakawa Hiromu"),
+                        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                        coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                        coverageObservedCount = 1,
+                        coverageMinMilli = 1_000,
+                        coverageMaxMilli = 1_000,
+                    )
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(dex, dex.copy(externalWorkId = fireId), dex.copy(externalWorkId = ballId)),
+                            null,
+                        ),
+                    )
+                },
+                chaptersHandler = { request ->
+                    val ref = request.binding
+                    reads += ref
+                    val chapterId = when (ref.externalWorkId) {
+                        dotId -> "mangadot:uploads:7"
+                        dexId -> "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                        fireId -> "mangafire:chapter-1"
+                        ballId -> "mangaball:chapter-1"
+                        else -> error("Unexpected source")
+                    }
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(ProviderChapterObservation(chapterId, "Chapter 1", 1.0, language = ref.facetId)),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeCoverage = { ref, version -> ref.externalWorkId == dotId && version == 13L },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        reads.toSet() shouldBe languages.flatMap { language ->
+            listOf(dexId, dotId, fireId, ballId).map { ProviderBindingRef(mangaAll, language, it) }
+        }.toSet()
+        reads.size shouldBe 16
+        result.snapshots.size shouldBe 4
+        result.partialEvidence.size shouldBe 12
+    }
+
+    @Test
     fun `completed code11 preferred source also collects corroborated Dex and Fire alternatives`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")

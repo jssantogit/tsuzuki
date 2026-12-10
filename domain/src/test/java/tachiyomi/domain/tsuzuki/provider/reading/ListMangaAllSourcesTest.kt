@@ -36,7 +36,7 @@ class ListMangaAllSourcesTest {
                 edition = ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT,
             ),
             association("mangafire", "fr", "wrong-language"),
-            association("mangaball", "en", "unavailable"),
+            association("comick", "en", "unavailable"),
             ProviderWorkSourceAssociation(
                 canonicalTitleId = canonical,
                 ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangafire"), "en", "legacy"),

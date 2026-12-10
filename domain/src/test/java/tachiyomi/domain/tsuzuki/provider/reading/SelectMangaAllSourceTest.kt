@@ -47,7 +47,7 @@ class SelectMangaAllSourceTest {
         val associations = fakeAssociations(listOf(associated(english)))
         val selections = MemorySelections()
         val picker = SelectMangaAllSource(associations, selections)
-        val unknown = english.copy(externalWorkId = "mangaball:123")
+        val unknown = english.copy(externalWorkId = "comick:123")
         picker.select(title, unknown, 50) shouldBe MangaAllSourceSelectionResult.UNSUPPORTED
         picker.select(title, english.copy(facetId = "fr"), 50) shouldBe MangaAllSourceSelectionResult.UNSUPPORTED
         picker.select(title, english.copy(providerId = ProviderId("app.tsuzuki.mangafire")), 50) shouldBe
