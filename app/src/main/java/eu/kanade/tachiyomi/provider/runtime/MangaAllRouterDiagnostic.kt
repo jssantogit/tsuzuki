@@ -10,6 +10,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -20,7 +21,7 @@ private const val PREFIX = "mangaall_router_v1:"
 private val sources = setOf("mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga", "webcomics", "comikey")
 private val keys = setOf(
     "stage", "source", "language", "outcome", "received", "matched", "filtered", "published",
-    "duplicates", "deferred", "terminal", "elapsedMs", "resumed", "code", "httpStatus",
+    "duplicates", "deferred", "terminal", "elapsedMs", "resumed", "code", "httpStatus", "pageFailureStage",
 )
 
 /** Untrusted script telemetry: reject unknown keys/values and export only bounded, closed counters. */
@@ -82,6 +83,10 @@ internal fun decodeMangaAllRouterDiagnostic(
             require(it in setOf("CHALLENGE_BLOCKED", "HTTP_ERROR", "INVALID_RESPONSE", "UNCLASSIFIED_ERROR"))
         }
         val status = number("httpStatus", 599)?.also { require(it >= 100) }
+        val pageFailure = text("pageFailureStage")?.let {
+            require(source == "mangadex" && stage == DiagnosticStage.READER && outcome == DiagnosticOutcome.FAILED)
+            DiagnosticProviderPageFailureStage.valueOf(it)
+        }
         StructuredDiagnosticEvent(
             timestampMillis = timestampMillis,
             severity = if (outcome == DiagnosticOutcome.FAILED) DiagnosticSeverity.WARN else DiagnosticSeverity.DEBUG,
@@ -106,6 +111,7 @@ internal fun decodeMangaAllRouterDiagnostic(
                 resumed?.let { put("router_resumed", DiagnosticAttributeValue.Flag(it)) }
                 code?.let { put("provider_error_code", DiagnosticAttributeValue.Text(it)) }
                 status?.let { put("http_status", DiagnosticAttributeValue.Number(it)) }
+                pageFailure?.let { put("provider_page_failure_stage", DiagnosticAttributeValue.Code(it)) }
             },
         )
     }.getOrNull()
