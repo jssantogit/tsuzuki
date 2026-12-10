@@ -32,6 +32,7 @@ import tachiyomi.domain.tsuzuki.download.service.canReuseArtifact
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
+import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFunnel
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveMangaAllSelectedChapter
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
 import tachiyomi.domain.tsuzuki.provider.torrent.PrepareProviderChapterTorrent
@@ -259,36 +260,48 @@ class PrepareCanonicalChapterForReader(
         at: Long,
     ): Boolean = resolveMangaAllSelectedChapter?.rememberRelease(option, at) == true
 
-    private suspend fun traceMangaAllOptionRejections(
-        canonicalChapterId: String,
+    private fun traceMangaAllCandidateFunnel(
+        funnel: ReaderCandidateFunnel,
         trace: DiagnosticTrace,
     ) {
-        if (!structuredDiagnostics.detailedCaptureActive) return
-        val resolver = resolveProviderChapterReading ?: return
-        val counts = try {
-            resolver.auditMangaAllOptionRejections(canonicalChapterId)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            return
-        }
-        for ((source, rejections) in counts) {
-            val family = when (source) {
-                "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
-                "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
-                "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
-                "mangaball" -> DiagnosticMangaAllNetworkSource.MANGABALL
-                "atsumaru" -> DiagnosticMangaAllNetworkSource.ATSUMARU
-                else -> continue
+        for ((facet, counts) in funnel.reportingFacets()) {
+            val attributes = buildMap {
+                put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(facet.source))
+                facet.language?.let { put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it)) }
+                put(DiagnosticAttribute.READER_FACET_OBSERVED, DiagnosticAttributeValue.Flag(facet in funnel.facets))
+                put(DiagnosticAttribute.READER_KNOWN_WORK_COUNT, DiagnosticAttributeValue.Number(counts.knownWorks.toLong()))
+                put(DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT, DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()))
+                put(
+                    DiagnosticAttribute.PROVIDER_READER_OBSERVED_EVIDENCE_COUNT,
+                    DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
+                )
+                put(
+                    DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT,
+                    DiagnosticAttributeValue.Number(counts.matchingUnmapped.toLong()),
+                )
+                put(
+                    DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT,
+                    DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
+                )
+                put(DiagnosticAttribute.READER_PRE_DEDUP_COUNT, DiagnosticAttributeValue.Number(counts.preDedup.toLong()))
+                put(DiagnosticAttribute.CANDIDATE_COUNT, DiagnosticAttributeValue.Number(counts.finalOptions.toLong()))
             }
-            for ((rejection, count) in rejections) {
+            trace.event(
+                subsystem = DiagnosticSubsystem.READER,
+                name = DiagnosticEventName.READER_CANDIDATE_FUNNEL,
+                stage = DiagnosticStage.BINDING,
+                outcome = if (counts.finalOptions > 0) DiagnosticOutcome.CANDIDATES else DiagnosticOutcome.EMPTY,
+                attributes = attributes,
+            )
+            for ((rejection, count) in counts.rejections) {
                 trace.event(
                     subsystem = DiagnosticSubsystem.READER,
                     name = DiagnosticEventName.CONTENT_BINDING_LOOKUP,
                     stage = DiagnosticStage.BINDING,
                     outcome = DiagnosticOutcome.REJECTED,
                     attributes = buildMap {
-                        put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(family))
+                        put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(facet.source))
+                        facet.language?.let { put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it)) }
                         put(DiagnosticAttribute.CANDIDATE_COUNT, DiagnosticAttributeValue.Number(count.toLong()))
                         put(
                             DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON,
@@ -307,6 +320,21 @@ class PrepareCanonicalChapterForReader(
                     },
                 )
             }
+        }
+    }
+
+    private suspend fun traceMangaAllOptionRejections(
+        canonicalChapterId: String,
+        trace: DiagnosticTrace,
+    ) {
+        if (!structuredDiagnostics.detailedCaptureActive) return
+        val resolver = resolveProviderChapterReading ?: return
+        try {
+            traceMangaAllCandidateFunnel(resolver.optionsWithFunnel(canonicalChapterId).funnel, trace)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Diagnostics must not block an explicitly selected source.
         }
     }
 
@@ -340,8 +368,19 @@ class PrepareCanonicalChapterForReader(
         )
 
         if (resolver != null) {
-            val options = resolver.options(canonicalChapterId)
-            traceMangaAllOptionRejections(canonicalChapterId, trace)
+            val options = if (structuredDiagnostics.detailedCaptureActive) {
+                val evaluation = resolver.optionsWithFunnel(canonicalChapterId)
+                try {
+                    traceMangaAllCandidateFunnel(evaluation.funnel, trace)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Logging must not discard the options already evaluated.
+                }
+                evaluation.options
+            } else {
+                resolver.options(canonicalChapterId)
+            }
             // An empty result could mean genuinely absent source chapter,
             // missing canonical mapping, ineligible HID, or rejected identity.
             // Log count-only causes rather than hiding every case as no source.
@@ -501,8 +540,8 @@ class PrepareCanonicalChapterForReader(
                     "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
                     "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
                     "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
-                "mangaball" -> DiagnosticMangaAllNetworkSource.MANGABALL
-                "atsumaru" -> DiagnosticMangaAllNetworkSource.ATSUMARU
+                    "mangaball" -> DiagnosticMangaAllNetworkSource.MANGABALL
+                    "atsumaru" -> DiagnosticMangaAllNetworkSource.ATSUMARU
                     else -> null
                 }?.let { source ->
                     mapOf(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE to DiagnosticAttributeValue.Code(source))
