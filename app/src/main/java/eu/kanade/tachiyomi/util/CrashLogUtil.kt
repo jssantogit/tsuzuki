@@ -150,7 +150,9 @@ class CrashLogUtil(
             val manager = context.getSystemService(ActivityManager::class.java)
                 ?: return@runCatching "unavailable"
             manager.getHistoricalProcessExitReasons(context.packageName, 0, 12)
-                .filter { it.processName == context.packageName || it.processName.startsWith(context.packageName + ":") }
+                .filter {
+                    it.processName == context.packageName || it.processName.startsWith(context.packageName + ":")
+                }
                 .joinToString("\n") { info ->
                     "  process=${info.processName} timestamp_ms=${info.timestamp} reason=${info.reason} " +
                         "status=${info.status} importance=${info.importance} pss_kib=${info.pss} rss_kib=${info.rss}"

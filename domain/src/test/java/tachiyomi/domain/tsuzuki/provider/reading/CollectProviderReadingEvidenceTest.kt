@@ -3443,8 +3443,12 @@ class CollectProviderReadingEvidenceTest {
             val progress = firstArg<ProviderProvisionalCursorProgress>()
             checkpoint = progress.nextCursor?.let {
                 ProviderProvisionalCursorCheckpoint(
-                    progress.canonicalTitleId, progress.ref, progress.providerVersionCode,
-                    progress.configurationFingerprint, it, progress.completedPages,
+                    progress.canonicalTitleId,
+                    progress.ref,
+                    progress.providerVersionCode,
+                    progress.configurationFingerprint,
+                    it,
+                    progress.completedPages,
                 )
             }
         }

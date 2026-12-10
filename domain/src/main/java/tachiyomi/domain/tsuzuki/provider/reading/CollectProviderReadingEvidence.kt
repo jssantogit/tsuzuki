@@ -725,7 +725,11 @@ class CollectProviderReadingEvidence private constructor(
             val exact = exactFacetMatches(title, target.facetId, lookup.items)
                 .filter { it.externalWorkId == binding.ref.externalWorkId }
             val assessment = ProviderWorkSourcePortfolio.assess(
-                binding.ref.providerId, target.facetId, title, canonicalCreators, exact,
+                binding.ref.providerId,
+                target.facetId,
+                title,
+                canonicalCreators,
+                exact,
             ).singleOrNull() ?: continue
             if (assessment.ref != binding.ref ||
                 assessment.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
@@ -740,8 +744,11 @@ class CollectProviderReadingEvidence private constructor(
             }
             if (repository.observe(
                     ProviderWorkSourceAssociation(
-                        binding.canonicalTitleId, binding.ref, assessment.workVerification,
-                        assessment.editionQualification, clock(),
+                        binding.canonicalTitleId,
+                        binding.ref,
+                        assessment.workVerification,
+                        assessment.editionQualification,
+                        clock(),
                     ),
                 )
             ) {
@@ -1457,24 +1464,28 @@ class CollectProviderReadingEvidence private constructor(
                 title = title,
                 requestedLanguage = target.facetId,
                 maxPages = if (fullSupplementation) MAX_LOOKUP_PAGES else MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES,
-                stopWhen = if (fullSupplementation) null else { candidates ->
-                    val exact = exactFacetMatches(title, target.facetId, candidates)
-                    val trusted = if (nativeOnly) {
-                        emptyList()
-                    } else {
-                        ProviderWorkSourcePortfolio.trustedCandidates(
+                stopWhen = if (fullSupplementation) {
+                    null
+                } else {
+                    { candidates ->
+                        val exact = exactFacetMatches(title, target.facetId, candidates)
+                        val trusted = if (nativeOnly) {
+                            emptyList()
+                        } else {
+                            ProviderWorkSourcePortfolio.trustedCandidates(
+                                providerId = target.registration.descriptor.id,
+                                facetId = target.facetId,
+                                candidates = exact,
+                            )
+                        }
+                        ProviderWorkSourcePortfolio.assess(
                             providerId = target.registration.descriptor.id,
                             facetId = target.facetId,
-                            candidates = exact,
-                        )
+                            queryTitle = title,
+                            independentlyVerifiedAuthors = canonicalCreators,
+                            candidates = trusted,
+                        ).any { it.ref != preferredRef && it.canCollectProvisionalChapters }
                     }
-                    ProviderWorkSourcePortfolio.assess(
-                        providerId = target.registration.descriptor.id,
-                        facetId = target.facetId,
-                        queryTitle = title,
-                        independentlyVerifiedAuthors = canonicalCreators,
-                        candidates = trusted,
-                    ).any { it.ref != preferredRef && it.canCollectProvisionalChapters }
                 },
             )
             val lookup = when (lookupResult) {

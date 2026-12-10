@@ -102,4 +102,3 @@ internal fun mergeDiagnosticHistory(runtime: String, catalog: String): String =
         .map { line -> (timestampField.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE) to line }
         .sortedBy { it.first }
         .joinToString("\n") { it.second }
-

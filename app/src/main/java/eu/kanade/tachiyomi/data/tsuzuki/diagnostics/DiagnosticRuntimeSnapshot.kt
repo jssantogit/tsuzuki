@@ -46,7 +46,9 @@ class DiagnosticRuntimeSnapshot(
             providerRegistry.providers().joinToString("\n") { registration ->
                 val descriptor = registration.descriptor
                 "  provider=${descriptor.id.value} version_code=${descriptor.version.code} " +
-                    "status=${registration.lifecycleStatus} facets=${registration.facets.joinToString(",") { it.facetId.orEmpty() }}"
+                    "status=${registration.lifecycleStatus} facets=${registration.facets.joinToString(",") {
+                        it.facetId.orEmpty()
+                    }}"
             }
         }
         return buildString {
