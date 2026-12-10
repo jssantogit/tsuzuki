@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -35,6 +36,7 @@ class WebViewActivity : BaseActivity() {
     @Inject private lateinit var network: NetworkHelper
 
     private var assistUrl: String? = null
+    private var officialReaderSite: OfficialReaderSite? = null
 
     init {
         registerSecureActivity(this)
@@ -60,12 +62,27 @@ class WebViewActivity : BaseActivity() {
             return
         }
 
-        val url = intent.extras?.getString(URL_KEY) ?: return
+        val url = intent.extras?.getString(URL_KEY) ?: run {
+            finish()
+            return
+        }
+        if (intent.hasExtra(OFFICIAL_READER_SITE_KEY)) {
+            val site = OfficialReaderSite.fromIntentValue(intent.getStringExtra(OFFICIAL_READER_SITE_KEY))
+            if (site == null || !site.allowsEntry(url)) {
+                finish()
+                return
+            }
+            officialReaderSite = site
+        }
         assistUrl = url
 
         setComposeContent {
             // Null until the source it belongs to has been resolved
             val headers by produceState<Map<String, String>?>(initialValue = null) {
+                if (officialReaderSite != null) {
+                    value = emptyMap()
+                    return@produceState
+                }
                 val source = sourceManager.get(intent.extras!!.getLong(SOURCE_KEY)) as? HttpSource
                 value = try {
                     source?.headers?.toMultimap()?.mapValues { it.value.getOrNull(0) ?: "" }.orEmpty()
@@ -90,7 +107,15 @@ class WebViewActivity : BaseActivity() {
                 onShare = this::shareWebpage,
                 onOpenInBrowser = this::openInBrowser,
                 onClearCookies = this::clearCookies,
+                officialReaderSite = officialReaderSite,
             )
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (officialReaderSite != null) {
+            CookieManager.getInstance().flush()
         }
     }
 
@@ -134,6 +159,16 @@ class WebViewActivity : BaseActivity() {
         private const val URL_KEY = "url_key"
         private const val SOURCE_KEY = "source_key"
         private const val TITLE_KEY = "title_key"
+        private const val OFFICIAL_READER_SITE_KEY = "official_reader_site_key"
+
+        internal fun newOfficialReaderIntent(context: Context, site: OfficialReaderSite, url: String = site.origin + "/"): Intent {
+            require(site.allowsEntry(url)) { "Invalid official reader URL" }
+            return newIntent(context, url, title = site.displayName).apply {
+                // Do not reuse a legacy source WebView intent or its headers.
+                removeFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(OFFICIAL_READER_SITE_KEY, site.name)
+            }
+        }
 
         fun newIntent(context: Context, url: String, sourceId: Long? = null, title: String? = null): Intent {
             return Intent(context, WebViewActivity::class.java).apply {
