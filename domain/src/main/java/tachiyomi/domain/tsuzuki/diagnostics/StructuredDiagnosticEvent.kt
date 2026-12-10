@@ -1015,7 +1015,8 @@ object StructuredDiagnosticSanitizer {
             }
 
         DiagnosticAttribute.REQUESTED_LANGUAGE,
-        DiagnosticAttribute.LANGUAGE -> (value as? DiagnosticAttributeValue.Text)
+        DiagnosticAttribute.LANGUAGE,
+        -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { languageTagPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_ID,
         DiagnosticAttribute.ADDON_ID,
@@ -1039,7 +1040,9 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.CATALOG_RATING_VALUES -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf {
                 it.value.length in 1..512 &&
-                    it.value.matches(Regex("[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc](;[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc])*"))
+                    it.value.matches(
+                        Regex("[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc](;[a-zA-Z0-9_.-]{1,64}:[0-9]{1,5}:[vc])*"),
+                    )
             }
         DiagnosticAttribute.METADATA_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { it.value in setOf("disabled", "failed", "empty", "owner_mismatch", "crosswalk_conflict") }
