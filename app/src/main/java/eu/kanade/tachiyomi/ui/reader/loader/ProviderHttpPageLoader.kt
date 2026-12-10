@@ -13,6 +13,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -41,6 +43,14 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+// The OniSaga manifest exposes an expiry timestamp in seconds, in the e query field.
+internal fun isProviderPageUrlExpiring(url: String, nowSeconds: Long): Boolean {
+    val query = runCatching { java.net.URI(url).rawQuery }.getOrNull() ?: return false
+    val expiry = query.split('&').singleOrNull { it.startsWith("e=") }
+        ?.removePrefix("e=")?.toLongOrNull() ?: return false
+    return expiry <= nowSeconds + 60
+}
+
 internal class ProviderHttpPageException(
     message: String,
     cause: Throwable? = null,
@@ -56,6 +66,7 @@ internal class ProviderHttpPageLoader(
     private val diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
     private val canonicalTitleId: String? = null,
     private val canonicalChapterId: String? = null,
+    private val refreshPages: (suspend () -> List<PreparedHttpPage>)? = null,
 ) : PageLoader() {
 
     private val client = client.newBuilder()
@@ -97,12 +108,33 @@ internal class ProviderHttpPageLoader(
 
     override suspend fun getPages(): List<ReaderPage> = pages
 
+    // Only sources with an explicitly bound release refresh callback use
+    // this path. An expired URL is renewed before it is sent to the network.
+    private val manifestMutex = Mutex()
+    private var currentRequests = requests
+
+    private suspend fun requestFor(index: Int): PreparedHttpPage = manifestMutex.withLock {
+        val current = currentRequests.getOrNull(index)
+            ?: throw ProviderHttpPageException("Provider Reader page index is invalid")
+        val refresh = refreshPages ?: return@withLock current
+        if (!isProviderPageUrlExpiring(current.url, System.currentTimeMillis() / 1000)) return@withLock current
+
+        val renewed = refresh()
+        if (renewed.size != requests.size) {
+            throw ProviderHttpPageException("Provider Reader page count changed during refresh")
+        }
+        val replacement = renewed[index]
+        if (isProviderPageUrlExpiring(replacement.url, System.currentTimeMillis() / 1000)) {
+            throw ProviderHttpPageException("Provider Reader refreshed page URL is already expiring")
+        }
+        currentRequests = renewed
+        replacement
+    }
+
     override suspend fun loadPage(page: ReaderPage) {
         // A viewer can still request a page while switching chapters. The old
         // loader is no longer responsible for rendering anything.
         if (isRecycled) return
-        val request = requests.getOrNull(page.index)
-            ?: throw ProviderHttpPageException("Provider Reader page index is invalid")
         val target = pageFile(page.index)
         val trace = if (diagnostics.detailedCaptureActive) diagnosticTrace?.child() else null
         val started = System.nanoTime()
@@ -117,7 +149,7 @@ internal class ProviderHttpPageLoader(
         page.status = Page.State.DownloadImage
         try {
             download(
-                request = request,
+                request = requestFor(page.index),
                 target = target,
             )
             if (isRecycled) {
@@ -381,6 +413,7 @@ internal class ProviderHttpChapterLoader(
             client: OkHttpClient = OkHttpClient(),
             diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             canonicalTitleId: String? = null,
+            refreshPages: (suspend () -> List<PreparedHttpPage>)? = null,
         ): ProviderHttpChapterLoader =
             ProviderHttpChapterLoader(
                 ProviderHttpPageLoader(
@@ -390,6 +423,7 @@ internal class ProviderHttpChapterLoader(
                     diagnostics = diagnostics,
                     canonicalTitleId = canonicalTitleId,
                     canonicalChapterId = plan.canonicalChapterId,
+                    refreshPages = refreshPages,
                 ),
             )
     }
