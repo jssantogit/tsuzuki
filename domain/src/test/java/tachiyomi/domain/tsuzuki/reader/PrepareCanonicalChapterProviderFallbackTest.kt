@@ -80,6 +80,8 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingMappedSourceInel
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingNoMatchReason
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkCandidate
+import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateEvaluation
+import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFunnel
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
 import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 import tachiyomi.domain.tsuzuki.provider.torrent.PrepareProviderChapterTorrent
@@ -125,7 +127,7 @@ class PrepareCanonicalChapterProviderFallbackTest {
             )
         }
         val resolver = mockk<ResolveProviderChapterReading>()
-        coEvery { resolver.options(chapter.id) } returns options
+        coEvery { resolver.optionsWithFunnel(chapter.id) } returns ReaderCandidateEvaluation(options, ReaderCandidateFunnel())
         coEvery { resolver.uniqueUserConfirmedOption(chapter.id, options) } returns null
         val reader = PrepareCanonicalChapterForReader(
             resolveChapterContent = emptyAddonResolver(),
@@ -240,7 +242,7 @@ class PrepareCanonicalChapterProviderFallbackTest {
             )
         }
         val resolver = mockk<ResolveProviderChapterReading>()
-        coEvery { resolver.options(chapter.id) } returns options
+        coEvery { resolver.optionsWithFunnel(chapter.id) } returns ReaderCandidateEvaluation(options, ReaderCandidateFunnel())
         coEvery { resolver.uniqueUserConfirmedOption(chapter.id, options) } returns null
         val torrent = mockk<PrepareProviderChapterTorrent>()
         coEvery { torrent.prepare(chapter.id, any()) } coAnswers {
