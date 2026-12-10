@@ -550,26 +550,9 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
         }
         if (contradicted) item.withQuarantinedIdentity() else item
     }
-    // A shared third-party key can also connect rows without a native target.
-    // Quarantine all remaining ambiguous members instead of inventing a winner.
-    val merged = mergeCatalogItemsByVerifiedIdentity(checked)
-    val byIdentity = checked.flatMap { row -> row.identityKeys().map { it to row } }
-        .groupBy({ it.first }, { it.second })
-    return merged.flatMap { row ->
-        val members = row.identityKeys().flatMap { byIdentity[it].orEmpty() }.distinct()
-        val incompatible = members.any { left ->
-            members.any { right ->
-                conflictsSearchPublicationDate(left, right) ||
-                    (left.format != CatalogItemFormat.UNKNOWN &&
-                        right.format != CatalogItemFormat.UNKNOWN && left.format != right.format)
-            }
-        }
-        if (incompatible) {
-            mergeCatalogItemsByVerifiedIdentity(members.map { it.withQuarantinedIdentity() })
-        } else {
-            listOf(row)
-        }
-    }.distinctBy { it.provider to it.providerId }
+    // Third-party keys without a native target must also fail closed. Check
+    // the actual connected identity group before combining any score or alias.
+    return mergeCatalogItemsByVerifiedIdentity(checked, rejectPublicationConflicts = true)
 }
 
 /**

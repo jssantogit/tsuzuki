@@ -71,7 +71,9 @@ class CatalogSearchResultPresentationTest {
         val second = first.copy(provider = "bangumi", providerId = "other", startDate = "2001-01-01")
         val result = projectEnrichedCatalogWithVerifiedIdentity(listOf(first, second)) { it }
         result.items.map { it.providerId } shouldBe listOf("1", "other")
-        result.items.all { it.hasIdentityConflict && it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+        result.items.all {
+            it.hasIdentityConflict && it.externalIds == mapOf(it.provider to it.providerId)
+        } shouldBe true
         result.groups shouldBe emptyList()
     }
 

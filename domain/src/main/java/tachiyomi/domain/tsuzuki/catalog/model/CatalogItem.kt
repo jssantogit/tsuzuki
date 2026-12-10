@@ -79,7 +79,13 @@ fun CatalogItem.preferredDisplayTitle(): String {
  * A cross-provider collapse therefore requires a provider-published mapping in [CatalogItem.externalIds].
  * Equal titles alone are intentionally never enough.
  */
-fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
+fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> =
+    mergeCatalogItemsByVerifiedIdentity(items, rejectPublicationConflicts = false)
+
+internal fun mergeCatalogItemsByVerifiedIdentity(
+    items: List<CatalogItem>,
+    rejectPublicationConflicts: Boolean,
+): List<CatalogItem> {
     val groups = linkedMapOf<Int, MutableList<CatalogItem>>()
     val owners = mutableMapOf<Pair<String, String>, Int>()
     val parents = IntArray(items.size) { it }
@@ -113,7 +119,8 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
         val conflicting = group.flatMap { it.identityKeys() }
             .groupBy({ it.first }, { it.second })
             .any { (_, ids) -> ids.distinct().size > 1 }
-        if (conflicting || group.any { it.hasIdentityConflict }) {
+        val publicationConflict = rejectPublicationConflicts && groupHasPublicationConflict(group)
+        if (conflicting || publicationConflict || group.any { it.hasIdentityConflict }) {
             group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
                 mergeVerifiedCatalogGroup(nativeRows.map { it.withQuarantinedIdentity() })
             }
@@ -121,6 +128,15 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
             listOf(mergeVerifiedCatalogGroup(group))
         }
     }
+}
+
+private fun groupHasPublicationConflict(group: List<CatalogItem>): Boolean {
+    val formats = group.map(CatalogItem::format).filter { it != CatalogItemFormat.UNKNOWN }.distinct()
+    val years = group.mapNotNull { item ->
+        item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
+    }.distinct()
+    val fullDates = group.mapNotNull { it.startDate?.takeIf(DISCOVER_FULL_DATE::matches) }.distinct()
+    return formats.size > 1 || years.size > 1 || fullDates.size > 1
 }
 
 internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
