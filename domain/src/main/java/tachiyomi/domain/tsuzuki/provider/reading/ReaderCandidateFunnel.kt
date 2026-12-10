@@ -33,6 +33,17 @@ class ReaderCandidateFunnel {
     val facets = linkedMapOf<ReaderCandidateFacet, ReaderCandidateCounts>()
     var unattributedMapped: Int = 0
 
+    /** Matrix is a reporting scope, not evidence that a source or facet was queried or enabled. */
+    fun reportingFacets(): Map<ReaderCandidateFacet, ReaderCandidateCounts> = buildMap {
+        for (source in REPORT_SOURCES) {
+            for (language in REPORT_LANGUAGES) {
+                val facet = ReaderCandidateFacet(source, language)
+                put(facet, facets[facet] ?: ReaderCandidateCounts())
+            }
+        }
+        putAll(facets)
+    }
+
     private fun counts(ref: ProviderBindingRef): ReaderCandidateCounts =
         facets.getOrPut(ReaderCandidateFacet.from(ref)) { ReaderCandidateCounts() }
 
@@ -60,6 +71,20 @@ class ReaderCandidateFunnel {
 
     fun final(ref: ProviderBindingRef) {
         if (ref.providerId.value == "app.tsuzuki.mangaall") counts(ref).finalOptions++
+    }
+
+    private companion object {
+        val REPORT_SOURCES = listOf(
+            DiagnosticMangaAllNetworkSource.MANGADEX,
+            DiagnosticMangaAllNetworkSource.MANGADOT,
+            DiagnosticMangaAllNetworkSource.MANGAFIRE,
+            DiagnosticMangaAllNetworkSource.COMICK,
+            DiagnosticMangaAllNetworkSource.MANGABALL,
+            DiagnosticMangaAllNetworkSource.ATSUMARU,
+            DiagnosticMangaAllNetworkSource.KAGANE,
+            DiagnosticMangaAllNetworkSource.ONISAGA,
+        )
+        val REPORT_LANGUAGES = listOf("en", "pt-br", "pt", "es")
     }
 }
 

@@ -1101,48 +1101,51 @@ class ReaderViewModel(
             val published = outcome == DiagnosticOutcome.SUCCEEDED || outcome == DiagnosticOutcome.EMPTY
             val visible = if (published) options.filter { readerProviderSourceName(it.contentSourceId) != null } else emptyList()
             val visibleCounts = visible.groupingBy { ReaderCandidateFacet.from(it.bindingRef()) }.eachCount()
-            evaluation?.funnel?.facets?.forEach { (facet, counts) ->
-                val facetAttributes = buildMap {
-                    putAll(common)
-                    put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(facet.source))
-                    facet.language?.let { put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it)) }
-                }
-                trace.child().event(
-                    subsystem = DiagnosticSubsystem.READER,
-                    name = DiagnosticEventName.READER_CANDIDATE_FUNNEL,
-                    stage = DiagnosticStage.BINDING,
-                    outcome = if (counts.finalOptions > 0) DiagnosticOutcome.CANDIDATES else DiagnosticOutcome.EMPTY,
-                    attributes = facetAttributes + mapOf(
-                        DiagnosticAttribute.READER_KNOWN_WORK_COUNT to DiagnosticAttributeValue.Number(counts.knownWorks.toLong()),
-                        DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT to DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()),
-                        DiagnosticAttribute.OBSERVATION_COUNT to DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
-                        DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT to DiagnosticAttributeValue.Number(counts.matchingUnmapped.toLong()),
-                        DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
-                        DiagnosticAttribute.READER_PRE_DEDUP_COUNT to DiagnosticAttributeValue.Number(counts.preDedup.toLong()),
-                        DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(counts.finalOptions.toLong()),
-                        DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number((visibleCounts[facet] ?: 0).toLong()),
-                    ),
-                )
-                counts.rejections.forEach { (rejection, count) ->
+            evaluation?.funnel?.let { funnel ->
+                funnel.reportingFacets().forEach { (facet, counts) ->
+                    val facetAttributes = buildMap {
+                        putAll(common)
+                        put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(facet.source))
+                        put(DiagnosticAttribute.READER_FACET_OBSERVED, DiagnosticAttributeValue.Flag(facet in funnel.facets))
+                        facet.language?.let { put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it)) }
+                    }
                     trace.child().event(
                         subsystem = DiagnosticSubsystem.READER,
                         name = DiagnosticEventName.READER_CANDIDATE_FUNNEL,
                         stage = DiagnosticStage.BINDING,
-                        outcome = DiagnosticOutcome.REJECTED,
-                        attributes = facetAttributes + buildMap {
-                            put(DiagnosticAttribute.REJECTED_COUNT, DiagnosticAttributeValue.Number(count.toLong()))
-                            put(
-                                DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON,
-                                DiagnosticAttributeValue.Code(DiagnosticProviderReaderOptionRejectionReason.valueOf(rejection.reason.name)),
-                            )
-                            rejection.identityReason?.let {
-                                put(
-                                    DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON,
-                                    DiagnosticAttributeValue.Code(DiagnosticProviderReaderIdentityRejectionReason.valueOf(it.name)),
-                                )
-                            }
-                        },
+                        outcome = if (counts.finalOptions > 0) DiagnosticOutcome.CANDIDATES else DiagnosticOutcome.EMPTY,
+                        attributes = facetAttributes + mapOf(
+                            DiagnosticAttribute.READER_KNOWN_WORK_COUNT to DiagnosticAttributeValue.Number(counts.knownWorks.toLong()),
+                            DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT to DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()),
+                            DiagnosticAttribute.OBSERVATION_COUNT to DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
+                            DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT to DiagnosticAttributeValue.Number(counts.matchingUnmapped.toLong()),
+                            DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
+                            DiagnosticAttribute.READER_PRE_DEDUP_COUNT to DiagnosticAttributeValue.Number(counts.preDedup.toLong()),
+                            DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(counts.finalOptions.toLong()),
+                            DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number((visibleCounts[facet] ?: 0).toLong()),
+                        ),
                     )
+                    counts.rejections.forEach { (rejection, count) ->
+                        trace.child().event(
+                            subsystem = DiagnosticSubsystem.READER,
+                            name = DiagnosticEventName.READER_CANDIDATE_FUNNEL,
+                            stage = DiagnosticStage.BINDING,
+                            outcome = DiagnosticOutcome.REJECTED,
+                            attributes = facetAttributes + buildMap {
+                                put(DiagnosticAttribute.REJECTED_COUNT, DiagnosticAttributeValue.Number(count.toLong()))
+                                put(
+                                    DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON,
+                                    DiagnosticAttributeValue.Code(DiagnosticProviderReaderOptionRejectionReason.valueOf(rejection.reason.name)),
+                                )
+                                rejection.identityReason?.let {
+                                    put(
+                                        DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON,
+                                        DiagnosticAttributeValue.Code(DiagnosticProviderReaderIdentityRejectionReason.valueOf(it.name)),
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
             trace.event(
