@@ -10,7 +10,7 @@ Base: Host PR #288, d9844d8110836f6bae90407d9bdb72726a22a8ac. No runtime provide
 
 ## Gates still outstanding
 
-- Correlate all fourteen provider families and four exact language facets at each source lookup, pagination, canonical write, projection and Reader boundary; source registration remains subject to each service's authorization.
+- Correlate all eight in-scope provider families and four exact language facets at each source lookup, pagination, canonical write, projection and Reader boundary; source registration remains subject to each service's authorization.
 - Log per-facet requested/returned/eligible counts, cursor terminal vs partial/timeout, rejection reason and retained/replaced evidence; report exact before/after persistence and source-options availability across repeated refreshes.
 - Track actual decoder/render outcome and first visible page, page retries, long stalls/ANR, process restarts and crash context; verify crash-time and post-restart export continuity without exposing tokens.
 - Retention, queue drops, disk quota and export completeness: explicit coverage counters and stress test for long multi-source smoke; keep reading/crash events independent of catalog flood.
