@@ -16,6 +16,40 @@ import java.util.concurrent.CancellationException
 
 class StructuredDiagnosticRecordingPipelineTest {
     @Test
+    fun `catalog coalescing preserves changed values and rendered rows`() {
+        val rows = mutableListOf<String>()
+        val health = DiagnosticRecorderHealth()
+        val pipeline = StructuredDiagnosticRecordingPipeline(
+            persistenceEnabled = { true },
+            logcatSink = { _, _ -> },
+            historySink = { rows += tachiyomi.data.tsuzuki.diagnostics.StructuredDiagnosticHistoryJson.serialize(it) },
+            health = health,
+        )
+        fun event(score: Long, name: DiagnosticEventName = DiagnosticEventName.CATALOG_ITEM_SNAPSHOT) =
+            eventWithUnsafeFields().copy(
+                severity = DiagnosticSeverity.INFO,
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = name,
+                workflowId = "00000000-0000-0000-0000-000000000003",
+                stage = DiagnosticStage.RENDER,
+                outcome = DiagnosticOutcome.READY,
+                attributes = mapOf(
+                    "catalog_item_ref" to DiagnosticAttributeValue.Text("0123456789abcdef"),
+                    "tsuzuki_rating_permyriad" to DiagnosticAttributeValue.Number(score),
+                ),
+            )
+        pipeline.record(event(8000))
+        pipeline.record(event(8000).copy(timestampMillis = 1235))
+        pipeline.record(event(8100))
+        pipeline.record(event(8000))
+        pipeline.record(event(8000, DiagnosticEventName.CATALOG_RENDER_READY))
+        pipeline.record(event(8000, DiagnosticEventName.CATALOG_RENDER_READY))
+
+        assertEquals(5, rows.size)
+        assertEquals(1L, health.snapshot().catalogDuplicateEventsSuppressed)
+    }
+
+    @Test
     fun `sends the same sanitized codec output to logcat and persistence`() {
         val logs = mutableListOf<Pair<LogPriority, String>>()
         val history = mutableListOf<String>()
