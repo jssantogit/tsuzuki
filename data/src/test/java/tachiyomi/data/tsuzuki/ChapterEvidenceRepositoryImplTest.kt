@@ -417,7 +417,7 @@ class ChapterEvidenceRepositoryImplTest {
         )
         // Missing durable prefix: neither the suffix nor any detach is committed.
         reconciler.executeResumedProviderSnapshot(checkpoint, listOf(second)) shouldBe null
-        fun mapped() = evidenceRepository.getByCanonicalTitleId("title-1")
+        suspend fun mapped() = evidenceRepository.getByCanonicalTitleId("title-1")
             .filter { it.mappedCanonicalChapterId != null }
             .map { it.evidence.externalChapterKey }
             .toSet()
