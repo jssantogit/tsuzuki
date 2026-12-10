@@ -19,6 +19,10 @@ import tachiyomi.domain.tsuzuki.chapter.interactor.isUnsafeProvisionalChapterEvi
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterIdentity
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
+import tachiyomi.domain.tsuzuki.provider.reading.MangaAllNativeChapterCoverage
+import tachiyomi.domain.tsuzuki.provider.reading.MangaAllReadingIdentity
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
+import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 import java.util.UUID
 import kotlin.time.Clock
 
@@ -84,6 +88,48 @@ class ReconcileChapterEvidence internal constructor(
         snapshotObservedAt: Long,
         evidence: List<ChapterEvidence>,
     ) {
+        reconcileProviderInventory(canonicalTitleId, producerId, snapshotObservedAt, evidence, null)
+    }
+
+    /**
+     * Restore the previously committed prefix from the exact native generation.
+     * Returns null without detachment when a durable row is missing or a newer
+     * inventory superseded it. The caller may retain the suffix additively.
+     */
+    suspend fun executeResumedProviderSnapshot(
+        checkpoint: ProviderProvisionalCursorCheckpoint,
+        evidence: List<ChapterEvidence>,
+    ): List<ChapterEvidence>? {
+        val prefix = checkpoint.nativePrefix ?: return null
+        if (!MangaAllNativeChapterCoverage.supports(checkpoint.providerVersionCode, checkpoint.ref) ||
+            !prefix.matches(checkpoint.ref, checkpoint.nextCursor) ||
+            evidence.isEmpty() ||
+            evidence.any {
+                !MangaAllReadingIdentity.accepts(
+                    checkpoint.ref,
+                    it.externalChapterKey.orEmpty(),
+                    it.providerMetadata?.language,
+                )
+            }
+        ) {
+            return null
+        }
+        return reconcileProviderInventory(
+            checkpoint.canonicalTitleId,
+            checkpoint.ref.evidenceProducerId(),
+            prefix.observedAt,
+            evidence,
+            checkpoint,
+        )
+    }
+
+    private suspend fun reconcileProviderInventory(
+        canonicalTitleId: String,
+        producerId: String,
+        snapshotObservedAt: Long,
+        evidence: List<ChapterEvidence>,
+        checkpoint: ProviderProvisionalCursorCheckpoint?,
+    ): List<ChapterEvidence>? {
         require(canonicalTitleId.isNotBlank()) { "Canonical title id is required" }
         require(producerId.isNotBlank()) { "Provider evidence producer id is required" }
         require(snapshotObservedAt >= 0L) { "Provider snapshot timestamp must not be negative" }
@@ -100,14 +146,37 @@ class ReconcileChapterEvidence internal constructor(
             "Provider snapshot evidence must belong to one exact Provider binding and timestamp"
         }
 
-        val retainedExternalKeys = evidence.map { requireNotNull(it.externalChapterKey) }
+        val prefixKeys = checkpoint?.nativePrefix?.chapterKeys.orEmpty()
+        val retainedExternalKeys = prefixKeys + evidence.map { requireNotNull(it.externalChapterKey) }
         require(retainedExternalKeys.distinct().size == retainedExternalKeys.size) {
             "Provider snapshot contains duplicate external chapter keys"
         }
         val retainedKeySet = retainedExternalKeys.toHashSet()
 
-        mutationGate.withLock {
+        return mutationGate.withLock {
             evidenceRepository.withTransaction {
+                val watermark = evidenceRepository.providerInventoryWatermarks(canonicalTitleId)[producerId]
+                if (watermark != null && watermark >= snapshotObservedAt) return@withTransaction null
+                val restored = if (checkpoint == null) {
+                    emptyList()
+                } else {
+                    val sourceRows = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
+                        .filter { it.evidence.producerKind == ProducerKind.PROVIDER && it.evidence.producerId == producerId }
+                    if (sourceRows.any { it.evidence.observedAt > snapshotObservedAt }) return@withTransaction null
+                    val byKey = sourceRows.associateBy { it.evidence.externalChapterKey }
+                    val prefix = mutableListOf<ChapterEvidence>()
+                    for (key in prefixKeys) {
+                        val row = byKey[key]?.evidence ?: return@withTransaction null
+                        if (row.observedAt != snapshotObservedAt ||
+                            row.authority != ChapterEvidenceAuthority.PROVIDER_PROVISIONAL ||
+                            !MangaAllReadingIdentity.accepts(checkpoint.ref, key, row.providerMetadata?.language)
+                        ) {
+                            return@withTransaction null
+                        }
+                        prefix += row
+                    }
+                    prefix
+                }
                 if (evidence.isNotEmpty()) {
                     reconcileUncontended(canonicalTitleId, evidence)
                 }
@@ -130,6 +199,8 @@ class ReconcileChapterEvidence internal constructor(
                 if (detached.isNotEmpty()) {
                     evidenceRepository.upsertResolvedBatch(detached)
                 }
+                evidenceRepository.markProviderInventoryComplete(canonicalTitleId, producerId, snapshotObservedAt)
+                restored + evidence
             }
         }
     }
@@ -340,8 +411,21 @@ class ReconcileChapterEvidence internal constructor(
         var acceptedCount = 0
         var provisionalCount = 0
         var discardedCount = 0
+        val providerWatermarks = if (evidence.any { it.producerKind == ProducerKind.PROVIDER }) {
+            evidenceRepository.providerInventoryWatermarks(canonicalTitleId)
+        } else {
+            emptyMap()
+        }
 
         for (observation in evidence) {
+            val watermark = providerWatermarks[observation.producerId]
+            if (observation.producerKind == ProducerKind.PROVIDER &&
+                watermark != null && observation.observedAt <= watermark
+            ) {
+                discardedCount++
+                reasonCounts.increment(ChapterInventoryDiagnosticReason.IDENTITY_MISMATCH)
+                continue
+            }
             if (
                 isSupersededSameProducerObservation(
                     observation = observation,

@@ -581,8 +581,8 @@ class CollectProviderReadingEvidence private constructor(
             }
             val nativeCheckpoint = checkpointAuthorized &&
                 MangaAllNativeChapterCoverage.supports(descriptor.version.code, binding.ref)
-            val initialPrefix = saved?.nativePrefix?.takeIf {
-                nativeCheckpoint && it.matches(binding.ref, saved.nextCursor)
+            val initialPrefix = saved?.let { checkpoint ->
+                checkpoint.nativePrefix?.takeIf { nativeCheckpoint && it.matches(binding.ref, checkpoint.nextCursor) }
             }
             var proofCursor = saved?.nextCursor
             var nativePrefix = initialPrefix
@@ -735,7 +735,7 @@ class CollectProviderReadingEvidence private constructor(
                 is ProviderCallResult.Success -> {
                     if (blocksCollection(binding)) return ProviderReadingEvidenceCollection(complete = false)
                     val resumed = if (saved != null && initialPrefix != null &&
-                        terminalProof != null && progress?.nextCursor == null &&
+                        terminalProof != null && progress?.let { it.nextCursor == null } == true &&
                         canPublishResumedSnapshot(saved)
                     ) {
                         ProviderReadingEvidenceSnapshot(
