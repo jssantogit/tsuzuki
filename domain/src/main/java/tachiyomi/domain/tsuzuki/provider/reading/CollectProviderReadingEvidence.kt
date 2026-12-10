@@ -945,6 +945,7 @@ class CollectProviderReadingEvidence private constructor(
         val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
             target.registration.descriptor.version.code in setOf(12L, 13L)
         val supportedFamilies = supportedCollectionFamilies(target)
+        val sourceCollectionLimit = maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size)
         fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
             !fairDiscovery || sources.mapNotNull { MangaAllReadingIdentity.sourceId(it.ref) }
                 .toSet().containsAll(supportedFamilies)
@@ -1049,7 +1050,7 @@ class CollectProviderReadingEvidence private constructor(
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
-                            workSources = balanceWorkSources(confirmed).take(MAX_COVERAGE_CONTENDERS),
+                            workSources = balanceWorkSources(confirmed).take(sourceCollectionLimit),
                             nativePreviews = nativePreviews.toMap(),
                         ),
                     )
@@ -1254,7 +1255,7 @@ class CollectProviderReadingEvidence private constructor(
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
-                            workSources = balanceWorkSources(confirmedSources).take(MAX_COVERAGE_CONTENDERS),
+                            workSources = balanceWorkSources(confirmedSources).take(sourceCollectionLimit),
                             nativePreviews = nativePreviews.toMap(),
                         ),
                     )
@@ -1298,7 +1299,7 @@ class CollectProviderReadingEvidence private constructor(
                 unresolved = unresolved,
                 workSources = balanceWorkSources(
                     collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters),
-                ).take(MAX_COVERAGE_CONTENDERS),
+                ).take(sourceCollectionLimit),
                 nativePreviews = nativePreviews.toMap(),
             ),
         )
@@ -1771,7 +1772,9 @@ class CollectProviderReadingEvidence private constructor(
                 if (!fullSupplementation) return collected
                 val visitedFamilies = attemptedRefs.mapNotNull(MangaAllReadingIdentity::sourceId).toSet() +
                     listOfNotNull(preferredFamily)
-                if (attemptedRefs.size >= MAX_COVERAGE_CONTENDERS || visitedFamilies.containsAll(supportedFamilies)) {
+                if (attemptedRefs.size >= maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size) ||
+                    visitedFamilies.containsAll(supportedFamilies)
+                ) {
                     return collected
                 }
                 // Another independently attested title may expose the missing
