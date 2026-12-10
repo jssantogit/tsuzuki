@@ -618,6 +618,8 @@ class CollectProviderReadingEvidence private constructor(
                     binding,
                     startingCursor = saved?.nextCursor,
                     allowPartialPageLimit = checkpointAuthorized,
+                    nativeSnapshotVersionCode = descriptor.version.code.takeIf { checkpointAuthorized },
+                    completedPagesBeforeResume = saved?.completedPages ?: 0,
                 )
             ) {
                 is ProviderCallResult.Failure -> {

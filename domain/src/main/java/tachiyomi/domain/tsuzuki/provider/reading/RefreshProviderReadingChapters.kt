@@ -37,6 +37,8 @@ class RefreshProviderReadingChapters internal constructor(
         binding: ProviderReadingBinding,
         startingCursor: ProviderCursor? = null,
         allowPartialPageLimit: Boolean = false,
+        nativeSnapshotVersionCode: Long? = null,
+        completedPagesBeforeResume: Int = 0,
     ): ProviderCallResult<Int> {
         require(startingCursor == null || publishSnapshot == null) {
             "An authoritative snapshot cannot resume without its preceding pages"
@@ -60,7 +62,18 @@ class RefreshProviderReadingChapters internal constructor(
         startingCursor?.let { seenCursors += it.value }
         var cursor: ProviderCursor? = startingCursor
 
-        repeat(MAX_PAGES) {
+        require(completedPagesBeforeResume in 0 until MAX_PROVISIONAL_CURSOR_PAGES)
+        require(startingCursor != null || completedPagesBeforeResume == 0)
+        // Only the exact reviewed native snapshot grant can exceed the ordinary
+        // per-refresh page limit. Its immutable, bounded Host inventory still
+        // has the same 16,000-row limit and the caller's collection deadline.
+        val nativeScan = nativeSnapshotVersionCode != null &&
+            MangaAllNativeChapterCoverage.supports(nativeSnapshotVersionCode, binding.ref) &&
+            gateway.supportsNativeChapterCoverage(binding.ref, nativeSnapshotVersionCode)
+        val maxPages = if (nativeScan) MAX_PROVISIONAL_CURSOR_PAGES else MAX_PAGES
+        val remainingPages = (MAX_PROVISIONAL_CURSOR_PAGES - completedPagesBeforeResume).coerceAtMost(maxPages)
+
+        repeat(remainingPages) {
             val pageIndex = it + 1
             onPageStarted(pageIndex)
             val startedNanos = System.nanoTime()

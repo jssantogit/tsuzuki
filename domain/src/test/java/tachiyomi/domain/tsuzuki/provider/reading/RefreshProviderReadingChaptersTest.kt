@@ -334,6 +334,75 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
+    fun `authorized native snapshot can finish beyond ordinary page cap without relaxing other sources`() = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val nativeBinding = binding.copy(
+            ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"),
+        )
+        for ((version, grant) in listOf(11L to true, 11L to false, 10L to true)) {
+            var calls = 0
+            var published = emptyList<ChapterEvidence>()
+            val refresher = RefreshProviderReadingChapters(
+                gateway = gateway(expectedProviderId = mangaAll, nativeGrant = grant) {
+                    calls++
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(
+                                ProviderChapterObservation(
+                                    "mangadot:uploads:$calls",
+                                    "Chapter $calls",
+                                    language = "en",
+                                ),
+                            ),
+                            nextCursor = if (calls == 33) null else ProviderCursor("page-$calls"),
+                        ),
+                    )
+                },
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                publishSnapshot = { _, _, _, evidence -> published = evidence },
+            )
+
+            val result = refresher.execute(
+                nativeBinding,
+                allowPartialPageLimit = true,
+                nativeSnapshotVersionCode = version,
+            )
+            val authorized = version == 11L && grant
+            result shouldBe ProviderCallResult.Success(if (authorized) 33 else 32)
+            calls shouldBe (if (authorized) 33 else 32)
+            published.size shouldBe (if (authorized) 33 else 0)
+        }
+    }
+
+    @Test
+    fun `resumed scan never exceeds the cumulative checkpoint page budget`() = runBlocking {
+        var calls = 0
+        val accepted = mutableListOf<String?>()
+        val refresher = RefreshProviderReadingChapters(
+            gateway = gateway {
+                calls++
+                ProviderCallResult.Success(
+                    ProviderPage(
+                        items = listOf(ProviderChapterObservation("chapter-$calls", "Chapter $calls")),
+                        nextCursor = ProviderCursor("page-$calls"),
+                    ),
+                )
+            },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+            onPageAccepted = { accepted += it?.value },
+        )
+        refresher.execute(
+            binding,
+            startingCursor = ProviderCursor("old"),
+            allowPartialPageLimit = true,
+            completedPagesBeforeResume = MAX_PROVISIONAL_CURSOR_PAGES - 1,
+        ) shouldBe ProviderCallResult.Success(1)
+        calls shouldBe 1
+        accepted shouldBe listOf("page-1")
+    }
+
+    @Test
     fun `provisional MangaAll source scans 4341 unique chapters without a complete snapshot`() = runBlocking {
         val pageSizes = List(16) { 256 } + 245
         val accepted = mutableListOf<String?>()
@@ -526,10 +595,16 @@ class RefreshProviderReadingChaptersTest {
 
     private fun gateway(
         expectedProviderId: ProviderId = providerId,
+        nativeGrant: Boolean = false,
         chapters: suspend (
             ProviderReadingChaptersRequest,
         ) -> ProviderCallResult<ProviderPage<ProviderChapterObservation>>,
     ) = object : ProviderReadingGateway {
+        override suspend fun supportsNativeChapterCoverage(
+            binding: ProviderBindingRef,
+            artifactVersionCode: Long,
+        ): Boolean = nativeGrant
+
         override suspend fun lookup(
             providerId: ProviderId,
             request: ProviderReadingLookupRequest,
