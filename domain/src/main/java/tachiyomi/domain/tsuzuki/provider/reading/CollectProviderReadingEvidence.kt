@@ -1249,7 +1249,7 @@ class CollectProviderReadingEvidence private constructor(
             // from every supported adapter remain eligible for collection.
             // Keep the conservative native-only recovery after primary failure,
             // and do not change the older signed package's discovery contract.
-            val nativeOnly = primary.snapshots.isEmpty() || (!fullSupplementation && !preferredInventoryEmpty)
+            val nativeOnly = !fullSupplementation && (primary.snapshots.isEmpty() || !preferredInventoryEmpty)
             if (nativeOnly && (
                     MangaAllReadingIdentity.sourceId(preferred.ref) == "mangadot" ||
                         !gateway.supportsNativeMangaDotCoverage(descriptor.id, target.facetId, descriptor.version.code)
@@ -1316,6 +1316,12 @@ class CollectProviderReadingEvidence private constructor(
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
     ): ProviderReadingEvidenceCollection {
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
+        val fullSupplementation = target.registration.descriptor.version.code == 11L
+        val attemptedRefs = mutableSetOf<ProviderBindingRef>()
+        val supportedFamilies = listOf("mangadex", "mangadot", "mangafire").filter {
+            MangaAllReadingIdentity.supportsSourceLanguage(it, target.facetId)
+        }.toSet()
+        val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
         for ((queryIndex, title) in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES).withIndex()) {
             val started = System.nanoTime()
             traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
@@ -1326,8 +1332,8 @@ class CollectProviderReadingEvidence private constructor(
                 providerId = target.registration.descriptor.id,
                 title = title,
                 requestedLanguage = target.facetId,
-                maxPages = MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES,
-                stopWhen = { candidates ->
+                maxPages = if (fullSupplementation) MAX_LOOKUP_PAGES else MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES,
+                stopWhen = if (fullSupplementation) null else { candidates ->
                     val exact = exactFacetMatches(title, target.facetId, candidates)
                     val trusted = if (nativeOnly) {
                         emptyList()
@@ -1393,7 +1399,7 @@ class CollectProviderReadingEvidence private constructor(
                 it.externalWorkId != preferredRef.externalWorkId &&
                     (!nativeOnly || it.externalWorkId.startsWith("mangadot:"))
             }
-            val verified = observeSourcePortfolio(
+            val eligible = observeSourcePortfolio(
                 canonicalTitleId,
                 title,
                 target,
@@ -1402,7 +1408,10 @@ class CollectProviderReadingEvidence private constructor(
                 nativePreviews,
             ).filter { assessment ->
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
-            }.take(MAX_COVERAGE_CONTENDERS)
+            }
+            val verified = balanceWorkSources(eligible)
+                .filterNot { it.ref in attemptedRefs }
+                .take(MAX_COVERAGE_CONTENDERS - attemptedRefs.size)
             if (alternatives.any { candidate ->
                     MangaAllNativeChapterCoverage.acceptsCandidate(
                         target.registration.descriptor.version.code,
@@ -1428,7 +1437,8 @@ class CollectProviderReadingEvidence private constructor(
                     exactMatches = matches.size,
                     bindings = 0,
                 )
-                return collectUnresolvedWorkSources(
+                attemptedRefs += verified.map { it.ref }
+                val collected = collectUnresolvedWorkSources(
                     canonicalTitleId = canonicalTitleId,
                     target = target,
                     sources = verified,
@@ -1436,12 +1446,21 @@ class CollectProviderReadingEvidence private constructor(
                     onPageCollected = onPageCollected,
                     onProvisionalCursorReady = onProvisionalCursorReady,
                 )
+                if (!fullSupplementation) return collected
+                val visitedFamilies = attemptedRefs.mapNotNull(MangaAllReadingIdentity::sourceId).toSet() +
+                    listOfNotNull(preferredFamily)
+                if (attemptedRefs.size >= MAX_COVERAGE_CONTENDERS || visitedFamilies.containsAll(supportedFamilies)) {
+                    return collected
+                }
+                // Another independently attested title may expose the missing
+                // source. Already collected HIDs are not read again in this round.
+                allLookupsComplete = false
             }
         }
         // Only an exhaustively checked set of alternative queries can affirm
         // that the previously completed preferred-empty snapshot is complete.
         // Failed or bounded lookups remain partial and are retried later.
-        return ProviderReadingEvidenceCollection(complete = allLookupsComplete)
+        return ProviderReadingEvidenceCollection(complete = allLookupsComplete && attemptedRefs.isEmpty())
     }
 
     private fun exactFacetMatches(
@@ -1490,7 +1509,7 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderReadingEvidenceCollection {
         val evidence = mutableListOf<ChapterEvidence>()
         val progress = mutableListOf<ProviderProvisionalCursorProgress>()
-        for (source in sources.take(MAX_COVERAGE_CONTENDERS)) {
+        for (source in balanceWorkSources(sources).take(MAX_COVERAGE_CONTENDERS)) {
             if (!source.canCollectProvisionalChapters ||
                 !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
             ) {
