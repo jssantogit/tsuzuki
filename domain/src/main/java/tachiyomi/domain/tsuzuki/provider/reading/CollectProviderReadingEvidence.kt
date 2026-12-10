@@ -279,97 +279,101 @@ class CollectProviderReadingEvidence private constructor(
         )
         val results = coroutineScope {
             val gate = Semaphore(MAX_CONCURRENT_PROVIDERS)
+            val providerGates = targets.map { it.registration.descriptor.id }.distinct()
+                .associateWith { Semaphore(MAX_CONCURRENT_FACETS_PER_PROVIDER) }
             targets.map { target ->
                 async {
-                    gate.withPermit {
-                        val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
-                            queryTitles
-                        } else {
-                            queryTitles.take(DEFAULT_PROVIDER_QUERY_VARIANTS)
-                        }
-                        val targetCreators = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
-                            canonicalCreators?.plus(mangaAllCreatorAliases)
-                        } else {
-                            canonicalCreators
-                        }
-                        // Keep accepted pages across the bounded coroutine cancellation. They
-                        // remain additive evidence only, not an authoritative full inventory.
-                        val partial = mutableListOf<ChapterEvidence>()
-                        // Source progress can finish before the 20 s Provider deadline.
-                        // Retain it only after those pages entered the provisional evidence buffer.
-                        val readyCursors = mutableListOf<ProviderProvisionalCursorProgress>()
-                        var activeStage = DiagnosticStage.LOOKUP
-                        var preferredBinding: ProviderReadingBinding? = null
-                        var preferredInventoryEmpty = false
-                        val finished = withTimeoutOrNull(MAX_PROVIDER_COLLECTION_MILLIS) {
-                            collectTarget(
-                                canonicalTitleId = canonicalTitleId,
-                                titles = targetTitles,
-                                target = target,
-                                canonicalCreators = targetCreators,
-                                onStageChanged = { activeStage = it },
-                                onPreferredBindingSelected = { preferredBinding = it },
-                                onPreferredInventoryComplete = { preferredInventoryEmpty = it },
-                                onProvisionalCursorReady = { readyCursors += it },
-                                onPageCollected = { binding, page, observedAt ->
-                                    evidenceAdapter.toEvidence(
-                                        canonicalTitleId = canonicalTitleId,
-                                        binding = binding,
-                                        observations = page,
-                                        observedAt = observedAt,
-                                    ).also { partial += it }
+                    providerGates.getValue(target.registration.descriptor.id).withPermit {
+                        gate.withPermit {
+                            val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
+                                queryTitles
+                            } else {
+                                queryTitles.take(DEFAULT_PROVIDER_QUERY_VARIANTS)
+                            }
+                            val targetCreators = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
+                                canonicalCreators?.plus(mangaAllCreatorAliases)
+                            } else {
+                                canonicalCreators
+                            }
+                            // Keep accepted pages across the bounded coroutine cancellation. They
+                            // remain additive evidence only, not an authoritative full inventory.
+                            val partial = mutableListOf<ChapterEvidence>()
+                            // Source progress can finish before the 20 s Provider deadline.
+                            // Retain it only after those pages entered the provisional evidence buffer.
+                            val readyCursors = mutableListOf<ProviderProvisionalCursorProgress>()
+                            var activeStage = DiagnosticStage.LOOKUP
+                            var preferredBinding: ProviderReadingBinding? = null
+                            var preferredInventoryEmpty = false
+                            val finished = withTimeoutOrNull(MAX_PROVIDER_COLLECTION_MILLIS) {
+                                collectTarget(
+                                    canonicalTitleId = canonicalTitleId,
+                                    titles = targetTitles,
+                                    target = target,
+                                    canonicalCreators = targetCreators,
+                                    onStageChanged = { activeStage = it },
+                                    onPreferredBindingSelected = { preferredBinding = it },
+                                    onPreferredInventoryComplete = { preferredInventoryEmpty = it },
+                                    onProvisionalCursorReady = { readyCursors += it },
+                                    onPageCollected = { binding, page, observedAt ->
+                                        evidenceAdapter.toEvidence(
+                                            canonicalTitleId = canonicalTitleId,
+                                            binding = binding,
+                                            observations = page,
+                                            observedAt = observedAt,
+                                        ).also { partial += it }
+                                    },
+                                )
+                            }
+                            if (finished == null) {
+                                trace(
+                                    canonicalTitleId,
+                                    target,
+                                    activeStage,
+                                    DiagnosticOutcome.TIMEOUT,
+                                )
+                            }
+                            // Preserve valid pages only for a genuine timeout. A malformed result,
+                            // identity error or resource violation must not salvage untrusted pages.
+                            val stillEnabled = providerRegistry.registration(target.registration.descriptor.id) ==
+                                target.registration
+                            val primary = (
+                                finished ?: ProviderReadingEvidenceCollection(
+                                    // READ is entered only after a verified binding was selected
+                                    // and persisted. A later timeout cannot erase that fact.
+                                    bindingCount = if (preferredBinding != null) 1 else 0,
+                                    complete = false,
+                                )
+                                ).copy(
+                                snapshots = if (stillEnabled) finished?.snapshots.orEmpty() else emptyList(),
+                                complete = stillEnabled && finished?.complete == true,
+                                partialEvidence = when {
+                                    !stillEnabled -> emptyList()
+                                    finished == null -> partial.toList()
+                                    else -> finished.partialEvidence
+                                },
+                                cursorProgress = if (stillEnabled) {
+                                    finished?.cursorProgress ?: readyCursors.toList()
+                                } else {
+                                    emptyList()
                                 },
                             )
-                        }
-                        if (finished == null) {
-                            trace(
-                                canonicalTitleId,
-                                target,
-                                activeStage,
-                                DiagnosticOutcome.TIMEOUT,
-                            )
-                        }
-                        // Preserve valid pages only for a genuine timeout. A malformed result,
-                        // identity error or resource violation must not salvage untrusted pages.
-                        val stillEnabled = providerRegistry.registration(target.registration.descriptor.id) ==
-                            target.registration
-                        val primary = (
-                            finished ?: ProviderReadingEvidenceCollection(
-                                // READ is entered only after a verified binding was selected
-                                // and persisted. A later timeout cannot erase that fact.
-                                bindingCount = if (preferredBinding != null) 1 else 0,
-                                complete = false,
-                            )
-                            ).copy(
-                            snapshots = if (stillEnabled) finished?.snapshots.orEmpty() else emptyList(),
-                            complete = stillEnabled && finished?.complete == true,
-                            partialEvidence = when {
-                                !stillEnabled -> emptyList()
-                                finished == null -> partial.toList()
-                                else -> finished.partialEvidence
-                            },
-                            cursorProgress = if (stillEnabled) {
-                                finished?.cursorProgress ?: readyCursors.toList()
+                            // A completed preferred snapshot is not contingent on another
+                            // internal source being available. Give supplementation its
+                            // own bounded lane after the primary deadline has finished.
+                            val selected = preferredBinding
+                            if (stillEnabled && targetCreators != null && selected != null) {
+                                collectSupplementarySources(
+                                    canonicalTitleId,
+                                    targetTitles,
+                                    target,
+                                    targetCreators,
+                                    primary,
+                                    selected,
+                                    preferredInventoryEmpty,
+                                )
                             } else {
-                                emptyList()
-                            },
-                        )
-                        // A completed preferred snapshot is not contingent on another
-                        // internal source being available. Give supplementation its
-                        // own bounded lane after the primary deadline has finished.
-                        val selected = preferredBinding
-                        if (stillEnabled && targetCreators != null && selected != null) {
-                            collectSupplementarySources(
-                                canonicalTitleId,
-                                targetTitles,
-                                target,
-                                targetCreators,
-                                primary,
-                                selected,
-                                preferredInventoryEmpty,
-                            )
-                        } else {
-                            primary
+                                primary
+                            }
                         }
                     }
                 }
@@ -2392,6 +2396,7 @@ class CollectProviderReadingEvidence private constructor(
         const val MAX_NATIVE_PREVIEW_MILLIS = 7_000L
         const val MAX_SUPPLEMENTARY_COLLECTION_MILLIS = 15_000L
         const val MAX_CONCURRENT_PROVIDERS = 4
+        const val MAX_CONCURRENT_FACETS_PER_PROVIDER = 2
         const val MAX_PROVIDER_COLLECTION_MILLIS = 20_000L
 
         // A missing catalog snapshot gets one bounded independent identity

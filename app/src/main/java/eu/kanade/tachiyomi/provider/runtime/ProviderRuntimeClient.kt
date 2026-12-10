@@ -11,6 +11,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
+import tachiyomi.core.provider.runtime.ProviderInvocationAdmission
 import tachiyomi.core.provider.runtime.ProviderPackageValidationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
@@ -143,6 +144,7 @@ class ProviderRuntimeClient(
         validateInvocation(request, source, hostPolicy)
 
         return withRuntimeFile(
+            providerId = request.providerId,
             bytes = source,
             suffix = ".js",
             invocationId = request.invocationId,
@@ -180,6 +182,7 @@ class ProviderRuntimeClient(
         }
 
         return withRuntimeFile(
+            providerId = request.providerId,
             bytes = packageBytes,
             suffix = ".tsz",
             invocationId = request.invocationId,
@@ -215,6 +218,7 @@ class ProviderRuntimeClient(
         }
 
         return withRuntimeFile(
+            providerId = request.providerId,
             bytes = packageBytes,
             suffix = ".tsz",
             invocationId = request.invocationId,
@@ -258,6 +262,7 @@ class ProviderRuntimeClient(
     }
 
     private suspend fun <T> withRuntimeFile(
+        providerId: String,
         bytes: ByteArray,
         suffix: String,
         invocationId: String,
@@ -265,7 +270,7 @@ class ProviderRuntimeClient(
             remote: IProviderRuntimeService,
             descriptor: ParcelFileDescriptor,
         ) -> T,
-    ): T {
+    ): T = INVOCATION_ADMISSION.withSlot(providerId) {
         val file = File.createTempFile(
             ".provider-runtime-",
             suffix,
@@ -286,7 +291,7 @@ class ProviderRuntimeClient(
                     ParcelFileDescriptor.MODE_READ_ONLY,
                 )
                 reportBinding(ProviderRuntimeBindingPhase.INVOKE_STARTED)
-                return descriptor.use {
+                descriptor.use {
                     block(lease.bound.remote, it)
                 }.also {
                     reportBinding(ProviderRuntimeBindingPhase.INVOKE_COMPLETED)
@@ -446,6 +451,9 @@ class ProviderRuntimeClient(
     }
 
     private companion object {
+        // Shared by reading, pages, torrent and installation validation. The
+        // isolated service retains its independent hard admission limit.
+        private val INVOCATION_ADMISSION = ProviderInvocationAdmission()
         private val BINDING_IDLE_EXECUTOR = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "tsuzuki-provider-runtime-binding-idle").apply { isDaemon = true }
         }
