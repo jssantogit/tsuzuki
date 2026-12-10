@@ -41,6 +41,8 @@ class OfficialReaderNavigationTest {
         site.allowsNavigation("https://other.invalid/") shouldBe false
         site.allowsNavigation("http://kagane.moe/") shouldBe false
         site.allowsNavigation("https://user:pass@kagane.moe/") shouldBe false
+        site.allowsNavigation("https://kagane.moe:8443/") shouldBe false
+        site.allowsNavigation("https://kagane.moe.evil.test/") shouldBe false
         OfficialReaderSite.fromIntentValue("KAGANE") shouldBe site
         OfficialReaderSite.fromIntentValue("unknown") shouldBe null
         OfficialReaderSite.fromIntentValue(null) shouldBe null
