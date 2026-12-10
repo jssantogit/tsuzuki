@@ -163,9 +163,10 @@ class WebViewActivity : BaseActivity() {
 
         internal fun newOfficialReaderIntent(context: Context, site: OfficialReaderSite, url: String = site.origin + "/"): Intent {
             require(site.allowsEntry(url)) { "Invalid official reader URL" }
-            return newIntent(context, url, title = site.displayName).apply {
-                // Do not reuse a legacy source WebView intent or its headers.
-                removeFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            // Do not reuse a legacy source WebView intent or its headers.
+            return Intent(context, WebViewActivity::class.java).apply {
+                putExtra(URL_KEY, url)
+                putExtra(TITLE_KEY, site.displayName)
                 putExtra(OFFICIAL_READER_SITE_KEY, site.name)
             }
         }
