@@ -461,6 +461,69 @@ class StructuredDiagnosticHistoryTest {
         history.close()
     }
 
+    @Test
+    fun `streaming export rejects a truncated record even when its header is valid`() {
+        val directory = temporaryDirectory.resolve("streaming-truncated").toFile()
+        val segment = directory.resolve("instance-fixture/segment-000000-0000000000100-0000.jsonl")
+        segment.parentFile.mkdirs()
+        segment.writeText(
+            StructuredDiagnosticHistoryJson.serialize(safeEvent(timestamp = 100)) + "\n" +
+                """{"schemaVersion":2,"recordType":"event","timestampMillis":101,"name":"truncated""" + "\n",
+        )
+        history(directory, now = 100L).use { store ->
+            val output = StringBuilder()
+            val report = store.exportTo(output, null, null)
+            output.lineSequence().count { it.isNotBlank() } shouldBe 1
+            output.contains("truncated") shouldBe false
+            report.contains("invalid_records=1") shouldBe true
+            report.contains("export_complete=false") shouldBe true
+        }
+    }
+
+    @Test
+    fun `prolonged multi-batch capture streams retained records after reopen`() {
+        val directory = temporaryDirectory.resolve("long-smoke").toFile()
+        val total = 4096
+        history(directory, maxPendingEvents = 256).use { store ->
+            repeat(total / 128) { batch ->
+                repeat(128) { index ->
+                    store.submit(safeEvent(timestamp = (batch * 128 + index + 1).toLong()))
+                }
+                store.flush(10_000) shouldBe true
+            }
+        }
+        history(directory).use { reopened ->
+            var lines = 0
+            val output = object : Appendable {
+                override fun append(csq: CharSequence?): Appendable = apply {
+                    lines += csq?.count { it == '\n' } ?: 0
+                }
+
+                override fun append(csq: CharSequence?, start: Int, end: Int): Appendable =
+                    append(csq?.subSequence(start, end))
+
+                override fun append(c: Char): Appendable = apply {
+                    if (c == '\n') lines++
+                }
+            }
+            val report = reopened.exportTo(output, 1L, total.toLong())
+            lines shouldBe total
+            report.contains("records=$total first_ms=1 last_ms=$total") shouldBe true
+            report.contains("loss_detected=false") shouldBe true
+            report.contains("window_start_before_retained=false") shouldBe true
+        }
+    }
+
+    @Test
+    fun `streaming export identifies requested window older than retained history`() {
+        history(temporaryDirectory.resolve("retained-window").toFile(), now = 100L, maxBytes = maxBytesForTwoRecords()).use { store ->
+            repeat(5) { store.submit(safeEvent(timestamp = 100L + it)) }
+            store.flush() shouldBe true
+            val report = store.exportTo(StringBuilder(), 100L, 104L)
+            report.contains("window_start_before_retained=true") shouldBe true
+        }
+    }
+
     private fun history(
         directory: java.io.File,
         now: Long = 1_000L,

@@ -241,7 +241,7 @@ class StructuredDiagnosticHistory internal constructor(
                         for (line in lines) {
                             if (!isEnabled()) return@withRootLock false
                             val timestamp = EXPORT_TIMESTAMP.find(line)?.groupValues?.get(1)?.toLongOrNull()
-                            if (timestamp == null) {
+                            if (timestamp == null || !isValidRecord(line)) {
                                 invalid++
                                 continue
                             }
@@ -278,14 +278,19 @@ class StructuredDiagnosticHistory internal constructor(
         val unreportedDrops = droppedEvents.get()
         val queuedEvents = synchronized(pendingLock) { pendingEvents.size }
         val lossDetected = invalid > 0 || droppedReported > 0 || unreportedDrops > 0
-        val exportComplete = complete && flushed && !lossDetected
+        // A sparse lane may legitimately have no early events; this is a
+        // coverage warning rather than proof of eviction. Never claim capture
+        // completeness just because the retained files were read successfully.
+        val windowStartBeforeRetained = startMillis != null && oldestRetained?.let { it > startMillis } == true
+        val exportComplete = complete && flushed && !lossDetected && queuedEvents == 0
         return "records=$count first_ms=$first last_ms=$last invalid_records=$invalid " +
             "retained_bytes=$retainedBytes cap_bytes=$maxBytes retained_segments=$retainedSegments " +
             "oldest_retained_ms=$oldestRetained newest_retained_ms=$newestRetained " +
             "flush_ok=$flushed export_read_complete=$complete export_complete=$exportComplete " +
             "drop_markers=$droppedMarkers dropped_events_reported=$droppedReported " +
             "unreported_drops=$unreportedDrops pending_events=$queuedEvents loss_detected=$lossDetected " +
-            "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen"
+            "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen " +
+            "window_start_before_retained=$windowStartBeforeRetained"
     }
 
     override fun close() {
