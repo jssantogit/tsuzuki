@@ -888,10 +888,14 @@ class CollectProviderReadingEvidence private constructor(
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            target.registration.descriptor.version.code == 12L
+            target.registration.descriptor.version.code in setOf(12L, 13L)
+        val supportedFamilies = MangaAllReadingIdentity.sourceFamilies(
+            target.registration.descriptor.version.code,
+            target.facetId,
+        )
         fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
             !fairDiscovery || sources.mapNotNull { MangaAllReadingIdentity.sourceId(it.ref) }
-                .toSet().containsAll(setOf("mangadex", "mangadot", "mangafire"))
+                .toSet().containsAll(supportedFamilies)
 
         for ((queryIndex, title) in titles.withIndex()) {
             val queryStarted = System.nanoTime()
@@ -993,7 +997,7 @@ class CollectProviderReadingEvidence private constructor(
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
-                            workSources = balanceWorkSources(confirmed).take(MAX_COVERAGE_CONTENDERS),
+                            workSources = balanceWorkSources(confirmed).take(coverageContenderLimit(target)),
                             nativePreviews = nativePreviews.toMap(),
                         ),
                     )
@@ -1040,7 +1044,7 @@ class CollectProviderReadingEvidence private constructor(
             // alternative remains ambiguous. This is a reading-source decision,
             // not a claim of unique canonical edition or chapter total.
             val uniqueReadable = matches
-                .takeIf { priorAmbiguous == null && it.size in 2..MAX_COVERAGE_CONTENDERS }
+                .takeIf { priorAmbiguous == null && it.size in 2..coverageContenderLimit(target) }
                 ?.takeIf {
                     canonicalCreators != null && it.all { work ->
                         !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
@@ -1198,7 +1202,7 @@ class CollectProviderReadingEvidence private constructor(
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
-                            workSources = balanceWorkSources(confirmedSources).take(MAX_COVERAGE_CONTENDERS),
+                            workSources = balanceWorkSources(confirmedSources).take(coverageContenderLimit(target)),
                             nativePreviews = nativePreviews.toMap(),
                         ),
                     )
@@ -1242,7 +1246,7 @@ class CollectProviderReadingEvidence private constructor(
                 unresolved = unresolved,
                 workSources = balanceWorkSources(
                     collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters),
-                ).take(MAX_COVERAGE_CONTENDERS),
+                ).take(coverageContenderLimit(target)),
                 nativePreviews = nativePreviews.toMap(),
             ),
         )
@@ -1283,7 +1287,7 @@ class CollectProviderReadingEvidence private constructor(
                 candidate,
             )
         }
-        if (contenders.size > MAX_COVERAGE_CONTENDERS) return emptyList()
+        if (contenders.size > coverageContenderLimit(target)) return emptyList()
         val observed = mutableListOf<ProviderWorkCandidate>()
         withTimeoutOrNull(MAX_NATIVE_PREVIEW_MILLIS) {
             for (candidate in contenders) {
@@ -1483,7 +1487,7 @@ class CollectProviderReadingEvidence private constructor(
         preferredInventoryEmpty: Boolean,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
-        val fullSupplementation = descriptor.version.code in setOf(11L, 12L)
+        val fullSupplementation = descriptor.version.code in setOf(11L, 12L, 13L)
         val supportedFacets = if (fullSupplementation) MANGAALL_MANGADEX_LANGUAGES else setOf("en", "pt-br")
         if (descriptor.id.value != "app.tsuzuki.mangaall" ||
             target.facetId !in supportedFacets ||
@@ -1569,15 +1573,12 @@ class CollectProviderReadingEvidence private constructor(
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
     ): ProviderReadingEvidenceCollection {
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
-        val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L)
+        val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L, 13L)
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
-        val supportedFamilies = listOf("mangadex", "mangadot", "mangafire").filter {
-            MangaAllReadingIdentity.supportsSourceLanguage(
-                it,
-                target.facetId,
-                target.registration.descriptor.version.code,
-            )
-        }.toSet()
+        val supportedFamilies = MangaAllReadingIdentity.sourceFamilies(
+            target.registration.descriptor.version.code,
+            target.facetId,
+        )
         val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
         for ((queryIndex, title) in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES).withIndex()) {
             val started = System.nanoTime()
@@ -1671,18 +1672,18 @@ class CollectProviderReadingEvidence private constructor(
             ).filter { assessment ->
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
             }
-            val verified = if (target.registration.descriptor.version.code == 12L) {
+            val verified = if (target.registration.descriptor.version.code in setOf(12L, 13L)) {
                 reserveSourceFamilySlots(
                     eligible,
                     attemptedRefs,
                     preferredFamily,
                     supportedFamilies,
-                    MAX_COVERAGE_CONTENDERS,
+                    coverageContenderLimit(target),
                 )
             } else {
                 balanceWorkSources(eligible)
                     .filterNot { it.ref in attemptedRefs }
-                    .take(MAX_COVERAGE_CONTENDERS - attemptedRefs.size)
+                    .take(coverageContenderLimit(target) - attemptedRefs.size)
             }
             if (alternatives.any { candidate ->
                     MangaAllNativeChapterCoverage.acceptsCandidate(
@@ -1721,7 +1722,7 @@ class CollectProviderReadingEvidence private constructor(
                 if (!fullSupplementation) return collected
                 val visitedFamilies = attemptedRefs.mapNotNull(MangaAllReadingIdentity::sourceId).toSet() +
                     listOfNotNull(preferredFamily)
-                if (attemptedRefs.size >= MAX_COVERAGE_CONTENDERS || visitedFamilies.containsAll(supportedFamilies)) {
+                if (attemptedRefs.size >= coverageContenderLimit(target) || visitedFamilies.containsAll(supportedFamilies)) {
                     return collected
                 }
                 // Another independently attested title may expose the missing
@@ -1781,7 +1782,7 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderReadingEvidenceCollection {
         val evidence = mutableListOf<ChapterEvidence>()
         val progress = mutableListOf<ProviderProvisionalCursorProgress>()
-        for (source in balanceWorkSources(sources).take(MAX_COVERAGE_CONTENDERS)) {
+        for (source in balanceWorkSources(sources).take(coverageContenderLimit(target))) {
             if (!source.canCollectProvisionalChapters ||
                 !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
             ) {
@@ -2229,7 +2230,12 @@ class CollectProviderReadingEvidence private constructor(
                 val perSource = mutableMapOf<String, Int>()
                 candidates.withIndex().filter { (_, work) ->
                     val source = work.externalWorkId.substringBefore(':')
-                    if (source !in setOf("mangadex", "mangadot", "mangafire")) {
+                    if (!MangaAllReadingIdentity.supportsSourceLanguage(
+                            source,
+                            target.facetId,
+                            target.registration.descriptor.version.code,
+                        )
+                    ) {
                         false
                     } else {
                         val seen = perSource[source] ?: 0
@@ -2378,6 +2384,7 @@ class CollectProviderReadingEvidence private constructor(
                     "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
                     "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
                     "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
+                    "mangaball" -> DiagnosticMangaAllNetworkSource.MANGABALL
                     else -> null
                 }
                 source?.let { put("mangaall_network_source", DiagnosticAttributeValue.Code(it)) }
@@ -2697,6 +2704,16 @@ class CollectProviderReadingEvidence private constructor(
         val nativePreviews: Map<ProviderBindingRef, NativePreview> = emptyMap(),
     )
 
+    private fun coverageContenderLimit(target: ReadingTarget): Int =
+        if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
+            MangaAllReadingIdentity.sourceFamilies(
+                target.registration.descriptor.version.code,
+                target.facetId,
+            ).size.coerceAtLeast(MAX_COVERAGE_CONTENDERS)
+        } else {
+            MAX_COVERAGE_CONTENDERS
+        }
+
     private data class ReadingTarget(
         val registration: ProviderRegistration,
         val facetId: String?,
@@ -2737,7 +2754,7 @@ class CollectProviderReadingEvidence private constructor(
         const val MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES = 2
         const val MAX_EMPTY_BINDING_FALLBACK_QUERIES = 3
         const val MAX_LOOKUP_ITEMS = 2_000
-        const val MAX_DIAGNOSTIC_CANDIDATES = 20
+        const val MAX_DIAGNOSTIC_CANDIDATES = 24
         const val MAX_DIAGNOSTIC_CANDIDATES_PER_SOURCE = 6
     }
 }

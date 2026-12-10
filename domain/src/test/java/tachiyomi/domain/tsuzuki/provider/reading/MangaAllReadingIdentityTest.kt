@@ -25,8 +25,8 @@ class MangaAllReadingIdentityTest {
             "en",
         ) shouldBe false
         MangaAllReadingIdentity.accepts(
-            ProviderBindingRef(mangaAllId, "en", "mangaball:416"),
-            "mangaball:12",
+            ProviderBindingRef(mangaAllId, "en", "comick:416"),
+            "comick:12",
             "en",
         ) shouldBe false
     }
@@ -155,6 +155,27 @@ class MangaAllReadingIdentityTest {
         MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "pt-br", 12L) shouldBe true
         MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "es-la", 12L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("mangafire", "fr", 12L) shouldBe false
+    }
+
+    @Test
+    fun `code13 adds exact MangaBall facets without authorizing it in older versions`() {
+        val languages = setOf("en", "pt-br", "pt", "es")
+        for (language in languages) {
+            val ref = ProviderBindingRef(mangaAllId, language, "mangaball:416")
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 12L) shouldBe false
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 13L) shouldBe true
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 14L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "mangaball:12", language) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, "mangaball:12", null) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "mangafire:12", language) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "mangaball:../12", language) shouldBe false
+            for (other in languages - language) {
+                MangaAllReadingIdentity.accepts(ref, "mangaball:12", other) shouldBe false
+            }
+            MangaAllReadingIdentity.sourceFamilies(12L, language) shouldBe setOf("mangadex", "mangadot", "mangafire")
+            MangaAllReadingIdentity.sourceFamilies(13L, language) shouldBe
+                setOf("mangadex", "mangadot", "mangafire", "mangaball")
+        }
     }
 
     @Test

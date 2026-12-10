@@ -59,4 +59,35 @@ class BalanceProviderWorkSourcesTest {
             3,
         ) shouldBe listOf(dex1)
     }
+
+    @Test
+    fun `four-family budget reserves a slot for MangaBall`() {
+        fun assessment(id: String) = ProviderWorkSourceAssessment(
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "pt-br", id),
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            sourceChapterPageAttested = true,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+        )
+        val first = assessment("mangadex:one")
+        val duplicate = assessment("mangadex:two")
+        val fire = assessment("mangafire:three")
+        val dot = assessment("mangadot:4")
+        val ball = assessment("mangaball:five")
+        val families = setOf("mangadex", "mangadot", "mangafire", "mangaball")
+        val initial = reserveSourceFamilySlots(
+            listOf(first, duplicate, fire, dot),
+            emptySet(),
+            null,
+            families,
+            4,
+        )
+        initial shouldBe listOf(first, fire, dot)
+        reserveSourceFamilySlots(
+            listOf(duplicate, ball),
+            initial.map { it.ref }.toSet(),
+            null,
+            families,
+            4,
+        ) shouldBe listOf(ball)
+    }
 }
