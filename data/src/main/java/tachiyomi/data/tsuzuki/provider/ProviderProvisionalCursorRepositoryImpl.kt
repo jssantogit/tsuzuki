@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.provider.reading.NativeMangaDotInventoryPrefix
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
@@ -32,7 +33,7 @@ class ProviderProvisionalCursorRepositoryImpl(
             externalWorkId = ref.externalWorkId,
             providerVersionCode = providerVersionCode,
             configurationFingerprint = configurationFingerprint,
-            mapper = { cursor, pages ->
+            mapper = { cursor, pages, prefix ->
                 ProviderProvisionalCursorCheckpoint(
                     canonicalTitleId = canonicalTitleId,
                     ref = ref,
@@ -40,6 +41,8 @@ class ProviderProvisionalCursorRepositoryImpl(
                     configurationFingerprint = configurationFingerprint,
                     nextCursor = ProviderCursor(cursor),
                     completedPages = pages.toInt(),
+                    nativePrefix = NativeMangaDotInventoryPrefix.decode(prefix)
+                        ?.takeIf { it.matches(ref, ProviderCursor(cursor)) },
                 )
             },
         ).awaitAsOneOrNull()
@@ -72,6 +75,7 @@ class ProviderProvisionalCursorRepositoryImpl(
                 nextCursor = next.value,
                 completedPages = progress.completedPages.toLong(),
                 updatedAt = progress.recordedAt,
+                nativePrefix = progress.nativePrefix?.encode(),
             )
         }
     }

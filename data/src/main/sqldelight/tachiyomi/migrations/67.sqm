@@ -1,0 +1,2 @@
+-- Older cursor hints have no immutable inventory witness and remain additive only.
+ALTER TABLE tsuzuki_provider_provisional_cursors ADD COLUMN native_prefix TEXT;

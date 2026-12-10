@@ -12,6 +12,7 @@ data class ProviderProvisionalCursorCheckpoint(
     val configurationFingerprint: String,
     val nextCursor: ProviderCursor,
     val completedPages: Int,
+    val nativePrefix: NativeMangaDotInventoryPrefix? = null,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
@@ -33,6 +34,7 @@ data class ProviderProvisionalCursorProgress(
     val nextCursor: ProviderCursor?,
     val completedPages: Int,
     val recordedAt: Long,
+    val nativePrefix: NativeMangaDotInventoryPrefix? = null,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
@@ -40,6 +42,7 @@ data class ProviderProvisionalCursorProgress(
         require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
         require(recordedAt >= 0)
         require(expectedCursor != nextCursor || nextCursor == null)
+        require(nativePrefix == null || nextCursor != null && nativePrefix.matches(ref, nextCursor))
     }
 }
 
