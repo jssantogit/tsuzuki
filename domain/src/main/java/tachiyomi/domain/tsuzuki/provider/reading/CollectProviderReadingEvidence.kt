@@ -1733,7 +1733,7 @@ class CollectProviderReadingEvidence private constructor(
             } else {
                 balanceWorkSources(eligible)
                     .filterNot { it.ref in attemptedRefs }
-                    .take(MAX_COVERAGE_CONTENDERS - attemptedRefs.size)
+                    .take((MAX_COVERAGE_CONTENDERS - attemptedRefs.size).coerceAtLeast(0))
             }
             if (alternatives.any { candidate ->
                     MangaAllNativeChapterCoverage.acceptsCandidate(
@@ -1790,7 +1790,7 @@ class CollectProviderReadingEvidence private constructor(
 
     /** Derive active families from the installed version, not the theoretical research registry. */
     private fun supportedCollectionFamilies(target: ReadingTarget): Set<String> =
-        (PLANNED_MANGAALL_FAMILIES + "webcomics").filterTo(linkedSetOf()) { family ->
+        PLANNED_MANGAALL_FAMILIES.filterTo(linkedSetOf()) { family ->
             MangaAllReadingIdentity.supportsSourceLanguage(
                 family,
                 target.facetId,
@@ -2413,7 +2413,7 @@ class CollectProviderReadingEvidence private constructor(
                 val perSource = mutableMapOf<String, Int>()
                 candidates.withIndex().filter { (_, work) ->
                     val source = work.externalWorkId.substringBefore(':')
-                    if (source !in (PLANNED_MANGAALL_FAMILIES + "webcomics")) {
+                    if (source !in PLANNED_MANGAALL_FAMILIES) {
                         false
                     } else {
                         val seen = perSource[source] ?: 0
