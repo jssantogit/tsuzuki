@@ -4,9 +4,12 @@ package tachiyomi.domain.tsuzuki.provider.reading
  * Round-robin only among already corroborated source families. This affects
  * collection order, never identity, binding selection or Reader authority.
  */
-internal fun balanceWorkSources(sources: List<ProviderWorkSourceAssessment>): List<ProviderWorkSourceAssessment> {
+internal fun balanceWorkSources(
+    sources: List<ProviderWorkSourceAssessment>,
+    sourceFamily: (ProviderBindingRef) -> String? = MangaAllReadingIdentity::sourceId,
+): List<ProviderWorkSourceAssessment> {
     val families = sources.distinctBy { it.ref }.groupBy { source ->
-        MangaAllReadingIdentity.sourceId(source.ref) ?: source.ref.providerId.value
+        sourceFamily(source.ref) ?: source.ref.providerId.value
     }.values
     return buildList {
         val count = families.maxOfOrNull { it.size } ?: 0
@@ -26,20 +29,22 @@ internal fun reserveSourceFamilySlots(
     preferredFamily: String?,
     supportedFamilies: Set<String>,
     limit: Int,
+    sourceFamily: (ProviderBindingRef) -> String? = MangaAllReadingIdentity::sourceId,
 ): List<ProviderWorkSourceAssessment> {
-    val visited = attempted.mapNotNull(MangaAllReadingIdentity::sourceId).toMutableSet()
+    require(limit >= 0)
+    val visited = attempted.mapNotNull(sourceFamily).toMutableSet()
     preferredFamily?.let(visited::add)
     val selected = mutableListOf<ProviderWorkSourceAssessment>()
-    val ordered = balanceWorkSources(sources).filterNot { it.ref in attempted }
+    val ordered = balanceWorkSources(sources, sourceFamily).filterNot { it.ref in attempted }
     for (source in ordered) {
-        val family = MangaAllReadingIdentity.sourceId(source.ref) ?: continue
+        val family = sourceFamily(source.ref) ?: continue
         if (family !in supportedFamilies || family in visited) continue
         if (attempted.size + selected.size >= limit) break
         selected += source
         visited += family
     }
     for (source in ordered) {
-        val family = MangaAllReadingIdentity.sourceId(source.ref) ?: continue
+        val family = sourceFamily(source.ref) ?: continue
         if (family !in supportedFamilies || source in selected) continue
         val reserved = (supportedFamilies - visited).size
         if (attempted.size + selected.size + reserved >= limit) break
@@ -47,3 +52,15 @@ internal fun reserveSourceFamilySlots(
     }
     return selected
 }
+
+/** Structural classification for research scheduling only. Never a Reader grant. */
+internal fun plannedMangaAllSourceFamily(ref: ProviderBindingRef): String? {
+    if (ref.providerId.value != "app.tsuzuki.mangaall") return null
+    val prefix = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "")
+    val local = ref.externalWorkId.substringAfter(':', missingDelimiterValue = "")
+    return prefix.takeIf { it in PLANNED_MANGAALL_FAMILIES && local.isNotBlank() }
+}
+
+internal val PLANNED_MANGAALL_FAMILIES = setOf(
+    "mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga",
+)

@@ -59,4 +59,28 @@ class BalanceProviderWorkSourcesTest {
             3,
         ) shouldBe listOf(dex1)
     }
+    @Test
+    fun `eight family research budget reserves all missing families before duplicate editions`() {
+        fun assessment(id: String) = ProviderWorkSourceAssessment(
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", id),
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            sourceChapterPageAttested = true,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+        )
+        val dex = assessment("mangadex:one")
+        val duplicate = assessment("mangadex:two")
+        val candidates = PLANNED_MANGAALL_FAMILIES.filterNot { it == "mangadex" }
+            .map { assessment("$it:one") }
+        val result = reserveSourceFamilySlots(
+            listOf(dex, duplicate) + candidates,
+            emptySet(),
+            null,
+            PLANNED_MANGAALL_FAMILIES,
+            8,
+            ::plannedMangaAllSourceFamily,
+        )
+        result shouldBe listOf(dex) + candidates
+        MangaAllReadingIdentity.sourceId(assessment("mangaball:one").ref) shouldBe null
+        plannedMangaAllSourceFamily(assessment("mangaball:one").ref) shouldBe "mangaball"
+    }
 }
