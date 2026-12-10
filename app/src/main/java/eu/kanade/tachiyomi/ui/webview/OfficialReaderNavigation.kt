@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.ui.webview
 
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.net.URI
 
 /**
  * User-initiated, official web reading. Not a native Reader delivery capability.
@@ -15,10 +15,10 @@ internal enum class OfficialReaderSite(val origin: String, val displayName: Stri
     private val book = Regex("[A-Za-z0-9_-]{1,64}")
 
     fun allowsNavigation(raw: String): Boolean {
-        val url = raw.toHttpUrlOrNull() ?: return false
-        return url.scheme == "https" && url.port == 443 &&
+        val url = runCatching { URI(raw) }.getOrNull() ?: return false
+        return url.scheme == "https" && url.port in setOf(-1, 443) &&
             url.host == origin.removePrefix("https://") &&
-            url.username.isEmpty() && url.password.isEmpty()
+            url.rawUserInfo == null && !url.isOpaque
     }
 
     fun allowsEntry(raw: String): Boolean {
