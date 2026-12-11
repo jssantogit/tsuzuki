@@ -217,6 +217,35 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `MangaFire and MangaBall can corroborate complete Korean credits without granting edition authority`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        for (id in listOf("mangafire:work", "mangaball:work")) {
+            val candidate = original.copy(
+                externalWorkId = id,
+                authors = listOf("Ji-Hun Kang"),
+                language = "en",
+            )
+            fun assess(item: ProviderWorkCandidate, authors: Set<String>) = ProviderWorkSourcePortfolio.assess(
+                provider,
+                "en",
+                original.title,
+                authors,
+                listOf(item),
+            ).single()
+
+            val match = assess(candidate, setOf("강 지훈"))
+            match.canCollectProvisionalChapters shouldBe true
+            match.canPromoteChapters shouldBe false
+            match.canOpenReader shouldBe false
+            assess(candidate, setOf("강")).workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+            assess(candidate.copy(authors = listOf("Ji-Hun Kim")), setOf("강 지훈")).workVerification shouldBe
+                ProviderWorkVerification.AUTHOR_CONFLICT
+            assess(candidate.copy(detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED), setOf("강 지훈"))
+                .workVerification shouldBe ProviderWorkVerification.SOURCE_DETAIL_UNVERIFIED
+        }
+    }
+
+    @Test
     fun `typographic apostrophes do not reject exact titles but suffix differences remain distinct`() {
         val observed = original.copy(
             title = "An Author’s Work",

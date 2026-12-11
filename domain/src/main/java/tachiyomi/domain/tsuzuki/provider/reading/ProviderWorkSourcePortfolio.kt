@@ -163,6 +163,8 @@ object ProviderWorkSourcePortfolio {
         val supported = when (source) {
             "mangadex" -> MANGADEX_HID.matches(localId)
             "mangadot" -> localId.isNotBlank()
+            "mangafire" -> MANGAFIRE_HID.matches(localId)
+            "mangaball" -> Regex("[A-Za-z0-9_-]{1,128}").matches(localId)
             "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}").matches(localId)
             "onisaga" -> Regex("[a-z0-9-]{1,100}").matches(localId)
             "webcomics" -> Regex("[0-9a-f]{24}").matches(localId)
