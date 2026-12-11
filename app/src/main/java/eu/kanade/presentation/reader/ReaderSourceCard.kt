@@ -1,5 +1,6 @@
 package eu.kanade.presentation.reader
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
@@ -18,6 +20,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -50,6 +56,15 @@ internal fun shouldShowReaderSourceRecovery(
     hasProviderSourceOptions: Boolean,
 ): Boolean = failure != null &&
     (!hasProviderSourceOptions || failure != ReaderRecovery.EDITION_CONFIRMATION_REQUIRED)
+
+/** Group releases for presentation only. The original scoped option is always passed to selection. */
+internal fun readerReleaseGroups(
+    options: List<ProviderChapterReadingOption>,
+): List<List<ProviderChapterReadingOption>> =
+    options.filter { readerProviderSourceName(it.contentSourceId) != null }
+        .distinctBy(ProviderChapterReadingOption::readerSourceKey)
+        .groupBy { it.contentSourceId to it.facetId }
+        .values.toList()
 
 @Composable
 fun ColumnScope.ReaderSourceCard(
@@ -139,21 +154,70 @@ fun ColumnScope.ReaderSourceCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.secondary,
             )
+            val groups = remember(providerOptions) { readerReleaseGroups(providerOptions) }
+            var expansion by remember(providerOptions.firstOrNull()?.canonicalChapterId) {
+                mutableStateOf(emptyMap<Pair<String?, String?>, Boolean>())
+            }
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                items(
-                    providerOptions,
-                    key = { it.readerSourceKey },
-                ) { option ->
-                    val sourceName = readerProviderSourceName(option.contentSourceId) ?: return@items
-                    val active = activeProviderSourceKey == option.readerSourceKey
-                    ReaderSourceOptionRow(
-                        name = sourceName,
-                        language = readerLanguageLabel(option.facetId, displayLocale),
-                        group = option.scanlationGroup,
-                        active = active,
-                        enabled = !selectionInProgress,
-                        onClick = { onSelectProvider(option) },
-                    )
+                groups.forEach { releases ->
+                    val first = releases.first()
+                    val sourceName = readerProviderSourceName(first.contentSourceId) ?: return@forEach
+                    val language = readerLanguageLabel(first.facetId, displayLocale)
+                    if (releases.size == 1) {
+                        item(key = first.readerSourceKey) {
+                            ReaderSourceOptionRow(
+                                name = sourceName,
+                                language = language,
+                                group = first.scanlationGroup,
+                                active = activeProviderSourceKey == first.readerSourceKey,
+                                enabled = !selectionInProgress,
+                                onClick = { onSelectProvider(first) },
+                            )
+                        }
+                    } else {
+                        val groupKey = first.contentSourceId to first.facetId
+                        val expanded = expansion[groupKey]
+                            ?: releases.any { it.readerSourceKey == activeProviderSourceKey }
+                        item(key = "group:${groupKey.first}:${groupKey.second}") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable(role = Role.Button) {
+                                        expansion = expansion + (groupKey to !expanded)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(sourceName, style = MaterialTheme.typography.bodyLarge, color = colors.foreground)
+                                Text(
+                                    listOfNotNull(
+                                        language,
+                                        stringResource(
+                                            if (expanded) {
+                                                MR.strings.tsuzuki_reader_hide_release_options
+                                            } else {
+                                                MR.strings.tsuzuki_reader_show_release_options
+                                            },
+                                            releases.size,
+                                        ),
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.secondary,
+                                )
+                            }
+                        }
+                        if (expanded) {
+                            itemsIndexed(releases, key = { _, option -> option.readerSourceKey }) { index, option ->
+                                ReaderSourceOptionRow(
+                                    name = stringResource(MR.strings.tsuzuki_reader_release_option, index + 1),
+                                    language = language,
+                                    group = option.scanlationGroup,
+                                    active = activeProviderSourceKey == option.readerSourceKey,
+                                    enabled = !selectionInProgress,
+                                    onClick = { onSelectProvider(option) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

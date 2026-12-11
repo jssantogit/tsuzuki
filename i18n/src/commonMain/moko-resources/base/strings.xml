@@ -1686,4 +1686,7 @@
     <string name="tsuzuki_collection_display_rows">Rows</string>
     <string name="tsuzuki_collection_display_tabs">Tabs</string>
     <string name="tsuzuki_collection_all_tab">All tab</string>
+    <string name="tsuzuki_reader_show_release_options">Show %1$d options</string>
+    <string name="tsuzuki_reader_hide_release_options">Hide %1$d options</string>
+    <string name="tsuzuki_reader_release_option">Option %1$d</string>
 </resources>

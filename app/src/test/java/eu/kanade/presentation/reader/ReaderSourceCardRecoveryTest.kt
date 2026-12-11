@@ -3,12 +3,36 @@ package eu.kanade.presentation.reader
 import eu.kanade.tachiyomi.ui.reader.ReaderRecovery
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
 
 class ReaderSourceCardRecoveryTest {
     @Test
     fun `edition explanation is not shown when a readable source is listed`() {
         shouldShowReaderSourceRecovery(ReaderRecovery.EDITION_CONFIRMATION_REQUIRED, true) shouldBe false
         shouldShowReaderSourceRecovery(ReaderRecovery.EDITION_CONFIRMATION_REQUIRED, false) shouldBe true
+    }
+
+    @Test
+    fun `release groups preserve separate languages and distinct chapter identities`() {
+        val english = ProviderChapterReadingOption(
+            canonicalChapterId = "chapter",
+            bindingId = "binding",
+            providerId = ProviderId("app.tsuzuki.mangaall"),
+            facetId = "en",
+            externalWorkId = "atsumaru:work",
+            providerChapterId = "atsumaru:work:release-one",
+        )
+        val second = english.copy(providerChapterId = "atsumaru:work:release-two")
+        val portuguese = english.copy(
+            facetId = "pt-br",
+            externalWorkId = "mangafire:work",
+            providerChapterId = "mangafire:release",
+        )
+        val groups = readerReleaseGroups(
+            listOf(english, portuguese, second, english.copy(scanlationGroup = "Updated")),
+        )
+        groups shouldBe listOf(listOf(english, second), listOf(portuguese))
     }
 
     @Test

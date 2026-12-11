@@ -1024,4 +1024,7 @@
     <string name="tsuzuki_collection_display_rows">Linhas</string>
     <string name="tsuzuki_collection_display_tabs">Separadores</string>
     <string name="tsuzuki_collection_all_tab">Separador Todos</string>
+    <string name="tsuzuki_reader_show_release_options">Mostrar %1$d opções</string>
+    <string name="tsuzuki_reader_hide_release_options">Ocultar %1$d opções</string>
+    <string name="tsuzuki_reader_release_option">Opção %1$d</string>
 </resources>
