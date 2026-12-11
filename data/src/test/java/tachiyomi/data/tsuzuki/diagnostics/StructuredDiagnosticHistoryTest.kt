@@ -589,6 +589,78 @@ class StructuredDiagnosticHistoryTest {
         }
     }
 
+    @Test
+    fun `export flags submissions occurring while retained records are read`() {
+        history(temporaryDirectory.resolve("concurrent-export").toFile()).use { store ->
+            store.submit(safeEvent(timestamp = 10))
+            store.flush() shouldBe true
+
+            val submitted = AtomicBoolean(false)
+            val captured = StringBuilder()
+            val output = object : Appendable {
+                override fun append(csq: CharSequence?): Appendable = apply {
+                    if (submitted.compareAndSet(false, true)) {
+                        store.submit(safeEvent(timestamp = 20))
+                    }
+                    captured.append(csq)
+                }
+
+                override fun append(csq: CharSequence?, start: Int, end: Int): Appendable =
+                    append(csq?.subSequence(start, end))
+
+                override fun append(c: Char): Appendable = apply {
+                    captured.append(c)
+                }
+            }
+
+            val report = store.exportTo(output, null, null)
+            captured.contains("\"timestampMillis\":10") shouldBe true
+            report.contains("concurrent_submissions=true") shouldBe true
+            report.contains("export_complete=false") shouldBe true
+
+            store.flush() shouldBe true
+            val finalReport = store.exportTo(StringBuilder(), null, null)
+            finalReport.contains("records=2 first_ms=10 last_ms=20") shouldBe true
+            finalReport.contains("concurrent_submissions=false") shouldBe true
+            finalReport.contains("export_complete=true") shouldBe true
+        }
+    }
+
+    @Test
+    fun `clear does not delete history when accepted writes cannot be flushed`() {
+        val executor = singleThreadExecutor(queueCapacity = 8)
+        val releaseWriter = CountDownLatch(1)
+        val writerBlocked = CountDownLatch(1)
+        val store = history(
+            temporaryDirectory.resolve("failed-clear").toFile(),
+            executor = executor,
+        )
+        try {
+            store.submit(safeEvent(timestamp = 10))
+            store.flush() shouldBe true
+            executor.execute {
+                writerBlocked.countDown()
+                releaseWriter.await(5, TimeUnit.SECONDS)
+            }
+            writerBlocked.await(5, TimeUnit.SECONDS) shouldBe true
+            store.submit(safeEvent(timestamp = 20))
+
+            store.clear(timeoutMillis = 10) shouldBe false
+            releaseWriter.countDown()
+            store.flush() shouldBe true
+            val retained = store.snapshot()
+            retained.contains("\"timestampMillis\":10") shouldBe true
+            retained.contains("\"timestampMillis\":20") shouldBe true
+
+            store.clear() shouldBe true
+            store.snapshot() shouldBe ""
+        } finally {
+            releaseWriter.countDown()
+            store.close()
+            executor.shutdownNow()
+        }
+    }
+
     private fun history(
         directory: java.io.File,
         now: Long = 1_000L,
