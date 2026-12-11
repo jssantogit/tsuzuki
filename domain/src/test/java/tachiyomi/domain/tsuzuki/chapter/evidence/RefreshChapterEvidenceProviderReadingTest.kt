@@ -45,16 +45,20 @@ class RefreshChapterEvidenceProviderReadingTest {
             authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
         )
         val collector = mockk<CollectProviderReadingEvidence>()
-        coEvery { collector.execute(canonicalTitleId) } returns ProviderReadingEvidenceCollection(
-            snapshots = listOf(
-                ProviderReadingEvidenceSnapshot(
-                    producerId = producerId,
-                    observedAt = 42L,
-                    evidence = listOf(evidence),
+        stubProgressiveCollection(
+            collector,
+            canonicalTitleId,
+            ProviderReadingEvidenceCollection(
+                snapshots = listOf(
+                    ProviderReadingEvidenceSnapshot(
+                        producerId = producerId,
+                        observedAt = 42L,
+                        evidence = listOf(evidence),
+                    ),
                 ),
+                bindingCount = 1,
+                complete = true,
             ),
-            bindingCount = 1,
-            complete = true,
         )
         val registry = mockk<IntegrationRegistry>(relaxed = true)
         coEvery { registry.awaitReady() } returns Unit
@@ -96,10 +100,14 @@ class RefreshChapterEvidenceProviderReadingTest {
             authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
         )
         val collector = mockk<CollectProviderReadingEvidence>()
-        coEvery { collector.execute(canonicalTitleId) } returns ProviderReadingEvidenceCollection(
-            partialEvidence = listOf(evidence),
-            bindingCount = 1,
-            complete = false,
+        stubProgressiveCollection(
+            collector,
+            canonicalTitleId,
+            ProviderReadingEvidenceCollection(
+                partialEvidence = listOf(evidence),
+                bindingCount = 1,
+                complete = false,
+            ),
         )
         val registry = mockk<IntegrationRegistry>(relaxed = true)
         coEvery { registry.awaitReady() } returns Unit
@@ -145,9 +153,13 @@ class RefreshChapterEvidenceProviderReadingTest {
         for (writeSucceeds in listOf(true, false)) {
             val operations = mutableListOf<String>()
             val collector = mockk<CollectProviderReadingEvidence>()
-            coEvery { collector.execute(titleId) } returns ProviderReadingEvidenceCollection(
-                snapshots = listOf(ProviderReadingEvidenceSnapshot(producerId, 42L, emptyList())),
-                cursorProgress = listOf(progress),
+            stubProgressiveCollection(
+                collector,
+                titleId,
+                ProviderReadingEvidenceCollection(
+                    snapshots = listOf(ProviderReadingEvidenceSnapshot(producerId, 42L, emptyList())),
+                    cursorProgress = listOf(progress),
+                ),
             )
             coEvery { collector.commitProvisionalCursors(listOf(progress)) } coAnswers {
                 operations += "cursor"
@@ -209,16 +221,20 @@ class RefreshChapterEvidenceProviderReadingTest {
         )
         for (authorized in listOf(true, false)) {
             val collector = mockk<CollectProviderReadingEvidence>(relaxed = true)
-            coEvery { collector.execute(titleId) } returns ProviderReadingEvidenceCollection(
-                snapshots = listOf(
-                    ProviderReadingEvidenceSnapshot(
-                        producerId = ref.evidenceProducerId(),
-                        observedAt = 42L,
-                        evidence = listOf(suffix),
-                        resumedFrom = checkpoint,
+            stubProgressiveCollection(
+                collector,
+                titleId,
+                ProviderReadingEvidenceCollection(
+                    snapshots = listOf(
+                        ProviderReadingEvidenceSnapshot(
+                            producerId = ref.evidenceProducerId(),
+                            observedAt = 42L,
+                            evidence = listOf(suffix),
+                            resumedFrom = checkpoint,
+                        ),
                     ),
+                    cursorProgress = listOf(progress),
                 ),
-                cursorProgress = listOf(progress),
             )
             coEvery { collector.canPublishResumedSnapshot(checkpoint) } returns authorized
             val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
@@ -243,16 +259,20 @@ class RefreshChapterEvidenceProviderReadingTest {
         val canonicalTitleId = "title-1"
         val producerId = "provider-binding:fixture"
         val collector = mockk<CollectProviderReadingEvidence>()
-        coEvery { collector.execute(canonicalTitleId) } returns ProviderReadingEvidenceCollection(
-            snapshots = listOf(
-                ProviderReadingEvidenceSnapshot(
-                    producerId = producerId,
-                    observedAt = 99L,
-                    evidence = emptyList(),
+        stubProgressiveCollection(
+            collector,
+            canonicalTitleId,
+            ProviderReadingEvidenceCollection(
+                snapshots = listOf(
+                    ProviderReadingEvidenceSnapshot(
+                        producerId = producerId,
+                        observedAt = 99L,
+                        evidence = emptyList(),
+                    ),
                 ),
+                bindingCount = 1,
+                complete = true,
             ),
-            bindingCount = 1,
-            complete = true,
         )
         val registry = mockk<IntegrationRegistry>(relaxed = true)
         coEvery { registry.awaitReady() } returns Unit
@@ -273,6 +293,18 @@ class RefreshChapterEvidenceProviderReadingTest {
                 snapshotObservedAt = 99L,
                 evidence = emptyList(),
             )
+        }
+    }
+    private fun stubProgressiveCollection(
+        collector: CollectProviderReadingEvidence,
+        titleId: String,
+        collection: ProviderReadingEvidenceCollection,
+    ) {
+        coEvery { collector.executeProgressively(titleId, any()) } coAnswers {
+            val publish = secondArg<
+                suspend (ProviderReadingEvidenceCollection) -> ProviderReadingEvidenceCollection,
+                >()
+            publish(collection)
         }
     }
 }
