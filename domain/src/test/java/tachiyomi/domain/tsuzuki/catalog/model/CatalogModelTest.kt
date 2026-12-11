@@ -8,6 +8,21 @@ import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 class CatalogModelTest {
 
     @Test
+    fun `localized primary never displaces an attested English display alias`() {
+        val boxer = CatalogItem(
+            provider = "hikka",
+            providerId = "boxer",
+            title = "Боксер",
+            titles = mapOf("en" to "The Boxer"),
+            format = CatalogItemFormat.MANHWA,
+        )
+        boxer.preferredDisplayTitle() shouldBe "The Boxer"
+        boxer.copy(titles = emptyMap()).preferredDisplayTitle() shouldBe "Боксер"
+        boxer.copy(format = CatalogItemFormat.UNKNOWN).preferredDisplayTitle() shouldBe "The Boxer"
+        boxer.title shouldBe "Боксер"
+    }
+
+    @Test
     fun `catalog item preserves provider-specific identity and score`() {
         val score = CatalogScore(
             provider = "kitsu",

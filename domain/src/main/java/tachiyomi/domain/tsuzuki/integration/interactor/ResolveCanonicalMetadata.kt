@@ -20,6 +20,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.hasCyrillicTitleScript
+import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -466,12 +468,27 @@ class ResolveCanonicalMetadata private constructor(
                 },
             )
 
-            val resolved = ResolvedMetadata(
-                title = select(
+            val displayTitle = select(
+                candidates = candidates,
+                capability = IntegrationCapability.METADATA_BASIC,
+                precedence = BASIC_PRECEDENCE,
+            ) { it.preferredDisplayTitle().takeIf { name -> name.isNotBlank() && !name.hasCyrillicTitleScript() } }
+            val fallbackTitle = if (displayTitle == null) {
+                select(
                     candidates = candidates,
                     capability = IntegrationCapability.METADATA_BASIC,
                     precedence = BASIC_PRECEDENCE,
-                ) { it.title.takeIf(String::isNotBlank) },
+                ) { it.preferredDisplayTitle().takeIf(String::isNotBlank) }
+            } else {
+                null
+            }
+            val resolved = ResolvedMetadata(
+                title = displayTitle ?: fallbackTitle?.takeUnless {
+                    it.value.hasCyrillicTitleScript() &&
+                        canonicalTitleRepository.getById(canonicalTitleId)?.displayTitle?.let { name ->
+                            name.isNotBlank() && !name.hasCyrillicTitleScript()
+                        } == true
+                },
                 synopsis = select(
                     candidates = candidates,
                     capability = IntegrationCapability.METADATA_BASIC,

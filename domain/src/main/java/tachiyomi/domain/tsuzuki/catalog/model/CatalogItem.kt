@@ -70,8 +70,21 @@ fun CatalogItem.preferredDisplayTitle(): String {
             }
         else -> null
     }
-    return preferred ?: title
+    // Prefer an attested Latin-script alias when the primary is Cyrillic.
+    return preferred?.takeUnless { it.hasCyrillicTitleScript() }
+        ?: title.takeUnless { it.hasCyrillicTitleScript() }
+        ?: firstTitle("en", "en_us", "en_gb", "english", "en_jp", "ja_latn", "ja_romaji", "romaji")
+            ?.takeUnless { it.hasCyrillicTitleScript() }
+        ?: normalized.entries.firstOrNull { (key, value) ->
+            key.startsWith("source:") && value.any { it in 'A'..'Z' || it in 'a'..'z' } &&
+                !value.hasCyrillicTitleScript()
+        }?.value
+        ?: preferred
+        ?: title
 }
+
+internal fun String.hasCyrillicTitleScript(): Boolean =
+    any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.CYRILLIC }
 
 /**
  * Collapses catalog rows only when they share an exact provider/external-id identity.

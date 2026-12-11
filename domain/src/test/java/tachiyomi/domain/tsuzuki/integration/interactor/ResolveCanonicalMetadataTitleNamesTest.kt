@@ -1,6 +1,7 @@
 package tachiyomi.domain.tsuzuki.integration.interactor
 
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -68,6 +69,45 @@ class ResolveCanonicalMetadataTitleNamesTest {
             ("kitsu" to "primary") to "Sousou no Frieren",
             ("kitsu" to "ja_jp") to "葬送のフリーレン",
         )
+    }
+
+    @Test
+    fun `localized-only metadata does not replace the existing non-Cyrillic canonical display title`() = runTest {
+        val repository = mockk<CanonicalTitleRepository>(relaxed = true)
+        coEvery { repository.getById(any()) } returns canonicalTitle().copy(displayTitle = "The Boxer")
+        coEvery { repository.getExternalIdentities(any()) } returns listOf(
+            ExternalIdentity(
+                canonicalTitleId = TITLE_ID,
+                provider = "hikka",
+                externalId = "boxer",
+                verified = true,
+                createdAt = 1L,
+            ),
+        )
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId("hikka")
+
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> = Result.success(
+                CatalogItem(provider = "hikka", providerId = externalId, title = "Боксер"),
+            )
+        }
+        val registry = mockk<IntegrationRegistry>(relaxed = true)
+        every { registry.metadataProviders(any()) } returns listOf(provider)
+        every { registry.isGlobalCapabilityActive(any(), any()) } returns true
+        every { registry.manifests() } returns emptyList()
+        every { registry.ratingsProviders() } returns emptyList()
+        val names = RecordingTitleNameObservationRepository()
+
+        val result = ResolveCanonicalMetadata(
+            canonicalTitleRepository = repository,
+            registry = registry,
+            titleArtworkRepository = mockk(relaxed = true),
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            titleNameObservationRepository = names,
+        ).execute(TITLE_ID).getOrThrow()
+
+        result.title shouldBe null
+        names.observations.map { it.value } shouldContainExactly listOf("Боксер")
     }
 
     private fun canonicalTitle() = CanonicalTitle(
