@@ -28,6 +28,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 
 /** Best-effort, bounded JSONL history. Only sanitized domain events are accepted. */
@@ -61,7 +62,7 @@ class StructuredDiagnosticHistory internal constructor(
     private val rootDirectory = directory
     private val rootLock = ROOT_LOCKS.computeIfAbsent(directory.absoluteFile.normalize().path) { ReentrantLock() }
     private val instanceDirectory = File(directory, "instance-${UUID.randomUUID()}")
-    private val droppedEvents = AtomicLong(0)
+    private val droppedEvents = AtomicReference(DroppedEvents())
     private val closed = AtomicLong(0)
     private val json = Json { explicitNulls = false }
     private val pendingLock = Any()
@@ -83,7 +84,7 @@ class StructuredDiagnosticHistory internal constructor(
             if (closed.get() != 0L) return
             submissionRevision++
             if (pendingEvents.size >= maxPendingEvents) {
-                droppedEvents.incrementAndGet()
+                rememberDrops(DroppedEvents.from(listOf(event)))
                 return
             }
             pendingEvents.addLast(event)
@@ -92,7 +93,7 @@ class StructuredDiagnosticHistory internal constructor(
             try {
                 writerExecutor.execute(::drainPendingEvents)
             } catch (_: RuntimeException) {
-                droppedEvents.addAndGet(pendingEvents.size.toLong())
+                rememberDrops(DroppedEvents.from(pendingEvents))
                 pendingEvents.clear()
                 drainScheduled = false
             }
@@ -112,7 +113,7 @@ class StructuredDiagnosticHistory internal constructor(
             }
             try {
                 if (!isEnabled()) {
-                    droppedEvents.set(0)
+                    droppedEvents.set(DroppedEvents())
                     continue
                 }
                 // Small stores retain their existing per-record rotation semantics.
@@ -128,26 +129,26 @@ class StructuredDiagnosticHistory internal constructor(
     }
 
     private fun writeEvents(events: List<SanitizedStructuredDiagnosticEvent>) {
-        val dropped = droppedEvents.getAndSet(0)
+        val dropped = droppedEvents.getAndSet(DroppedEvents())
         try {
             val records = buildList {
-                if (dropped > 0) add(encodeDroppedRecord(dropped, clockMillis().coerceAtLeast(0)))
+                if (dropped.count > 0) add(encodeDroppedRecord(dropped, clockMillis().coerceAtLeast(0)))
                 events.forEach { add(StructuredDiagnosticHistoryJson.serialize(it)) }
             }
             when (appendRecords(records)) {
                 AppendResult.WRITTEN -> Unit
-                AppendResult.DISABLED -> droppedEvents.set(0)
-                AppendResult.FAILED -> droppedEvents.addAndGet(dropped + events.size)
+                AppendResult.DISABLED -> droppedEvents.set(DroppedEvents())
+                AppendResult.FAILED -> rememberDrops(dropped.merge(DroppedEvents.from(events)))
             }
         } catch (_: RuntimeException) {
-            droppedEvents.addAndGet(dropped + events.size)
+            rememberDrops(dropped.merge(DroppedEvents.from(events)))
         }
     }
 
     /** Waits for accepted writes and records pending saturation when persistence remains enabled. */
     fun flush(timeoutMillis: Long = DEFAULT_FLUSH_TIMEOUT_MILLIS): Boolean {
         if (!isEnabled()) {
-            droppedEvents.set(0)
+            droppedEvents.set(DroppedEvents())
             return true
         }
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis.coerceAtLeast(0))
@@ -176,7 +177,7 @@ class StructuredDiagnosticHistory internal constructor(
                 segmentFiles().forEach { file ->
                     if (file.exists() && !file.delete()) removed = false
                 }
-                droppedEvents.set(0)
+                droppedEvents.set(DroppedEvents())
                 pruneEmptyInstanceDirectories()
                 removed
             }
@@ -267,14 +268,28 @@ class StructuredDiagnosticHistory internal constructor(
                             }
                             oldestRetained = minOf(oldestRetained ?: timestamp, timestamp)
                             newestRetained = maxOf(newestRetained ?: timestamp, timestamp)
-                            if ((startMillis != null && timestamp < startMillis) ||
-                                (endMillis != null && timestamp > endMillis)
+                            val isDrop = line.contains("\"recordType\":\"dropped_events\"")
+                            val lossStart = if (isDrop) {
+                                EXPORT_DROP_START.find(line)?.groupValues?.get(1)?.toLongOrNull()
+                            } else {
+                                null
+                            }
+                            val lossEnd = if (isDrop) {
+                                EXPORT_DROP_END.find(line)?.groupValues?.get(1)?.toLongOrNull()
+                            } else {
+                                null
+                            }
+                            val hasLossRange = lossStart != null && lossEnd != null && lossStart <= lossEnd
+                            val rangeStart = if (hasLossRange) requireNotNull(lossStart) else timestamp
+                            val rangeEnd = if (hasLossRange) requireNotNull(lossEnd) else timestamp
+                            if ((startMillis != null && rangeEnd < startMillis) ||
+                                (endMillis != null && rangeStart > endMillis)
                             ) {
                                 continue
                             }
                             output.append(line).append('\n')
                             count++
-                            if (line.contains("\"recordType\":\"dropped_events\"")) {
+                            if (isDrop) {
                                 droppedMarkers++
                                 val reported = EXPORT_DROP_COUNT.find(line)?.groupValues?.get(1)?.toLongOrNull()
                                 if (reported == null) {
@@ -297,7 +312,7 @@ class StructuredDiagnosticHistory internal constructor(
             readFailure = error.javaClass.simpleName
             false
         }
-        val unreportedDrops = droppedEvents.get()
+        val unreportedDrops = droppedEvents.get().count
         val finalActivity = writerActivity()
         val queuedEvents = finalActivity.pending
         val concurrentSubmissions = initialActivity.revision != finalActivity.revision
@@ -340,14 +355,14 @@ class StructuredDiagnosticHistory internal constructor(
             try {
                 return writerExecutor.submit(
                     Callable {
-                        var dropped = 0L
+                        var dropped = DroppedEvents()
                         try {
                             if (!isEnabled()) {
-                                droppedEvents.set(0)
+                                droppedEvents.set(DroppedEvents())
                                 true
                             } else {
-                                dropped = droppedEvents.getAndSet(0)
-                                if (dropped == 0L) {
+                                dropped = droppedEvents.getAndSet(DroppedEvents())
+                                if (dropped.count == 0L) {
                                     true
                                 } else {
                                     when (
@@ -357,18 +372,18 @@ class StructuredDiagnosticHistory internal constructor(
                                     ) {
                                         AppendResult.WRITTEN -> true
                                         AppendResult.DISABLED -> {
-                                            droppedEvents.set(0)
+                                            droppedEvents.set(DroppedEvents())
                                             true
                                         }
                                         AppendResult.FAILED -> {
-                                            droppedEvents.addAndGet(dropped)
+                                            rememberDrops(dropped)
                                             false
                                         }
                                     }
                                 }
                             }
                         } catch (_: RuntimeException) {
-                            if (dropped > 0 && isEnabled()) droppedEvents.addAndGet(dropped)
+                            if (dropped.count > 0 && isEnabled()) rememberDrops(dropped)
                             false
                         }
                     },
@@ -544,13 +559,19 @@ class StructuredDiagnosticHistory internal constructor(
         }
     }
 
-    private fun encodeDroppedRecord(count: Long, timestamp: Long): String = json.encodeToString(
+    private fun rememberDrops(dropped: DroppedEvents) {
+        droppedEvents.updateAndGet { it.merge(dropped) }
+    }
+
+    private fun encodeDroppedRecord(dropped: DroppedEvents, timestamp: Long): String = json.encodeToString(
         JsonObject.serializer(),
         buildJsonObject {
             put("schemaVersion", SCHEMA_VERSION)
             put("recordType", "dropped_events")
             put("timestampMillis", timestamp)
-            put("count", count)
+            put("count", dropped.count)
+            dropped.firstMillis?.let { put("firstDroppedTimestampMillis", it) }
+            dropped.lastMillis?.let { put("lastDroppedTimestampMillis", it) }
         },
     )
 
@@ -572,6 +593,8 @@ class StructuredDiagnosticHistory internal constructor(
             Regex("""^\{"schemaVersion":2,"recordType":"(?:event|dropped_events)","timestampMillis":(\d+),""")
 
         private val EXPORT_DROP_COUNT = Regex(""""count":(\d+)""")
+        private val EXPORT_DROP_START = Regex(""""firstDroppedTimestampMillis":(\d+)""")
+        private val EXPORT_DROP_END = Regex(""""lastDroppedTimestampMillis":(\d+)""")
 
         // The application has two fixed roots. Serialize instances of the same
         // root, never an unrelated catalog export or runtime append.
@@ -591,6 +614,26 @@ class StructuredDiagnosticHistory internal constructor(
                 },
                 ThreadPoolExecutor.AbortPolicy(),
             )
+    }
+}
+
+private data class DroppedEvents(
+    val count: Long = 0,
+    val firstMillis: Long? = null,
+    val lastMillis: Long? = null,
+) {
+    fun merge(other: DroppedEvents): DroppedEvents = DroppedEvents(
+        count = count + minOf(other.count, Long.MAX_VALUE - count),
+        firstMillis = listOfNotNull(firstMillis, other.firstMillis).minOrNull(),
+        lastMillis = listOfNotNull(lastMillis, other.lastMillis).maxOrNull(),
+    )
+
+    companion object {
+        fun from(events: Collection<SanitizedStructuredDiagnosticEvent>): DroppedEvents = DroppedEvents(
+            count = events.size.toLong(),
+            firstMillis = events.minOfOrNull { it.timestampMillis },
+            lastMillis = events.maxOfOrNull { it.timestampMillis },
+        )
     }
 }
 
