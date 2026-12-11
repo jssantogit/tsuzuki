@@ -36,12 +36,7 @@ internal suspend fun providerTitleLookupQueries(
                         IntegrationCapability.METADATA_BASIC,
                     )
                 }
-                .sortedWith(
-                    compareBy(
-                        { if (it.sourceKey.lowercase() in setOf("en", "english")) 0 else 1 },
-                        { if (it.sourceKey.lowercase() in setOf("romaji", "romanized")) 0 else 1 },
-                    ),
-                )
+                .sortedBy { queryNamePriority(it.sourceKey) }
                 .map { it.value.trim() }
                 .filter { it.isNotBlank() && it.length <= MAX_QUERY_CHARS }
                 .forEach { add(it) }
@@ -51,6 +46,15 @@ internal suspend fun providerTitleLookupQueries(
         .filter { it.isNotBlank() && it.length <= MAX_QUERY_CHARS }
         .distinctBy { it.lowercase().replace(Regex("\\s+"), " ") }
         .take(maxVariants)
+}
+
+// Different catalogs publish the same language using different field keys.
+// Keep all consented names eligible; prioritize the most useful documented aliases
+// before the bounded lookup budget is exhausted.
+private fun queryNamePriority(rawKey: String): Int = when (rawKey.trim().lowercase().replace('-', '_')) {
+    "en", "english", "en_us", "en_gb" -> 0
+    "romaji", "romanized", "en_jp", "ja_latn", "ja_romaji" -> 1
+    else -> 2
 }
 
 internal const val DEFAULT_PROVIDER_QUERY_VARIANTS = 3
