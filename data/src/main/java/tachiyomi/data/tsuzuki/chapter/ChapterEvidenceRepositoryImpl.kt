@@ -34,6 +34,15 @@ class ChapterEvidenceRepositoryImpl(
             .awaitAsList()
     }
 
+    override suspend fun getByMappedChapter(
+        canonicalTitleId: String,
+        canonicalChapterId: String,
+    ): List<PersistedChapterEvidence> =
+        database.tsuzuki_chapter_evidenceQueries
+            .getTsuzukiChapterEvidenceByMappedChapter(canonicalChapterId, ::mapEvidence)
+            .awaitAsList()
+            .filter { it.evidence.canonicalTitleId == canonicalTitleId }
+
     override suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> =
         database.tsuzuki_chapter_evidenceQueries
             .getProviderInventoryWatermarks(canonicalTitleId) { producerId, observedAt -> producerId to observedAt }

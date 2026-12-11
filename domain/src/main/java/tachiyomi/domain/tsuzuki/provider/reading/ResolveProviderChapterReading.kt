@@ -283,8 +283,13 @@ class ResolveProviderChapterReading(
             return null
         }
 
-        val options = evidenceRepository.getByCanonicalTitleId(chapter.canonicalTitleId)
-            .asSequence()
+        val observations = if (funnel != null) {
+            // Full scan is reserved for diagnostics that count unmatched observations.
+            evidenceRepository.getByCanonicalTitleId(chapter.canonicalTitleId)
+        } else {
+            evidenceRepository.getByMappedChapter(chapter.canonicalTitleId, canonicalChapterId)
+        }
+        val options = observations.asSequence()
             .filter { persisted ->
                 if (funnel != null && persisted.evidence.producerKind == ProducerKind.PROVIDER &&
                     persisted.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL

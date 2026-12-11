@@ -23,6 +23,13 @@ interface ChapterEvidenceRepository {
 
     suspend fun getByCanonicalTitleId(canonicalTitleId: String): List<PersistedChapterEvidence>
 
+    /** Reader hot path: select only observations mapped to the requested chapter. */
+    suspend fun getByMappedChapter(
+        canonicalTitleId: String,
+        canonicalChapterId: String,
+    ): List<PersistedChapterEvidence> =
+        getByCanonicalTitleId(canonicalTitleId).filter { it.mappedCanonicalChapterId == canonicalChapterId }
+
     /** A completed empty inventory must also supersede delayed additive observations. */
     suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> = emptyMap()
 

@@ -164,6 +164,25 @@ class ChapterEvidenceRepositoryImplTest {
         }
 
     @Test
+    fun `mapped chapter lookup excludes unrelated and unmapped evidence`() = runBlocking<Unit> {
+        chapterRepository.upsert(chapter("chapter-1", 1))
+        chapterRepository.upsert(chapter("chapter-2", 2))
+        val first = addonEvidence(id = "first", label = "Chapter 1", key = "source-1")
+        val second = addonEvidence(id = "second", label = "Chapter 2", key = "source-2")
+        val unmapped = addonEvidence(id = "unmapped", label = "Extra", key = "source-extra")
+        evidenceRepository.upsert(first, "chapter-1")
+        evidenceRepository.upsert(second, "chapter-2")
+        evidenceRepository.upsert(unmapped, null)
+
+        evidenceRepository.getByMappedChapter("title-1", "chapter-1").map { it.evidence.id } shouldBe
+            listOf("first")
+        evidenceRepository.getByMappedChapter("title-1", "chapter-2").map { it.evidence.id } shouldBe
+            listOf("second")
+        evidenceRepository.getByMappedChapter("another-title", "chapter-1") shouldBe emptyList()
+        evidenceRepository.getByMappedChapter("title-1", "missing") shouldBe emptyList()
+    }
+
+    @Test
     fun `batch refresh preserves evidence id metadata and remains idempotent`() = runBlocking<Unit> {
         chapterRepository.upsert(chapter("chapter-1", 1))
         val initial = addonEvidence(id = "stable-id", label = "Chapter 1", key = "source-1")
