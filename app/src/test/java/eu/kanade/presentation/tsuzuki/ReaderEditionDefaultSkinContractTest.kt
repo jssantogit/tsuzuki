@@ -150,7 +150,8 @@ class ReaderEditionDefaultSkinContractTest {
             .substringBefore("fun selectCanonicalContent(")
         selection shouldContain "resolveProviderChapterReading.preparedContent(option)"
         selection shouldContain "loadCanonicalTarget("
-        selection shouldContain "mutableState.value.providerSourceOptions.none { it.readerSourceKey == option.readerSourceKey }"
+        selection shouldContain
+            "mutableState.value.providerSourceOptions.none { it.readerSourceKey == option.readerSourceKey }"
         selection shouldContain "option.canonicalChapterId != selector.canonicalChapterId"
         selection shouldNotContain "resolveChapterContent.execute("
     }

@@ -358,7 +358,9 @@ class ResolveCanonicalMetadata private constructor(
             !hasPendingTransferredRatings(cached.metadata, configurationFingerprint)
         ) {
             if (registry.configurationFingerprint() != configurationFingerprint) {
-                return Result.failure(IllegalStateException("Metadata integration configuration changed during refresh"))
+                return Result.failure(
+                    IllegalStateException("Metadata integration configuration changed during refresh"),
+                )
             }
             return Result.success(cached.metadata)
         }
