@@ -421,7 +421,21 @@ class CollectProviderReadingEvidence private constructor(
                         }
                     }
                     // Release network permits before potentially slow local reconciliation.
-                    onTargetCollected(collected)
+                    try {
+                        onTargetCollected(collected)
+                    } catch (error: CancellationException) {
+                        trace(
+                            canonicalTitleId,
+                            target,
+                            DiagnosticStage.PERSIST,
+                            error.interruptionOutcome(),
+                            bindings = collected.bindingCount,
+                            observed = collected.snapshots.sumOf { it.evidence.size },
+                            partialCount = collected.partialEvidence.size,
+                            completed = false,
+                        )
+                        throw error
+                    }
                 }
             }.awaitAll()
         }
@@ -597,6 +611,7 @@ class CollectProviderReadingEvidence private constructor(
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
         onPageCollected: suspend (ProviderBindingRef, List<ProviderChapterObservation>, Long) -> List<ChapterEvidence>,
     ): ProviderReadingEvidenceCollection {
+        var diagnosticStage = DiagnosticStage.LOOKUP
         return try {
             val existing = bindingRepository.get(
                 canonicalTitleId = canonicalTitleId,
@@ -624,7 +639,8 @@ class CollectProviderReadingEvidence private constructor(
                 is ProviderCallResult.Failure -> return ProviderReadingEvidenceCollection(complete = false)
                 is ProviderCallResult.Success ->
                     discovery.value.binding ?: return if (discovery.value.workSources.isNotEmpty()) {
-                        onStageChanged(DiagnosticStage.READ)
+                        diagnosticStage = DiagnosticStage.READ
+                        onStageChanged(diagnosticStage)
                         collectUnresolvedWorkSources(
                             canonicalTitleId = canonicalTitleId,
                             target = target,
@@ -642,7 +658,8 @@ class CollectProviderReadingEvidence private constructor(
                 traceBoundWork(canonicalTitleId, target, binding, DiagnosticOutcome.ACCEPTED)
             }
             onPreferredBindingSelected(binding)
-            onStageChanged(DiagnosticStage.READ)
+            diagnosticStage = DiagnosticStage.READ
+            onStageChanged(diagnosticStage)
             val descriptor = target.registration.descriptor
             if (descriptor.id.value == "app.tsuzuki.mangaall" &&
                 !MangaAllReadingIdentity.supportsRequestedLanguage(binding.ref, descriptor.version.code)
@@ -894,12 +911,12 @@ class CollectProviderReadingEvidence private constructor(
         } catch (error: CancellationException) {
             // The caller records a timed-out Provider separately. Do not label
             // that deadline as a user/navigation cancellation in diagnostics.
-            if (error !is kotlinx.coroutines.TimeoutCancellationException) {
-                trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.CANCELLED)
+            if (error !is TimeoutCancellationException) {
+                trace(canonicalTitleId, target, diagnosticStage, DiagnosticOutcome.CANCELLED)
             }
             throw error
         } catch (_: Throwable) {
-            trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.THREW)
+            trace(canonicalTitleId, target, diagnosticStage, DiagnosticOutcome.THREW)
             ProviderReadingEvidenceCollection(complete = false)
         }
     }
@@ -2047,7 +2064,6 @@ class CollectProviderReadingEvidence private constructor(
                 )
                 val trustedPages = mutableListOf<Pair<List<ProviderChapterObservation>, Long>>()
                 var lastPage = 0
-                var activePage = 0
                 var lastAcceptedCursor: ProviderCursor? = saved?.nextCursor
                 var acceptedPages = 0
                 traceSourceSchedule(
@@ -2125,7 +2141,6 @@ class CollectProviderReadingEvidence private constructor(
                                 )
                             },
                             onPageStarted = { index ->
-                                activePage = index
                                 if (preview == null || index > 1) {
                                     traceChapterRequest(
                                         canonicalTitleId,
@@ -2210,17 +2225,8 @@ class CollectProviderReadingEvidence private constructor(
                 when (result) {
                     null -> {
                         // A bounded partial fetch is technical evidence, never an
-                        // editorial snapshot. Report the exact unfinished page only
-                        // under explicit detailed capture (public MangaFire HID).
-                        if (activePage > 0) {
-                            traceChapterRequest(
-                                canonicalTitleId,
-                                target,
-                                source.ref,
-                                activePage,
-                                DiagnosticOutcome.TIMEOUT,
-                            )
-                        }
+                        // editorial snapshot. Interrupted network attempts are already
+                        // closed by onPageInterrupted, not inferred from the last page.
                         trace(
                             canonicalTitleId,
                             target,
