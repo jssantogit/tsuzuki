@@ -1995,7 +1995,10 @@ class CollectProviderReadingEvidence private constructor(
                 var lastAcceptedCursor: ProviderCursor? = saved?.nextCursor
                 var acceptedPages = 0
                 traceSourceSchedule(
-                    canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.COLLECTION_STARTED, DiagnosticOutcome.STARTED,
+                    canonicalTitleId,
+                    source.ref,
+                    DiagnosticSourceScheduleReason.COLLECTION_STARTED,
+                    DiagnosticOutcome.STARTED,
                 )
                 val result = withTimeoutOrNull(MAX_WORK_SOURCE_COLLECTION_MILLIS) {
                     RefreshProviderReadingChapters(
@@ -2016,7 +2019,13 @@ class CollectProviderReadingEvidence private constructor(
                         onPageStarted = { index ->
                             activePage = index
                             if (preview == null || index > 1) {
-                                traceChapterRequest(canonicalTitleId, target, source.ref, index, DiagnosticOutcome.STARTED)
+                                traceChapterRequest(
+                                    canonicalTitleId,
+                                    target,
+                                    source.ref,
+                                    index,
+                                    DiagnosticOutcome.STARTED,
+                                )
                             }
                         },
                         onPageFinished = { index, count, errorCode, elapsedMillis ->
@@ -2118,7 +2127,9 @@ class CollectProviderReadingEvidence private constructor(
                     when (result) {
                         null -> DiagnosticOutcome.TIMEOUT
                         is ProviderCallResult.Failure -> DiagnosticOutcome.FAILED
-                        is ProviderCallResult.Success -> if (terminal) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL
+                        is ProviderCallResult.Success -> {
+                            if (terminal) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL
+                        }
                     },
                     observed = trustedPages.sumOf { it.first.size },
                 )
@@ -2140,8 +2151,12 @@ class CollectProviderReadingEvidence private constructor(
                         val accepted = onPageCollected(source.ref, page, pageObservedAt)
                         evidence += accepted
                         traceSourceProgress(
-                            canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
-                            page = index + 1 + (saved?.completedPages ?: 0), received = page.size, accepted = accepted.size,
+                            canonicalTitleId,
+                            source.ref,
+                            DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
+                            page = index + 1 + (saved?.completedPages ?: 0),
+                            received = page.size,
+                            accepted = accepted.size,
                         )
                     }
                     if (trustedPages.isNotEmpty() && acceptedPages > 0) {
@@ -2838,7 +2853,8 @@ class CollectProviderReadingEvidence private constructor(
                         received?.let { put("observation_count", DiagnosticAttributeValue.Number(it.toLong())) }
                         accepted?.let { put("accepted_count", DiagnosticAttributeValue.Number(it.toLong())) }
                         if (received != null && accepted != null) {
-                            put("rejected_count", DiagnosticAttributeValue.Number((received - accepted).coerceAtLeast(0).toLong()))
+                            val rejected = (received - accepted).coerceAtLeast(0)
+                            put("rejected_count", DiagnosticAttributeValue.Number(rejected.toLong()))
                         }
                         terminal?.let { put("provider_coverage_has_more", DiagnosticAttributeValue.Flag(!it)) }
                     },
