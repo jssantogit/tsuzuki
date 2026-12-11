@@ -101,6 +101,7 @@ class StructuredDiagnosticHistory internal constructor(
         return synchronized(pendingLock) {
             submissionRevision++
             if (closed.get() != 0L) {
+                rememberDrops(DroppedEvents.from(listOf(event)))
                 rejectedSubmissions++
                 return@synchronized DiagnosticHistorySubmission.CLOSED
             }
