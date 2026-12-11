@@ -66,6 +66,9 @@ class RefreshChapterEvidenceProviderReadingTest {
         coEvery { registry.awaitReady() } returns Unit
         every { registry.chapterEvidenceProviders() } returns emptyList()
         val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
+        coEvery {
+            reconcile.executeProviderSnapshotAndReport(canonicalTitleId, producerId, 42L, listOf(evidence))
+        } returns ProviderInventoryReconciliation(listOf(evidence), emptyList(), emptyList())
         val refresh = RefreshChapterEvidence(
             registry = registry,
             reconcileChapterEvidence = reconcile,
@@ -75,7 +78,7 @@ class RefreshChapterEvidenceProviderReadingTest {
         refresh.execute(canonicalTitleId).isSuccess shouldBe true
 
         coVerify(exactly = 1) {
-            reconcile.executeProviderSnapshot(
+            reconcile.executeProviderSnapshotAndReport(
                 canonicalTitleId = canonicalTitleId,
                 producerId = producerId,
                 snapshotObservedAt = 42L,
@@ -134,7 +137,7 @@ class RefreshChapterEvidenceProviderReadingTest {
 
         coVerify(exactly = 1) { reconcile.execute(canonicalTitleId, listOf(evidence)) }
         coVerify(exactly = 0) {
-            reconcile.executeProviderSnapshot(any(), any(), any(), any())
+            reconcile.executeProviderSnapshotAndReport(any(), any(), any(), any())
         }
     }
 
@@ -167,9 +170,10 @@ class RefreshChapterEvidenceProviderReadingTest {
                 operations += "cursor"
             }
             val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
-            coEvery { reconcile.executeProviderSnapshot(titleId, producerId, 42L, emptyList()) } coAnswers {
+            coEvery { reconcile.executeProviderSnapshotAndReport(titleId, producerId, 42L, emptyList()) } coAnswers {
                 operations += "snapshot"
                 check(writeSucceeds) { "Simulated durable snapshot write failure" }
+                ProviderInventoryReconciliation(emptyList(), emptyList(), emptyList())
             }
             val registry = mockk<IntegrationRegistry>(relaxed = true)
             coEvery { registry.awaitReady() } returns Unit
@@ -240,7 +244,7 @@ class RefreshChapterEvidenceProviderReadingTest {
             )
             coEvery { collector.canPublishResumedSnapshot(checkpoint) } returns authorized
             val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
-            coEvery { reconcile.executeResumedProviderSnapshot(checkpoint, listOf(suffix)) } returns null
+            coEvery { reconcile.executeResumedProviderSnapshotAndReport(checkpoint, listOf(suffix)) } returns null
             val registry = mockk<IntegrationRegistry>(relaxed = true)
             coEvery { registry.awaitReady() } returns Unit
             every { registry.chapterEvidenceProviders() } returns emptyList()
@@ -248,11 +252,11 @@ class RefreshChapterEvidenceProviderReadingTest {
             RefreshChapterEvidence(registry, reconcile, collector).execute(titleId).isSuccess shouldBe true
 
             coVerify(exactly = if (authorized) 1 else 0) {
-                reconcile.executeResumedProviderSnapshot(checkpoint, listOf(suffix))
+                reconcile.executeResumedProviderSnapshotAndReport(checkpoint, listOf(suffix))
             }
             coVerify(exactly = if (authorized) 1 else 0) { reconcile.execute(titleId, listOf(suffix)) }
             coVerify(exactly = if (authorized) 1 else 0) { collector.commitProvisionalCursors(listOf(progress)) }
-            coVerify(exactly = 0) { reconcile.executeProviderSnapshot(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { reconcile.executeProviderSnapshotAndReport(any(), any(), any(), any()) }
         }
     }
 
@@ -280,6 +284,9 @@ class RefreshChapterEvidenceProviderReadingTest {
         coEvery { registry.awaitReady() } returns Unit
         every { registry.chapterEvidenceProviders() } returns emptyList()
         val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
+        coEvery {
+            reconcile.executeProviderSnapshotAndReport(canonicalTitleId, producerId, 99L, emptyList())
+        } returns ProviderInventoryReconciliation(emptyList(), emptyList(), emptyList())
         val refresh = RefreshChapterEvidence(
             registry = registry,
             reconcileChapterEvidence = reconcile,
@@ -289,7 +296,7 @@ class RefreshChapterEvidenceProviderReadingTest {
         refresh.execute(canonicalTitleId).isSuccess shouldBe true
 
         coVerify(exactly = 1) {
-            reconcile.executeProviderSnapshot(
+            reconcile.executeProviderSnapshotAndReport(
                 canonicalTitleId = canonicalTitleId,
                 producerId = producerId,
                 snapshotObservedAt = 99L,
@@ -297,6 +304,52 @@ class RefreshChapterEvidenceProviderReadingTest {
             )
         }
     }
+
+    @Test
+    fun `skipped complete generation does not publish chapters or commit its cursor even without detailed capture`() =
+        runTest {
+            val titleId = "title-1"
+            val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+            val producerId = ref.evidenceProducerId()
+            val progress = ProviderProvisionalCursorProgress(
+                canonicalTitleId = titleId,
+                ref = ref,
+                providerVersionCode = 11L,
+                configurationFingerprint = "active",
+                expectedCursor = ProviderCursor("old"),
+                nextCursor = null,
+                completedPages = 2,
+                recordedAt = 42L,
+            )
+            val collector = mockk<CollectProviderReadingEvidence>(relaxed = true)
+            val inventory = ProviderReadingEvidenceCollection(
+                snapshots = listOf(
+                    ProviderReadingEvidenceSnapshot(producerId, 42L, emptyList(), bindingRef = ref),
+                ),
+                cursorProgress = listOf(progress),
+            )
+            var published: ProviderReadingEvidenceCollection? = null
+            coEvery { collector.executeProgressively(titleId, any()) } coAnswers {
+                val publish = secondArg<
+                    suspend (ProviderReadingEvidenceCollection) -> ProviderReadingEvidenceCollection,
+                    >()
+                publish(inventory).also { published = it }
+            }
+            val registry = mockk<IntegrationRegistry>(relaxed = true)
+            every { registry.chapterEvidenceProviders() } returns emptyList()
+            val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
+            coEvery {
+                reconcile.executeProviderSnapshotAndReport(titleId, producerId, 42L, emptyList())
+            } returns null
+
+            RefreshChapterEvidence(registry, reconcile, collector).execute(titleId).isSuccess shouldBe true
+
+            val result = requireNotNull(published)
+            result.complete shouldBe false
+            result.snapshots shouldBe emptyList()
+            result.cursorProgress shouldBe emptyList()
+            coVerify(exactly = 0) { collector.commitProvisionalCursors(any()) }
+        }
 
     @Test
     fun `detailed capture reports complete snapshot writes separately from skipped generations`() = runTest {
@@ -357,6 +410,10 @@ class RefreshChapterEvidenceProviderReadingTest {
         }
 
         RefreshChapterEvidence(registry, reconcile, collector, recorder).execute(titleId).isSuccess shouldBe true
+
+        val completed = events.single { it.name == DiagnosticEventName.CHAPTER_REFRESH_COMPLETED }
+        completed.outcome shouldBe DiagnosticOutcome.PARTIAL
+        completed.attributes["completed"] shouldBe DiagnosticAttributeValue.Flag(false)
 
         val results = events.filter { it.name == DiagnosticEventName.PROVIDER_READING_SNAPSHOT_RESULT }
         results.map { it.outcome } shouldBe listOf(
