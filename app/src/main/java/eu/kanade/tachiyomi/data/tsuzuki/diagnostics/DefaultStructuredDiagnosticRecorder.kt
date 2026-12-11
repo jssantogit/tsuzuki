@@ -8,7 +8,6 @@ import kotlinx.coroutines.CancellationException
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
-import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
@@ -34,6 +33,7 @@ class DefaultStructuredDiagnosticRecorder(
             logcatSink = { priority, encoded -> logcat(priority) { encoded } },
             historySink = history::submit,
             health = health,
+            crashContextSink = crashContextStore::observe,
         )
     }
 
@@ -49,14 +49,7 @@ class DefaultStructuredDiagnosticRecorder(
     override fun catalogIdentityReference(providerId: String, externalId: String): String? =
         if (providerId.isBlank()) null else pseudonymousReference("catalog-identity:$providerId", externalId)
 
-    override fun record(event: StructuredDiagnosticEvent) {
-        if (runCatching { history.persistenceAllowed() }.getOrDefault(false)) {
-            runCatching { StructuredDiagnosticSanitizer.sanitize(event) }
-                .getOrNull()
-                ?.let(crashContextStore::observe)
-        }
-        pipeline.record(event)
-    }
+    override fun record(event: StructuredDiagnosticEvent) = pipeline.record(event)
 
     private fun pseudonymousReference(kind: String, identifier: String): String? {
         if (identifier.isBlank()) return null

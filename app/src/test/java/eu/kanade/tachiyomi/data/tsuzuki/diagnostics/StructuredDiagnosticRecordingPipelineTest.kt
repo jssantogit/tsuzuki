@@ -11,6 +11,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.SanitizedStructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import java.util.concurrent.CancellationException
 
@@ -70,6 +71,28 @@ class StructuredDiagnosticRecordingPipelineTest {
         assertFalse(logs.single().second.contains("token-secret"))
         assertFalse(logs.single().second.contains("example.invalid"))
         assertTrue(logs.single().second.contains("source_resolve_completed"))
+    }
+
+    @Test
+    fun `crash context receives the same sanitized object and respects persistence revocation`() {
+        var enabled = true
+        val context = mutableListOf<SanitizedStructuredDiagnosticEvent>()
+        val history = mutableListOf<SanitizedStructuredDiagnosticEvent>()
+        val pipeline = StructuredDiagnosticRecordingPipeline(
+            persistenceEnabled = { enabled },
+            logcatSink = { _, _ -> },
+            historySink = { history += it },
+            crashContextSink = { context += it },
+        )
+        val event = eventWithUnsafeFields()
+        pipeline.record(event)
+        assertTrue(context.single() === history.single())
+        assertTrue(context.single().attributes.isEmpty())
+
+        enabled = false
+        pipeline.record(event.copy(timestampMillis = 1235))
+        assertEquals(1, context.size)
+        assertEquals(1, history.size)
     }
 
     @Test

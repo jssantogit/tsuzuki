@@ -784,6 +784,7 @@ class SanitizedStructuredDiagnosticEvent internal constructor(
 
 /** Converts an event draft to the only shape suitable for persistence or logging. */
 object StructuredDiagnosticSanitizer {
+    private val attributesByKey = DiagnosticAttribute.entries.associateBy { it.name.toAttributeKey() }
     private val uuidPattern = Regex("^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
     private val languageTagPattern = Regex("^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}$")
     private val pseudonymousReferencePattern = Regex("^[0-9a-f]{16,64}$")
@@ -846,7 +847,7 @@ object StructuredDiagnosticSanitizer {
         if (event.attempt?.let { it !in 1..MAX_COUNT.toInt() } == true) return null
 
         val attributes = event.attributes.mapNotNull { (key, value) ->
-            val attribute = DiagnosticAttribute.entries.firstOrNull { it.name.toAttributeKey() == key }
+            val attribute = attributesByKey[key]
                 ?: return@mapNotNull null
             if (attribute == DiagnosticAttribute.PROVIDER_WORK_ID &&
                 value is DiagnosticAttributeValue.Text &&

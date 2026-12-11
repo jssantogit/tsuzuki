@@ -20,6 +20,7 @@ internal class StructuredDiagnosticRecordingPipeline(
     private val logcatSink: (LogPriority, String) -> Unit,
     private val historySink: (SanitizedStructuredDiagnosticEvent) -> Unit,
     private val health: DiagnosticRecorderHealth? = null,
+    private val crashContextSink: ((SanitizedStructuredDiagnosticEvent) -> Unit)? = null,
 ) {
     private val catalogChanges = CatalogDiagnosticChanges()
 
@@ -31,8 +32,13 @@ internal class StructuredDiagnosticRecordingPipeline(
             return
         }
         health?.sanitized()
+        // Use the same sanitized instance for context, logcat and history.
+        // Duplicate catalog events still update the crash context when allowed.
+        if (crashContextSink != null && bestEffort(persistenceEnabled).getOrDefault(false)) {
+            bestEffort { crashContextSink.invoke(sanitized) }
+        }
         if (sanitized.name == DiagnosticEventName.CAPTURE_SESSION_STARTED) catalogChanges.clear()
-        if (catalogChanges.isUnchanged(sanitized)) {
+        if (sanitized.subsystem == DiagnosticSubsystem.CATALOG && catalogChanges.isUnchanged(sanitized)) {
             health?.catalogDuplicateSuppressed()
             return
         }
