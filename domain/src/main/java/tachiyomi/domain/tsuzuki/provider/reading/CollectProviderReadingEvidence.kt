@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.provider.reading
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -717,6 +718,16 @@ class CollectProviderReadingEvidence private constructor(
                         elapsedMillis = elapsedMillis,
                     )
                 },
+                onPageInterrupted = { pageIndex, error, elapsedMillis ->
+                    traceChapterRequest(
+                        canonicalTitleId,
+                        target,
+                        binding.ref,
+                        pageIndex,
+                        error.interruptionOutcome(),
+                        elapsedMillis = elapsedMillis,
+                    )
+                },
                 onPageCollected = { page, observedAt ->
                     if (diagnostics.detailedCaptureActive) {
                         traceReadingPageDetail(canonicalTitleId, target, binding.ref, lastPageNumber, page)
@@ -982,11 +993,9 @@ class CollectProviderReadingEvidence private constructor(
             val queryStarted = System.nanoTime()
             traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
             val lookup = when (
-                val result = collectLookup(
-                    target.registration.descriptor.id,
-                    title,
-                    target.facetId,
-                )
+                val result = traceLookupInterruption(canonicalTitleId, target, queryIndex, title, queryStarted) {
+                    collectLookup(target.registration.descriptor.id, title, target.facetId)
+                }
             ) {
                 is ProviderCallResult.Failure -> {
                     traceLookupAttempt(
@@ -1466,7 +1475,19 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
         val started = System.nanoTime()
         traceChapterRequest(canonicalTitleId, target, ref, 1, DiagnosticOutcome.STARTED)
-        val result = gateway.chapters(ref.providerId, ProviderReadingChaptersRequest(ref, cursor))
+        val result = try {
+            gateway.chapters(ref.providerId, ProviderReadingChaptersRequest(ref, cursor))
+        } catch (error: CancellationException) {
+            traceChapterRequest(
+                canonicalTitleId,
+                target,
+                ref,
+                1,
+                error.interruptionOutcome(),
+                elapsedMillis = (System.nanoTime() - started) / 1_000_000L,
+            )
+            throw error
+        }
         val page = (result as? ProviderCallResult.Success)?.value
         val error = (result as? ProviderCallResult.Failure)?.error
         traceChapterRequest(
@@ -1671,36 +1692,38 @@ class CollectProviderReadingEvidence private constructor(
             // A first-page trusted HID is sufficient for a *provisional* read,
             // not a complete edition lookup. Do not consume every MangaDot page
             // after a source-verified MangaFire alternative has been found.
-            val lookupResult = collectLookup(
-                providerId = target.registration.descriptor.id,
-                title = title,
-                requestedLanguage = target.facetId,
-                maxPages = if (fullSupplementation) MAX_LOOKUP_PAGES else MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES,
-                stopWhen = if (fullSupplementation) {
-                    null
-                } else {
-                    { candidates ->
-                        val exact = exactFacetMatches(title, target.facetId, candidates)
-                        val trusted = if (nativeOnly) {
-                            emptyList()
-                        } else {
-                            ProviderWorkSourcePortfolio.trustedCandidates(
+            val lookupResult = traceLookupInterruption(canonicalTitleId, target, queryIndex, title, started) {
+                collectLookup(
+                    providerId = target.registration.descriptor.id,
+                    title = title,
+                    requestedLanguage = target.facetId,
+                    maxPages = if (fullSupplementation) MAX_LOOKUP_PAGES else MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES,
+                    stopWhen = if (fullSupplementation) {
+                        null
+                    } else {
+                        { candidates ->
+                            val exact = exactFacetMatches(title, target.facetId, candidates)
+                            val trusted = if (nativeOnly) {
+                                emptyList()
+                            } else {
+                                ProviderWorkSourcePortfolio.trustedCandidates(
+                                    providerId = target.registration.descriptor.id,
+                                    facetId = target.facetId,
+                                    candidates = exact,
+                                    providerVersionCode = target.registration.descriptor.version.code,
+                                )
+                            }
+                            ProviderWorkSourcePortfolio.assess(
                                 providerId = target.registration.descriptor.id,
                                 facetId = target.facetId,
-                                candidates = exact,
-                                providerVersionCode = target.registration.descriptor.version.code,
-                            )
+                                queryTitle = title,
+                                independentlyVerifiedAuthors = canonicalCreators,
+                                candidates = trusted,
+                            ).any { it.ref != preferredRef && it.canCollectProvisionalChapters }
                         }
-                        ProviderWorkSourcePortfolio.assess(
-                            providerId = target.registration.descriptor.id,
-                            facetId = target.facetId,
-                            queryTitle = title,
-                            independentlyVerifiedAuthors = canonicalCreators,
-                            candidates = trusted,
-                        ).any { it.ref != preferredRef && it.canCollectProvisionalChapters }
-                    }
-                },
-            )
+                    },
+                )
+            }
             val lookup = when (lookupResult) {
                 is ProviderCallResult.Failure -> {
                     traceLookupAttempt(
@@ -2131,6 +2154,18 @@ class CollectProviderReadingEvidence private constructor(
                                     )
                                 }
                             },
+                            onPageInterrupted = { index, error, elapsedMillis ->
+                                if (preview == null || index > 1) {
+                                    traceChapterRequest(
+                                        canonicalTitleId,
+                                        target,
+                                        source.ref,
+                                        index,
+                                        error.interruptionOutcome(),
+                                        elapsedMillis = elapsedMillis,
+                                    )
+                                }
+                            },
                             onPageCollected = { page, pageObservedAt ->
                                 trustedPages += page.toList() to pageObservedAt
                                 if (diagnostics.detailedCaptureActive) {
@@ -2371,6 +2406,30 @@ class CollectProviderReadingEvidence private constructor(
      * followed by the collector's timeout event. This records the exact query
      * index at which the budget expired without logging upstream error text.
      */
+    private fun CancellationException.interruptionOutcome(): DiagnosticOutcome =
+        if (this is TimeoutCancellationException) DiagnosticOutcome.TIMEOUT else DiagnosticOutcome.CANCELLED
+
+    private suspend fun <T> traceLookupInterruption(
+        titleId: String,
+        target: ReadingTarget,
+        queryIndex: Int,
+        queryTitle: String,
+        startedNanos: Long,
+        block: suspend () -> T,
+    ): T = try {
+        block()
+    } catch (error: CancellationException) {
+        traceLookupAttempt(
+            titleId,
+            target,
+            queryIndex,
+            queryTitle,
+            error.interruptionOutcome(),
+            elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L,
+        )
+        throw error
+    }
+
     private fun traceLookupAttempt(
         titleId: String,
         target: ReadingTarget,
