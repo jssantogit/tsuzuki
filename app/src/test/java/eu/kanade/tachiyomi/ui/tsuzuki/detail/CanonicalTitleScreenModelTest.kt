@@ -68,6 +68,8 @@ import tachiyomi.domain.tsuzuki.integration.interactor.ResolveCanonicalMetadata
 import tachiyomi.domain.tsuzuki.integration.model.ProvenancedMetadata
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedRating
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
+import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.library.model.LibraryTitle
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.interactor.RefreshReportedChapterCounts
@@ -329,6 +331,91 @@ class CanonicalTitleScreenModelTest {
         advanceUntilIdle()
         model.state.value.shouldBeInstanceOf<CanonicalTitleScreenState.Loaded>().ratings shouldBe
             nativeRatings.map { CanonicalProviderRating(it.providerId.value, it.value.value, it.value.maxValue) }
+    }
+
+    @Test
+    fun `successful rating refresh clears obsolete aggregate and vote count before chapters complete`() = runTest(
+        dispatcher,
+    ) {
+        val previous = ResolvedMetadata(
+            ratings = listOf(
+                ProvenancedMetadata(ResolvedRating(8.7, 10.0, 100), IntegrationId("mal")),
+                ProvenancedMetadata(ResolvedRating(80.0, 100.0, 200), IntegrationId("kitsu")),
+            ),
+            tsuzukiRating = TsuzukiRating(
+                value = 8.35,
+                sources = listOf(
+                    TsuzukiRatingSource("mal", 8.7, 10.0, 100),
+                    TsuzukiRatingSource("kitsu", 80.0, 100.0, 200),
+                ),
+            ),
+        )
+        val current = ResolvedMetadata(
+            ratings = listOf(ProvenancedMetadata(ResolvedRating(8.4, 10.0), IntegrationId("mal"))),
+        )
+        val metadataGate = CompletableDeferred<Unit>()
+        val chapterGate = CompletableDeferred<Unit>()
+        val metadata = mockk<ResolveCanonicalMetadata>()
+        coEvery { metadata.cached("title") } returns previous
+        coEvery { metadata.execute("title", any()) } coAnswers {
+            metadataGate.await()
+            Result.success(current)
+        }
+        val chapterRefresh = mockk<RefreshChapterEvidence>()
+        coEvery { chapterRefresh.executeProgressively("title", any(), any()) } coAnswers {
+            chapterGate.await()
+            Result.failure(IllegalStateException("Chapter refresh failed"))
+        }
+        val model = readingModel(metadata = metadata, chapterRefresh = chapterRefresh)
+
+        model.start("title")
+        runCurrent()
+        val cached = model.state.value.shouldBeInstanceOf<CanonicalTitleScreenState.Loaded>()
+        cached.ratings.size shouldBe 2
+        cached.ratingVoteCount shouldBe 100
+        cached.tsuzukiRating shouldBe previous.tsuzukiRating
+
+        metadataGate.complete(Unit)
+        runCurrent()
+        val updated = model.state.value.shouldBeInstanceOf<CanonicalTitleScreenState.Loaded>()
+        updated.ratings.map { it.providerId } shouldBe listOf("mal")
+        updated.ratingValue shouldBe 8.4
+        updated.ratingVoteCount shouldBe null
+        updated.tsuzukiRating shouldBe null
+
+        chapterGate.complete(Unit)
+        advanceUntilIdle()
+        val final = model.state.value.shouldBeInstanceOf<CanonicalTitleScreenState.Loaded>()
+        final.ratings shouldBe updated.ratings
+        final.ratingVoteCount shouldBe null
+        final.tsuzukiRating shouldBe null
+    }
+
+    @Test
+    fun `successful empty ratings snapshot removes cached ratings`() = runTest(dispatcher) {
+        val metadata = mockk<ResolveCanonicalMetadata>()
+        coEvery { metadata.cached("title") } returns ResolvedMetadata(
+            ratings = listOf(ProvenancedMetadata(ResolvedRating(8.7, 10.0), IntegrationId("mal"))),
+        )
+        val chapterGate = CompletableDeferred<Unit>()
+        val chapterRefresh = mockk<RefreshChapterEvidence>()
+        coEvery { chapterRefresh.executeProgressively("title", any(), any()) } coAnswers {
+            chapterGate.await()
+            Result.success(Unit)
+        }
+        coEvery { metadata.execute("title", any()) } returns Result.success(ResolvedMetadata())
+        val model = readingModel(metadata = metadata, chapterRefresh = chapterRefresh)
+
+        model.start("title")
+        runCurrent()
+        val updated = model.state.value.shouldBeInstanceOf<CanonicalTitleScreenState.Loaded>()
+        updated.ratings shouldBe emptyList()
+        updated.ratingValue shouldBe null
+        updated.ratingMaxValue shouldBe null
+
+        chapterGate.complete(Unit)
+        advanceUntilIdle()
+        model.state.value.shouldBeInstanceOf<CanonicalTitleScreenState.Loaded>().ratings shouldBe emptyList()
     }
 
     @Test

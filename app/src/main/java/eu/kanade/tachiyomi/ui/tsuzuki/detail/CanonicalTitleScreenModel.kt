@@ -662,7 +662,11 @@ class CanonicalTitleScreenModel(
             _state.value = if (current == null || current.title.id != canonicalTitleId) {
                 refreshed
             } else {
-                val usable = if (refreshed.refreshError == null) refreshed else refreshed.preserveUsableContent(current)
+                val usable = if (refreshed.refreshError == null) {
+                    refreshed
+                } else {
+                    refreshed.preserveUsableContent(current, preserveRatings = refreshResults.first.isFailure)
+                }
                 usable.copy(
                     libraryEntry = current.libraryEntry,
                     libraryMutationInProgress = current.libraryMutationInProgress,
@@ -1086,11 +1090,12 @@ class CanonicalTitleScreenModel(
                 metadata.externalIds.mapKeys { (integrationId, _) -> integrationId.value },
             )
                 .takeIf { it.clearLogoLookupKey() != null } ?: titleLogoIdentity,
-            ratingValue = integrationRatings.firstOrNull()?.value ?: ratingValue,
-            ratingMaxValue = integrationRatings.firstOrNull()?.maxValue ?: ratingMaxValue,
-            ratingVoteCount = integrationRatings.firstOrNull()?.voteCount ?: ratingVoteCount,
-            ratings = integrationRatings.ifEmpty { ratings },
-            tsuzukiRating = metadata.tsuzukiRating ?: tsuzukiRating,
+            // A successful metadata snapshot is authoritative, including empty or removed ratings.
+            ratingValue = integrationRatings.firstOrNull()?.value,
+            ratingMaxValue = integrationRatings.firstOrNull()?.maxValue,
+            ratingVoteCount = integrationRatings.firstOrNull()?.voteCount,
+            ratings = integrationRatings,
+            tsuzukiRating = metadata.tsuzukiRating,
             startDate = metadata.startDate?.value ?: startDate,
             endDate = metadata.endDate?.value ?: endDate,
             editorialVolumeCount = metadata.editorialVolumeCount?.value ?: editorialVolumeCount,
@@ -1100,6 +1105,7 @@ class CanonicalTitleScreenModel(
 
     private fun CanonicalTitleScreenState.Loaded.preserveUsableContent(
         previous: CanonicalTitleScreenState.Loaded,
+        preserveRatings: Boolean,
     ): CanonicalTitleScreenState.Loaded {
         val retainObservedChapters = chapters.none { !it.inferredFromCount } &&
             previous.chapters.any { !it.inferredFromCount }
@@ -1114,11 +1120,11 @@ class CanonicalTitleScreenModel(
             editorialStatus = editorialStatus ?: previous.editorialStatus,
             editorialFormat = editorialFormat ?: previous.editorialFormat,
             titleLogoIdentity = titleLogoIdentity ?: previous.titleLogoIdentity,
-            ratingValue = ratingValue ?: previous.ratingValue,
-            ratingMaxValue = ratingMaxValue ?: previous.ratingMaxValue,
-            ratingVoteCount = ratingVoteCount ?: previous.ratingVoteCount,
-            ratings = ratings.ifEmpty { previous.ratings },
-            tsuzukiRating = tsuzukiRating ?: previous.tsuzukiRating,
+            ratingValue = if (preserveRatings) previous.ratingValue else ratingValue,
+            ratingMaxValue = if (preserveRatings) previous.ratingMaxValue else ratingMaxValue,
+            ratingVoteCount = if (preserveRatings) previous.ratingVoteCount else ratingVoteCount,
+            ratings = if (preserveRatings) previous.ratings else ratings,
+            tsuzukiRating = if (preserveRatings) previous.tsuzukiRating else tsuzukiRating,
             startDate = startDate ?: previous.startDate,
             endDate = endDate ?: previous.endDate,
             editorialVolumeCount = editorialVolumeCount ?: previous.editorialVolumeCount,
