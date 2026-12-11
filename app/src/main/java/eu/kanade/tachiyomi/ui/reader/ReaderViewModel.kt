@@ -1116,17 +1116,35 @@ class ReaderViewModel(
             logcat(LogPriority.ERROR, error) { "Failed to query MangaAll Reader source alternatives" }
             emptyList()
         }
-        val published = withUIContext {
-            val selector = mutableState.value.dialog as? Dialog.ContentSelector
-            if (selector?.canonicalChapterId == canonicalChapterId &&
-                providerSourceRefreshGeneration.get() == generation &&
-                outcome != DiagnosticOutcome.FAILED
-            ) {
-                mutableState.update { it.copy(providerSourceOptions = options) }
-                true
-            } else {
-                false
+        var retainedCount = 0
+        val published = try {
+            withUIContext {
+                val current = mutableState.value
+                val selector = current.dialog as? Dialog.ContentSelector
+                if (selector?.canonicalChapterId == canonicalChapterId &&
+                    providerSourceRefreshGeneration.get() == generation
+                ) {
+                    if (outcome == DiagnosticOutcome.FAILED) {
+                        retainedCount = current.providerSourceOptions.size
+                        false
+                    } else {
+                        mutableState.update { it.copy(providerSourceOptions = options) }
+                        true
+                    }
+                } else {
+                    false
+                }
             }
+        } catch (error: CancellationException) {
+            recordReaderCandidatePublication(
+                trace,
+                canonicalChapterId,
+                started,
+                DiagnosticOutcome.CANCELLED,
+                options,
+                evaluation,
+            )
+            throw error
         }
         val publication = when {
             outcome == DiagnosticOutcome.FAILED -> outcome
@@ -1134,7 +1152,9 @@ class ReaderViewModel(
             options.isEmpty() -> DiagnosticOutcome.EMPTY
             else -> DiagnosticOutcome.SUCCEEDED
         }
-        recordReaderCandidatePublication(trace, canonicalChapterId, started, publication, options, evaluation)
+        recordReaderCandidatePublication(
+            trace, canonicalChapterId, started, publication, options, evaluation, retainedCount,
+        )
     }
 
     /** Count the exact list published to the selector and the entries its label gate can render. */
@@ -1145,6 +1165,7 @@ class ReaderViewModel(
         outcome: DiagnosticOutcome,
         options: List<ProviderChapterReadingOption>,
         evaluation: ReaderCandidateEvaluation?,
+        retainedCount: Int = 0,
     ) {
         if (trace == null) return
         runCatching {
@@ -1188,6 +1209,8 @@ class ReaderViewModel(
                                 DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
                             DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT to
                                 DiagnosticAttributeValue.Number(counts.matchingUnmapped.toLong()),
+                            DiagnosticAttribute.READER_MATCHING_OTHER_CHAPTER_COUNT to
+                                DiagnosticAttributeValue.Number(counts.matchingOtherChapter.toLong()),
                             DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to
                                 DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
                             DiagnosticAttribute.READER_PRE_DEDUP_COUNT to
@@ -1236,6 +1259,9 @@ class ReaderViewModel(
                     DiagnosticAttribute.ACCEPTED_COUNT to
                         DiagnosticAttributeValue.Number(if (published) options.size.toLong() else 0L),
                     DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number(visible.size.toLong()),
+                    DiagnosticAttribute.READER_LABEL_REJECTED_COUNT to
+                        DiagnosticAttributeValue.Number(if (published) (options.size - visible.size).toLong() else 0L),
+                    DiagnosticAttribute.READER_RETAINED_COUNT to DiagnosticAttributeValue.Number(retainedCount.toLong()),
                     DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(
                         (evaluation?.funnel?.unattributedMapped ?: 0).toLong(),
                     ),
