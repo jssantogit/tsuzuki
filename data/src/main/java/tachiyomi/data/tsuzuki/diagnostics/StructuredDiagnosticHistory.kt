@@ -346,7 +346,8 @@ class StructuredDiagnosticHistory internal constructor(
             "drop_markers=$droppedMarkers dropped_events_reported=$droppedReported " +
             "unreported_drops=$unreportedDrops pending_events=$queuedEvents loss_detected=$lossDetected " +
             "partial_drop_ranges=$partialDropRanges legacy_drop_markers=$legacyDropMarkers " +
-            "legacy_drops_after_window=$legacyDropsOutsideWindow loss_attribution_uncertain=$lossAttributionUncertain " +
+            "legacy_drops_after_window=$legacyDropsOutsideWindow " +
+            "loss_attribution_uncertain=$lossAttributionUncertain " +
             "in_flight_events=${finalActivity.inFlight} writer_busy=$writerBusy " +
             "concurrent_submissions=$concurrentSubmissions " +
             "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen " +
