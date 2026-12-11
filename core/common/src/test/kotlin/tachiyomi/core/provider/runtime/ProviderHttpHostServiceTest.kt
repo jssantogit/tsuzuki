@@ -382,4 +382,43 @@ class ProviderHttpHostServiceTest {
             server.close()
         }
     }
+
+    @Test
+    fun `initial policy rejection emits paired diagnostics without a network request`() = runBlocking {
+        val allowed = MockWebServer()
+        val blocked = MockWebServer()
+        allowed.start()
+        blocked.start()
+
+        try {
+            val owner = ProviderResourceOwner("org.example.reader", "invocation-policy")
+            val origin = allowed.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf(origin),
+                    allowLocalNetwork = true,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                diagnosticSink = diagnostics::add,
+            )
+
+            val error = runCatching { http.getText(blocked.url("/forbidden").toString()) }.exceptionOrNull()
+            (error is ProviderNetworkPolicyException) shouldBe true
+            allowed.requestCount shouldBe 0
+            blocked.requestCount shouldBe 0
+            diagnostics.map { it.phase } shouldBe listOf(
+                ProviderHttpDiagnosticPhase.STARTED,
+                ProviderHttpDiagnosticPhase.FAILED,
+            )
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.NETWORK_POLICY
+            diagnostics.last().statusCode shouldBe null
+            diagnostics.last().operationId shouldBe diagnostics.first().operationId
+        } finally {
+            allowed.close()
+            blocked.close()
+        }
+    }
 }
