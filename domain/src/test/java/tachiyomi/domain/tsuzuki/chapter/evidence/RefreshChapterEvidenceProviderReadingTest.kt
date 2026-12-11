@@ -12,6 +12,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidence
@@ -294,6 +295,84 @@ class RefreshChapterEvidenceProviderReadingTest {
                 evidence = emptyList(),
             )
         }
+    }
+
+    @Test
+    fun `detailed capture reports complete snapshot writes separately from skipped generations`() = runTest {
+        val titleId = "title-1"
+        val producerId = "provider-binding:fixture"
+        val evidence = ChapterEvidence(
+            id = "evidence-1",
+            canonicalTitleId = titleId,
+            producerKind = ProducerKind.PROVIDER,
+            producerId = producerId,
+            externalChapterKey = "mangadot:uploads:1",
+            rawLabel = "Chapter 1",
+            rawNumber = 1.0,
+            volume = null,
+            title = null,
+            observedAt = 42L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            providerMetadata = ProviderEvidenceMetadata(language = "en"),
+        )
+        val snapshots = listOf(
+            ProviderReadingEvidenceSnapshot(producerId, 42L, listOf(evidence)),
+            ProviderReadingEvidenceSnapshot(producerId, 43L, emptyList()),
+            ProviderReadingEvidenceSnapshot(producerId, 41L, emptyList()),
+        )
+        val collector = mockk<CollectProviderReadingEvidence>()
+        stubProgressiveCollection(collector, titleId, ProviderReadingEvidenceCollection(snapshots = snapshots))
+        val registry = mockk<IntegrationRegistry>(relaxed = true)
+        every { registry.chapterEvidenceProviders() } returns emptyList()
+        val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
+        coEvery {
+            reconcile.executeProviderSnapshotAndReport(titleId, producerId, 42L, listOf(evidence))
+        } returns ProviderInventoryReconciliation(
+            listOf(evidence),
+            listOf(PersistedChapterEvidence(evidence, "chapter-1")),
+            emptyList(),
+        )
+        coEvery {
+            reconcile.executeProviderSnapshotAndReport(titleId, producerId, 43L, emptyList())
+        } returns ProviderInventoryReconciliation(
+            emptyList(),
+            emptyList(),
+            listOf(PersistedChapterEvidence(evidence, null)),
+        )
+        coEvery {
+            reconcile.executeProviderSnapshotAndReport(titleId, producerId, 41L, emptyList())
+        } returns null
+        val events = mutableListOf<StructuredDiagnosticEvent>()
+        val recorder = object : StructuredDiagnosticRecorder {
+            override val sessionId = "00000000-0000-0000-0000-000000000001"
+            override val detailedCaptureActive = true
+            override fun canonicalTitleReference(canonicalTitleId: String): String = "title-ref"
+            override fun mihonMangaReference(mihonMangaId: Long): String = "manga-ref"
+            override fun record(event: StructuredDiagnosticEvent) {
+                events += event
+            }
+        }
+
+        RefreshChapterEvidence(registry, reconcile, collector, recorder).execute(titleId).isSuccess shouldBe true
+
+        val results = events.filter { it.name == DiagnosticEventName.PROVIDER_READING_SNAPSHOT_RESULT }
+        results.map { it.outcome } shouldBe listOf(
+            DiagnosticOutcome.SUCCEEDED,
+            DiagnosticOutcome.SUCCEEDED,
+            DiagnosticOutcome.SKIPPED,
+        )
+        results.map { it.attributes["persisted_mapped_count"] } shouldBe listOf(
+            DiagnosticAttributeValue.Number(1L),
+            DiagnosticAttributeValue.Number(0L),
+            DiagnosticAttributeValue.Number(0L),
+        )
+        results.map { it.attributes["persisted_detached_count"] } shouldBe listOf(
+            DiagnosticAttributeValue.Number(0L),
+            DiagnosticAttributeValue.Number(1L),
+            DiagnosticAttributeValue.Number(0L),
+        )
+        results.forEach { (StructuredDiagnosticSanitizer.sanitize(it) != null) shouldBe true }
     }
 
     private fun stubProgressiveCollection(
