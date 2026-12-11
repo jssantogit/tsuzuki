@@ -1,5 +1,6 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ReconcileChapterEvidence
 
@@ -21,6 +22,7 @@ class RefreshProviderReadingChapters internal constructor(
     private val onPageFinished: suspend (Int, Int?, ProviderErrorCode?, Long) -> Unit = { _, _, _, _ -> },
     /** Called only after the fully validated page has been delivered to its provisional collector. */
     private val onPageAccepted: suspend (ProviderCursor?) -> Unit = {},
+    private val onPageInterrupted: (Int, CancellationException, Long) -> Unit = { _, _, _ -> },
 ) {
 
     constructor(
@@ -82,13 +84,20 @@ class RefreshProviderReadingChapters internal constructor(
             val pageIndex = it + 1
             onPageStarted(pageIndex)
             val startedNanos = System.nanoTime()
-            val result = gateway.chapters(
-                providerId = binding.ref.providerId,
-                request = ProviderReadingChaptersRequest(
-                    binding = binding.ref,
-                    cursor = cursor,
-                ),
-            )
+            val result = try {
+                gateway.chapters(
+                    providerId = binding.ref.providerId,
+                    request = ProviderReadingChaptersRequest(
+                        binding = binding.ref,
+                        cursor = cursor,
+                    ),
+                )
+            } catch (error: CancellationException) {
+                runCatching {
+                    onPageInterrupted(pageIndex, error, (System.nanoTime() - startedNanos) / 1_000_000L)
+                }
+                throw error
+            }
             val elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L
             val page = when (result) {
                 is ProviderCallResult.Success -> result.value
