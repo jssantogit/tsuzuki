@@ -745,8 +745,15 @@ class SearchIntegrations(
                             }
                             throw error
                         }
+                        val owner = provider.integrationId.value
+                        val knownId = if (identifiedItem.provider == owner) {
+                            identifiedItem.providerId
+                        } else {
+                            identifiedItem.externalIds[owner]
+                        }
                         val match = result.getOrNull()?.takeIf {
-                            it.rating.providerId == provider.integrationId.value && it.externalId.isNotBlank()
+                            it.rating.providerId == owner && it.externalId.isNotBlank() &&
+                                (it.verifiedIdentity || knownId == null)
                         }
                         if (diagnosticRecorder.detailedCaptureActive) {
                             trace.recordRatingProviderResult(

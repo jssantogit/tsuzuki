@@ -253,7 +253,8 @@ class ResolveCanonicalMetadata private constructor(
         if (
             !forceRefresh &&
             cached != null &&
-            now - cached.refreshedAt in 0 until metadataTtlMillis
+            now - cached.refreshedAt in 0 until metadataTtlMillis &&
+            !hasPendingTransferredRatings(cached.metadata, configurationFingerprint)
         ) {
             return Result.success(cached.metadata)
         }
@@ -299,6 +300,21 @@ class ResolveCanonicalMetadata private constructor(
             .associate { IntegrationId(it.provider) to it.externalId }
         return cached?.takeIf { it.metadata.externalIds == activeIds }
             ?.let { Result.success(it.metadata) } ?: result
+    }
+
+    private suspend fun hasPendingTransferredRatings(
+        metadata: ResolvedMetadata,
+        configurationFingerprint: String,
+    ): Boolean {
+        val cache = ratingEnrichmentCache ?: return false
+        val anchors = metadata.externalIds.mapKeys { (provider, _) -> provider.value }
+        val existing = metadata.ratings.ifEmpty { listOfNotNull(metadata.ratingDetails) }
+            .map { it.providerId }.toSet()
+        return registry.ratingsProviders().any { provider ->
+            provider.integrationId !in existing &&
+                registry.isGlobalCapabilityActive(provider.integrationId, IntegrationCapability.RATINGS) &&
+                cache.corroboratedFor(anchors, provider.integrationId.value, configurationFingerprint) != null
+        }
     }
 
     private suspend fun resolveLive(

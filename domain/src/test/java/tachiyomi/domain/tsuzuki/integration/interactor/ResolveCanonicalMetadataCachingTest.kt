@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
+import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
@@ -32,6 +33,7 @@ import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.ProvenancedMetadata
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
@@ -231,6 +233,48 @@ class ResolveCanonicalMetadataCachingTest {
         first.ratings.single().value.value shouldBe 8.4
         second.ratings shouldBe first.ratings
         provider.calls shouldBe 2
+        ratings.calls shouldBe 1
+    }
+
+    @Test
+    fun `search rating evidence enriches a fresh detail snapshot without another rating request`() = runTest {
+        val provider = CountingMetadataProvider()
+        val ratings = CountingRatingsProvider()
+        val registry = FakeRegistry(provider, listOf(ratings))
+        val cache = RatingEnrichmentCache(backgroundScope)
+        val snapshots = FakeSnapshotRepository(
+            CanonicalMetadataSnapshot(
+                canonicalTitleId = TITLE_ID,
+                configurationFingerprint = "cfg",
+                metadata = ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")),
+                refreshedAt = 29_000L,
+            ),
+        )
+        val search = SearchIntegrations(registry, cache)
+        val item = search.enrichRatings(listOf(CatalogItem("kitsu", "k1", "Search title"))).single()
+        item.scores.single().ratingExternalId shouldBe "m1"
+        item.externalIds["mal"] shouldBe null
+        ratings.calls shouldBe 1
+
+        val resolver = resolver(
+            provider = provider,
+            snapshots = snapshots,
+            ratingProviders = listOf(ratings),
+            registry = registry,
+            ratingCache = cache,
+            clock = { 30_000L },
+            scope = backgroundScope,
+        )
+        val detail = resolver.execute(TITLE_ID).getOrThrow()
+        detail.ratings.single().externalId shouldBe "m1"
+        detail.ratings.single().value.value shouldBe item.scores.single().value
+        detail.ratings.single().value.identityEvidence shouldBe RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+        detail.externalIds shouldBe mapOf(IntegrationId("kitsu") to "k1")
+        provider.calls shouldBe 1
+        ratings.calls shouldBe 1
+
+        resolver.execute(TITLE_ID).getOrThrow() shouldBe detail
+        provider.calls shouldBe 1
         ratings.calls shouldBe 1
     }
 
