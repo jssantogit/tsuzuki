@@ -309,8 +309,18 @@ class CollectProviderReadingEvidence private constructor(
                 .associateWith { Semaphore(MAX_CONCURRENT_FACETS_PER_PROVIDER) }
             targets.map { target ->
                 async {
-                    val collected = providerGates.getValue(target.registration.descriptor.id).withPermit {
-                        gate.withPermit {
+                    val collected = withTargetPermit(
+                        canonicalTitleId,
+                        target,
+                        providerGates.getValue(target.registration.descriptor.id),
+                        DiagnosticSourceScheduleReason.FACET_PERMIT_WAIT,
+                    ) {
+                        withTargetPermit(
+                            canonicalTitleId,
+                            target,
+                            gate,
+                            DiagnosticSourceScheduleReason.GLOBAL_PERMIT_WAIT,
+                        ) {
                             val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
                                 queryTitles
                             } else {
@@ -423,18 +433,34 @@ class CollectProviderReadingEvidence private constructor(
                         }
                     }
                     // Release network permits before potentially slow local reconciliation.
+                    val publicationStart = System.nanoTime()
+                    traceTargetPublication(canonicalTitleId, target, collected, DiagnosticOutcome.STARTED)
                     try {
-                        onTargetCollected(collected)
+                        onTargetCollected(collected).also { published ->
+                            traceTargetPublication(
+                                canonicalTitleId,
+                                target,
+                                published,
+                                if (published.complete) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
+                                publicationStart,
+                            )
+                        }
                     } catch (error: CancellationException) {
-                        trace(
+                        traceTargetPublication(
                             canonicalTitleId,
                             target,
-                            DiagnosticStage.PERSIST,
+                            collected,
                             error.interruptionOutcome(),
-                            bindings = collected.bindingCount,
-                            observed = collected.snapshots.sumOf { it.evidence.size },
-                            partialCount = collected.partialEvidence.size,
-                            completed = false,
+                            publicationStart,
+                        )
+                        throw error
+                    } catch (error: Exception) {
+                        traceTargetPublication(
+                            canonicalTitleId,
+                            target,
+                            collected,
+                            DiagnosticOutcome.FAILED,
+                            publicationStart,
                         )
                         throw error
                     }
@@ -2416,6 +2442,60 @@ class CollectProviderReadingEvidence private constructor(
      * followed by the collector's timeout event. This records the exact query
      * index at which the budget expired without logging upstream error text.
      */
+    private suspend fun <T> withTargetPermit(
+        titleId: String,
+        target: ReadingTarget,
+        semaphore: Semaphore,
+        reason: DiagnosticSourceScheduleReason,
+        block: suspend () -> T,
+    ): T {
+        if (!diagnostics.detailedCaptureActive) return semaphore.withPermit { block() }
+        val started = System.nanoTime()
+        var entered = false
+        fun report(outcome: DiagnosticOutcome) = trace(
+            titleId,
+            target,
+            DiagnosticStage.RESOLVE,
+            outcome,
+            name = DiagnosticEventName.PROVIDER_READING_TARGET_ADMISSION,
+            scheduleReason = reason,
+            elapsedMillis = (System.nanoTime() - started) / 1_000_000L,
+        )
+        report(DiagnosticOutcome.STARTED)
+        return try {
+            semaphore.withPermit {
+                entered = true
+                report(DiagnosticOutcome.SUCCEEDED)
+                block()
+            }
+        } catch (error: CancellationException) {
+            if (!entered) report(error.interruptionOutcome())
+            throw error
+        }
+    }
+
+    private fun traceTargetPublication(
+        titleId: String,
+        target: ReadingTarget,
+        collection: ProviderReadingEvidenceCollection,
+        outcome: DiagnosticOutcome,
+        startedNanos: Long? = null,
+    ) {
+        if (!diagnostics.detailedCaptureActive) return
+        trace(
+            titleId,
+            target,
+            DiagnosticStage.PERSIST,
+            outcome,
+            bindings = collection.bindingCount,
+            observed = collection.snapshots.sumOf { it.evidence.size },
+            partialCount = collection.partialEvidence.size,
+            completed = outcome == DiagnosticOutcome.SUCCEEDED && collection.complete,
+            name = DiagnosticEventName.PROVIDER_READING_TARGET_PUBLICATION,
+            elapsedMillis = startedNanos?.let { (System.nanoTime() - it) / 1_000_000L },
+        )
+    }
+
     private fun CancellationException.interruptionOutcome(): DiagnosticOutcome =
         if (this is TimeoutCancellationException) DiagnosticOutcome.TIMEOUT else DiagnosticOutcome.CANCELLED
 
@@ -3010,6 +3090,8 @@ class CollectProviderReadingEvidence private constructor(
         canonicalAuthorState: DiagnosticProviderCanonicalAuthorState? = null,
         canonicalCreditBasis: DiagnosticProviderCanonicalCreditBasis? = null,
         name: DiagnosticEventName = DiagnosticEventName.PROVIDER_READING_EVIDENCE,
+        scheduleReason: DiagnosticSourceScheduleReason? = null,
+        elapsedMillis: Long? = null,
     ) {
         runCatching {
             val attributes = buildMap<String, DiagnosticAttributeValue> {
@@ -3020,6 +3102,7 @@ class CollectProviderReadingEvidence private constructor(
                 diagnostics.canonicalTitleReference(titleId)?.let {
                     put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
                 }
+                scheduleReason?.let { put("source_schedule_reason", DiagnosticAttributeValue.Code(it)) }
                 targets?.let { put("target_source_count", DiagnosticAttributeValue.Number(it.toLong())) }
                 candidates?.let { put("candidate_count", DiagnosticAttributeValue.Number(it.toLong())) }
                 exactMatches?.let { put("accepted_count", DiagnosticAttributeValue.Number(it.toLong())) }
@@ -3053,6 +3136,7 @@ class CollectProviderReadingEvidence private constructor(
                     operationId = null,
                     stage = stage,
                     outcome = outcome,
+                    durationMillis = elapsedMillis?.coerceIn(0L, 86_400_000L),
                     attributes = attributes,
                 ),
             )
