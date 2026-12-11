@@ -64,6 +64,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -111,7 +112,6 @@ import tachiyomi.domain.tsuzuki.content.ContentOption
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
-import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderIdentityRejectionReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderOptionRejectionReason
@@ -146,6 +146,7 @@ import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 private const val CANONICAL_READER_HISTORY_WRITE_TIMEOUT_MILLIS = 5_000L
+private const val PROVIDER_SOURCE_REFRESH_COALESCE_MILLIS = 150L
 
 /**
  * Presenter used by the activity to perform background operations.
@@ -220,6 +221,7 @@ class ReaderViewModel(
         viewModelScope.launchIO {
             state.map { it.dialog as? Dialog.ContentSelector }.distinctUntilChanged().collectLatest { selector ->
                 if (selector != null) {
+                    var initialLookup = true
                     merge(
                         resolveProviderChapterReading.observeOptionInvalidations(
                             selector.canonicalTitleId,
@@ -227,6 +229,8 @@ class ReaderViewModel(
                         ),
                         providerSourceRefreshRequests.filter { it == selector.canonicalChapterId }.map { Unit },
                     ).conflate().collect {
+                        if (!initialLookup) delay(PROVIDER_SOURCE_REFRESH_COALESCE_MILLIS)
+                        initialLookup = false
                         refreshProviderSourceOptionsNow(selector.canonicalChapterId)
                     }
                 }
@@ -1264,7 +1268,7 @@ class ReaderViewModel(
         if (
             option.canonicalChapterId != selector.canonicalChapterId ||
             option.providerId.value != "app.tsuzuki.mangaall" ||
-            option !in mutableState.value.providerSourceOptions ||
+            mutableState.value.providerSourceOptions.none { it.readerSourceKey == option.readerSourceKey } ||
             contentSelectionInProgress
         ) {
             return
@@ -1276,12 +1280,7 @@ class ReaderViewModel(
             // The Reader source tap is an independent operation: record the
             // *typed* provider failure before the user-facing recovery masks it.
             // No raw URLs, scripts, headers, exception text or response bodies.
-            val source = when (option.contentSourceId) {
-                "mangadex" -> DiagnosticMangaAllNetworkSource.MANGADEX
-                "mangadot" -> DiagnosticMangaAllNetworkSource.MANGADOT
-                "mangafire" -> DiagnosticMangaAllNetworkSource.MANGAFIRE
-                else -> null
-            }
+            val source = ReaderCandidateFacet.from(option.bindingRef()).source
             val trace = DiagnosticTrace.start(
                 recorder = structuredDiagnostics,
                 workflow = DiagnosticWorkflow.READER_SOURCE_SWITCH,
@@ -1291,9 +1290,7 @@ class ReaderViewModel(
             val common = buildMap {
                 put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(option.providerId.value))
                 put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(option.facetId.orEmpty()))
-                source?.let {
-                    put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(it))
-                }
+                put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(source))
             }
             trace.event(
                 subsystem = DiagnosticSubsystem.READER,

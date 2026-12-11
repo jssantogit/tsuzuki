@@ -7,7 +7,11 @@ import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -180,6 +184,34 @@ class ChapterEvidenceRepositoryImplTest {
             listOf("second")
         evidenceRepository.getByMappedChapter("another-title", "chapter-1") shouldBe emptyList()
         evidenceRepository.getByMappedChapter("title-1", "missing") shouldBe emptyList()
+    }
+
+    @Test
+    fun `reader observes committed mapping and inventory completion without polling`() = runBlocking<Unit> {
+        chapterRepository.upsert(chapter("chapter-1", 1))
+        val signals = Channel<Unit>(Channel.UNLIMITED)
+        val observer = launch {
+            evidenceRepository.observeReadingChanges("title-1", "chapter-1").collect {
+                signals.send(Unit)
+            }
+        }
+        try {
+            // Both SQLDelight queries emit their initial subscription notification.
+            withTimeout(5_000L) { repeat(2) { signals.receive() } }
+            val late = addonEvidence(id = "late", label = "Chapter 1", key = "late-source")
+            evidenceRepository.withTransaction {
+                evidenceRepository.upsert(late, "chapter-1")
+            }
+            withTimeout(5_000L) { signals.receive() }
+            evidenceRepository.getByMappedChapter("title-1", "chapter-1").map { it.evidence.id } shouldBe
+                listOf("late")
+            evidenceRepository.markProviderInventoryComplete("title-1", "provider:test", 10L)
+            withTimeout(5_000L) { signals.receive() }
+            evidenceRepository.providerInventoryWatermarks("title-1")["provider:test"] shouldBe 10L
+        } finally {
+            observer.cancelAndJoin()
+            signals.close()
+        }
     }
 
     @Test

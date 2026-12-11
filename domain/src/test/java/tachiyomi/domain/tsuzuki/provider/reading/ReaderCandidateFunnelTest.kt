@@ -25,6 +25,18 @@ class ReaderCandidateFunnelTest {
     }
 
     @Test
+    fun `source switch attribution covers the full diagnostic source matrix`() {
+        val providerId = ProviderId("app.tsuzuki.mangaall")
+        listOf(
+            "mangadex", "mangadot", "mangafire", "comick", "mangaball",
+            "atsumaru", "kagane", "onisaga", "webcomics", "comikey",
+        ).forEach { source ->
+            ReaderCandidateFacet.from(ProviderBindingRef(providerId, "pt-br", "$source:work")).source shouldBe
+                DiagnosticMangaAllNetworkSource.valueOf(source.uppercase())
+        }
+    }
+
+    @Test
     fun `distinguishes mapped evidence rejected candidates and deduplicated options by facet`() {
         val funnel = ReaderCandidateFunnel()
         val providerId = ProviderId("app.tsuzuki.mangaall")
