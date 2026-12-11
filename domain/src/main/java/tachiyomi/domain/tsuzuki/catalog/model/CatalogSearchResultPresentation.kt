@@ -165,23 +165,29 @@ private fun sharesSearchName(left: CatalogItem, right: CatalogItem): Boolean =
 
 // Compact equality recognizes punctuation/spacing differences, not fuzzy
 // titles. Keep edition markers authoritative even when an alias is shared.
-private fun sharesCorroboratableSearchName(left: CatalogItem, right: CatalogItem): Boolean {
-    val leftNames = left.searchNameKeys()
-    val rightNames = right.searchNameKeys()
+private fun hasDistinctPrimaryEdition(
+    left: CatalogItem,
+    right: CatalogItem,
+    leftNames: Set<String> = left.searchNameKeys(),
+    rightNames: Set<String> = right.searchNameKeys(),
+): Boolean {
     val leftPrimary = searchTitleKey(left.title).split(' ')
     val rightPrimary = searchTitleKey(right.title).split(' ')
     if (hasDistinctiveSearchSuffix(leftPrimary, rightPrimary) ||
         hasDistinctiveSearchSuffix(rightPrimary, leftPrimary)
     ) {
-        return false
+        return true
     }
-    if (leftPrimary != rightPrimary && leftNames.intersect(rightNames).any { shared ->
-            val base = shared.split(' ')
-            hasDistinctiveSearchSuffix(base, leftPrimary) || hasDistinctiveSearchSuffix(base, rightPrimary)
-        }
-    ) {
-        return false
+    return leftPrimary != rightPrimary && leftNames.intersect(rightNames).any { shared ->
+        val base = shared.split(' ')
+        hasDistinctiveSearchSuffix(base, leftPrimary) || hasDistinctiveSearchSuffix(base, rightPrimary)
     }
+}
+
+private fun sharesCorroboratableSearchName(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftNames = left.searchNameKeys()
+    val rightNames = right.searchNameKeys()
+    if (hasDistinctPrimaryEdition(left, right, leftNames, rightNames)) return false
     return leftNames.any { name ->
         val compact = compactSearchTitleKey(name)
         compact.isNotEmpty() && rightNames.any { compactSearchTitleKey(it) == compact }
@@ -209,7 +215,7 @@ private fun hasDistinctiveSearchSuffix(shorter: List<String>, longer: List<Strin
     if (longer.size <= shorter.size || longer.take(shorter.size) != shorter) return false
     return longer.drop(shorter.size).any { token ->
         token in DISTINCTIVE_SEARCH_SUFFIX_MARKERS ||
-            (token.length == 4 && token.take(2) in setOf("19", "20") && token.all(Char::isDigit))
+            (token.isNotEmpty() && token.all(Char::isDigit))
     }
 }
 
@@ -326,6 +332,7 @@ private fun CatalogItem.searchCreators(): Set<String> =
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.hasIdentityConflict || right.hasIdentityConflict) return true
     if (left.provider == right.provider || left.format != right.format) return true
+    if (hasDistinctPrimaryEdition(left, right)) return true
     if (conflictsSearchPublicationDate(left, right)) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)
     val rightIds = right.externalIds + (right.provider to right.providerId)
@@ -679,19 +686,7 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
         val left = items[leftIndex]
         val right = items[rightIndex]
         // A common alias cannot hide an explicitly distinct volume, sequel or side story.
-        val leftPrimary = searchTitleKey(left.title).split(' ')
-        val rightPrimary = searchTitleKey(right.title).split(' ')
-        val sharedAliasHasDistinctiveSuffix = leftPrimary != rightPrimary &&
-            names[leftIndex].intersect(names[rightIndex]).any { shared ->
-                val base = shared.split(' ')
-                hasDistinctiveSearchSuffix(base, leftPrimary) || hasDistinctiveSearchSuffix(base, rightPrimary)
-            }
-        if (hasDistinctiveSearchSuffix(leftPrimary, rightPrimary) ||
-            hasDistinctiveSearchSuffix(rightPrimary, leftPrimary) ||
-            sharedAliasHasDistinctiveSuffix
-        ) {
-            return false
-        }
+        if (hasDistinctPrimaryEdition(left, right, names[leftIndex], names[rightIndex])) return false
         // Visual grouping never promotes crosswalks or imports quarantined ratings.
         if (
             left.format != CatalogItemFormat.UNKNOWN &&

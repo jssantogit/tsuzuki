@@ -897,6 +897,9 @@ class CatalogSearchResultPresentationTest {
         collapseCorroboratedSearchDuplicates(listOf(original, sparse)) shouldBe listOf(original, sparse)
         val sequel = compact.copy(title = "To LOVE-Ru II", titles = mapOf("alias" to original.title))
         collapseCorroboratedSearchDuplicates(listOf(original, sequel)) shouldBe listOf(original, sequel)
+        val numbered = sequel.copy(title = "To LOVE-Ru 12")
+        collapseFastCatalogPresentation(listOf(original, numbered)) shouldBe listOf(original, numbered)
+        collapseCorroboratedSearchDuplicates(listOf(original, numbered)) shouldBe listOf(original, numbered)
     }
 
     @Test
