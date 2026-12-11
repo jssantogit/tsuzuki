@@ -38,23 +38,37 @@ internal class StructuredDiagnosticRecordingPipeline(
             bestEffort { crashContextSink.invoke(sanitized) }
         }
         if (sanitized.name == DiagnosticEventName.CAPTURE_SESSION_STARTED) catalogChanges.clear()
-        if (sanitized.subsystem == DiagnosticSubsystem.CATALOG && catalogChanges.isUnchanged(sanitized)) {
+        val persistenceRequested = bestEffort(persistenceEnabled).getOrDefault(false)
+        val admission = catalogChanges.begin(sanitized, persistenceRequested)
+        if (admission.suppressed) {
             health?.catalogDuplicateSuppressed()
             return
         }
-        val encoded = bestEffort { StructuredDiagnosticHistoryJson.serialize(sanitized) }.getOrNull()
-        if (encoded == null) {
-            health?.rejected()
-            return
-        }
-
-        if (bestEffort { logcatSink(sanitized.severity.toLogPriority(), encoded) }.isFailure) {
-            health?.logcatSinkFailed()
-        }
-        if (bestEffort(persistenceEnabled).getOrDefault(false)) {
-            if (bestEffort { historySink(sanitized) }.isFailure) {
-                health?.historySinkFailed()
+        var delivered = false
+        try {
+            val encoded = bestEffort { StructuredDiagnosticHistoryJson.serialize(sanitized) }.getOrNull()
+            if (encoded == null) {
+                health?.rejected()
+                return
             }
+
+            // Both sinks are synchronous submissions. Even if one throws cancellation,
+            // try the other, then preserve cancellation for the caller.
+            val logged = runCatching { logcatSink(sanitized.severity.toLogPriority(), encoded) }
+            if (logged.isFailure) health?.logcatSinkFailed()
+            val persistNow = bestEffort(persistenceEnabled).getOrDefault(false)
+            val persisted = if (persistNow) {
+                runCatching { historySink(sanitized) }.also {
+                    if (it.isFailure) health?.historySinkFailed()
+                }
+            } else {
+                Result.success(Unit)
+            }
+            delivered = logged.isSuccess && persisted.isSuccess && persistenceRequested == persistNow
+            (logged.exceptionOrNull() as? CancellationException)?.let { throw it }
+            (persisted.exceptionOrNull() as? CancellationException)?.let { throw it }
+        } finally {
+            catalogChanges.finish(admission, delivered)
         }
     }
 
@@ -80,7 +94,7 @@ internal class StructuredDiagnosticRecordingPipeline(
  * was visible. Bounded access-order state cannot grow with an endless smoke.
  */
 internal class CatalogDiagnosticChanges(private val maxEntries: Int = 8_192) {
-    private data class Key(
+    internal data class Key(
         val workflowId: String,
         val name: DiagnosticEventName,
         val stage: DiagnosticStage,
@@ -91,12 +105,25 @@ internal class CatalogDiagnosticChanges(private val maxEntries: Int = 8_192) {
     private data class State(
         val outcome: DiagnosticOutcome,
         val attributes: Map<DiagnosticAttribute, DiagnosticAttributeValue>,
+        val persistenceRequested: Boolean,
     )
 
-    private val states = LinkedHashMap<Key, State>(16, 0.75f, true)
+    internal data class Admission(
+        val suppressed: Boolean,
+        val token: Any? = null,
+        val key: Key? = null,
+    )
+
+    private data class Entry(
+        val state: State,
+        val token: Any,
+        val delivered: Boolean = false,
+    )
+
+    private val states = LinkedHashMap<Key, Entry>(16, 0.75f, true)
 
     @Synchronized
-    fun isUnchanged(event: SanitizedStructuredDiagnosticEvent): Boolean {
+    fun begin(event: SanitizedStructuredDiagnosticEvent, persistenceRequested: Boolean): Admission {
         if (event.subsystem != DiagnosticSubsystem.CATALOG ||
             event.severity == DiagnosticSeverity.ERROR ||
             event.severity == DiagnosticSeverity.WARN ||
@@ -106,10 +133,10 @@ internal class CatalogDiagnosticChanges(private val maxEntries: Int = 8_192) {
                 DiagnosticEventName.CATALOG_PROJECTION_MEMBER,
             )
         ) {
-            return false
+            return Admission(false)
         }
-        val workflowId = event.workflowId ?: return false
-        val item = event.attributes[DiagnosticAttribute.CATALOG_ITEM_REF] ?: return false
+        val workflowId = event.workflowId ?: return Admission(false)
+        val item = event.attributes[DiagnosticAttribute.CATALOG_ITEM_REF] ?: return Admission(false)
         val key = Key(
             workflowId,
             event.name,
@@ -117,14 +144,29 @@ internal class CatalogDiagnosticChanges(private val maxEntries: Int = 8_192) {
             item,
             event.attributes[DiagnosticAttribute.CATALOG_IDENTITY_REF],
         )
-        val state = State(event.outcome, event.attributes)
-        val previous = states.put(key, state)
+        val state = State(event.outcome, event.attributes, persistenceRequested)
+        val previous = states[key]
+        if (previous?.delivered == true && previous.state == state) return Admission(true)
+        val token = Any()
+        states[key] = Entry(state, token)
         while (states.size > maxEntries.coerceAtLeast(1)) {
             val iterator = states.entries.iterator()
             iterator.next()
             iterator.remove()
         }
-        return previous == state
+        return Admission(false, token, key)
+    }
+
+    @Synchronized
+    fun finish(admission: Admission, delivered: Boolean) {
+        val token = admission.token ?: return
+        val key = admission.key ?: return
+        val entry = states[key]?.takeIf { it.token === token } ?: return
+        if (delivered) {
+            states[key] = entry.copy(delivered = true)
+        } else {
+            states.remove(key)
+        }
     }
 
     @Synchronized
