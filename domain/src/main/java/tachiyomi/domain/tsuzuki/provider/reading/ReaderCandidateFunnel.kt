@@ -25,6 +25,7 @@ data class ReaderCandidateCounts(
     var eligibleWorks: Int = 0,
     var observedRows: Int = 0,
     var matchingUnmapped: Int = 0,
+    var matchingOtherChapter: Int = 0,
     var mappedRows: Int = 0,
     var preDedup: Int = 0,
     var finalOptions: Int = 0,
@@ -56,11 +57,32 @@ class ReaderCandidateFunnel {
         if (eligible) row.eligibleWorks++
     }
 
-    fun observe(ref: ProviderBindingRef, mapped: Boolean, matchingUnmapped: Boolean) {
+    fun observe(
+        ref: ProviderBindingRef,
+        mapped: Boolean,
+        matchingUnmapped: Boolean,
+        matchingOtherChapter: Boolean = false,
+    ) {
         val row = counts(ref)
         row.observedRows++
         if (mapped) row.mappedRows++
         if (matchingUnmapped) row.matchingUnmapped++
+        if (matchingOtherChapter) row.matchingOtherChapter++
+    }
+
+    fun observeMapping(
+        ref: ProviderBindingRef,
+        mappedChapterId: String?,
+        requestedChapterId: String,
+        matchesIdentity: Boolean,
+    ) {
+        val mapped = mappedChapterId == requestedChapterId
+        observe(
+            ref,
+            mapped = mapped,
+            matchingUnmapped = matchesIdentity && mappedChapterId == null,
+            matchingOtherChapter = matchesIdentity && mappedChapterId != null && !mapped,
+        )
     }
 
     fun reject(ref: ProviderBindingRef, rejection: ProviderReadingOptionRejection) {
