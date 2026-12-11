@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.base.BasePreferences
 import kotlinx.coroutines.CancellationException
+import tachiyomi.data.tsuzuki.diagnostics.DiagnosticHistorySubmission
 import tachiyomi.data.tsuzuki.diagnostics.StructuredDiagnosticHistory
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.SanitizedStructuredDiagnosticEvent
@@ -45,7 +46,10 @@ class LocalStructuredDiagnosticHistory(
     internal fun submitForRecorder(event: SanitizedStructuredDiagnosticEvent) {
         if (!isPersistenceEnabled()) return
         val destination = if (event.subsystem == DiagnosticSubsystem.CATALOG) catalogHistory else history
-        destination.submit(event)
+        val receipt = destination.submitWithReceipt(event)
+        // The history owns loss markers; the recorder must also know this submission
+        // was not admitted, so a repeated catalog state can be attempted again.
+        check(receipt == DiagnosticHistorySubmission.QUEUED) { receipt.name }
     }
 
     fun snapshot(flushTimeoutMillis: Long = 2_000): String {
