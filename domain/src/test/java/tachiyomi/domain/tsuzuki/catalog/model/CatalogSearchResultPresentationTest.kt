@@ -882,6 +882,39 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `corroborated adjacent publication years group only for display and retain native identity`() {
+        val original = CatalogItem(
+            "mal",
+            "work-a",
+            "Example serial",
+            format = CatalogItemFormat.MANHWA,
+            startDate = "2010",
+            authors = listOf("Creator A"),
+            coverUrl = "https://example.test/cover.jpg",
+            chapterCount = 100,
+        )
+        val alternate = original.copy(provider = "kitsu", providerId = "work-b", startDate = "2011-01-10")
+        val projection = collapseFastCatalogPresentationWithGroups(listOf(original, alternate))
+        projection.items shouldBe listOf(original)
+        projection.groups.single().suppressed shouldBe listOf(alternate)
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(original, alternate)) shouldBe listOf(original, alternate)
+        val distinct = listOf(
+            alternate.copy(chapterCount = 101),
+            alternate.copy(coverUrl = "https://example.test/other.jpg"),
+            alternate.copy(authors = emptyList()),
+            alternate.copy(hasIdentityConflict = true),
+            alternate.copy(startDate = "2012"),
+            alternate.copy(externalIds = mapOf("mal" to "different")),
+            alternate.copy(title = "Example serial II", titles = mapOf("alias" to original.title)),
+        )
+        distinct.forEach { candidate ->
+            collapseFastCatalogPresentation(listOf(original, candidate)) shouldBe listOf(original, candidate)
+        }
+        val fullDate = original.copy(startDate = "2010-02-01")
+        collapseFastCatalogPresentation(listOf(fullDate, alternate)) shouldBe listOf(fullDate, alternate)
+    }
+
+    @Test
     fun fast_presentation_projection_exposes_representative_and_suppressed_rows_without_changing_output() {
         val representative = CatalogItem(
             provider = "kitsu",

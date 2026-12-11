@@ -461,6 +461,38 @@ private fun acceptsNativeSearchEvidence(
 }
 
 /**
+ * A year-only discrepancy can describe serialization versus publication.
+ * Require independent native records, an exact shared name, a shared credited
+ * creator and matching cover plus chapter/volume extent. This is display-only;
+ * contradictory IDs and full publication dates never receive this exception.
+ */
+private fun hasCorroboratedPresentationYearDifference(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftYear = left.searchYear() ?: return false
+    val rightYear = right.searchYear() ?: return false
+    if (kotlin.math.abs(leftYear - rightYear) != 1) return false
+    if (FULL_SEARCH_DATE.matches(left.startDate.orEmpty()) && FULL_SEARCH_DATE.matches(right.startDate.orEmpty())) {
+        return false
+    }
+    if (left.provider == right.provider || left.hasIdentityConflict || right.hasIdentityConflict ||
+        left.format == CatalogItemFormat.UNKNOWN || left.format != right.format
+    ) {
+        return false
+    }
+    val leftIds = left.externalIds + (left.provider to left.providerId)
+    val rightIds = right.externalIds + (right.provider to right.providerId)
+    if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return false
+    val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
+    val sameExtent = left.chapterCount?.let { it > 0 && it == right.chapterCount } == true ||
+        left.volumeCount?.let { it > 0 && it == right.volumeCount } == true
+    val conflictingExtent = listOf(
+        left.chapterCount to right.chapterCount,
+        left.volumeCount to right.volumeCount,
+    ).any { (a, b) -> a != null && b != null && a > 0 && b > 0 && a != b }
+    return sameCover && sameExtent && !conflictingExtent &&
+        sharesSearchName(left, right) && left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
+}
+
+/**
  * Token-indexed candidate discovery for title-first presentation grouping.
  * It deliberately does not require a provider crosswalk or native-detail corroboration.
  */
@@ -498,7 +530,8 @@ private fun titleSimilarityCandidateGroups(
             val other = items[peer]
             val leftYear = years[index]
             val rightYear = years[peer]
-            val yearCompatible = leftYear == null || rightYear == null || leftYear == rightYear
+            val yearCompatible = leftYear == null || rightYear == null || leftYear == rightYear ||
+                hasCorroboratedPresentationYearDifference(item, other)
             val formatCompatible = item.format == CatalogItemFormat.UNKNOWN ||
                 other.format == CatalogItemFormat.UNKNOWN ||
                 item.format == other.format
@@ -641,7 +674,11 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
         }
         val leftYear = years[leftIndex]
         val rightYear = years[rightIndex]
-        if (leftYear != null && rightYear != null && leftYear != rightYear) return false
+        if (leftYear != null && rightYear != null && leftYear != rightYear &&
+            !hasCorroboratedPresentationYearDifference(left, right)
+        ) {
+            return false
+        }
 
         val leftCreators = creators[leftIndex]
         val rightCreators = creators[rightIndex]
