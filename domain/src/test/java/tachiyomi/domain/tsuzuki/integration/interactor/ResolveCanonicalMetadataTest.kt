@@ -269,7 +269,7 @@ class ResolveCanonicalMetadataTest {
 
         resolved.ratings.map { it.providerId.value } shouldBe listOf("mal")
         resolved.ratings.single().externalId shouldBe "m1"
-        resolved.tsuzukiRating?.sourceCount shouldBe 1
+        resolved.tsuzukiRating shouldBe null
     }
 
     @Test

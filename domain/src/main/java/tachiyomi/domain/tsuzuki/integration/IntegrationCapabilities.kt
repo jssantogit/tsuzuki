@@ -82,7 +82,7 @@ interface RatingsProvider {
         }?.takeIf(String::isNotBlank) ?: return Result.success(null)
 
         return ratings(externalId).map { values ->
-            values.firstOrNull()?.let { rating ->
+            values.firstOrNull { it.providerId == integrationId.value }?.let { rating ->
                 CatalogRatingMatch(
                     externalId = externalId,
                     rating = rating,

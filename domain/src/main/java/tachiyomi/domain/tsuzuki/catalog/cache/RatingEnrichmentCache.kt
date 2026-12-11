@@ -74,6 +74,7 @@ class RatingEnrichmentCache private constructor(
         val startDate: String?,
         val endDate: String?,
         val format: String,
+        val hasIdentityConflict: Boolean,
     )
 
     private data class ProviderItemKey(
@@ -167,7 +168,15 @@ class RatingEnrichmentCache private constructor(
         provider: RatingsProvider,
         configurationFingerprint: String,
     ): Result<CatalogRatingMatch?> {
-        val key = key(item, provider, configurationFingerprint)
+        // Exact native IDs are independent of display titles, aliases and other providers.
+        // Corroborated matches still require the full bibliographic context.
+        val exactId = knownExternalId(item, provider)
+        val keyItem = if (exactId != null && !item.hasIdentityConflict) {
+            CatalogItem(provider = provider.integrationId.value, providerId = exactId, title = "")
+        } else {
+            item
+        }
+        val key = key(keyItem, provider, configurationFingerprint)
         var owner = false
         val flight = mutex.withLock {
             ratingEntries[key]
@@ -194,8 +203,13 @@ class RatingEnrichmentCache private constructor(
                 mutex.withLock {
                     if (ratingInFlight[key] === flight) {
                         ratingInFlight.remove(key)
-                        if (result.isSuccess) {
-                            val value = result.getOrNull()
+                        val value = result.getOrNull()
+                        val cacheable = value == null || (
+                            value.rating.providerId == provider.integrationId.value &&
+                                value.externalId.isNotBlank() &&
+                                (exactId == null || (value.verifiedIdentity && value.externalId == exactId))
+                            )
+                        if (result.isSuccess && cacheable) {
                             ratingEntries[key] = Entry(
                                 value = value,
                                 expiresAt = clock() + ttlFor(value != null),
@@ -288,6 +302,7 @@ class RatingEnrichmentCache private constructor(
             startDate = item.startDate,
             endDate = item.endDate,
             format = item.format.name,
+            hasIdentityConflict = item.hasIdentityConflict,
         ),
     )
 

@@ -160,6 +160,48 @@ class RatingEnrichmentCacheTest {
         provider.ratingCalls shouldBe 2
     }
 
+    @Test
+    fun `exact rating cache is shared across catalog and detail representations`() = runTest {
+        val provider = CountingRatingsProvider()
+        val cache = cache()
+        val catalog = item(externalIds = mapOf("mal" to "m1"))
+        val detail = CatalogItem("mal", "m1", "Another title", titles = mapOf("en" to "Alias"))
+
+        cache.ratingFor(catalog, provider, "cfg").getOrThrow()?.rating?.value shouldBe 8.4
+        cache.ratingFor(detail, provider, "cfg").getOrThrow()?.rating?.value shouldBe 8.4
+        provider.ratingCalls shouldBe 1
+    }
+
+    @Test
+    fun `exact rating cache isolates different native IDs`() = runTest {
+        val provider = CountingRatingsProvider()
+        val cache = cache()
+        cache.ratingFor(item(mapOf("mal" to "m1")), provider, "cfg").getOrThrow()
+        cache.ratingFor(item(mapOf("mal" to "m2")), provider, "cfg").getOrThrow()
+        provider.ratingCalls shouldBe 2
+    }
+
+    @Test
+    fun `mismatched native rating responses are not cached`() = runTest {
+        val provider = CountingRatingsProvider()
+        val cache = cache()
+        val identified = item(mapOf("mal" to "m2"))
+
+        cache.ratingFor(identified, provider, "cfg").getOrThrow()
+        cache.ratingFor(identified, provider, "cfg").getOrThrow()
+        provider.ratingCalls shouldBe 2
+    }
+
+    @Test
+    fun `unanchored rating requests retain bibliographic cache isolation`() = runTest {
+        val provider = CountingRatingsProvider()
+        val cache = cache()
+        val first = item(emptyMap())
+        cache.ratingFor(first, provider, "cfg").getOrThrow()
+        cache.ratingFor(first.copy(authors = listOf("Other author")), provider, "cfg").getOrThrow()
+        provider.ratingCalls shouldBe 2
+    }
+
     private fun kotlinx.coroutines.test.TestScope.cache() = RatingEnrichmentCache(
         scope = backgroundScope,
         clock = { 0L },

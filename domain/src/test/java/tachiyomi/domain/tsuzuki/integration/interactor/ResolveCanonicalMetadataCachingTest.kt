@@ -225,9 +225,11 @@ class ResolveCanonicalMetadataCachingTest {
             scope = backgroundScope,
         )
 
-        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow()
-        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow()
+        val first = resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow()
+        val second = resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow()
 
+        first.ratings.single().value.value shouldBe 8.4
+        second.ratings shouldBe first.ratings
         provider.calls shouldBe 2
         ratings.calls shouldBe 1
     }
@@ -333,7 +335,8 @@ class ResolveCanonicalMetadataCachingTest {
         override fun isGlobalCapabilityActive(
             integrationId: IntegrationId,
             capability: IntegrationCapability,
-        ): Boolean = integrationId == provider.integrationId
+        ): Boolean = integrationId == provider.integrationId ||
+            (capability == IntegrationCapability.RATINGS && ratingProviders.any { it.integrationId == integrationId })
     }
 
     private class CountingRatingsProvider : RatingsProvider {
