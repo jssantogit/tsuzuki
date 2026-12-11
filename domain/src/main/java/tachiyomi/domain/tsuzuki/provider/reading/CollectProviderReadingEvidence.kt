@@ -465,7 +465,10 @@ class CollectProviderReadingEvidence private constructor(
         for (advance in progress) {
             fun report(reason: DiagnosticSourceScheduleReason, outcome: DiagnosticOutcome) =
                 traceSourceSchedule(
-                    advance.canonicalTitleId, advance.ref, reason, outcome,
+                    advance.canonicalTitleId,
+                    advance.ref,
+                    reason,
+                    outcome,
                     name = DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE,
                 )
 
@@ -507,8 +510,10 @@ class CollectProviderReadingEvidence private constructor(
             if (diagnostics.detailedCaptureActive) {
                 try {
                     val persisted = repository.get(
-                        advance.canonicalTitleId, advance.ref,
-                        advance.providerVersionCode, advance.configurationFingerprint,
+                        advance.canonicalTitleId,
+                        advance.ref,
+                        advance.providerVersionCode,
+                        advance.configurationFingerprint,
                     )
                     val matches = if (advance.nextCursor == null) {
                         persisted == null
@@ -518,8 +523,11 @@ class CollectProviderReadingEvidence private constructor(
                             persisted.nativePrefix == advance.nativePrefix
                     }
                     report(
-                        if (matches) DiagnosticSourceScheduleReason.CURSOR_READBACK_MATCHED
-                        else DiagnosticSourceScheduleReason.CURSOR_READBACK_DIFFERENT,
+                        if (matches) {
+                            DiagnosticSourceScheduleReason.CURSOR_READBACK_MATCHED
+                        } else {
+                            DiagnosticSourceScheduleReason.CURSOR_READBACK_DIFFERENT
+                        },
                         if (matches) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
                     )
                 } catch (error: CancellationException) {
@@ -705,8 +713,12 @@ class CollectProviderReadingEvidence private constructor(
                     val accepted = onPageCollected(binding.ref, page, observedAt)
                     validatedEvidence += accepted
                     traceSourceProgress(
-                        canonicalTitleId, binding.ref, DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
-                        page = lastPageNumber, received = page.size, accepted = accepted.size,
+                        canonicalTitleId,
+                        binding.ref,
+                        DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
+                        page = lastPageNumber,
+                        received = page.size,
+                        accepted = accepted.size,
                     )
                     pageObservedAt = observedAt
                     if (proofActive) {
@@ -718,8 +730,11 @@ class CollectProviderReadingEvidence private constructor(
                 onPageAccepted = { next ->
                     acceptedPages++
                     traceSourceProgress(
-                        canonicalTitleId, binding.ref, DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
-                        page = acceptedPages + (saved?.completedPages ?: 0), terminal = next == null,
+                        canonicalTitleId,
+                        binding.ref,
+                        DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
+                        page = acceptedPages + (saved?.completedPages ?: 0),
+                        terminal = next == null,
                     )
                     if (proofActive) {
                         val extended = pageKeys?.let { keys ->
@@ -1867,7 +1882,8 @@ class CollectProviderReadingEvidence private constructor(
         ordered.forEach { source ->
             val queued = source.ref in selectedRefs
             traceSourceSchedule(
-                canonicalTitleId, source.ref,
+                canonicalTitleId,
+                source.ref,
                 if (queued) DiagnosticSourceScheduleReason.QUEUED else DiagnosticSourceScheduleReason.CONTENDER_LIMIT,
                 if (queued) DiagnosticOutcome.ACCEPTED else DiagnosticOutcome.PARTIAL,
             )
@@ -1887,7 +1903,9 @@ class CollectProviderReadingEvidence private constructor(
                     !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
                 ) {
                     traceSourceSchedule(
-                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.IDENTITY_OR_EDITION_REJECTED,
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.IDENTITY_OR_EDITION_REJECTED,
                         DiagnosticOutcome.REJECTED,
                     )
                     return@collectSourceLanes
@@ -1913,7 +1931,9 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
                     traceSourceSchedule(
-                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
                         DiagnosticOutcome.PARTIAL,
                     )
                     return@collectSourceLanes
@@ -1923,7 +1943,9 @@ class CollectProviderReadingEvidence private constructor(
                     (preview.checkpoint != saved || !nativeCoverageStillAuthorized(target, source.ref))
                 ) {
                     traceSourceSchedule(
-                        canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.STALE_PREVIEW,
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.STALE_PREVIEW,
                         DiagnosticOutcome.REJECTED,
                     )
                     return@collectSourceLanes
@@ -2012,8 +2034,11 @@ class CollectProviderReadingEvidence private constructor(
                             lastAcceptedCursor = nextCursor
                             acceptedPages++
                             traceSourceProgress(
-                                canonicalTitleId, source.ref, DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
-                                page = acceptedPages + (saved?.completedPages ?: 0), terminal = nextCursor == null,
+                                canonicalTitleId,
+                                source.ref,
+                                DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
+                                page = acceptedPages + (saved?.completedPages ?: 0),
+                                terminal = nextCursor == null,
                             )
                         },
                         onPageStarted = { index ->
@@ -2123,7 +2148,9 @@ class CollectProviderReadingEvidence private constructor(
                     }
                 }
                 traceSourceSchedule(
-                    canonicalTitleId, source.ref, scheduleReason,
+                    canonicalTitleId,
+                    source.ref,
+                    scheduleReason,
                     when (result) {
                         null -> DiagnosticOutcome.TIMEOUT
                         is ProviderCallResult.Failure -> DiagnosticOutcome.FAILED
@@ -2140,7 +2167,9 @@ class CollectProviderReadingEvidence private constructor(
                         !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
                     ) {
                         traceSourceSchedule(
-                            canonicalTitleId, source.ref, DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
+                            canonicalTitleId,
+                            source.ref,
+                            DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
                             DiagnosticOutcome.REJECTED,
                         )
                         return@withLock
@@ -2183,7 +2212,9 @@ class CollectProviderReadingEvidence private constructor(
         } finally {
             remaining.forEach { ref ->
                 traceSourceSchedule(
-                    canonicalTitleId, ref, DiagnosticSourceScheduleReason.COLLECTION_DEFERRED,
+                    canonicalTitleId,
+                    ref,
+                    DiagnosticSourceScheduleReason.COLLECTION_DEFERRED,
                     DiagnosticOutcome.PARTIAL,
                 )
             }

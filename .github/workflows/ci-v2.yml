@@ -224,6 +224,7 @@ jobs:
           cache-read-only: true
 
       - name: Check code format
+        id: format_check
         shell: bash
         run: |
           set -euo pipefail
@@ -238,6 +239,9 @@ jobs:
             fi
             # Do not retry formatter violations, compiler errors or unrelated failures.
             if ! grep -Eq 'https://repo\.maven\.apache\.org/maven2/.*Received status code 429' "$build_log"; then
+              if grep -Eq "following files had format violations|There were [0-9]+ lint error" "$build_log"; then
+                echo "format_violation=true" >> "$GITHUB_OUTPUT"
+              fi
               exit "$status"
             fi
             if (( attempt == 2 )); then
@@ -246,6 +250,16 @@ jobs:
             echo "::warning::Maven Central HTTP 429; retrying after ${delays[$attempt]} seconds"
             sleep "${delays[$attempt]}"
           done
+
+      - name: Print complete formatter patch on failure
+        if: failure() && steps.format_check.outputs.format_violation == 'true'
+        shell: bash
+        run: |
+          # Diagnostic only: never commit changes or turn a failed check green.
+          status=0
+          ./gradlew spotlessApply || status=$?
+          git --no-pager diff --no-ext-diff -- .
+          exit "$status"
 
   tests:
     name: Tests — ${{ matrix.name }}
