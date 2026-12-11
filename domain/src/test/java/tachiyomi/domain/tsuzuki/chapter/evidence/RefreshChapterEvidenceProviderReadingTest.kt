@@ -295,6 +295,7 @@ class RefreshChapterEvidenceProviderReadingTest {
             )
         }
     }
+
     private fun stubProgressiveCollection(
         collector: CollectProviderReadingEvidence,
         titleId: String,

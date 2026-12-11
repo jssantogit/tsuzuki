@@ -617,6 +617,14 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
     fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
         val left = items[leftIndex]
         val right = items[rightIndex]
+        // A common alias cannot hide an explicitly distinct volume, sequel or side story.
+        val leftPrimary = searchTitleKey(left.title).split(' ')
+        val rightPrimary = searchTitleKey(right.title).split(' ')
+        if (hasDistinctiveSearchSuffix(leftPrimary, rightPrimary) ||
+            hasDistinctiveSearchSuffix(rightPrimary, leftPrimary)
+        ) {
+            return false
+        }
         // Visual grouping never promotes crosswalks or imports quarantined ratings.
         if (
             left.format != CatalogItemFormat.UNKNOWN &&
@@ -658,7 +666,13 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
             if (group.size > 1) {
                 // Keep the richest native row as the visible representative; this is display-only
                 // and never unions IDs, scores, or canonical identity across suppressed peers.
-                val representative = group.maxByOrNull { items[it].externalIds.size } ?: anchor
+                val representative = group.maxWithOrNull(
+                    compareBy<Int>(
+                        { !items[it].hasIdentityConflict },
+                        { !items[it].preferredDisplayTitle().hasCyrillicTitleScript() },
+                        { items[it].externalIds.size },
+                    ),
+                ) ?: anchor
                 val suppressedIndices = group.filter { it != representative }
                 suppressed += suppressedIndices
                 groups += CatalogPresentationGroup(

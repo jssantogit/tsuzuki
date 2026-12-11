@@ -806,6 +806,47 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `shared aliases cannot hide an explicitly numbered volume or a sequel`() {
+        val original = CatalogItem(
+            "mal",
+            "main",
+            "Akame ga Kill!",
+            format = CatalogItemFormat.MANGA,
+        )
+        val extra = original.copy(
+            provider = "kitsu",
+            providerId = "extra",
+            title = "Akame ga Kill! 1.5",
+            titles = mapOf("alias" to original.title),
+        )
+        val sequel = extra.copy(providerId = "sequel", title = "Akame ga Kill! II")
+        collapseFastCatalogPresentation(listOf(original, extra, sequel)) shouldBe
+            listOf(original, extra, sequel)
+    }
+
+    @Test
+    fun `quarantined localized row never replaces a clean visible representative`() {
+        val clean = CatalogItem(
+            "mal",
+            "main",
+            "The Boxer",
+            format = CatalogItemFormat.MANHWA,
+        )
+        val localized = clean.copy(
+            provider = "hikka",
+            providerId = "localized",
+            title = "Боксер",
+            titles = mapOf("en" to clean.title),
+            externalIds = mapOf("kitsu" to "other", "bangumi" to "other"),
+            hasIdentityConflict = true,
+        )
+        val projection = collapseFastCatalogPresentationWithGroups(listOf(localized, clean))
+        projection.items shouldBe listOf(clean)
+        projection.groups.single().suppressed shouldBe listOf(localized)
+        projection.items.single().externalIds shouldBe emptyMap()
+    }
+
+    @Test
     fun fast_title_grouping_accepts_unknown_formats_and_duplicate_provider_records() {
         val original = CatalogItem(
             "mal",
