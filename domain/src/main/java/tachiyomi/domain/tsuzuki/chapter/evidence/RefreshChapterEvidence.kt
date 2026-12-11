@@ -377,7 +377,23 @@ class RefreshChapterEvidence private constructor(
                     var restored: List<ChapterEvidence>? = null
                     timedLocalPhase(DiagnosticChapterReconcilePhase.PROVIDER_SNAPSHOT_WRITE, snapshot.evidence.size) {
                         val checkpoint = snapshot.resumedFrom
-                        if (checkpoint == null) {
+                        if (structuredDiagnostics.detailedCaptureActive) {
+                            val result = if (checkpoint == null) {
+                                reconcileChapterEvidence.executeProviderSnapshotAndReport(
+                                    canonicalTitleId = canonicalTitleId,
+                                    producerId = snapshot.producerId,
+                                    snapshotObservedAt = snapshot.observedAt,
+                                    evidence = snapshot.evidence,
+                                )
+                            } else {
+                                reconcileChapterEvidence.executeResumedProviderSnapshotAndReport(
+                                    checkpoint,
+                                    snapshot.evidence,
+                                )
+                            }
+                            restored = result?.evidence
+                            recordProviderSnapshotResult(trace, snapshot, result)
+                        } else if (checkpoint == null) {
                             reconcileChapterEvidence.executeProviderSnapshot(
                                 canonicalTitleId = canonicalTitleId,
                                 producerId = snapshot.producerId,
@@ -614,6 +630,56 @@ class RefreshChapterEvidence private constructor(
                 durationMillis = started.elapsedNow().inWholeMilliseconds.coerceAtLeast(0),
             )
             Result.failure(error)
+        }
+    }
+
+    /** Report the transaction result, including successful empty snapshots and skipped stale generations. */
+    private fun recordProviderSnapshotResult(
+        trace: DiagnosticTrace,
+        snapshot: ProviderReadingEvidenceSnapshot,
+        result: ProviderInventoryReconciliation?,
+    ) {
+        runCatching {
+            val writes = result?.writes.orEmpty()
+            val mapped = writes.count { it.mappedCanonicalChapterId != null }
+            val representative = snapshot.evidence.firstOrNull()
+                ?: result?.detached?.firstOrNull()?.evidence
+            val family = representative?.externalChapterKey.orEmpty().substringBefore(':', "").uppercase()
+            val source = DiagnosticMangaAllNetworkSource.entries.firstOrNull { it.name == family }
+                ?: DiagnosticMangaAllNetworkSource.UNKNOWN
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CHAPTER,
+                name = DiagnosticEventName.PROVIDER_READING_SNAPSHOT_RESULT,
+                stage = DiagnosticStage.PERSIST,
+                outcome = when {
+                    result == null -> DiagnosticOutcome.SKIPPED
+                    mapped < writes.size || writes.size < snapshot.evidence.size -> DiagnosticOutcome.PARTIAL
+                    else -> DiagnosticOutcome.SUCCEEDED
+                },
+                attributes = buildMap {
+                    put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(source))
+                    put(
+                        DiagnosticAttribute.OBSERVATION_COUNT,
+                        DiagnosticAttributeValue.Number(snapshot.evidence.size.toLong()),
+                    )
+                    put(DiagnosticAttribute.ITEM_COUNT, DiagnosticAttributeValue.Number(writes.size.toLong()))
+                    put(DiagnosticAttribute.PERSISTED_MAPPED_COUNT, DiagnosticAttributeValue.Number(mapped.toLong()))
+                    put(
+                        DiagnosticAttribute.PERSISTED_UNMAPPED_COUNT,
+                        DiagnosticAttributeValue.Number((writes.size - mapped).toLong()),
+                    )
+                    put(
+                        DiagnosticAttribute.PERSISTED_DETACHED_COUNT,
+                        DiagnosticAttributeValue.Number(result?.detached.orEmpty().size.toLong()),
+                    )
+                    representative?.providerMetadata?.language?.let {
+                        put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it))
+                    }
+                    structuredDiagnostics.catalogItemReference("provider-evidence", snapshot.producerId)?.let {
+                        put(DiagnosticAttribute.CATALOG_ITEM_REF, DiagnosticAttributeValue.Text(it))
+                    }
+                },
+            )
         }
     }
 
