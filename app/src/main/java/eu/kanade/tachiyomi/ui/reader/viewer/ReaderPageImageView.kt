@@ -347,7 +347,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     )
                     .listener(
                         onError = { _, result ->
-                            if (generation == presentationGeneration) this@ReaderPageImageView.onImageLoadError(result.throwable)
+                            if (generation ==
+                                presentationGeneration
+                            ) {
+                                this@ReaderPageImageView.onImageLoadError(result.throwable)
+                            }
                         },
                     )
                     .size(ViewSizeResolver(this@ReaderPageImageView))
@@ -428,7 +432,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
             )
             .listener(
                 onError = { _, result ->
-                    if (generation == presentationGeneration) this@ReaderPageImageView.onImageLoadError(result.throwable)
+                    if (generation ==
+                        presentationGeneration
+                    ) {
+                        this@ReaderPageImageView.onImageLoadError(result.throwable)
+                    }
                 },
             )
             .crossfade(false)

@@ -193,7 +193,9 @@ class WebtoonPageHolder(
 
         val currentPage = page ?: return
         val streamFn = currentPage.stream ?: return
-        frame.beginPresentation((currentPage.chapter.pageLoader as? ProviderHttpPageLoader)?.beginPresentation(currentPage.index))
+        frame.beginPresentation(
+            (currentPage.chapter.pageLoader as? ProviderHttpPageLoader)?.beginPresentation(currentPage.index),
+        )
 
         try {
             val (source, isAnimated) = withIOContext {

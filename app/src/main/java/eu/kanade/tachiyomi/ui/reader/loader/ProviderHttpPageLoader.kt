@@ -206,10 +206,22 @@ internal class ProviderHttpPageLoader(
         runCatching {
             trace.event(
                 subsystem = DiagnosticSubsystem.READER,
-                name = if (presentationPhase == null) DiagnosticEventName.READER_PAGE_LOAD else DiagnosticEventName.READER_PAGE_PRESENTATION,
+                name = if (presentationPhase ==
+                    null
+                ) {
+                    DiagnosticEventName.READER_PAGE_LOAD
+                } else {
+                    DiagnosticEventName.READER_PAGE_PRESENTATION
+                },
                 stage = if (presentationPhase == null) DiagnosticStage.IMAGE_LOAD else DiagnosticStage.RENDER,
                 outcome = outcome,
-                severity = if (outcome == DiagnosticOutcome.FAILED) DiagnosticSeverity.WARN else DiagnosticSeverity.INFO,
+                severity = if (outcome ==
+                    DiagnosticOutcome.FAILED
+                ) {
+                    DiagnosticSeverity.WARN
+                } else {
+                    DiagnosticSeverity.INFO
+                },
                 durationMillis = ((System.nanoTime() - started) / 1_000_000L).coerceIn(0L, 86_400_000L),
                 attributes = buildMap {
                     put(DiagnosticAttribute.PAGE_INDEX, DiagnosticAttributeValue.Number(index.toLong()))
@@ -221,7 +233,9 @@ internal class ProviderHttpPageLoader(
                         put(DiagnosticAttribute.CANONICAL_CHAPTER_REF, DiagnosticAttributeValue.Text(it))
                     }
                     bytes?.let { put(DiagnosticAttribute.PAGE_BYTES, DiagnosticAttributeValue.Number(it)) }
-                    error?.httpStatus?.let { put(DiagnosticAttribute.HTTP_STATUS, DiagnosticAttributeValue.Number(it.toLong())) }
+                    error?.httpStatus?.let {
+                        put(DiagnosticAttribute.HTTP_STATUS, DiagnosticAttributeValue.Number(it.toLong()))
+                    }
                     error?.let {
                         val failure = it.diagnosticFailure ?: when (it.cause) {
                             is java.net.UnknownHostException -> DiagnosticProviderHttpFailure.DNS

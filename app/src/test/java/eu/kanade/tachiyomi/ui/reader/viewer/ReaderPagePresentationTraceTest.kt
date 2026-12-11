@@ -14,7 +14,8 @@ class ReaderPagePresentationTraceTest {
         trace.ready()
         trace.ready()
         trace.drawn(false)
-        events shouldBe listOf(DiagnosticReaderPresentationPhase.PREPARE_STARTED, DiagnosticReaderPresentationPhase.IMAGE_READY)
+        events shouldBe
+            listOf(DiagnosticReaderPresentationPhase.PREPARE_STARTED, DiagnosticReaderPresentationPhase.IMAGE_READY)
         trace.drawn(true)
         trace.drawn(true)
         trace.cancel()

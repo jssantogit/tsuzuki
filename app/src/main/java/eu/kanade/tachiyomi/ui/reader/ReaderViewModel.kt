@@ -301,7 +301,8 @@ class ReaderViewModel(
                     ?.let { option ->
                         suspend {
                             val result = resolveProviderChapterReading.preparedContent(option)
-                            val prepared = (result as? ProviderCallResult.Success)?.value as? PreparedChapterContent.HttpPages
+                            val prepared =
+                                (result as? ProviderCallResult.Success)?.value as? PreparedChapterContent.HttpPages
                             prepared?.pages ?: throw java.io.IOException("Provider page manifest refresh failed")
                         }
                     },
@@ -1072,7 +1073,14 @@ class ReaderViewModel(
                 }
                 resolved.filter { it.providerId.value == "app.tsuzuki.mangaall" }
             } catch (error: CancellationException) {
-                recordReaderCandidatePublication(trace, canonicalChapterId, started, DiagnosticOutcome.CANCELLED, emptyList(), null)
+                recordReaderCandidatePublication(
+                    trace,
+                    canonicalChapterId,
+                    started,
+                    DiagnosticOutcome.CANCELLED,
+                    emptyList(),
+                    null,
+                )
                 throw error
             } catch (error: Throwable) {
                 outcome = DiagnosticOutcome.FAILED
@@ -1117,30 +1125,49 @@ class ReaderViewModel(
                 mapOf(DiagnosticAttribute.CANONICAL_CHAPTER_REF to DiagnosticAttributeValue.Text(it))
             }.orEmpty()
             val published = outcome == DiagnosticOutcome.SUCCEEDED || outcome == DiagnosticOutcome.EMPTY
-            val visible = if (published) options.filter { readerProviderSourceName(it.contentSourceId) != null } else emptyList()
+            val visible = if (published) {
+                options.filter { readerProviderSourceName(it.contentSourceId) != null }
+            } else {
+                emptyList()
+            }
             val visibleCounts = visible.groupingBy { ReaderCandidateFacet.from(it.bindingRef()) }.eachCount()
             evaluation?.funnel?.let { funnel ->
                 funnel.reportingFacets().forEach { (facet, counts) ->
                     val facetAttributes = buildMap {
                         putAll(common)
                         put(DiagnosticAttribute.MANGAALL_NETWORK_SOURCE, DiagnosticAttributeValue.Code(facet.source))
-                        put(DiagnosticAttribute.READER_FACET_OBSERVED, DiagnosticAttributeValue.Flag(facet in funnel.facets))
+                        put(
+                            DiagnosticAttribute.READER_FACET_OBSERVED,
+                            DiagnosticAttributeValue.Flag(facet in funnel.facets),
+                        )
                         facet.language?.let { put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it)) }
                     }
                     trace.child().event(
                         subsystem = DiagnosticSubsystem.READER,
                         name = DiagnosticEventName.READER_CANDIDATE_FUNNEL,
                         stage = DiagnosticStage.BINDING,
-                        outcome = if (counts.finalOptions > 0) DiagnosticOutcome.CANDIDATES else DiagnosticOutcome.EMPTY,
+                        outcome = if (counts.finalOptions > 0) {
+                            DiagnosticOutcome.CANDIDATES
+                        } else {
+                            DiagnosticOutcome.EMPTY
+                        },
                         attributes = facetAttributes + mapOf(
-                            DiagnosticAttribute.READER_KNOWN_WORK_COUNT to DiagnosticAttributeValue.Number(counts.knownWorks.toLong()),
-                            DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT to DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()),
-                            DiagnosticAttribute.OBSERVATION_COUNT to DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
-                            DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT to DiagnosticAttributeValue.Number(counts.matchingUnmapped.toLong()),
-                            DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
-                            DiagnosticAttribute.READER_PRE_DEDUP_COUNT to DiagnosticAttributeValue.Number(counts.preDedup.toLong()),
-                            DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(counts.finalOptions.toLong()),
-                            DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number((visibleCounts[facet] ?: 0).toLong()),
+                            DiagnosticAttribute.READER_KNOWN_WORK_COUNT to
+                                DiagnosticAttributeValue.Number(counts.knownWorks.toLong()),
+                            DiagnosticAttribute.READER_ELIGIBLE_WORK_COUNT to
+                                DiagnosticAttributeValue.Number(counts.eligibleWorks.toLong()),
+                            DiagnosticAttribute.OBSERVATION_COUNT to
+                                DiagnosticAttributeValue.Number(counts.observedRows.toLong()),
+                            DiagnosticAttribute.READER_MATCHING_UNMAPPED_COUNT to
+                                DiagnosticAttributeValue.Number(counts.matchingUnmapped.toLong()),
+                            DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to
+                                DiagnosticAttributeValue.Number(counts.mappedRows.toLong()),
+                            DiagnosticAttribute.READER_PRE_DEDUP_COUNT to
+                                DiagnosticAttributeValue.Number(counts.preDedup.toLong()),
+                            DiagnosticAttribute.CANDIDATE_COUNT to
+                                DiagnosticAttributeValue.Number(counts.finalOptions.toLong()),
+                            DiagnosticAttribute.READER_VISIBLE_COUNT to
+                                DiagnosticAttributeValue.Number((visibleCounts[facet] ?: 0).toLong()),
                         ),
                     )
                     counts.rejections.forEach { (rejection, count) ->
@@ -1153,12 +1180,16 @@ class ReaderViewModel(
                                 put(DiagnosticAttribute.REJECTED_COUNT, DiagnosticAttributeValue.Number(count.toLong()))
                                 put(
                                     DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON,
-                                    DiagnosticAttributeValue.Code(DiagnosticProviderReaderOptionRejectionReason.valueOf(rejection.reason.name)),
+                                    DiagnosticAttributeValue.Code(
+                                        DiagnosticProviderReaderOptionRejectionReason.valueOf(rejection.reason.name),
+                                    ),
                                 )
                                 rejection.identityReason?.let {
                                     put(
                                         DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON,
-                                        DiagnosticAttributeValue.Code(DiagnosticProviderReaderIdentityRejectionReason.valueOf(it.name)),
+                                        DiagnosticAttributeValue.Code(
+                                            DiagnosticProviderReaderIdentityRejectionReason.valueOf(it.name),
+                                        ),
                                     )
                                 }
                             },
@@ -1174,7 +1205,8 @@ class ReaderViewModel(
                 durationMillis = ((System.nanoTime() - started) / 1_000_000L).coerceIn(0L, 86_400_000L),
                 attributes = common + mapOf(
                     DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(options.size.toLong()),
-                    DiagnosticAttribute.ACCEPTED_COUNT to DiagnosticAttributeValue.Number(if (published) options.size.toLong() else 0L),
+                    DiagnosticAttribute.ACCEPTED_COUNT to
+                        DiagnosticAttributeValue.Number(if (published) options.size.toLong() else 0L),
                     DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number(visible.size.toLong()),
                     DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(
                         (evaluation?.funnel?.unattributedMapped ?: 0).toLong(),

@@ -18,10 +18,35 @@ import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import java.util.UUID
 
 private const val PREFIX = "mangaall_router_v1:"
-private val sources = setOf("mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga", "webcomics", "comikey")
+private val sources = setOf(
+    "mangadex",
+    "mangadot",
+    "mangafire",
+    "comick",
+    "mangaball",
+    "atsumaru",
+    "kagane",
+    "onisaga",
+    "webcomics",
+    "comikey",
+)
 private val keys = setOf(
-    "stage", "source", "language", "outcome", "received", "matched", "filtered", "published",
-    "duplicates", "deferred", "terminal", "elapsedMs", "resumed", "code", "httpStatus", "pageFailureStage",
+    "stage",
+    "source",
+    "language",
+    "outcome",
+    "received",
+    "matched",
+    "filtered",
+    "published",
+    "duplicates",
+    "deferred",
+    "terminal",
+    "elapsedMs",
+    "resumed",
+    "code",
+    "httpStatus",
+    "pageFailureStage",
 )
 
 /** Untrusted script telemetry: reject unknown keys/values and export only bounded, closed counters. */
@@ -42,12 +67,14 @@ internal fun decodeMangaAllRouterDiagnostic(
             require(value is JsonPrimitive && value.isString)
             return value.content
         }
+
         fun number(key: String, max: Long): Long? {
             val value = row[key] ?: return null
             if (value == JsonNull) return null
             require(value is JsonPrimitive && !value.isString)
             return requireNotNull(value.longOrNull).also { require(it in 0..max) }
         }
+
         fun flag(key: String): Boolean? {
             val value = row[key] ?: return null
             require(value is JsonPrimitive && !value.isString)
@@ -99,7 +126,10 @@ internal fun decodeMangaAllRouterDiagnostic(
             durationMillis = elapsed,
             attributes = buildMap {
                 put("provider_id", DiagnosticAttributeValue.Text(providerId))
-                put("mangaall_network_source", DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.valueOf(source.uppercase())))
+                put(
+                    "mangaall_network_source",
+                    DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.valueOf(source.uppercase())),
+                )
                 language?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
                 received?.let { put("candidate_count", DiagnosticAttributeValue.Number(it)) }
                 matched?.let { put("router_matched_count", DiagnosticAttributeValue.Number(it)) }

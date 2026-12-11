@@ -124,7 +124,7 @@ data class ProviderHostInvocationPolicy(
                 if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code in setOf(12L, 13L)) {
                     policy.copy(
                         mangaAllChapterSnapshotLanguages =
-                            manifest.contentLanguages.intersect(setOf("en", "pt-br", "pt", "es")),
+                        manifest.contentLanguages.intersect(setOf("en", "pt-br", "pt", "es")),
                     )
                 } else {
                     policy

@@ -25,7 +25,9 @@ internal enum class OfficialReaderSite(val origin: String, val displayName: Stri
         if (!allowsNavigation(raw) || raw.length > 2048 ||
             raw.any { it.isWhitespace() || it == '\\' || it.isISOControl() } ||
             '%' in raw || '?' in raw || '#' in raw
-        ) return false
+        ) {
+            return false
+        }
         // Validate the original path too: URL parsers may normalize dot segments.
         if (!raw.startsWith("$origin/")) return false
         val parts = raw.removePrefix("$origin/").split('/')

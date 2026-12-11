@@ -5,25 +5,40 @@ import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
-import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 
 class MangaAllRouterDiagnosticTest {
     private fun decode(body: String, provider: String = "app.tsuzuki.mangaall") =
-        decodeMangaAllRouterDiagnostic(provider, "invocation-1", "mangaall_router_v1:" + body,
-            "35d4ea34-f729-4336-b6ce-d6277ec3ac7c", 1L)
+        decodeMangaAllRouterDiagnostic(
+            provider,
+            "invocation-1",
+            "mangaall_router_v1:" + body,
+            "35d4ea34-f729-4336-b6ce-d6277ec3ac7c",
+            1L,
+        )
 
     @Test
     fun `counts survive sanitizer and are correlated by invocation`() {
-        val event = checkNotNull(decode("""{"stage":"lookup","source":"kagane","language":"pt-br","outcome":"published","published":4,"duplicates":2,"deferred":1,"terminal":false}"""))
+        val event =
+            checkNotNull(
+                decode(
+                    """{"stage":"lookup","source":"kagane","language":"pt-br","outcome":"published","published":4,"duplicates":2,"deferred":1,"terminal":false}""",
+                ),
+            )
         val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
         sanitized.outcome shouldBe DiagnosticOutcome.ACCEPTED
         sanitized.attributes[DiagnosticAttribute.ROUTER_PUBLISHED_COUNT] shouldBe DiagnosticAttributeValue.Number(4)
         sanitized.attributes[DiagnosticAttribute.ROUTER_DUPLICATE_COUNT] shouldBe DiagnosticAttributeValue.Number(2)
         sanitized.attributes[DiagnosticAttribute.ROUTER_DEFERRED_COUNT] shouldBe DiagnosticAttributeValue.Number(1)
-        val failure = checkNotNull(decode("""{"stage":"lookup","source":"onisaga","language":"en","outcome":"failed","code":"CHALLENGE_BLOCKED","httpStatus":403}"""))
+        val failure =
+            checkNotNull(
+                decode(
+                    """{"stage":"lookup","source":"onisaga","language":"en","outcome":"failed","code":"CHALLENGE_BLOCKED","httpStatus":403}""",
+                ),
+            )
         failure.operationId shouldBe event.operationId
     }
 
@@ -38,7 +53,9 @@ class MangaAllRouterDiagnosticTest {
     @Test
     fun `new source page delivery survives structured diagnostic sanitization`() {
         val event = checkNotNull(
-            decode("""{"stage":"pages","source":"webcomics","language":"pt-br","outcome":"received","published":12,"elapsedMs":100}"""),
+            decode(
+                """{"stage":"pages","source":"webcomics","language":"pt-br","outcome":"received","published":12,"elapsedMs":100}""",
+            ),
         )
         val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
         sanitized.stage shouldBe DiagnosticStage.READER
@@ -50,13 +67,22 @@ class MangaAllRouterDiagnosticTest {
     @Test
     fun `typed page failure is retained only for MangaDex reader failures`() {
         val event = checkNotNull(
-            decode("""{"stage":"pages","source":"mangadex","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}"""),
+            decode(
+                """{"stage":"pages","source":"mangadex","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""",
+            ),
         )
         val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
         sanitized.attributes[DiagnosticAttribute.PROVIDER_PAGE_FAILURE_STAGE] shouldBe
             DiagnosticAttributeValue.Code(DiagnosticProviderPageFailureStage.AT_HOME_REQUEST_FAILED)
-        decode("""{"stage":"pages","source":"webcomics","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""") shouldBe null
-        decode("""{"stage":"lookup","source":"mangadex","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""") shouldBe null
-        decode("""{"stage":"pages","source":"mangadex","outcome":"failed","pageFailureStage":"unknown"}""") shouldBe null
+        decode(
+            """{"stage":"pages","source":"webcomics","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""",
+        ) shouldBe
+            null
+        decode(
+            """{"stage":"lookup","source":"mangadex","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""",
+        ) shouldBe
+            null
+        decode("""{"stage":"pages","source":"mangadex","outcome":"failed","pageFailureStage":"unknown"}""") shouldBe
+            null
     }
 }

@@ -43,7 +43,9 @@ class ProviderHttpPageLoaderTest {
             override val detailedCaptureActive = true
             override fun canonicalTitleReference(canonicalTitleId: String): String? = null
             override fun mihonMangaReference(mihonMangaId: Long): String? = null
-            override fun record(event: StructuredDiagnosticEvent) { events += event }
+            override fun record(event: StructuredDiagnosticEvent) {
+                events += event
+            }
         }
         val loader = ProviderHttpPageLoader(
             requests = listOf(

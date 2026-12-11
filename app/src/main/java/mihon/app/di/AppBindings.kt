@@ -304,7 +304,11 @@ object AppBindings {
                 if (diagnosticRecorder.detailedCaptureActive) {
                     runCatching {
                         decodeMangaAllRouterDiagnostic(
-                            providerId, invocationId, message, diagnosticRecorder.sessionId, System.currentTimeMillis(),
+                            providerId,
+                            invocationId,
+                            message,
+                            diagnosticRecorder.sessionId,
+                            System.currentTimeMillis(),
                         )?.let(diagnosticRecorder::record)
                     }
                 }

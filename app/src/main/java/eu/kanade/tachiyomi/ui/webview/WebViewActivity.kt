@@ -161,7 +161,11 @@ class WebViewActivity : BaseActivity() {
         private const val TITLE_KEY = "title_key"
         private const val OFFICIAL_READER_SITE_KEY = "official_reader_site_key"
 
-        internal fun newOfficialReaderIntent(context: Context, site: OfficialReaderSite, url: String = site.origin + "/"): Intent {
+        internal fun newOfficialReaderIntent(
+            context: Context,
+            site: OfficialReaderSite,
+            url: String = site.origin + "/",
+        ): Intent {
             require(site.allowsEntry(url)) { "Invalid official reader URL" }
             // Do not reuse a legacy source WebView intent or its headers.
             return Intent(context, WebViewActivity::class.java).apply {

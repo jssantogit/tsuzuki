@@ -743,8 +743,14 @@ class CanonicalTitleScreenModel(
             val loaded = (_state.value as? CanonicalTitleScreenState.Loaded)?.takeIf { it.title.id == titleId }
             val rows = loaded?.chapters.orEmpty()
             val inferred = rows.count(CanonicalChapterDetailItem::inferredFromCount)
-            val provisional = rows.count { !it.inferredFromCount && it.confirmation == CanonicalChapterConfirmation.PROVISIONAL }
-            val conflicted = rows.count { !it.inferredFromCount && it.confirmation == CanonicalChapterConfirmation.CONFLICTED }
+            val provisional = rows.count {
+                !it.inferredFromCount &&
+                    it.confirmation == CanonicalChapterConfirmation.PROVISIONAL
+            }
+            val conflicted = rows.count {
+                !it.inferredFromCount &&
+                    it.confirmation == CanonicalChapterConfirmation.CONFLICTED
+            }
             val outcome = when {
                 phase == DiagnosticChapterUiPhase.REFRESH_CANCELLED -> DiagnosticOutcome.CANCELLED
                 phase == DiagnosticChapterUiPhase.REFRESH_FAILED || loaded == null -> DiagnosticOutcome.FAILED
@@ -768,17 +774,31 @@ class CanonicalTitleScreenModel(
                 attributes = mapOf(
                     DiagnosticAttribute.CHAPTER_UI_PHASE to DiagnosticAttributeValue.Code(phase),
                     DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(rows.size.toLong()),
-                    DiagnosticAttribute.CHAPTER_COUNT to DiagnosticAttributeValue.Number((rows.size - inferred).toLong()),
+                    DiagnosticAttribute.CHAPTER_COUNT to
+                        DiagnosticAttributeValue.Number((rows.size - inferred).toLong()),
                     DiagnosticAttribute.CHAPTER_INFERRED_COUNT to DiagnosticAttributeValue.Number(inferred.toLong()),
-                    DiagnosticAttribute.CHAPTER_PROVISIONAL_COUNT to DiagnosticAttributeValue.Number(provisional.toLong()),
-                    DiagnosticAttribute.CHAPTER_CONFLICTED_COUNT to DiagnosticAttributeValue.Number(conflicted.toLong()),
-                    DiagnosticAttribute.METADATA_SOURCE_COUNT to DiagnosticAttributeValue.Number(loaded?.metadataSources.orEmpty().size.toLong()),
-                    DiagnosticAttribute.GENRE_COUNT to DiagnosticAttributeValue.Number(loaded?.genres.orEmpty().size.toLong()),
-                    DiagnosticAttribute.AUTHOR_PRESENT to DiagnosticAttributeValue.Flag(!loaded?.author.isNullOrBlank()),
-                    DiagnosticAttribute.DESCRIPTION_PRESENT to DiagnosticAttributeValue.Flag(!loaded?.description.isNullOrBlank()),
-                    DiagnosticAttribute.COVER_PRESENT to DiagnosticAttributeValue.Flag(loaded?.coverUrl != null || loaded?.sourceCover != null),
-                    DiagnosticAttribute.RATING_PRESENT to DiagnosticAttributeValue.Flag(loaded?.ratingValue != null || loaded?.ratings.orEmpty().isNotEmpty()),
-                    DiagnosticAttribute.TSUZUKI_RATING_PRESENT to DiagnosticAttributeValue.Flag(loaded?.tsuzukiRating != null),
+                    DiagnosticAttribute.CHAPTER_PROVISIONAL_COUNT to
+                        DiagnosticAttributeValue.Number(provisional.toLong()),
+                    DiagnosticAttribute.CHAPTER_CONFLICTED_COUNT to DiagnosticAttributeValue.Number(
+                        conflicted.toLong(),
+                    ),
+                    DiagnosticAttribute.METADATA_SOURCE_COUNT to
+                        DiagnosticAttributeValue.Number(loaded?.metadataSources.orEmpty().size.toLong()),
+                    DiagnosticAttribute.GENRE_COUNT to
+                        DiagnosticAttributeValue.Number(loaded?.genres.orEmpty().size.toLong()),
+                    DiagnosticAttribute.AUTHOR_PRESENT to DiagnosticAttributeValue.Flag(
+                        !loaded?.author.isNullOrBlank(),
+                    ),
+                    DiagnosticAttribute.DESCRIPTION_PRESENT to
+                        DiagnosticAttributeValue.Flag(!loaded?.description.isNullOrBlank()),
+                    DiagnosticAttribute.COVER_PRESENT to
+                        DiagnosticAttributeValue.Flag(loaded?.coverUrl != null || loaded?.sourceCover != null),
+                    DiagnosticAttribute.RATING_PRESENT to
+                        DiagnosticAttributeValue.Flag(
+                            loaded?.ratingValue != null || loaded?.ratings.orEmpty().isNotEmpty(),
+                        ),
+                    DiagnosticAttribute.TSUZUKI_RATING_PRESENT to
+                        DiagnosticAttributeValue.Flag(loaded?.tsuzukiRating != null),
                     DiagnosticAttribute.COMPLETED to DiagnosticAttributeValue.Flag(loaded?.isRefreshing == false),
                 ),
             )
