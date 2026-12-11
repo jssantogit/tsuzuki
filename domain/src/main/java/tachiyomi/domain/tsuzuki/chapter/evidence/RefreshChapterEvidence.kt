@@ -56,6 +56,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceCollection
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceSnapshot
 import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFacet
+import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
@@ -444,39 +445,30 @@ class RefreshChapterEvidence private constructor(
                     var restored: List<ChapterEvidence>? = null
                     timedLocalPhase(DiagnosticChapterReconcilePhase.PROVIDER_SNAPSHOT_WRITE, snapshot.evidence.size) {
                         val checkpoint = snapshot.resumedFrom
-                        if (structuredDiagnostics.detailedCaptureActive) {
-                            val result = if (checkpoint == null) {
-                                reconcileChapterEvidence.executeProviderSnapshotAndReport(
-                                    canonicalTitleId = canonicalTitleId,
-                                    producerId = snapshot.producerId,
-                                    snapshotObservedAt = snapshot.observedAt,
-                                    evidence = snapshot.evidence,
-                                )
-                            } else {
-                                reconcileChapterEvidence.executeResumedProviderSnapshotAndReport(
-                                    checkpoint,
-                                    snapshot.evidence,
-                                )
-                            }
-                            restored = result?.evidence
-                            recordProviderSnapshotResult(trace, snapshot, result)
-                        } else if (checkpoint == null) {
-                            reconcileChapterEvidence.executeProviderSnapshot(
+                        val result = if (checkpoint == null) {
+                            reconcileChapterEvidence.executeProviderSnapshotAndReport(
                                 canonicalTitleId = canonicalTitleId,
                                 producerId = snapshot.producerId,
                                 snapshotObservedAt = snapshot.observedAt,
                                 evidence = snapshot.evidence,
                             )
                         } else {
-                            restored =
-                                reconcileChapterEvidence.executeResumedProviderSnapshot(checkpoint, snapshot.evidence)
+                            reconcileChapterEvidence.executeResumedProviderSnapshotAndReport(
+                                checkpoint,
+                                snapshot.evidence,
+                            )
+                        }
+                        restored = result?.evidence
+                        if (structuredDiagnostics.detailedCaptureActive) {
+                            recordProviderSnapshotResult(trace, snapshot, result)
                         }
                     }
-                    val reconciled = if (snapshot.resumedFrom == null) {
-                        snapshot
-                    } else {
-                        snapshot.copy(evidence = restored ?: return@withTimedLock null, resumedFrom = null)
-                    }
+                    // A rejected generation is not a committed inventory, even with
+                    // capture disabled. Never publish it or advance its cursor.
+                    val reconciled = snapshot.copy(
+                        evidence = restored ?: return@withTimedLock null,
+                        resumedFrom = null,
+                    )
                     reconciled.evidence.forEach { observation ->
                         stagedEvidence[observation.id] = observation
                     }
@@ -519,6 +511,7 @@ class RefreshChapterEvidence private constructor(
                         val reconciledSnapshots = mutableListOf<ProviderReadingEvidenceSnapshot>()
                         val fallbackEvidence = mutableListOf<ChapterEvidence>()
                         val rejectedCheckpoints = mutableSetOf<ProviderBindingRef>()
+                        val rejectedInventories = mutableSetOf<String>()
                         for (snapshot in collected.snapshots) {
                             val checkpoint = snapshot.resumedFrom
                             if (checkpoint != null &&
@@ -538,11 +531,15 @@ class RefreshChapterEvidence private constructor(
                                 fallbackEvidence += snapshot.evidence
                             } else if (checkpoint != null) {
                                 rejectedCheckpoints += checkpoint.ref
+                            } else {
+                                rejectedInventories += snapshot.producerId
                             }
                         }
                         // Both additive pages and complete snapshots must be durable before
                         // advancing any cursor. A failed write leaves the old cursor for replay.
-                        val progress = collected.cursorProgress.filterNot { it.ref in rejectedCheckpoints }
+                        val progress = collected.cursorProgress.filterNot {
+                            it.ref in rejectedCheckpoints || it.ref.evidenceProducerId() in rejectedInventories
+                        }
                         if (progress.isNotEmpty()) {
                             providerReadingEvidence?.commitProvisionalCursors(progress)
                         }
