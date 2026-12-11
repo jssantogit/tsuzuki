@@ -278,6 +278,7 @@ class ProviderHttpHostServiceTest {
         try {
             val owner = ProviderResourceOwner("org.example.reader", "invocation-1")
             val origin = allowed.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
             val http = DefaultProviderHttpHostService(
                 owner = owner,
                 resources = ProviderResourceStore(),
@@ -286,6 +287,7 @@ class ProviderHttpHostServiceTest {
                     allowLocalNetwork = true,
                 ),
                 cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                diagnosticSink = diagnostics::add,
             )
 
             (
@@ -293,6 +295,10 @@ class ProviderHttpHostServiceTest {
                     .exceptionOrNull() is ProviderNetworkPolicyException
                 ) shouldBe true
             blocked.requestCount shouldBe 0
+            diagnostics.size shouldBe 2
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.REDIRECT_POLICY
+            diagnostics.last().statusCode shouldBe 302
+            diagnostics.last().operationId shouldBe diagnostics.first().operationId
         } finally {
             allowed.close()
             blocked.close()

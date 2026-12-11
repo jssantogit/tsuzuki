@@ -107,6 +107,25 @@ class ProviderHttpDiagnosticTraceTest {
     }
 
     @Test
+    fun `redirect rejection remains typed without exposing the destination`() {
+        val event = ProviderHttpDiagnostic(
+            phase = ProviderHttpDiagnosticPhase.FAILED,
+            host = "mangaball.com",
+            elapsedMs = 100,
+            timeoutMs = 20_000,
+            statusCode = 301,
+            failureFamily = ProviderHttpFailureFamily.REDIRECT_POLICY,
+        ).toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+        val attributes = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes
+        attributes[DiagnosticAttribute.PROVIDER_HTTP_FAILURE] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticProviderHttpFailure.REDIRECT_POLICY)
+        attributes[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGABALL)
+        attributes[DiagnosticAttribute.HTTP_STATUS] shouldBe DiagnosticAttributeValue.Number(301)
+        attributes.size shouldBe 4
+    }
+
+    @Test
     fun `HTTP phase and status preserve response evidence without leaking host`() {
         val response = ProviderHttpDiagnostic(
             phase = ProviderHttpDiagnosticPhase.SUCCEEDED,

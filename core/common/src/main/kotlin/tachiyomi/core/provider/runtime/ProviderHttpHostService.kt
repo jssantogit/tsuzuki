@@ -164,6 +164,7 @@ class DefaultProviderHttpHostService(
 
             var response: Response? = null
             var statusCode: Int? = null
+            var redirectFailure: ProviderHttpFailureFamily? = null
             try {
                 applyInvocationDeadline(call)
                 activeCalls += call
@@ -178,15 +179,19 @@ class DefaultProviderHttpHostService(
 
                 if (received.code in REDIRECT_CODES) {
                     if (redirects >= maxRedirects) {
+                        redirectFailure = ProviderHttpFailureFamily.REDIRECT_LIMIT
                         throw ProviderHostServiceException("Provider HTTP redirect limit exceeded")
                     }
                     redirects += 1
 
+                    redirectFailure = ProviderHttpFailureFamily.REDIRECT_INVALID
                     val location = received.header("Location")
                         ?: throw ProviderHostServiceException("Provider HTTP redirect is missing Location")
                     val redirected = currentUrl.resolve(location)
                         ?: throw ProviderHostServiceException("Provider HTTP redirect URL is invalid")
+                    redirectFailure = ProviderHttpFailureFamily.REDIRECT_POLICY
                     val validated = policy.validate(redirected.toString(), resolveAddress = false)
+                    redirectFailure = null
 
                     if (!sameOrigin(currentUrl, validated)) {
                         currentHeaders = emptyMap()
@@ -231,7 +236,7 @@ class DefaultProviderHttpHostService(
                     startedNanos = startedNanos,
                     statusCode = statusCode,
                     operationId = operationId,
-                    failureFamily = classifyFailure(error, call),
+                    failureFamily = redirectFailure ?: classifyFailure(error, call),
                 )
                 when (error) {
                     is ProviderNetworkPolicyException,
