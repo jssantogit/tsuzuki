@@ -304,4 +304,82 @@ class ProviderHttpHostServiceTest {
             blocked.close()
         }
     }
+
+    @Test
+    fun `missing redirect location is reported as invalid`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse(code = 301))
+        server.start()
+
+        try {
+            val owner = ProviderResourceOwner("org.example.reader", "invocation-invalid")
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf(origin),
+                    allowLocalNetwork = true,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                diagnosticSink = diagnostics::add,
+            )
+
+            runCatching { http.getText(server.url("/redirect").toString()) }.isFailure shouldBe true
+            server.requestCount shouldBe 1
+            diagnostics.map { it.phase } shouldBe listOf(
+                ProviderHttpDiagnosticPhase.STARTED,
+                ProviderHttpDiagnosticPhase.FAILED,
+            )
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.REDIRECT_INVALID
+            diagnostics.last().statusCode shouldBe 301
+            diagnostics.last().operationId shouldBe diagnostics.first().operationId
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `redirect budget exhaustion reports terminal failure without requesting another hop`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse(code = 302, headers = headersOf("Location", "/second")))
+        server.enqueue(MockResponse(code = 307, headers = headersOf("Location", "/third")))
+        server.start()
+
+        try {
+            val owner = ProviderResourceOwner("org.example.reader", "invocation-limit")
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf(origin),
+                    allowLocalNetwork = true,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                maxRedirects = 1,
+                diagnosticSink = diagnostics::add,
+            )
+
+            runCatching { http.getText(server.url("/first").toString()) }.isFailure shouldBe true
+            server.requestCount shouldBe 2
+            diagnostics.map { it.phase } shouldBe listOf(
+                ProviderHttpDiagnosticPhase.STARTED,
+                ProviderHttpDiagnosticPhase.SUCCEEDED,
+                ProviderHttpDiagnosticPhase.STARTED,
+                ProviderHttpDiagnosticPhase.FAILED,
+            )
+            diagnostics[1].statusCode shouldBe 302
+            diagnostics[1].failureFamily shouldBe null
+            diagnostics[1].operationId shouldBe diagnostics[0].operationId
+            diagnostics[3].statusCode shouldBe 307
+            diagnostics[3].failureFamily shouldBe ProviderHttpFailureFamily.REDIRECT_LIMIT
+            diagnostics[3].operationId shouldBe diagnostics[2].operationId
+            (diagnostics[0].operationId != diagnostics[2].operationId) shouldBe true
+        } finally {
+            server.close()
+        }
+    }
 }
