@@ -38,11 +38,14 @@ class LocalStructuredDiagnosticHistory(
     }
 
     fun submit(event: SanitizedStructuredDiagnosticEvent) {
+        bestEffort { submitForRecorder(event) }
+    }
+
+    /** The recording pipeline owns error isolation and health accounting for this submission. */
+    internal fun submitForRecorder(event: SanitizedStructuredDiagnosticEvent) {
         if (!isPersistenceEnabled()) return
-        bestEffort {
-            val destination = if (event.subsystem == DiagnosticSubsystem.CATALOG) catalogHistory else history
-            destination.submit(event)
-        }
+        val destination = if (event.subsystem == DiagnosticSubsystem.CATALOG) catalogHistory else history
+        destination.submit(event)
     }
 
     fun snapshot(flushTimeoutMillis: Long = 2_000): String {
