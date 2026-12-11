@@ -2111,7 +2111,11 @@ class CollectProviderReadingEvidence private constructor(
                                         target,
                                         source.ref,
                                         index,
-                                        if (errorCode == null) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
+                                        if (errorCode == null) {
+                                            DiagnosticOutcome.SUCCEEDED
+                                        } else {
+                                            DiagnosticOutcome.FAILED
+                                        },
                                         itemCount = count,
                                         errorCode = errorCode,
                                         elapsedMillis = elapsedMillis,
