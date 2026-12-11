@@ -1153,7 +1153,13 @@ class ReaderViewModel(
             else -> DiagnosticOutcome.SUCCEEDED
         }
         recordReaderCandidatePublication(
-            trace, canonicalChapterId, started, publication, options, evaluation, retainedCount,
+            trace,
+            canonicalChapterId,
+            started,
+            publication,
+            options,
+            evaluation,
+            retainedCount,
         )
     }
 
