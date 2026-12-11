@@ -198,7 +198,9 @@ class ResolveCanonicalMetadata private constructor(
         val supplemental = registry.ratingsProviders().mapNotNull { provider ->
             if (provider.integrationId in existing ||
                 !registry.isGlobalCapabilityActive(provider.integrationId, IntegrationCapability.RATINGS)
-            ) return@mapNotNull null
+            ) {
+                return@mapNotNull null
+            }
             val match = cache.corroboratedFor(anchors, provider.integrationId.value, fingerprint)
                 ?: return@mapNotNull null
             ProvenancedMetadata(
@@ -217,25 +219,38 @@ class ResolveCanonicalMetadata private constructor(
         if (supplemental.isEmpty() || registry.configurationFingerprint() != fingerprint) return null
         val ratings = (original + supplemental).sortedWith(
             compareBy<ProvenancedMetadata<ResolvedRating>>(
-                { RATINGS_PRECEDENCE.indexOf(it.providerId.value).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE },
+                { rating ->
+                    RATINGS_PRECEDENCE.indexOf(rating.providerId.value)
+                        .takeIf { index -> index >= 0 }
+                        ?: Int.MAX_VALUE
+                },
                 { it.providerId.value },
             ),
         )
         val primary = ratings.first()
         return metadata.copy(
-            rating = ProvenancedMetadata(primary.value.value, primary.providerId, primary.externalId, primary.attribution),
+            rating = ProvenancedMetadata(
+                value = primary.value.value,
+                providerId = primary.providerId,
+                externalId = primary.externalId,
+                attribution = primary.attribution,
+            ),
             ratingDetails = primary,
             ratings = ratings,
-            tsuzukiRating = if (registry.isGlobalCapabilityActive(TSUZUKI_INTEGRATION_ID, IntegrationCapability.RATINGS)) {
-                ComputeTsuzukiRating(ratings.map { rating ->
-                    TsuzukiRatingSource(
-                        providerId = rating.providerId.value,
-                        value = rating.value.value,
-                        maxValue = rating.value.maxValue,
-                        voteCount = rating.value.voteCount,
-                        identityEvidence = rating.value.identityEvidence,
-                    )
-                })
+            tsuzukiRating = if (
+                registry.isGlobalCapabilityActive(TSUZUKI_INTEGRATION_ID, IntegrationCapability.RATINGS)
+            ) {
+                ComputeTsuzukiRating(
+                    ratings.map { rating ->
+                        TsuzukiRatingSource(
+                            providerId = rating.providerId.value,
+                            value = rating.value.value,
+                            maxValue = rating.value.maxValue,
+                            voteCount = rating.value.voteCount,
+                            identityEvidence = rating.value.identityEvidence,
+                        )
+                    },
+                )
             } else {
                 null
             },

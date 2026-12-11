@@ -273,7 +273,7 @@ class RatingEnrichmentCache private constructor(
             }.forEach { match ->
                 val key = CorroboratedKey(identities, configurationFingerprint, match.rating.providerId)
                 val previous = corroboratedEntries[key]
-                changed = changed || previous?.value != match || previous.expiresAt <= clock()
+                changed = changed || previous == null || previous.value != match || previous.expiresAt <= clock()
                 corroboratedEntries[key] = Entry(match, clock() + positiveTtlMillis)
             }
             trimToLimit(corroboratedEntries)
@@ -320,7 +320,11 @@ class RatingEnrichmentCache private constructor(
     }
 
     fun detailRatingsFor(item: CatalogItem, configurationFingerprint: String): List<CatalogScore>? {
-        if (item.hasIdentityConflict || item.externalIds[item.provider]?.let { it != item.providerId } == true) return null
+        if (item.hasIdentityConflict ||
+            item.externalIds[item.provider]?.let { it != item.providerId } == true
+        ) {
+            return null
+        }
         val key = DetailKey(item.externalIds + (item.provider to item.providerId), configurationFingerprint)
         return detailEntries.value[key]?.takeIf { it.expiresAt > clock() }?.value
     }
