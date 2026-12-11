@@ -3,9 +3,11 @@ package eu.kanade.tachiyomi.ui.tsuzuki.detail
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -88,6 +90,7 @@ class CanonicalTitleRefreshPreservationTest {
     }
 
     private fun model(metadata: ResolveCanonicalMetadata): CanonicalTitleScreenModel {
+        every { metadata.observeTransferredRatings("title") } returns emptyFlow()
         val titles = mockk<CanonicalTitleRepository>()
         coEvery { titles.getById("title") } returns CanonicalTitle(
             id = "title",
