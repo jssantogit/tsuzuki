@@ -191,7 +191,14 @@ class CollectProviderReadingEvidence private constructor(
         constructorMarker = Unit,
     )
 
-    suspend fun execute(canonicalTitleId: String): ProviderReadingEvidenceCollection {
+    suspend fun execute(canonicalTitleId: String): ProviderReadingEvidenceCollection =
+        executeProgressively(canonicalTitleId) { it }
+
+    /** Publish each completed target independently of slower sibling facets. */
+    internal suspend fun executeProgressively(
+        canonicalTitleId: String,
+        onTargetCollected: suspend (ProviderReadingEvidenceCollection) -> ProviderReadingEvidenceCollection,
+    ): ProviderReadingEvidenceCollection {
         require(canonicalTitleId.isNotBlank()) { "Canonical title ID must not be blank" }
         providerRegistry.awaitReady()
         val canonicalTitle = canonicalTitleRepository.getById(canonicalTitleId)
@@ -299,7 +306,7 @@ class CollectProviderReadingEvidence private constructor(
                 .associateWith { Semaphore(MAX_CONCURRENT_FACETS_PER_PROVIDER) }
             targets.map { target ->
                 async {
-                    providerGates.getValue(target.registration.descriptor.id).withPermit {
+                    val collected = providerGates.getValue(target.registration.descriptor.id).withPermit {
                         gate.withPermit {
                             val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
                                 queryTitles
@@ -412,6 +419,8 @@ class CollectProviderReadingEvidence private constructor(
                             }
                         }
                     }
+                    // Release network permits before potentially slow local reconciliation.
+                    onTargetCollected(collected)
                 }
             }.awaitAll()
         }

@@ -3623,6 +3623,59 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `completed facet is published while another facet still waits for chapters`() = runTest {
+        val languages = setOf("en", "pt-br")
+        val bindings = MemoryBindingRepository()
+        for (language in languages) {
+            bindings.upsert(
+                ProviderReadingBinding(
+                    id = "binding-$language",
+                    canonicalTitleId = canonicalTitle.id,
+                    ref = ProviderBindingRef(providerId, language, "work-$language"),
+                    verification = ProviderBindingVerification.USER_CONFIRMED,
+                    availability = ProviderBindingAvailability.AVAILABLE,
+                    createdAt = 3L,
+                    updatedAt = 4L,
+                ),
+            )
+        }
+        val firstPublished = CompletableDeferred<Unit>()
+        val published = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(facets = languages),
+            gateway = gateway(
+                lookupHandler = { error("Existing bindings do not need lookup") },
+                chaptersHandler = { request ->
+                    val language = checkNotNull(request.binding.facetId)
+                    if (language == "pt-br") firstPublished.await()
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(ProviderChapterObservation("chapter-$language", "Chapter 1", 1.0)),
+                            null,
+                        ),
+                    )
+                },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+        )
+
+        val result = withTimeoutOrNull(1_000) {
+            collector.executeProgressively(canonicalTitle.id) { batch ->
+                published += batch.snapshots.single().evidence.single().externalChapterKey.orEmpty()
+                firstPublished.complete(Unit)
+                batch
+            }
+        }
+        checkNotNull(result)
+        published shouldBe listOf("chapter-en", "chapter-pt-br")
+        result.snapshots.size shouldBe 2
+        result.complete shouldBe true
+    }
+
+    @Test
     fun `code12 collects all twelve source language combinations`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val languages = setOf("en", "pt-br", "es", "pt")

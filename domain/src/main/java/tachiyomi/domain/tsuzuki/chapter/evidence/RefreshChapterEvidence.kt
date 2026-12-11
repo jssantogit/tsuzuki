@@ -415,50 +415,50 @@ class RefreshChapterEvidence private constructor(
                     }
                 }
                 val providerEvidence = async {
-                    val collected = providerReadingEvidence?.execute(canonicalTitleId)
-                        ?: ProviderReadingEvidenceCollection()
-                    // An interrupted paginated source still provides real provisional
-                    // observations. Reconcile them additively: never use the snapshot
-                    // replacement path until the source proves completeness.
-                    if (collected.partialEvidence.isNotEmpty()) {
-                        reconcileStage(collected.partialEvidence)
-                    }
-                    val reconciledSnapshots = mutableListOf<ProviderReadingEvidenceSnapshot>()
-                    val fallbackEvidence = mutableListOf<ChapterEvidence>()
-                    val rejectedCheckpoints = mutableSetOf<ProviderBindingRef>()
-                    for (snapshot in collected.snapshots) {
-                        val checkpoint = snapshot.resumedFrom
-                        if (checkpoint != null &&
-                            providerReadingEvidence?.canPublishResumedSnapshot(checkpoint) != true
-                        ) {
-                            rejectedCheckpoints += checkpoint.ref
-                            continue
+                    providerReadingEvidence?.executeProgressively(canonicalTitleId) { collected ->
+                        // An interrupted paginated source still provides real provisional
+                        // observations. Reconcile them additively: never use the snapshot
+                        // replacement path until the source proves completeness.
+                        if (collected.partialEvidence.isNotEmpty()) {
+                            reconcileStage(collected.partialEvidence)
                         }
-                        val reconciled = reconcileProviderSnapshot(snapshot)
-                        if (reconciled != null) {
-                            reconciledSnapshots += reconciled
-                        } else if (checkpoint != null &&
-                            providerReadingEvidence?.canPublishResumedSnapshot(checkpoint) == true
-                        ) {
-                            // Missing/obsolete prefix: keep only the validated suffix, never detach.
-                            reconcileStage(snapshot.evidence)
-                            fallbackEvidence += snapshot.evidence
-                        } else if (checkpoint != null) {
-                            rejectedCheckpoints += checkpoint.ref
+                        val reconciledSnapshots = mutableListOf<ProviderReadingEvidenceSnapshot>()
+                        val fallbackEvidence = mutableListOf<ChapterEvidence>()
+                        val rejectedCheckpoints = mutableSetOf<ProviderBindingRef>()
+                        for (snapshot in collected.snapshots) {
+                            val checkpoint = snapshot.resumedFrom
+                            if (checkpoint != null &&
+                                providerReadingEvidence?.canPublishResumedSnapshot(checkpoint) != true
+                            ) {
+                                rejectedCheckpoints += checkpoint.ref
+                                continue
+                            }
+                            val reconciled = reconcileProviderSnapshot(snapshot)
+                            if (reconciled != null) {
+                                reconciledSnapshots += reconciled
+                            } else if (checkpoint != null &&
+                                providerReadingEvidence?.canPublishResumedSnapshot(checkpoint) == true
+                            ) {
+                                // Missing/obsolete prefix: keep only the validated suffix, never detach.
+                                reconcileStage(snapshot.evidence)
+                                fallbackEvidence += snapshot.evidence
+                            } else if (checkpoint != null) {
+                                rejectedCheckpoints += checkpoint.ref
+                            }
                         }
-                    }
-                    // Both additive pages and complete snapshots must be durable before
-                    // advancing any cursor. A failed write leaves the old cursor for replay.
-                    val progress = collected.cursorProgress.filterNot { it.ref in rejectedCheckpoints }
-                    if (progress.isNotEmpty()) {
-                        providerReadingEvidence?.commitProvisionalCursors(progress)
-                    }
-                    collected.copy(
-                        snapshots = reconciledSnapshots,
-                        partialEvidence = collected.partialEvidence + fallbackEvidence,
-                        complete = collected.complete && reconciledSnapshots.size == collected.snapshots.size,
-                        cursorProgress = progress,
-                    )
+                        // Both additive pages and complete snapshots must be durable before
+                        // advancing any cursor. A failed write leaves the old cursor for replay.
+                        val progress = collected.cursorProgress.filterNot { it.ref in rejectedCheckpoints }
+                        if (progress.isNotEmpty()) {
+                            providerReadingEvidence?.commitProvisionalCursors(progress)
+                        }
+                        collected.copy(
+                            snapshots = reconciledSnapshots,
+                            partialEvidence = collected.partialEvidence + fallbackEvidence,
+                            complete = collected.complete && reconciledSnapshots.size == collected.snapshots.size,
+                            cursorProgress = progress,
+                        )
+                    } ?: ProviderReadingEvidenceCollection()
                 }
                 val integrationEvidence = collectIntegrationEvidence(canonicalTitleId) { batch ->
                     reconcileStage(batch.evidence)
