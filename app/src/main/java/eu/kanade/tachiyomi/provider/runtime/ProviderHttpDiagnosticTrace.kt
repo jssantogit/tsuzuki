@@ -81,6 +81,15 @@ internal fun sourceFamilyForMangaAllHost(host: String): DiagnosticMangaAllNetwor
             listOf("mfcdn.cc", "mfcdn.nl", "mfcdn1.xyz", "mfcdn2.xyz", "mfcdn3.xyz").any {
                 value == it || value.endsWith(".$it")
             } -> DiagnosticMangaAllNetworkSource.MANGAFIRE
+        value == "mangaball.com" ||
+            value.endsWith(".poke-black-and-white.net") ||
+            value.endsWith(".red-and-blue.net") -> DiagnosticMangaAllNetworkSource.MANGABALL
+        value == "atsu.moe" ||
+            value == "cdn.atsu.moe" -> DiagnosticMangaAllNetworkSource.ATSUMARU
+        value == "onisaga.com" ||
+            value == "media.onisaga.com" -> DiagnosticMangaAllNetworkSource.ONISAGA
+        value == "official-website-api.webcomicsapp.com" ||
+            value.endsWith(".mangaina.com") -> DiagnosticMangaAllNetworkSource.WEBCOMICS
         else -> null
     }
 }

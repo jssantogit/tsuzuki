@@ -56,6 +56,15 @@ class ProviderHttpDiagnosticTraceTest {
             "s1.mangafire.to" to DiagnosticMangaAllNetworkSource.MANGAFIRE,
             "cdn.mfcdn.cc" to DiagnosticMangaAllNetworkSource.MANGAFIRE,
             "mfcdn2.xyz" to DiagnosticMangaAllNetworkSource.MANGAFIRE,
+            "mangaball.com" to DiagnosticMangaAllNetworkSource.MANGABALL,
+            "cdn.poke-black-and-white.net" to DiagnosticMangaAllNetworkSource.MANGABALL,
+            "cdn.red-and-blue.net" to DiagnosticMangaAllNetworkSource.MANGABALL,
+            "atsu.moe" to DiagnosticMangaAllNetworkSource.ATSUMARU,
+            "cdn.atsu.moe" to DiagnosticMangaAllNetworkSource.ATSUMARU,
+            "onisaga.com" to DiagnosticMangaAllNetworkSource.ONISAGA,
+            "media.onisaga.com" to DiagnosticMangaAllNetworkSource.ONISAGA,
+            "official-website-api.webcomicsapp.com" to DiagnosticMangaAllNetworkSource.WEBCOMICS,
+            "cdn.mangaina.com" to DiagnosticMangaAllNetworkSource.WEBCOMICS,
         )
         for ((host, source) in sources) {
             val event = ProviderHttpDiagnostic(
@@ -78,6 +87,10 @@ class ProviderHttpDiagnosticTraceTest {
         for ((provider, host) in listOf(
             "app.tsuzuki.mangaall" to "secret.example",
             "app.tsuzuki.mangaall" to "mangafire.to.evil.example",
+            "app.tsuzuki.mangaall" to "mangaball.com.evil.example",
+            "app.tsuzuki.mangaall" to "evil-onisaga.com",
+            "app.tsuzuki.mangaall" to "mangaina.com",
+            "app.tsuzuki.mangaall" to "evil-mangaina.com",
             "app.tsuzuki.other" to "mangafire.to",
         )) {
             val event = ProviderHttpDiagnostic(
