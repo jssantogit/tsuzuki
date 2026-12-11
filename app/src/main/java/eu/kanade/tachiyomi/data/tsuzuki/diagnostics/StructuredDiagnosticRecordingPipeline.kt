@@ -39,8 +39,12 @@ internal class StructuredDiagnosticRecordingPipeline(
         }
         if (sanitized.name == DiagnosticEventName.CAPTURE_SESSION_STARTED) catalogChanges.clear()
         val persistenceRequested = bestEffort(persistenceEnabled).getOrDefault(false)
-        val admission = catalogChanges.begin(sanitized, persistenceRequested)
-        if (admission.suppressed) {
+        val admission = if (sanitized.subsystem == DiagnosticSubsystem.CATALOG) {
+            catalogChanges.begin(sanitized, persistenceRequested)
+        } else {
+            null
+        }
+        if (admission?.suppressed == true) {
             health?.catalogDuplicateSuppressed()
             return
         }
@@ -68,7 +72,7 @@ internal class StructuredDiagnosticRecordingPipeline(
             (logged.exceptionOrNull() as? CancellationException)?.let { throw it }
             (persisted.exceptionOrNull() as? CancellationException)?.let { throw it }
         } finally {
-            catalogChanges.finish(admission, delivered)
+            admission?.let { catalogChanges.finish(it, delivered) }
         }
     }
 
