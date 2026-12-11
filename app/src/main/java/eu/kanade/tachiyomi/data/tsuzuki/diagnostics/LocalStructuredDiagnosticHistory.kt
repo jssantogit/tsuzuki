@@ -44,7 +44,7 @@ class LocalStructuredDiagnosticHistory(
 
     /** The recording pipeline owns error isolation and health accounting for this submission. */
     internal fun submitForRecorder(event: SanitizedStructuredDiagnosticEvent) {
-        if (!isPersistenceEnabled()) return
+        check(isPersistenceEnabled()) { DiagnosticHistorySubmission.DISABLED.name }
         val destination = if (event.subsystem == DiagnosticSubsystem.CATALOG) catalogHistory else history
         val receipt = destination.submitWithReceipt(event)
         // The history owns loss markers; the recorder must also know this submission
