@@ -315,8 +315,12 @@ class ResolveProviderChapterReading(
                     val ref = knownRefs[persisted.evidence.producerId]
                     if (ref != null) {
                         val mapped = persisted.mappedCanonicalChapterId == canonicalChapterId
-                        val matchingUnmapped = !mapped && identityRejectionReason(chapter, persisted.evidence) == null
-                        funnel.observe(ref, mapped, matchingUnmapped)
+                        funnel.observeMapping(
+                            ref,
+                            persisted.mappedCanonicalChapterId,
+                            canonicalChapterId,
+                            matchesIdentity = !mapped && identityRejectionReason(chapter, persisted.evidence) == null,
+                        )
                     } else if (persisted.mappedCanonicalChapterId == canonicalChapterId) {
                         funnel.unattributedMapped++
                     }
