@@ -7,8 +7,10 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
@@ -159,7 +161,7 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `page progress survives next page timeout as sanitized counts not canonical evidence`() = runTest {
-        val recorder = CapturingProviderDiagnostics()
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
         val neverCompletes = CompletableDeferred<Unit>()
         val collector = CollectProviderReadingEvidence(
             canonicalTitleRepository = titleRepository(canonicalTitle),
@@ -211,6 +213,102 @@ class CollectProviderReadingEvidenceTest {
             it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
                 it.stage == DiagnosticStage.READ && it.outcome == DiagnosticOutcome.TIMEOUT
         } shouldBe true
+        val attempts = recorder.events.filter { it.name == DiagnosticEventName.PROVIDER_READING_CHAPTER_ATTEMPT }
+        attempts.map { it.outcome } shouldBe listOf(
+            DiagnosticOutcome.STARTED,
+            DiagnosticOutcome.SUCCEEDED,
+            DiagnosticOutcome.STARTED,
+            DiagnosticOutcome.TIMEOUT,
+        )
+        attempts.last().attributes["page_index"] shouldBe DiagnosticAttributeValue.Number(2)
+        (StructuredDiagnosticSanitizer.sanitize(attempts.last()) != null) shouldBe true
+    }
+
+    @Test
+    fun `cancelled lookup closes its attempt without claiming a chapter read`() = runTest {
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+        val lookupStarted = CompletableDeferred<Unit>()
+        val neverCompletes = CompletableDeferred<Unit>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(),
+            gateway = gateway(
+                lookupHandler = {
+                    lookupStarted.complete(Unit)
+                    neverCompletes.await()
+                    error("unreachable")
+                },
+                chaptersHandler = { error("Cancelled lookup must not request chapters") },
+            ),
+            bindingRepository = MemoryBindingRepository(),
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            diagnostics = recorder,
+        )
+
+        val job = launch { collector.execute(canonicalTitle.id) }
+        lookupStarted.await()
+        job.cancelAndJoin()
+
+        val attempts = recorder.events.filter { it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT }
+        attempts.map { it.outcome } shouldBe listOf(DiagnosticOutcome.STARTED, DiagnosticOutcome.CANCELLED)
+        attempts.last().stage shouldBe DiagnosticStage.LOOKUP
+        (StructuredDiagnosticSanitizer.sanitize(attempts.last()) != null) shouldBe true
+        recorder.events.none {
+            it.stage == DiagnosticStage.READ && it.outcome == DiagnosticOutcome.CANCELLED
+        } shouldBe true
+    }
+
+    @Test
+    fun `cancelled publication reports collected evidence without claiming persistence`() = runTest {
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+        val publicationStarted = CompletableDeferred<Unit>()
+        val neverCompletes = CompletableDeferred<Unit>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(ProviderWorkCandidate("main", "Dandadan", language = "en")),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                chaptersHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(ProviderChapterObservation("chapter-one", "Chapter 1")),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+            ),
+            bindingRepository = MemoryBindingRepository(),
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            diagnostics = recorder,
+        )
+
+        val job = launch {
+            collector.executeProgressively(canonicalTitle.id) { collected ->
+                collected.snapshots.sumOf { it.evidence.size } shouldBe 1
+                publicationStarted.complete(Unit)
+                neverCompletes.await()
+                collected
+            }
+        }
+        publicationStarted.await()
+        job.cancelAndJoin()
+
+        val event = recorder.events.single {
+            it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
+                it.stage == DiagnosticStage.PERSIST && it.outcome == DiagnosticOutcome.CANCELLED
+        }
+        event.attributes["observation_count"] shouldBe DiagnosticAttributeValue.Number(1)
+        event.attributes["completed"] shouldBe DiagnosticAttributeValue.Flag(false)
+        (StructuredDiagnosticSanitizer.sanitize(event) != null) shouldBe true
     }
 
     @Test
