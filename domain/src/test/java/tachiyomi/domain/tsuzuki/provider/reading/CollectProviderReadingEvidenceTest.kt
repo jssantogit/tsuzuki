@@ -28,6 +28,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderDetailOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderEditionQualification
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderLookupDecision
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderWorkVerification
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSourceScheduleReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
@@ -303,12 +304,57 @@ class CollectProviderReadingEvidenceTest {
         job.cancelAndJoin()
 
         val event = recorder.events.single {
-            it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
+            it.name == DiagnosticEventName.PROVIDER_READING_TARGET_PUBLICATION &&
                 it.stage == DiagnosticStage.PERSIST && it.outcome == DiagnosticOutcome.CANCELLED
         }
         event.attributes["observation_count"] shouldBe DiagnosticAttributeValue.Number(1)
         event.attributes["completed"] shouldBe DiagnosticAttributeValue.Flag(false)
         (StructuredDiagnosticSanitizer.sanitize(event) != null) shouldBe true
+    }
+
+    @Test
+    fun `cancelled queued facets are distinguished from started provider requests`() = runTest {
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+        val bothStarted = CompletableDeferred<Unit>()
+        val neverCompletes = CompletableDeferred<Unit>()
+        var starts = 0
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(facets = setOf("en", "pt-br", "pt", "es")),
+            gateway = gateway(
+                lookupHandler = {
+                    starts++
+                    if (starts == 2) bothStarted.complete(Unit)
+                    neverCompletes.await()
+                    error("unreachable")
+                },
+                chaptersHandler = { error("No lookup completed") },
+            ),
+            bindingRepository = MemoryBindingRepository(),
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            diagnostics = recorder,
+        )
+
+        val job = launch { collector.execute(canonicalTitle.id) }
+        bothStarted.await()
+        job.cancelAndJoin()
+
+        val facetWaits = recorder.events.filter {
+            it.name == DiagnosticEventName.PROVIDER_READING_TARGET_ADMISSION &&
+                it.attributes["source_schedule_reason"] ==
+                DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.FACET_PERMIT_WAIT)
+        }
+        facetWaits.count { it.outcome == DiagnosticOutcome.STARTED } shouldBe 4
+        facetWaits.count { it.outcome == DiagnosticOutcome.SUCCEEDED } shouldBe 2
+        facetWaits.count { it.outcome == DiagnosticOutcome.CANCELLED } shouldBe 2
+        val admitted = facetWaits.filter { it.outcome == DiagnosticOutcome.SUCCEEDED }
+            .map { it.attributes["requested_language"] }.toSet()
+        val cancelled = facetWaits.filter { it.outcome == DiagnosticOutcome.CANCELLED }
+            .map { it.attributes["requested_language"] }.toSet()
+        admitted.intersect(cancelled) shouldBe emptySet()
+        facetWaits.forEach { (StructuredDiagnosticSanitizer.sanitize(it) != null) shouldBe true }
+        starts shouldBe 2
     }
 
     @Test
