@@ -47,6 +47,7 @@ import tachiyomi.domain.tsuzuki.integration.TSUZUKI_INTEGRATION_ID
 import tachiyomi.domain.tsuzuki.integration.interactor.ComputeTsuzukiRating
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
+import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.integration.model.matchRatingOnlyCandidate
@@ -744,7 +745,9 @@ class SearchIntegrations(
                             }
                             throw error
                         }
-                        val match = result.getOrNull()
+                        val match = result.getOrNull()?.takeIf {
+                            it.rating.providerId == provider.integrationId.value && it.externalId.isNotBlank()
+                        }
                         if (diagnosticRecorder.detailedCaptureActive) {
                             trace.recordRatingProviderResult(
                                 itemReference = itemReference,
@@ -824,7 +827,10 @@ class SearchIntegrations(
             )
         }
         return (existingScores + resolvedScores)
-            .distinctBy(CatalogScore::provider)
+            .groupBy(CatalogScore::provider)
+            .values.map { scores ->
+                scores.firstOrNull { it.identityEvidence == RatingIdentityEvidence.VERIFIED } ?: scores.first()
+            }
             .sortedWith(
                 compareBy<CatalogScore>(
                     { score ->
@@ -856,7 +862,10 @@ class SearchIntegrations(
         scores
             .ifEmpty { listOfNotNull(score) }
             .filter { score -> score.provider in activeProviderIds }
-            .distinctBy(CatalogScore::provider)
+            .groupBy(CatalogScore::provider)
+            .values.map { scores ->
+                scores.firstOrNull { it.identityEvidence == RatingIdentityEvidence.VERIFIED } ?: scores.first()
+            }
             .sortedWith(
                 compareBy<CatalogScore>(
                     { score ->
@@ -964,10 +973,13 @@ class SearchIntegrations(
             candidate.provider == providerId
         }
         val candidate = matchRatingOnlyCandidate(item, providerCandidates) ?: return null
-        val score = candidate.scores
-            .ifEmpty { listOfNotNull(candidate.score) }
-            .firstOrNull { it.provider == providerId }
-            ?: return null
+        if (candidate.hasIdentityConflict) return null
+        val knownId = if (item.provider == providerId) item.providerId else item.externalIds[providerId]
+        if (knownId != null && candidate.providerId != knownId) return null
+        val score = (candidate.scores + listOfNotNull(candidate.score))
+            .firstOrNull {
+                it.provider == providerId && it.identityEvidence == RatingIdentityEvidence.VERIFIED
+            } ?: return null
         return CatalogRatingMatch(
             externalId = candidate.providerId,
             rating = ExternalRating(
@@ -977,7 +989,7 @@ class SearchIntegrations(
                 scaleMax = score.maxValue,
                 voteCount = score.voteCount,
             ),
-            verifiedIdentity = false,
+            verifiedIdentity = knownId == candidate.providerId,
         )
     }
 

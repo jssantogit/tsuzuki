@@ -1121,6 +1121,23 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `rating response from a foreign provider cannot contribute another source score`() = runTest {
+        val item = CatalogItem("kitsu", "fixture-k", "Fixture")
+        val resolver = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                Result.success(CatalogRatingMatch("foreign-id", ExternalRating("hikka", "Hikka", 9.0, 10.0)))
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(resolver)))
+        val result = search.enrichRatings(listOf(item)).single()
+        result.scores shouldBe emptyList()
+        result.externalIds shouldBe emptyMap()
+    }
+
+    @Test
     fun `verified rating match cannot replace the identity used to request it`() = runTest {
         val item = CatalogItem("kitsu", "fixture-k", "Fixture", externalIds = mapOf("mal" to "101"))
         val resolver = object : RatingsProvider {
