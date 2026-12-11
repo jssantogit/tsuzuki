@@ -126,6 +126,8 @@ enum class DiagnosticEventName {
     PROVIDER_READING_RECONCILED_WRITES,
     PROVIDER_READING_SNAPSHOT_RESULT,
     PROVIDER_READING_SOURCE_SCHEDULE,
+    PROVIDER_READING_TARGET_ADMISSION,
+    PROVIDER_READING_TARGET_PUBLICATION,
     PROVIDER_READING_BINDING,
     PROVIDER_READING_CANDIDATE,
     PROVIDER_READING_LOOKUP_COUNTS,
@@ -549,6 +551,8 @@ enum class DiagnosticReaderPresentationPhase : DiagnosticSafeCode {
 }
 
 enum class DiagnosticSourceScheduleReason : DiagnosticSafeCode {
+    FACET_PERMIT_WAIT,
+    GLOBAL_PERMIT_WAIT,
     QUEUED,
     CONTENDER_LIMIT,
     IDENTITY_OR_EDITION_REJECTED,
@@ -590,6 +594,8 @@ enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {
 
 /** Bounded content-free checkpoints for identifying the expensive part of a canonical refresh. */
 enum class DiagnosticChapterReconcilePhase : DiagnosticSafeCode {
+    RECONCILIATION_LOCK_WAIT,
+    PUBLICATION_LOCK_WAIT,
     DELTA_WRITE,
     PROVIDER_SNAPSHOT_WRITE,
     CACHE_INVALIDATION,
