@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.tsuzuki.addon.AddonRegistry
@@ -271,6 +272,7 @@ class RefreshChapterEvidence private constructor(
 
             val stagedEvidence = linkedMapOf<String, ChapterEvidence>()
             val stageMutex = Mutex()
+            val publicationMutex = Mutex()
 
             suspend fun notifyStageReconciled() {
                 try {
@@ -331,8 +333,7 @@ class RefreshChapterEvidence private constructor(
                 observations: List<ChapterEvidence>,
                 pendingSnapshots: List<ChapterRefreshSnapshot> = emptyList(),
             ) {
-                stageMutex.lock()
-                try {
+                val changedCount = stageMutex.withLock {
                     val delta = observations.filter { observation ->
                         stagedEvidence[observation.id] != observation
                     }
@@ -357,20 +358,22 @@ class RefreshChapterEvidence private constructor(
                         timedLocalPhase(DiagnosticChapterReconcilePhase.CACHE_INVALIDATION, delta.size) {
                             invalidateTitleContentOptions()
                         }
-                        timedLocalPhase(DiagnosticChapterReconcilePhase.UI_RELOAD_CALLBACK, delta.size) {
+                    }
+                    delta.size
+                }
+                if (changedCount > 0) {
+                    publicationMutex.withLock {
+                        timedLocalPhase(DiagnosticChapterReconcilePhase.UI_RELOAD_CALLBACK, changedCount) {
                             notifyStageReconciled()
                         }
                     }
-                } finally {
-                    stageMutex.unlock()
                 }
             }
 
             suspend fun reconcileProviderSnapshot(
                 snapshot: ProviderReadingEvidenceSnapshot,
             ): ProviderReadingEvidenceSnapshot? {
-                stageMutex.lock()
-                try {
+                val reconciledSnapshot = stageMutex.withLock {
                     var restored: List<ChapterEvidence>? = null
                     timedLocalPhase(DiagnosticChapterReconcilePhase.PROVIDER_SNAPSHOT_WRITE, snapshot.evidence.size) {
                         val checkpoint = snapshot.resumedFrom
@@ -399,13 +402,16 @@ class RefreshChapterEvidence private constructor(
                     timedLocalPhase(DiagnosticChapterReconcilePhase.CACHE_INVALIDATION, snapshot.evidence.size) {
                         invalidateTitleContentOptions()
                     }
+                    reconciled
+                }
+                // Persistence and cache invalidation remain serialized. Observational
+                // publication must not hold the write gate while rebuilding the UI.
+                publicationMutex.withLock {
                     timedLocalPhase(DiagnosticChapterReconcilePhase.UI_RELOAD_CALLBACK, snapshot.evidence.size) {
                         notifyStageReconciled()
                     }
-                    return reconciled
-                } finally {
-                    stageMutex.unlock()
                 }
+                return reconciledSnapshot
             }
 
             val collections = coroutineScope {
