@@ -67,6 +67,8 @@ class StructuredDiagnosticHistory internal constructor(
     private val pendingLock = Any()
     private val pendingEvents = ArrayDeque<SanitizedStructuredDiagnosticEvent>()
     private var drainScheduled = false
+    private var inFlightEvents = 0
+    private var submissionRevision = 0L
 
     init {
         require(maxBytes > 0)
@@ -79,6 +81,7 @@ class StructuredDiagnosticHistory internal constructor(
         if (closed.get() != 0L || !isEnabled()) return
         synchronized(pendingLock) {
             if (closed.get() != 0L) return
+            submissionRevision++
             if (pendingEvents.size >= maxPendingEvents) {
                 droppedEvents.incrementAndGet()
                 return
@@ -103,17 +106,23 @@ class StructuredDiagnosticHistory internal constructor(
                     drainScheduled = false
                     return
                 }
-                List(minOf(pendingEvents.size, MAX_BATCH_EVENTS)) { pendingEvents.removeFirst() }
+                List(minOf(pendingEvents.size, MAX_BATCH_EVENTS)) { pendingEvents.removeFirst() }.also {
+                    inFlightEvents = it.size
+                }
             }
-            if (!isEnabled()) {
-                droppedEvents.set(0)
-                continue
-            }
-            // Small stores retain their existing per-record rotation semantics.
-            if (maxBytes < SEGMENT_BYTES) {
-                events.forEach { writeEvents(listOf(it)) }
-            } else {
-                writeEvents(events)
+            try {
+                if (!isEnabled()) {
+                    droppedEvents.set(0)
+                    continue
+                }
+                // Small stores retain their existing per-record rotation semantics.
+                if (maxBytes < SEGMENT_BYTES) {
+                    events.forEach { writeEvents(listOf(it)) }
+                } else {
+                    writeEvents(events)
+                }
+            } finally {
+                synchronized(pendingLock) { inFlightEvents = 0 }
             }
         }
     }
@@ -160,7 +169,7 @@ class StructuredDiagnosticHistory internal constructor(
 
     /** Clears all persisted structured diagnostic segments owned by this store. */
     fun clear(timeoutMillis: Long = DEFAULT_FLUSH_TIMEOUT_MILLIS): Boolean {
-        flush(timeoutMillis)
+        if (!flush(timeoutMillis)) return false
         return try {
             withRootLock {
                 var removed = true
@@ -220,6 +229,7 @@ class StructuredDiagnosticHistory internal constructor(
      */
     fun exportTo(output: Appendable, startMillis: Long?, endMillis: Long?): String {
         val flushed = flush()
+        val initialActivity = writerActivity()
         var count = 0L
         var invalid = 0L
         var droppedMarkers = 0L
@@ -288,13 +298,17 @@ class StructuredDiagnosticHistory internal constructor(
             false
         }
         val unreportedDrops = droppedEvents.get()
-        val queuedEvents = synchronized(pendingLock) { pendingEvents.size }
+        val finalActivity = writerActivity()
+        val queuedEvents = finalActivity.pending
+        val concurrentSubmissions = initialActivity.revision != finalActivity.revision
+        val writerBusy = initialActivity.inFlight > 0 || finalActivity.inFlight > 0 || initialActivity.pending > 0
         val lossDetected = invalid > 0 || droppedReported > 0 || unreportedDrops > 0
         // A sparse lane may legitimately have no early events; this is a
         // coverage warning rather than proof of eviction. Never claim capture
         // completeness just because the retained files were read successfully.
         val windowStartBeforeRetained = startMillis != null && oldestRetained?.let { it > startMillis } == true
-        val exportComplete = complete && flushed && !lossDetected && queuedEvents == 0
+        val exportComplete = complete && flushed && !lossDetected && queuedEvents == 0 &&
+            !writerBusy && !concurrentSubmissions
         return "records=$count first_ms=$first last_ms=$last invalid_records=$invalid " +
             "retained_bytes=$retainedBytes cap_bytes=$maxBytes retained_segments=$retainedSegments " +
             "oldest_retained_ms=$oldestRetained newest_retained_ms=$newestRetained " +
@@ -302,8 +316,16 @@ class StructuredDiagnosticHistory internal constructor(
             "export_read_failure=$readFailure " +
             "drop_markers=$droppedMarkers dropped_events_reported=$droppedReported " +
             "unreported_drops=$unreportedDrops pending_events=$queuedEvents loss_detected=$lossDetected " +
+            "in_flight_events=${finalActivity.inFlight} writer_busy=$writerBusy " +
+            "concurrent_submissions=$concurrentSubmissions " +
             "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen " +
             "window_start_before_retained=$windowStartBeforeRetained"
+    }
+
+    private data class WriterActivity(val revision: Long, val pending: Int, val inFlight: Int)
+
+    private fun writerActivity(): WriterActivity = synchronized(pendingLock) {
+        WriterActivity(submissionRevision, pendingEvents.size, inFlightEvents)
     }
 
     override fun close() {
