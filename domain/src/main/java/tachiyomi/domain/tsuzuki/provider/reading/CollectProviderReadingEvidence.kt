@@ -390,6 +390,19 @@ class CollectProviderReadingEvidence private constructor(
                                                 )
                                     } ?: true
                                     )
+                            if (!stillEnabled) {
+                                trace(
+                                    canonicalTitleId,
+                                    target,
+                                    DiagnosticStage.PERSIST,
+                                    DiagnosticOutcome.REJECTED,
+                                    bindings = if (preferredBinding != null) 1 else 0,
+                                    observed = finished?.snapshots.orEmpty().sumOf { it.evidence.size },
+                                    partialCount = finished?.partialEvidence?.size ?: partial.size,
+                                    completed = false,
+                                    scheduleReason = DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
+                                )
+                            }
                             val primary = (
                                 finished ?: ProviderReadingEvidenceCollection(
                                     // READ is entered only after a verified binding was selected
@@ -2481,7 +2494,11 @@ class CollectProviderReadingEvidence private constructor(
         outcome: DiagnosticOutcome,
         startedNanos: Long? = null,
     ) {
-        if (!diagnostics.detailedCaptureActive) return
+        if (!diagnostics.detailedCaptureActive &&
+            outcome !in setOf(DiagnosticOutcome.CANCELLED, DiagnosticOutcome.TIMEOUT, DiagnosticOutcome.FAILED)
+        ) {
+            return
+        }
         trace(
             titleId,
             target,
