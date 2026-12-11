@@ -620,8 +620,14 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
         // A common alias cannot hide an explicitly distinct volume, sequel or side story.
         val leftPrimary = searchTitleKey(left.title).split(' ')
         val rightPrimary = searchTitleKey(right.title).split(' ')
+        val sharedAliasHasDistinctiveSuffix = leftPrimary != rightPrimary &&
+            names[leftIndex].intersect(names[rightIndex]).any { shared ->
+                val base = shared.split(' ')
+                hasDistinctiveSearchSuffix(base, leftPrimary) || hasDistinctiveSearchSuffix(base, rightPrimary)
+            }
         if (hasDistinctiveSearchSuffix(leftPrimary, rightPrimary) ||
-            hasDistinctiveSearchSuffix(rightPrimary, leftPrimary)
+            hasDistinctiveSearchSuffix(rightPrimary, leftPrimary) ||
+            sharedAliasHasDistinctiveSuffix
         ) {
             return false
         }
