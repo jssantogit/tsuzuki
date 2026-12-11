@@ -16,14 +16,20 @@ private val LOGCAT_ENTRY = Regex(
  */
 fun BoundedLogcatCollector.collectForExport(verboseLogging: Boolean): LogcatCapture {
     val capture = collect(if (verboseLogging) "V" else "I")
-    if (verboseLogging || capture.content.isEmpty()) return capture
+    val filtered = if (verboseLogging) capture.content else filterNonVerboseExport(capture.content)
+    if (!capture.isPartial) return LogcatCapture.complete(filtered)
 
-    val filtered = filterNonVerboseExport(capture.content)
-    return if (capture.failures.isEmpty()) {
-        LogcatCapture.complete(filtered)
-    } else {
-        LogcatCapture.partial(filtered, capture.failures)
+    // A flood of provider INFO logs must not hide fatal records at the end of the buffer.
+    val errors = collect("E")
+    val content = buildString {
+        append(filtered)
+        if (errors.content.isNotBlank()) {
+            appendLine()
+            appendLine("Independent error-priority Logcat capture:")
+            append(errors.content)
+        }
     }
+    return LogcatCapture.partial(content, capture.failures + errors.failures)
 }
 
 private fun filterNonVerboseExport(content: String): String {

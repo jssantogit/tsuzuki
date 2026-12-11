@@ -58,7 +58,7 @@ class CrashLogUtil(
         try {
             val debugInfo = getDebugInfo()
             val extensionsInfo = getExtensionsInfo()
-            val exceptionText = exception?.toString()
+            val exceptionText = exception?.stackTraceToString()
             val reportFile = withContext(Dispatchers.IO) {
                 val window = diagnosticCaptureState.latestWindow()
                 val captureWindow = diagnosticCaptureState.describeWindow()
@@ -155,7 +155,8 @@ class CrashLogUtil(
                 }
                 .joinToString("\n") { info ->
                     "  process=${info.processName} timestamp_ms=${info.timestamp} reason=${info.reason} " +
-                        "status=${info.status} importance=${info.importance} pss_kib=${info.pss} rss_kib=${info.rss}"
+                        "status=${info.status} importance=${info.importance} pss_kib=${info.pss} rss_kib=${info.rss}" +
+                        " description=${info.description?.take(512).orEmpty().replace('\n', ' ')}"
                 }.ifBlank { "(none)" }
         }.getOrDefault("unavailable")
     }

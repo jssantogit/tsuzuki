@@ -71,6 +71,26 @@ class ProviderRuntimeLogExportTest {
         assertEquals(logcat, capture.content)
     }
 
+    @Test
+    fun `truncated provider logs cannot hide independent error capture`() {
+        val priorities = mutableListOf<String>()
+        val collector = BoundedLogcatCollector(
+            processStarter = LogcatProcessStarter { priority ->
+                priorities += priority
+                val content = if (priority == "E") "FATAL EXCEPTION: main" else "x".repeat(256)
+                FakeProcess(content.toByteArray())
+            },
+            timeoutMillis = 1_000,
+            maxOutputBytes = 64,
+        )
+
+        val capture = collector.collectForExport(verboseLogging = false)
+
+        assertEquals(listOf("I", "E"), priorities)
+        assertTrue(capture.content.contains("FATAL EXCEPTION: main"))
+        assertTrue(capture.failures.contains(LogcatFailure.OUTPUT_TRUNCATED))
+    }
+
     private class FakeProcess(output: ByteArray) : Process() {
         private val input = ByteArrayInputStream(output)
         private var alive = true

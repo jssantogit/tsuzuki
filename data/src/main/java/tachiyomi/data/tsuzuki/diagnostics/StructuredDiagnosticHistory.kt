@@ -229,9 +229,13 @@ class StructuredDiagnosticHistory internal constructor(
         var retainedBytes = 0L
         var captureStartSeen = false
         var captureStopSeen = false
+        var readFailure = "none"
         val complete = try {
             withRootLock {
-                if (!isEnabled()) return@withRootLock false
+                if (!isEnabled()) {
+                    readFailure = "persistence_disabled"
+                    return@withRootLock false
+                }
                 pruneExpired(clockMillis().coerceAtLeast(0))
                 val files = segmentFiles().sortedBy { it.name }
                 retainedBytes = files.sumOf(File::length)
@@ -239,7 +243,10 @@ class StructuredDiagnosticHistory internal constructor(
                 files.forEach { file ->
                     file.useLines(StandardCharsets.UTF_8) { lines ->
                         for (line in lines) {
-                            if (!isEnabled()) return@withRootLock false
+                            if (!isEnabled()) {
+                                readFailure = "persistence_disabled"
+                                return@withRootLock false
+                            }
                             val timestamp = EXPORT_TIMESTAMP.find(line)?.groupValues?.get(1)?.toLongOrNull()
                             if (timestamp == null || !isValidRecord(line)) {
                                 invalid++
@@ -272,7 +279,9 @@ class StructuredDiagnosticHistory internal constructor(
                 }
                 true
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            // Export a class name only: filesystem exception messages can contain private paths.
+            readFailure = error.javaClass.simpleName
             false
         }
         val unreportedDrops = droppedEvents.get()
@@ -287,6 +296,7 @@ class StructuredDiagnosticHistory internal constructor(
             "retained_bytes=$retainedBytes cap_bytes=$maxBytes retained_segments=$retainedSegments " +
             "oldest_retained_ms=$oldestRetained newest_retained_ms=$newestRetained " +
             "flush_ok=$flushed export_read_complete=$complete export_complete=$exportComplete " +
+            "export_read_failure=$readFailure " +
             "drop_markers=$droppedMarkers dropped_events_reported=$droppedReported " +
             "unreported_drops=$unreportedDrops pending_events=$queuedEvents loss_detected=$lossDetected " +
             "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen " +
