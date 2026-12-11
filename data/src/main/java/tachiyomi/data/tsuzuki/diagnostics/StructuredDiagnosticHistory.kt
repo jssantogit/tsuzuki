@@ -31,6 +31,15 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 
+/** Queue admission is not confirmation of a completed file write. */
+enum class DiagnosticHistorySubmission {
+    QUEUED,
+    DISABLED,
+    CLOSED,
+    QUEUE_FULL,
+    WRITER_REJECTED,
+}
+
 /** Best-effort, bounded JSONL history. Only sanitized domain events are accepted. */
 class StructuredDiagnosticHistory internal constructor(
     directory: File,
@@ -70,6 +79,11 @@ class StructuredDiagnosticHistory internal constructor(
     private var drainScheduled = false
     private var inFlightEvents = 0
     private var submissionRevision = 0L
+    private var acceptedSubmissions = 0L
+    private var rejectedSubmissions = 0L
+    private val syncedEvents = AtomicLong()
+    private val failedAppendEvents = AtomicLong()
+    private val revokedEvents = AtomicLong()
 
     init {
         require(maxBytes > 0)
@@ -79,24 +93,37 @@ class StructuredDiagnosticHistory internal constructor(
 
     /** Enqueues a sanitized event. Queue saturation and storage errors never escape. */
     fun submit(event: SanitizedStructuredDiagnosticEvent) {
-        if (closed.get() != 0L || !isEnabled()) return
-        synchronized(pendingLock) {
-            if (closed.get() != 0L) return
+        submitWithReceipt(event)
+    }
+
+    fun submitWithReceipt(event: SanitizedStructuredDiagnosticEvent): DiagnosticHistorySubmission {
+        if (!isEnabled()) return DiagnosticHistorySubmission.DISABLED
+        return synchronized(pendingLock) {
             submissionRevision++
+            if (closed.get() != 0L) {
+                rejectedSubmissions++
+                return@synchronized DiagnosticHistorySubmission.CLOSED
+            }
             if (pendingEvents.size >= maxPendingEvents) {
                 rememberDrops(DroppedEvents.from(listOf(event)))
-                return
+                rejectedSubmissions++
+                return@synchronized DiagnosticHistorySubmission.QUEUE_FULL
             }
             pendingEvents.addLast(event)
-            if (drainScheduled) return
-            drainScheduled = true
-            try {
-                writerExecutor.execute(::drainPendingEvents)
-            } catch (_: RuntimeException) {
-                rememberDrops(DroppedEvents.from(pendingEvents))
-                pendingEvents.clear()
-                drainScheduled = false
+            if (!drainScheduled) {
+                drainScheduled = true
+                try {
+                    writerExecutor.execute(::drainPendingEvents)
+                } catch (_: RuntimeException) {
+                    rememberDrops(DroppedEvents.from(pendingEvents))
+                    pendingEvents.clear()
+                    drainScheduled = false
+                    rejectedSubmissions++
+                    return@synchronized DiagnosticHistorySubmission.WRITER_REJECTED
+                }
             }
+            acceptedSubmissions++
+            DiagnosticHistorySubmission.QUEUED
         }
     }
 
@@ -113,6 +140,7 @@ class StructuredDiagnosticHistory internal constructor(
             }
             try {
                 if (!isEnabled()) {
+                    revokedEvents.addAndGet(events.size.toLong())
                     droppedEvents.set(DroppedEvents())
                     continue
                 }
@@ -136,11 +164,18 @@ class StructuredDiagnosticHistory internal constructor(
                 events.forEach { add(StructuredDiagnosticHistoryJson.serialize(it)) }
             }
             when (appendRecords(records)) {
-                AppendResult.WRITTEN -> Unit
-                AppendResult.DISABLED -> droppedEvents.set(DroppedEvents())
-                AppendResult.FAILED -> rememberDrops(dropped.merge(DroppedEvents.from(events)))
+                AppendResult.WRITTEN -> syncedEvents.addAndGet(events.size.toLong())
+                AppendResult.DISABLED -> {
+                    revokedEvents.addAndGet(events.size.toLong())
+                    droppedEvents.set(DroppedEvents())
+                }
+                AppendResult.FAILED -> {
+                    failedAppendEvents.addAndGet(events.size.toLong())
+                    rememberDrops(dropped.merge(DroppedEvents.from(events)))
+                }
             }
         } catch (_: RuntimeException) {
+            failedAppendEvents.addAndGet(events.size.toLong())
             rememberDrops(dropped.merge(DroppedEvents.from(events)))
         }
     }
@@ -350,14 +385,38 @@ class StructuredDiagnosticHistory internal constructor(
             "loss_attribution_uncertain=$lossAttributionUncertain " +
             "in_flight_events=${finalActivity.inFlight} writer_busy=$writerBusy " +
             "concurrent_submissions=$concurrentSubmissions " +
+            "instance_accepted_submissions=${finalActivity.accepted} " +
+            "instance_rejected_submissions=${finalActivity.rejected} " +
+            "instance_synced_events=${finalActivity.synced} " +
+            "instance_failed_append_events=${finalActivity.failed} " +
+            "instance_revoked_events=${finalActivity.revoked} " +
             "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen " +
             "window_start_before_retained=$windowStartBeforeRetained"
     }
 
-    private data class WriterActivity(val revision: Long, val pending: Int, val inFlight: Int)
+    // Lifetime of this writer instance, not a count of retained records or a capture-window delta.
+    private data class WriterActivity(
+        val revision: Long,
+        val pending: Int,
+        val inFlight: Int,
+        val accepted: Long,
+        val rejected: Long,
+        val synced: Long,
+        val failed: Long,
+        val revoked: Long,
+    )
 
     private fun writerActivity(): WriterActivity = synchronized(pendingLock) {
-        WriterActivity(submissionRevision, pendingEvents.size, inFlightEvents)
+        WriterActivity(
+            submissionRevision,
+            pendingEvents.size,
+            inFlightEvents,
+            acceptedSubmissions,
+            rejectedSubmissions,
+            syncedEvents.get(),
+            failedAppendEvents.get(),
+            revokedEvents.get(),
+        )
     }
 
     override fun close() {
