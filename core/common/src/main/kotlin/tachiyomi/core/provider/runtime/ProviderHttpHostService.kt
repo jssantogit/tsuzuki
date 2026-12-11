@@ -6,6 +6,7 @@ import okhttp3.Call
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -135,7 +136,31 @@ class DefaultProviderHttpHostService(
             throw ProviderHostServiceException("Provider HTTP broker is closed")
         }
 
-        var currentUrl = policy.validate(request.url, resolveAddress = false)
+        val preflightStartedNanos = System.nanoTime()
+        var currentUrl = try {
+            policy.validate(request.url, resolveAddress = false)
+        } catch (error: ProviderNetworkPolicyException) {
+            val host = request.url.toHttpUrlOrNull()?.host.orEmpty()
+            val preflightOperationId = UUID.randomUUID().toString()
+            emitDiagnostic(
+                ProviderHttpDiagnostic(
+                    phase = ProviderHttpDiagnosticPhase.STARTED,
+                    host = host,
+                    elapsedMs = 0,
+                    timeoutMs = invocationTimeoutMs,
+                    operationId = preflightOperationId,
+                ),
+            )
+            emitTerminalDiagnostic(
+                phase = ProviderHttpDiagnosticPhase.FAILED,
+                host = host,
+                startedNanos = preflightStartedNanos,
+                statusCode = null,
+                operationId = preflightOperationId,
+                failureFamily = ProviderHttpFailureFamily.NETWORK_POLICY,
+            )
+            throw error
+        }
         var currentMethod = request.method
         var currentHeaders = request.headers
         var currentBody = request.body
