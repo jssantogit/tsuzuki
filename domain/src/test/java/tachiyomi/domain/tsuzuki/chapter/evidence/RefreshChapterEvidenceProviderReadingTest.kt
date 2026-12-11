@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
@@ -300,7 +301,8 @@ class RefreshChapterEvidenceProviderReadingTest {
     @Test
     fun `detailed capture reports complete snapshot writes separately from skipped generations`() = runTest {
         val titleId = "title-1"
-        val producerId = "provider-binding:fixture"
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+        val producerId = ref.evidenceProducerId()
         val evidence = ChapterEvidence(
             id = "evidence-1",
             canonicalTitleId = titleId,
@@ -317,9 +319,9 @@ class RefreshChapterEvidenceProviderReadingTest {
             providerMetadata = ProviderEvidenceMetadata(language = "en"),
         )
         val snapshots = listOf(
-            ProviderReadingEvidenceSnapshot(producerId, 42L, listOf(evidence)),
-            ProviderReadingEvidenceSnapshot(producerId, 43L, emptyList()),
-            ProviderReadingEvidenceSnapshot(producerId, 41L, emptyList()),
+            ProviderReadingEvidenceSnapshot(producerId, 42L, listOf(evidence), bindingRef = ref),
+            ProviderReadingEvidenceSnapshot(producerId, 43L, emptyList(), bindingRef = ref),
+            ProviderReadingEvidenceSnapshot(producerId, 41L, emptyList(), bindingRef = ref),
         )
         val collector = mockk<CollectProviderReadingEvidence>()
         stubProgressiveCollection(collector, titleId, ProviderReadingEvidenceCollection(snapshots = snapshots))
@@ -372,7 +374,12 @@ class RefreshChapterEvidenceProviderReadingTest {
             DiagnosticAttributeValue.Number(1L),
             DiagnosticAttributeValue.Number(0L),
         )
-        results.forEach { (StructuredDiagnosticSanitizer.sanitize(it) != null) shouldBe true }
+        results.forEach {
+            it.attributes["mangaall_network_source"] shouldBe
+                DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGADOT)
+            it.attributes["language"] shouldBe DiagnosticAttributeValue.Text("en")
+            (StructuredDiagnosticSanitizer.sanitize(it) != null) shouldBe true
+        }
     }
 
     private fun stubProgressiveCollection(
