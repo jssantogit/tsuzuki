@@ -943,7 +943,13 @@ class CanonicalTitleScreenModel(
             val details = chapters.mapNotNull { chapter ->
                 val progress = progressByChapter[chapter.id]
                 val downloaded = chapter.id in canonicalDownloadIds
-                if (!isVisibleCanonicalChapter(chapter, progress != null, chapter.id in supportedChapterIds, downloaded)) {
+                if (!isVisibleCanonicalChapter(
+                        chapter,
+                        progress != null,
+                        chapter.id in supportedChapterIds,
+                        downloaded,
+                    )
+                ) {
                     null
                 } else {
                     CanonicalChapterDetailItem(

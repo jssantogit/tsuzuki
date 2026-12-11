@@ -90,6 +90,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentBindingLinkScreenModel
 import eu.kanade.tachiyomi.ui.tsuzuki.content.ContentSelectorScreenModel
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleActivity
+import eu.kanade.tachiyomi.ui.main.MainThreadFrameStallMonitor
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
@@ -114,6 +115,8 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.util.collectAsState
 import kotlin.time.Duration.Companion.seconds
@@ -147,6 +150,12 @@ class ReaderActivity : BaseActivity() {
     @Inject private lateinit var readerPreferences: ReaderPreferences
 
     @Inject private lateinit var preferences: BasePreferences
+
+    @Inject private lateinit var structuredDiagnostics: StructuredDiagnosticRecorder
+
+    private val frameStallMonitor by lazy {
+        MainThreadFrameStallMonitor(structuredDiagnostics, subsystem = DiagnosticSubsystem.READER)
+    }
 
     lateinit var binding: ReaderActivityBinding
 
@@ -532,6 +541,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        frameStallMonitor.stop()
         lifecycleScope.launchNonCancellable {
             viewModel.updateHistory()
         }
@@ -544,6 +554,7 @@ class ReaderActivity : BaseActivity() {
      */
     override fun onResume() {
         super.onResume()
+        frameStallMonitor.start()
         viewModel.restartReadTimer()
         setMenuVisibility(viewModel.state.value.menuVisible)
     }

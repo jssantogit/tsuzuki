@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.SanitizedStructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
@@ -31,7 +32,7 @@ class MainThreadFrameStallMonitorAndroidTest {
         }
         lateinit var monitor: MainThreadFrameStallMonitor
         instrumentation.runOnMainSync {
-            monitor = MainThreadFrameStallMonitor(recorder)
+            monitor = MainThreadFrameStallMonitor(recorder, subsystem = DiagnosticSubsystem.READER)
             monitor.start()
         }
         try {
@@ -40,7 +41,15 @@ class MainThreadFrameStallMonitorAndroidTest {
             Thread.sleep(300L)
             instrumentation.runOnMainSync {
                 // Deterministic synthetic UI stall, not a simulated Provider/HTTP failure.
-                Thread.sleep(350L)
+                Thread.sleep(2_750L)
+                assertTrue(
+                    "Heartbeat must be recorded before Main responds",
+                    recorded.any { event ->
+                        event.subsystem == DiagnosticSubsystem.READER &&
+                            event.name == DiagnosticEventName.APP_MAIN_HEARTBEAT_STALL &&
+                            (event.durationMillis ?: 0L) >= 2_000L
+                    },
+                )
             }
             Thread.sleep(350L)
         } finally {
@@ -49,7 +58,8 @@ class MainThreadFrameStallMonitorAndroidTest {
         assertTrue(
             "A real main-thread stall must appear in sanitized opt-in diagnostics",
             recorded.any { event ->
-                event.name == DiagnosticEventName.APP_FRAME_STALL &&
+                event.subsystem == DiagnosticSubsystem.READER &&
+                    event.name == DiagnosticEventName.APP_FRAME_STALL &&
                     (event.durationMillis ?: 0L) >= 200L
             },
         )

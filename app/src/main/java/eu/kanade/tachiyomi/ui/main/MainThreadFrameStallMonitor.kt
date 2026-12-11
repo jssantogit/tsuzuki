@@ -14,6 +14,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -87,6 +88,7 @@ internal class MainThreadHeartbeatGapDetector(
 internal class MainThreadFrameStallMonitor(
     private val recorder: StructuredDiagnosticRecorder,
     private val choreographer: Choreographer = Choreographer.getInstance(),
+    private val subsystem: DiagnosticSubsystem = DiagnosticSubsystem.APP,
 ) : Choreographer.FrameCallback {
     private val detector = MainThreadFrameGapDetector()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -94,6 +96,7 @@ internal class MainThreadFrameStallMonitor(
     private var observingFrames = false
     private val lastMainPulse = AtomicLong()
     private var heartbeatWorker: ScheduledExecutorService? = null
+    private var heartbeatActive: AtomicBoolean? = null
 
     // Detailed capture is not a Flow. Poll cheaply while the Activity is resumed
     // rather than requesting every display frame for the application's lifetime.
@@ -140,13 +143,15 @@ internal class MainThreadFrameStallMonitor(
         val worker = Executors.newSingleThreadScheduledExecutor { task ->
             Thread(task, "tsuzuki-main-heartbeat").apply { isDaemon = true }
         }
+        val active = AtomicBoolean(true)
+        heartbeatActive = active
         heartbeatWorker = worker
         worker.scheduleWithFixedDelay(
             {
                 runCatching {
-                    if (recorder.detailedCaptureActive) {
+                    if (active.get() && recorder.detailedCaptureActive) {
                         heartbeatDetector.observe(lastMainPulse.get(), SystemClock.uptimeMillis())?.let { gap ->
-                            recordStall(DiagnosticEventName.APP_MAIN_HEARTBEAT_STALL, gap)
+                            if (active.get()) recordStall(DiagnosticEventName.APP_MAIN_HEARTBEAT_STALL, gap)
                         }
                     }
                 }
@@ -158,6 +163,8 @@ internal class MainThreadFrameStallMonitor(
     }
 
     private fun stopHeartbeatWorker() {
+        heartbeatActive?.set(false)
+        heartbeatActive = null
         heartbeatWorker?.shutdownNow()
         heartbeatWorker = null
     }
@@ -177,7 +184,7 @@ internal class MainThreadFrameStallMonitor(
                 StructuredDiagnosticEvent(
                     timestampMillis = System.currentTimeMillis(),
                     severity = DiagnosticSeverity.WARN,
-                    subsystem = DiagnosticSubsystem.APP,
+                    subsystem = subsystem,
                     name = name,
                     sessionId = recorder.sessionId,
                     operationId = null,

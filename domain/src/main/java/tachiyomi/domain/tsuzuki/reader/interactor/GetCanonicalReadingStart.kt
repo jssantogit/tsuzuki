@@ -20,7 +20,13 @@ class GetCanonicalReadingStart(
         val chapters = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
         if (chapters.isEmpty()) return CanonicalReadingStart.Unavailable(canonicalTitleId)
         val progress = canonicalReadingRepository.getProgressByCanonicalTitleId(canonicalTitleId)
-        return canonicalReadingStartFromSnapshot(canonicalTitleId, chapters, progress.associateBy { it.canonicalChapterId })
+        return canonicalReadingStartFromSnapshot(
+            canonicalTitleId,
+            chapters,
+            progress.associateBy {
+                it.canonicalChapterId
+            },
+        )
     }
 }
 
