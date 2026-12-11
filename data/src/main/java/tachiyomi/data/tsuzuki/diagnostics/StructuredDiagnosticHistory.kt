@@ -235,6 +235,9 @@ class StructuredDiagnosticHistory internal constructor(
         var invalid = 0L
         var droppedMarkers = 0L
         var droppedReported = 0L
+        var partialDropRanges = 0L
+        var legacyDropMarkers = 0L
+        var legacyDropsOutsideWindow = 0L
         var oldestRetained: Long? = null
         var newestRetained: Long? = null
         var retainedSegments = 0
@@ -282,6 +285,9 @@ class StructuredDiagnosticHistory internal constructor(
                             val hasLossRange = lossStart != null && lossEnd != null && lossStart <= lossEnd
                             val rangeStart = if (hasLossRange) requireNotNull(lossStart) else timestamp
                             val rangeEnd = if (hasLossRange) requireNotNull(lossEnd) else timestamp
+                            if (isDrop && !hasLossRange && endMillis != null && timestamp > endMillis) {
+                                legacyDropsOutsideWindow++
+                            }
                             if ((startMillis != null && rangeEnd < startMillis) ||
                                 (endMillis != null && rangeStart > endMillis)
                             ) {
@@ -291,6 +297,13 @@ class StructuredDiagnosticHistory internal constructor(
                             count++
                             if (isDrop) {
                                 droppedMarkers++
+                                if (!hasLossRange) {
+                                    legacyDropMarkers++
+                                } else if ((startMillis != null && rangeStart < startMillis) ||
+                                    (endMillis != null && rangeEnd > endMillis)
+                                ) {
+                                    partialDropRanges++
+                                }
                                 val reported = EXPORT_DROP_COUNT.find(line)?.groupValues?.get(1)?.toLongOrNull()
                                 if (reported == null) {
                                     invalid++
@@ -318,12 +331,13 @@ class StructuredDiagnosticHistory internal constructor(
         val concurrentSubmissions = initialActivity.revision != finalActivity.revision
         val writerBusy = initialActivity.inFlight > 0 || finalActivity.inFlight > 0 || initialActivity.pending > 0
         val lossDetected = invalid > 0 || droppedReported > 0 || unreportedDrops > 0
+        val lossAttributionUncertain = partialDropRanges > 0 || legacyDropMarkers > 0 || legacyDropsOutsideWindow > 0
         // A sparse lane may legitimately have no early events; this is a
         // coverage warning rather than proof of eviction. Never claim capture
         // completeness just because the retained files were read successfully.
         val windowStartBeforeRetained = startMillis != null && oldestRetained?.let { it > startMillis } == true
         val exportComplete = complete && flushed && !lossDetected && queuedEvents == 0 &&
-            !writerBusy && !concurrentSubmissions
+            !writerBusy && !concurrentSubmissions && !lossAttributionUncertain
         return "records=$count first_ms=$first last_ms=$last invalid_records=$invalid " +
             "retained_bytes=$retainedBytes cap_bytes=$maxBytes retained_segments=$retainedSegments " +
             "oldest_retained_ms=$oldestRetained newest_retained_ms=$newestRetained " +
@@ -331,6 +345,8 @@ class StructuredDiagnosticHistory internal constructor(
             "export_read_failure=$readFailure " +
             "drop_markers=$droppedMarkers dropped_events_reported=$droppedReported " +
             "unreported_drops=$unreportedDrops pending_events=$queuedEvents loss_detected=$lossDetected " +
+            "partial_drop_ranges=$partialDropRanges legacy_drop_markers=$legacyDropMarkers " +
+            "legacy_drops_after_window=$legacyDropsOutsideWindow loss_attribution_uncertain=$lossAttributionUncertain " +
             "in_flight_events=${finalActivity.inFlight} writer_busy=$writerBusy " +
             "concurrent_submissions=$concurrentSubmissions " +
             "capture_start_seen=$captureStartSeen capture_stop_seen=$captureStopSeen " +
