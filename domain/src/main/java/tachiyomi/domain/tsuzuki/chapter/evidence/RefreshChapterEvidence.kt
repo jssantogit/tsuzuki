@@ -724,11 +724,25 @@ class RefreshChapterEvidence private constructor(
                         provider.evidenceFor(canonicalTitleId)
                             .fold(
                                 onSuccess = { observations ->
+                                    // An integration can attest only its own editorial observations.
+                                    // Reject a malformed batch before it can promote another source's rows.
                                     val accepted = observations.takeIf {
                                         it.all { observation ->
-                                            observation.canonicalTitleId == canonicalTitleId
+                                            observation.canonicalTitleId == canonicalTitleId &&
+                                                observation.producerKind == ProducerKind.INTEGRATION &&
+                                                observation.producerId == provider.producerId &&
+                                                observation.authority == ChapterEvidenceAuthority.EDITORIAL
                                         }
                                     }.orEmpty()
+                                    if (accepted.size != observations.size) {
+                                        recordRefreshOutcome(
+                                            canonicalTitleId = canonicalTitleId,
+                                            outcome = ChapterInventoryDiagnosticOutcome.MALFORMED_RESPONSE,
+                                            reason = ChapterInventoryDiagnosticReason.IDENTITY_MISMATCH,
+                                            received = observations.size,
+                                            discarded = observations.size,
+                                        )
+                                    }
                                     EvidenceCollection(
                                         evidence = accepted,
                                         complete = accepted.size == observations.size,

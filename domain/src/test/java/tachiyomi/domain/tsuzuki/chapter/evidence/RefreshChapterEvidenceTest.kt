@@ -310,6 +310,31 @@ class RefreshChapterEvidenceTest {
     }
 
     @Test
+    fun `editorial batches cannot promote foreign source observations or another title`() = runTest {
+        val chapters = FakeCanonicalChapterRepository()
+        val own = editorialEvidence("valid", "1", "Chapter 1", "editorial")
+        val foreign = listOf(
+            own.copy(id = "wrong-owner", producerId = "another"),
+            own.copy(id = "wrong-title", canonicalTitleId = "another-title"),
+            own.copy(id = "wrong-kind", producerKind = ProducerKind.PROVIDER),
+            own.copy(id = "wrong-authority", authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL),
+        )
+        val healthy = editorialEvidence("healthy", "3", "Chapter 3", "healthy")
+        for (observation in foreign) {
+            val refresh = refresh(
+                chapters = chapters,
+                providers = listOf(
+                    provider("editorial", Result.success(listOf(own, observation))),
+                    provider("healthy", Result.success(listOf(healthy))),
+                ),
+            )
+            refresh.execute("canonical-title").isSuccess shouldBe true
+            chapters.getByCanonicalTitleId("canonical-title").map { it.displayNumber } shouldContainExactly
+                listOf("3")
+        }
+    }
+
+    @Test
     fun `one evidence provider failure does not erase successful provider evidence`() = runTest {
         val chapters = FakeCanonicalChapterRepository()
         val refresh = refresh(
