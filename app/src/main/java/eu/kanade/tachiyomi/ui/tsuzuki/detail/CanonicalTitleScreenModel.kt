@@ -9,6 +9,8 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.MangaCover
@@ -73,7 +76,7 @@ import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountReposito
 import tachiyomi.domain.tsuzuki.model.CanonicalLibraryEntry
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.LibraryStatus
-import tachiyomi.domain.tsuzuki.reader.interactor.GetCanonicalReadingStart
+import tachiyomi.domain.tsuzuki.reader.interactor.canonicalReadingStartFromSnapshot
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalChapterProgress
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalReadingStart
 import tachiyomi.domain.tsuzuki.reader.repository.CanonicalReadingRepository
@@ -184,6 +187,7 @@ class CanonicalTitleScreenModel(
     private val resolveCanonicalReadingStart: CanonicalReadingStartResolver,
     private val diagnostics: ChapterInventoryDiagnostics = NoOpChapterInventoryDiagnostics,
     private val structuredDiagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+    private val computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<CanonicalTitleScreenState>(CanonicalTitleScreenState.Loading)
@@ -593,16 +597,18 @@ class CanonicalTitleScreenModel(
         recordPublishedSnapshot(canonicalTitleId, DiagnosticChapterUiPhase.REFRESH_STARTED, trace)
         try {
             val refreshResults = coroutineScope {
-                val chapterRefresh = async {
+                val chapterRefresh = async(computationDispatcher) {
                     refreshChapterEvidence.executeProgressively(
                         canonicalTitleId = canonicalTitleId,
                         forceRefresh = forceChapterRefresh,
                         onStageReconciled = {
-                            publishChapterRefreshStage(canonicalTitleId, trace)
+                            withContext(Dispatchers.Main.immediate) {
+                                publishChapterRefreshStage(canonicalTitleId, trace)
+                            }
                         },
                     ).exceptionOrNull()
                 }
-                val metadataRefresh = async {
+                val metadataRefresh = async(computationDispatcher) {
                     // A provider can take much longer than the chapter budget to answer.
                     // Keep the detail refresh finite without dropping cached metadata.
                     withTimeoutOrNull(METADATA_REFRESH_LIMIT_MS) {
@@ -727,12 +733,7 @@ class CanonicalTitleScreenModel(
         trace: DiagnosticTrace?,
     ) {
         if ((_state.value as? CanonicalTitleScreenState.Loaded)?.title?.id != canonicalTitleId) return
-        val staged = loadLocalState(
-            canonicalTitleId = canonicalTitleId,
-            includeIntegrationMetadata = false,
-            allowSourceNetwork = false,
-            isRefreshing = true,
-        )
+        val staged = loadChapterState(canonicalTitleId)
         val latest = (_state.value as? CanonicalTitleScreenState.Loaded)
             ?.takeIf { it.title.id == canonicalTitleId }
             ?: return
@@ -742,8 +743,16 @@ class CanonicalTitleScreenModel(
             chapters = if (retainObservedChapters) latest.chapters else staged.chapters,
             addonCoverage = staged.addonCoverage,
             independentInventory = staged.independentInventory,
+            reportedChapterCounts = staged.reportedCounts,
+            hasReadingProgress = if (retainObservedChapters) latest.hasReadingProgress else staged.hasReadingProgress,
+            activeChapterId = if (retainObservedChapters) latest.activeChapterId else staged.activeChapterId,
             isRefreshing = true,
             refreshError = latest.refreshError,
+        )
+        recordUiDiagnosticSnapshot(
+            state = _state.value as CanonicalTitleScreenState.Loaded,
+            reason = ChapterInventoryDiagnosticReason.CACHE_SNAPSHOT,
+            received = staged.received,
         )
         recordPublishedSnapshot(canonicalTitleId, DiagnosticChapterUiPhase.PROGRESSIVE_PUBLICATION, trace)
     }
@@ -876,6 +885,88 @@ class CanonicalTitleScreenModel(
         }
     }
 
+    private data class LocalChapterState(
+        val chapters: List<CanonicalChapterDetailItem>,
+        val reportedCounts: List<ReportedChapterCount>,
+        val independentInventory: IndependentInventorySnapshot,
+        val addonCoverage: List<ObservedAddonCoverage>,
+        val hasReadingProgress: Boolean,
+        val activeChapterId: String?,
+        val received: Int,
+    )
+
+    private suspend fun loadChapterState(canonicalTitleId: String): LocalChapterState =
+        withContext(computationDispatcher) {
+            val chapterQueryStarted = System.nanoTime()
+            val chapters = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
+            traceChapterUiStage(
+                canonicalTitleId,
+                DiagnosticChapterUiPhase.CHAPTERS_QUERY,
+                chapterQueryStarted,
+                chapters.size,
+            )
+            val supportSnapshot = chapterEvidenceRepository.getSupportSnapshot(canonicalTitleId)
+            // Optional inventory metadata must never block an already readable title.
+            val independentInventory = try {
+                getIndependentInventorySnapshot.execute(canonicalTitleId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                IndependentInventorySnapshot(InventoryKnowledge.UNKNOWN, emptyList())
+            }
+            val supportedChapterIds = supportSnapshot.mappedCanonicalChapterIds
+            val addonNames = try {
+                addonRepository.snapshot().associate { it.id.value to it.displayName }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                emptyMap()
+            }
+            val progressByChapter = canonicalReadingRepository
+                .getProgressByCanonicalTitleId(canonicalTitleId)
+                .associateBy(CanonicalChapterProgress::canonicalChapterId)
+            val hasReadingProgress = chapters.any { chapter ->
+                progressByChapter[chapter.id]?.let { progress ->
+                    progress.read || progress.lastPageRead > 0 || !progress.lastVariantId.isNullOrBlank()
+                } == true
+            }
+            val activeChapterId = if (hasReadingProgress) {
+                (
+                    canonicalReadingStartFromSnapshot(canonicalTitleId, chapters, progressByChapter) as? CanonicalReadingStart.Ready
+                    )?.canonicalChapterId
+            } else {
+                null
+            }
+            val canonicalDownloadIds = canonicalDownloadRepository
+                .getChapterIdsByCanonicalTitle(canonicalTitleId)
+            val reportedCounts = reportedChapterCountRepository.getByTitle(canonicalTitleId)
+            val rowBuildStarted = System.nanoTime()
+            val details = chapters.mapNotNull { chapter ->
+                val progress = progressByChapter[chapter.id]
+                val downloaded = chapter.id in canonicalDownloadIds
+                if (!isVisibleCanonicalChapter(chapter, progress != null, chapter.id in supportedChapterIds, downloaded)) {
+                    null
+                } else {
+                    CanonicalChapterDetailItem(
+                        chapter = chapter,
+                        progress = progress,
+                        downloaded = downloaded,
+                    )
+                }
+            }
+            val result = LocalChapterState(
+                chapters = withMetadataSlots(canonicalTitleId, details, reportedCounts),
+                reportedCounts = reportedCounts,
+                independentInventory = independentInventory,
+                addonCoverage = observedAddonCoverage(chapters, supportSnapshot.addonMappedChapterIds, addonNames),
+                hasReadingProgress = hasReadingProgress,
+                activeChapterId = activeChapterId,
+                received = chapters.size,
+            )
+            traceChapterUiStage(canonicalTitleId, DiagnosticChapterUiPhase.ROWS_BUILD, rowBuildStarted, chapters.size)
+            result
+        }
+
     private suspend fun loadLocalState(
         canonicalTitleId: String,
         includeIntegrationMetadata: Boolean,
@@ -887,50 +978,7 @@ class CanonicalTitleScreenModel(
         val title = canonicalTitleRepository.getById(canonicalTitleId)
             ?: throw NoSuchElementException("Canonical title not found: $canonicalTitleId")
         val libraryEntry = canonicalLibraryRepository.get(canonicalTitleId)
-        val chapterQueryStarted = System.nanoTime()
-        val chapters = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
-        traceChapterUiStage(
-            canonicalTitleId,
-            DiagnosticChapterUiPhase.CHAPTERS_QUERY,
-            chapterQueryStarted,
-            chapters.size,
-        )
-        val supportSnapshot = chapterEvidenceRepository.getSupportSnapshot(canonicalTitleId)
-        // Optional inventory metadata must never block an already readable title.
-        val independentInventory = try {
-            getIndependentInventorySnapshot.execute(canonicalTitleId)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            IndependentInventorySnapshot(InventoryKnowledge.UNKNOWN, emptyList())
-        }
-        val supportedChapterIds = supportSnapshot.mappedCanonicalChapterIds
-        val addonNames = try {
-            addonRepository.snapshot().associate { it.id.value to it.displayName }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Throwable) {
-            emptyMap()
-        }
-        val progressByChapter = canonicalReadingRepository
-            .getProgressByCanonicalTitleId(canonicalTitleId)
-            .associateBy(CanonicalChapterProgress::canonicalChapterId)
-        val hasReadingProgress = chapters.any { chapter ->
-            progressByChapter[chapter.id]?.let { progress ->
-                progress.read || progress.lastPageRead > 0 || !progress.lastVariantId.isNullOrBlank()
-            } == true
-        }
-        val activeChapterId = if (hasReadingProgress) {
-            (
-                GetCanonicalReadingStart(canonicalChapterRepository, canonicalReadingRepository)
-                    .execute(canonicalTitleId) as? CanonicalReadingStart.Ready
-                )?.canonicalChapterId
-        } else {
-            null
-        }
-        val canonicalDownloadIds = canonicalDownloadRepository
-            .getChapterIdsByCanonicalTitle(canonicalTitleId)
-        val reportedCounts = reportedChapterCountRepository.getByTitle(canonicalTitleId)
+        val chapterState = loadChapterState(canonicalTitleId)
         val canonicalArtwork = try {
             resolveCanonicalArtwork.execute(canonicalTitleId)
         } catch (error: CancellationException) {
@@ -990,21 +1038,6 @@ class CanonicalTitleScreenModel(
         } else {
             null
         }
-        val rowBuildStarted = System.nanoTime()
-        val details = chapters.mapNotNull { chapter ->
-            val progress = progressByChapter[chapter.id]
-            val downloaded = chapter.id in canonicalDownloadIds
-            if (!isVisibleCanonicalChapter(chapter, progress != null, chapter.id in supportedChapterIds, downloaded)) {
-                null
-            } else {
-                CanonicalChapterDetailItem(
-                    chapter = chapter,
-                    progress = progress,
-                    downloaded = downloaded,
-                )
-            }
-        }
-
         val resolvedProviderCover = integrationMetadata?.artworkUrl?.value ?: canonicalArtwork?.coverUrl
         logcat {
             "TsuzukiCover detail title=${canonicalTitleId.take(8)} " +
@@ -1016,23 +1049,22 @@ class CanonicalTitleScreenModel(
         val loaded = CanonicalTitleScreenState.Loaded(
             title = title,
             libraryEntry = libraryEntry,
-            chapters = withMetadataSlots(canonicalTitleId, details, reportedCounts),
-            reportedChapterCounts = reportedCounts,
-            independentInventory = independentInventory,
-            addonCoverage = observedAddonCoverage(chapters, supportSnapshot.addonMappedChapterIds, addonNames),
+            chapters = chapterState.chapters,
+            reportedChapterCounts = chapterState.reportedCounts,
+            independentInventory = chapterState.independentInventory,
+            addonCoverage = chapterState.addonCoverage,
             coverUrl = canonicalArtwork?.coverUrl,
             sourceCover = metadata?.asMangaCover(),
             author = metadata?.author,
             description = metadata?.description,
             genres = metadata?.genre.orEmpty(),
-            hasReadingProgress = hasReadingProgress,
-            activeChapterId = activeChapterId,
+            hasReadingProgress = chapterState.hasReadingProgress,
+            activeChapterId = chapterState.activeChapterId,
             isRefreshing = isRefreshing,
             refreshError = refreshError,
         ).let { local ->
             integrationMetadata?.let { metadata -> local.withIntegrationMetadata(metadata) } ?: local
         }
-        traceChapterUiStage(canonicalTitleId, DiagnosticChapterUiPhase.ROWS_BUILD, rowBuildStarted, chapters.size)
         val cacheReason = if (isRefreshing) {
             ChapterInventoryDiagnosticReason.CACHE_SNAPSHOT
         } else {
@@ -1041,7 +1073,7 @@ class CanonicalTitleScreenModel(
         recordUiDiagnosticSnapshot(
             state = loaded,
             reason = cacheReason,
-            received = chapters.size,
+            received = chapterState.received,
         )
         return loaded.copy(
             chapterDiagnosticsRecording = diagnosticsRecording(canonicalTitleId),
@@ -1166,6 +1198,7 @@ class CanonicalTitleScreenModel(
         reason: ChapterInventoryDiagnosticReason,
         received: Int,
     ) {
+        if (!diagnosticsRecording(state.title.id)) return
         val realRows = state.chapters.filterNot(CanonicalChapterDetailItem::inferredFromCount)
         val provisional = realRows.count {
             it.confirmation == CanonicalChapterConfirmation.PROVISIONAL

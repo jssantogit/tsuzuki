@@ -130,6 +130,7 @@ class CanonicalTitleRefreshPreservationTest {
         coEvery { independent.execute("title") } returns
             IndependentInventorySnapshot(InventoryKnowledge.UNKNOWN, emptyList())
         return CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = titles,
             canonicalLibraryRepository = library,
             canonicalChapterRepository = chapters,

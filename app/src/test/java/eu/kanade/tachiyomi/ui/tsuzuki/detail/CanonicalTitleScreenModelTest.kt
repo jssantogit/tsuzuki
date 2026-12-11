@@ -691,6 +691,7 @@ class CanonicalTitleScreenModelTest {
         val source = mockk<ResolveCanonicalSourceManga>()
         coEvery { source.execute(any(), any()) } returns null
         return CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = titles,
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -723,6 +724,7 @@ class CanonicalTitleScreenModelTest {
         val refresh = mockk<RefreshChapterEvidence>()
         coEvery { refresh.executeProgressively("title", false, any()) } returns Result.success(Unit)
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -779,6 +781,7 @@ class CanonicalTitleScreenModelTest {
         val downloads = mockk<CanonicalDownloadRepository>()
         coEvery { downloads.getChapterIdsByCanonicalTitle("title") } returns emptySet()
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -842,6 +845,7 @@ class CanonicalTitleScreenModelTest {
         val artworkResolver = mockk<ResolveCanonicalArtwork>()
         coEvery { artworkResolver.execute("title") } returns null
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -977,6 +981,7 @@ class CanonicalTitleScreenModelTest {
             ),
         )
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = FakeChapterRepository(emptyList()),
@@ -1038,6 +1043,7 @@ class CanonicalTitleScreenModelTest {
     fun `detail can add and remove canonical title from Library without replacing title`() = runTest(dispatcher) {
         val library = FakeLibraryRepository()
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = library,
             canonicalChapterRepository = FakeChapterRepository(emptyList()),
@@ -1135,6 +1141,7 @@ class CanonicalTitleScreenModelTest {
         )
         val diagnostics = RecordingChapterInventoryDiagnostics().apply { start("title") }
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -1197,6 +1204,7 @@ class CanonicalTitleScreenModelTest {
             downloads.getChapterIdsByCanonicalTitle("title")
         } returns setOf("chapter-37")
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -1270,6 +1278,7 @@ class CanonicalTitleScreenModelTest {
         val downloads = mockk<CanonicalDownloadRepository>()
         coEvery { downloads.getChapterIdsByCanonicalTitle("title") } returns emptySet()
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -1343,6 +1352,7 @@ class CanonicalTitleScreenModelTest {
         val downloads = mockk<CanonicalDownloadRepository>()
         coEvery { downloads.getChapterIdsByCanonicalTitle("title") } returns emptySet()
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapterRepo,
@@ -1406,6 +1416,7 @@ class CanonicalTitleScreenModelTest {
         val downloads = mockk<CanonicalDownloadRepository>()
         coEvery { downloads.getChapterIdsByCanonicalTitle("title") } returns emptySet()
         val model = CanonicalTitleScreenModel(
+            computationDispatcher = dispatcher,
             canonicalTitleRepository = FakeTitleRepository(),
             canonicalLibraryRepository = FakeLibraryRepository(),
             canonicalChapterRepository = chapters,
@@ -1458,6 +1469,7 @@ class CanonicalTitleScreenModelTest {
             val diagnostics = RecordingChapterInventoryDiagnostics().apply { start("title") }
             val materializer = MaterializeInferredChapter(chapters, ChapterMutationGate())
             val model = CanonicalTitleScreenModel(
+                computationDispatcher = dispatcher,
                 canonicalTitleRepository = FakeTitleRepository(),
                 canonicalLibraryRepository = FakeLibraryRepository(),
                 canonicalChapterRepository = chapters,
