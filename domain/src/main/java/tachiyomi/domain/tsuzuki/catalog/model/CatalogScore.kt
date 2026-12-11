@@ -8,4 +8,6 @@ data class CatalogScore(
     val maxValue: Double = 100.0,
     val voteCount: Int? = null,
     val identityEvidence: RatingIdentityEvidence = RatingIdentityEvidence.VERIFIED,
+    /** Native rating record only; never a canonical identity claim by itself. */
+    val ratingExternalId: String? = null,
 )

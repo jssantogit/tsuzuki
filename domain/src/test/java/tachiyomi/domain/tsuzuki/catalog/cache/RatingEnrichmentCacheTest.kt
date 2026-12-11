@@ -202,6 +202,37 @@ class RatingEnrichmentCacheTest {
         provider.ratingCalls shouldBe 2
     }
 
+    @Test
+    fun `corroborated handoff retains evidence only for identical verified anchors and configuration`() = runTest {
+        var now = 0L
+        val cache = RatingEnrichmentCache(
+            scope = backgroundScope,
+            clock = { now },
+            positiveTtlMillis = 1_000L,
+            negativeTtlMillis = 100L,
+            maxEntries = 16,
+        )
+        val work = item(emptyMap())
+        val match = CatalogRatingMatch("m1", ExternalRating("mal", "MAL", 8.4, 10.0, 123), false)
+        val anchors = mapOf("kitsu" to "k1")
+        cache.rememberCorroborated(work, listOf(match), "cfg")
+
+        cache.corroboratedFor(anchors, "mal", "cfg") shouldBe match
+        cache.corroboratedFor(anchors, "mal", "other") shouldBe null
+        cache.corroboratedFor(mapOf("kitsu" to "k2"), "mal", "cfg") shouldBe null
+        cache.corroboratedFor(anchors + ("mal" to "m1"), "mal", "cfg") shouldBe null
+        now = 1_001L
+        cache.corroboratedFor(anchors, "mal", "cfg") shouldBe null
+    }
+
+    @Test
+    fun `quarantined catalog rows cannot seed corroborated handoff`() = runTest {
+        val cache = cache()
+        val match = CatalogRatingMatch("m1", ExternalRating("mal", "MAL", 8.4, 10.0), false)
+        cache.rememberCorroborated(item(emptyMap()).copy(hasIdentityConflict = true), listOf(match), "cfg")
+        cache.corroboratedFor(mapOf("kitsu" to "k1"), "mal", "cfg") shouldBe null
+    }
+
     private fun kotlinx.coroutines.test.TestScope.cache() = RatingEnrichmentCache(
         scope = backgroundScope,
         clock = { 0L },

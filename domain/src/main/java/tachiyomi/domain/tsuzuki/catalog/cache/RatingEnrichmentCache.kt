@@ -94,7 +94,14 @@ class RatingEnrichmentCache private constructor(
         var job: Job? = null,
     )
 
+    private data class CorroboratedKey(
+        val identities: Map<String, String>,
+        val configurationFingerprint: String,
+        val providerId: String,
+    )
+
     private val mutex = Mutex()
+    private val corroboratedEntries = LinkedHashMap<CorroboratedKey, Entry<CatalogRatingMatch>>(16, 0.75f, true)
     private val identityEntries = LinkedHashMap<ProviderItemKey, Entry<Map<String, String>>>(16, 0.75f, true)
     private val ratingEntries = LinkedHashMap<ProviderItemKey, Entry<CatalogRatingMatch?>>(16, 0.75f, true)
     private val identityInFlight =
@@ -234,8 +241,52 @@ class RatingEnrichmentCache private constructor(
         return awaitFlight(key, flight, ratingInFlight)
     }
 
+    /**
+     * Transfer only completed rating-only observations, never inferred identity links.
+     * A different or ambiguous verified anchor set must independently corroborate the work.
+     */
+    suspend fun rememberCorroborated(
+        item: CatalogItem,
+        matches: List<CatalogRatingMatch>,
+        configurationFingerprint: String,
+    ) {
+        if (item.hasIdentityConflict) return
+        val identities = item.externalIds + (item.provider to item.providerId)
+        if (identities.any { (provider, id) -> provider.isBlank() || id.isBlank() }) return
+        if (item.externalIds[item.provider]?.let { it != item.providerId } == true) return
+        mutex.withLock {
+            matches.filter { match ->
+                !match.verifiedIdentity && match.externalId.isNotBlank() &&
+                    match.rating.providerId.isNotBlank() && match.rating.providerId !in identities
+            }.forEach { match ->
+                val key = CorroboratedKey(identities, configurationFingerprint, match.rating.providerId)
+                corroboratedEntries[key] = Entry(match, clock() + positiveTtlMillis)
+            }
+            trimToLimit(corroboratedEntries)
+        }
+    }
+
+    suspend fun corroboratedFor(
+        identities: Map<String, String>,
+        providerId: String,
+        configurationFingerprint: String,
+    ): CatalogRatingMatch? {
+        if (identities.isEmpty() || providerId in identities) return null
+        val key = CorroboratedKey(identities, configurationFingerprint, providerId)
+        return mutex.withLock {
+            val entry = corroboratedEntries[key]
+            if (entry != null && entry.expiresAt > clock()) {
+                entry.value
+            } else {
+                corroboratedEntries.remove(key)
+                null
+            }
+        }
+    }
+
     suspend fun clear() {
         mutex.withLock {
+            corroboratedEntries.clear()
             identityEntries.clear()
             ratingEntries.clear()
             val error = IllegalStateException("Rating enrichment cache cleared")

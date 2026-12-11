@@ -260,6 +260,7 @@ class SearchIntegrationsTest {
 
         result.scores.map(CatalogScore::provider) shouldContainExactly listOf("kitsu", "mangaupdates")
         result.scores.last().identityEvidence shouldBe RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+        result.scores.last().ratingExternalId shouldBe "42"
         result.tsuzukiRating?.sourceCount shouldBe 2
         result.tsuzukiRating?.verifiedSourceCount shouldBe 1
         result.tsuzukiRating?.corroboratedSourceCount shouldBe 1

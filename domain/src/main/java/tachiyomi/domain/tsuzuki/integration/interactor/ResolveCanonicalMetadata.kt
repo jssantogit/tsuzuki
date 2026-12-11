@@ -869,14 +869,27 @@ class ResolveCanonicalMetadata private constructor(
                     if (owner in knownIds && knownId == null) return@async null
                     // A verified native ID is enough for a direct rating lookup even
                     // if no metadata provider is enabled or its detail request failed.
-                    val ratingSeed = seed ?: knownId?.let {
-                        CatalogItem(provider = owner, providerId = it, title = "")
-                    } ?: return@async null
-                    val result = ratingEnrichmentCache?.ratingFor(
-                        item = ratingSeed,
-                        provider = provider,
-                        configurationFingerprint = configurationFingerprint,
-                    ) ?: provider.ratingFor(ratingSeed)
+                    val transferred = if (knownIds.values.none { it == null }) {
+                        ratingEnrichmentCache?.corroboratedFor(
+                            identities = knownIds.mapValues { requireNotNull(it.value) },
+                            providerId = owner,
+                            configurationFingerprint = configurationFingerprint,
+                        )
+                    } else {
+                        null
+                    }
+                    val result = if (transferred != null) {
+                        Result.success(transferred)
+                    } else {
+                        val ratingSeed = seed ?: knownId?.let {
+                            CatalogItem(provider = owner, providerId = it, title = "")
+                        } ?: return@async null
+                        ratingEnrichmentCache?.ratingFor(
+                            item = ratingSeed,
+                            provider = provider,
+                            configurationFingerprint = configurationFingerprint,
+                        ) ?: provider.ratingFor(ratingSeed)
+                    }
                     val error = result.exceptionOrNull()
                     if (error is CancellationException) throw error
                     if (error != null) onTransportFailure(provider.integrationId)

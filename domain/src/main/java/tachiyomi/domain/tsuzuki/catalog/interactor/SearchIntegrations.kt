@@ -809,6 +809,9 @@ class SearchIntegrations(
 
         val scores = mergeRatingScores(existingScores, matches)
         val enriched = reconciled.withRatingScores(scores)
+        if (registry.configurationFingerprint() == configurationFingerprint) {
+            ratingEnrichmentCache.rememberCorroborated(enriched, matches, configurationFingerprint)
+        }
         recordCatalogRatingSummary(trace, item, enriched)
         enriched
     }
@@ -824,6 +827,7 @@ class SearchIntegrations(
                 maxValue = match.rating.scaleMax,
                 voteCount = match.rating.voteCount,
                 identityEvidence = match.identityEvidence,
+                ratingExternalId = match.externalId,
             )
         }
         return (existingScores + resolvedScores)
