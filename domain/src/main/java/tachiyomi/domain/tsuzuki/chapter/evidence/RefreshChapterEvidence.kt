@@ -55,6 +55,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.CollectProviderReadingEvidence
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceCollection
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceSnapshot
+import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFacet
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
@@ -644,8 +645,12 @@ class RefreshChapterEvidence private constructor(
             val mapped = writes.count { it.mappedCanonicalChapterId != null }
             val representative = snapshot.evidence.firstOrNull()
                 ?: result?.detached?.firstOrNull()?.evidence
+            val ref = snapshot.bindingRef ?: snapshot.resumedFrom?.ref
+            val facet = ref?.takeIf { it.providerId.value == "app.tsuzuki.mangaall" }
+                ?.let(ReaderCandidateFacet::from)
             val family = representative?.externalChapterKey.orEmpty().substringBefore(':', "").uppercase()
-            val source = DiagnosticMangaAllNetworkSource.entries.firstOrNull { it.name == family }
+            val source = facet?.source
+                ?: DiagnosticMangaAllNetworkSource.entries.firstOrNull { it.name == family }
                 ?: DiagnosticMangaAllNetworkSource.UNKNOWN
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CHAPTER,
@@ -672,7 +677,10 @@ class RefreshChapterEvidence private constructor(
                         DiagnosticAttribute.PERSISTED_DETACHED_COUNT,
                         DiagnosticAttributeValue.Number(result?.detached.orEmpty().size.toLong()),
                     )
-                    representative?.providerMetadata?.language?.let {
+                    ref?.let {
+                        put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(it.providerId.value))
+                    }
+                    (facet?.language ?: representative?.providerMetadata?.language)?.let {
                         put(DiagnosticAttribute.LANGUAGE, DiagnosticAttributeValue.Text(it))
                     }
                     structuredDiagnostics.catalogItemReference("provider-evidence", snapshot.producerId)?.let {
