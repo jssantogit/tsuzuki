@@ -91,6 +91,26 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `same release with changed credits is one option but distinct chapter IDs survive`(): Unit = runBlocking {
+        val original = evidence(binding, "release-1", chapter.id)
+        fun credited(group: String) = original.copy(
+            evidence = original.evidence.copy(
+                providerMetadata = ProviderEvidenceMetadata(language = "en", scanlationGroup = group),
+            ),
+        )
+        val second = evidence(binding, "release-2", chapter.id)
+        val reader = resolver(
+            bindings = listOf(binding),
+            evidence = listOf(original, credited("Group A"), credited("Group B"), second),
+        )
+
+        val options = reader.options(chapter.id)
+        options.map { it.providerChapterId } shouldBe listOf("release-1", "release-2")
+        options.map { it.scanlationGroup } shouldBe listOf(null, null)
+        options.map { it.readerSourceKey }.distinct().size shouldBe 2
+    }
+
+    @Test
     fun `explicitly confirmed edition uniquely outranks unresolved alternative Reader sources`(): Unit = runBlocking {
         val confirmed = binding.copy(verification = ProviderBindingVerification.USER_CONFIRMED)
         val alternateRef = ProviderBindingRef(providerId, "en", "work-other")

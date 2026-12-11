@@ -344,7 +344,13 @@ class ResolveProviderChapterReading(
                         ?.trim()?.takeIf(String::isNotBlank),
                 )
             }
-            .distinct()
+            .groupBy(ProviderChapterReadingOption::readerSourceKey)
+            .values
+            .map { releases ->
+                // Credits are mutable observations, never another release identity.
+                val credit = releases.mapNotNull { it.scanlationGroup }.distinct().singleOrNull()
+                releases.first().copy(scanlationGroup = credit)
+            }
             .sortedWith(
                 compareBy<ProviderChapterReadingOption>(
                     { it.providerId.value },
