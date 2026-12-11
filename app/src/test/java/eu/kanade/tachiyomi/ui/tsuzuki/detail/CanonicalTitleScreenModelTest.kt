@@ -635,6 +635,22 @@ class CanonicalTitleScreenModelTest {
     }
 
     @Test
+    fun `progressive chapter publications do not requery source metadata`() = runTest(dispatcher) {
+        val source = mockk<ResolveCanonicalSourceManga>()
+        val refresh = mockk<RefreshChapterEvidence>()
+        coEvery { refresh.executeProgressively("title", any(), any()) } coAnswers {
+            thirdArg<suspend () -> Unit>().invoke()
+            thirdArg<suspend () -> Unit>().invoke()
+            Result.success(Unit)
+        }
+        val model = readingModel(chapterRefresh = refresh, sourceManga = source)
+        model.start("title")
+        advanceUntilIdle()
+        model.state.value.shouldBeInstanceOf<CanonicalTitleScreenState.Loaded>()
+        coVerify(exactly = 2) { source.execute("title", false) }
+    }
+
+    @Test
     fun `initial unavailable title is recoverable by refreshing the same canonical work`() = runTest(dispatcher) {
         val titles = mockk<CanonicalTitleRepository>()
         coEvery { titles.getById("title") } returnsMany listOf(
@@ -679,6 +695,7 @@ class CanonicalTitleScreenModelTest {
         titles: CanonicalTitleRepository = FakeTitleRepository(),
         chapterRefresh: RefreshChapterEvidence? = null,
         inventorySnapshot: GetIndependentInventorySnapshot = emptyInventorySnapshot(),
+        sourceManga: ResolveCanonicalSourceManga? = null,
     ): CanonicalTitleScreenModel {
         val downloads = mockk<CanonicalDownloadRepository>()
         coEvery { downloads.getChapterIdsByCanonicalTitle(any()) } returns emptySet()
@@ -688,7 +705,7 @@ class CanonicalTitleScreenModelTest {
         coEvery { reading.getProgressByCanonicalTitleId(any()) } returns progress
         val artwork = mockk<ResolveCanonicalArtwork>()
         coEvery { artwork.execute(any()) } returns null
-        val source = mockk<ResolveCanonicalSourceManga>()
+        val source = sourceManga ?: mockk<ResolveCanonicalSourceManga>()
         coEvery { source.execute(any(), any()) } returns null
         return CanonicalTitleScreenModel(
             computationDispatcher = dispatcher,

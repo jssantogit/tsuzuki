@@ -931,9 +931,8 @@ class CanonicalTitleScreenModel(
                 } == true
             }
             val activeChapterId = if (hasReadingProgress) {
-                (
-                    canonicalReadingStartFromSnapshot(canonicalTitleId, chapters, progressByChapter) as? CanonicalReadingStart.Ready
-                    )?.canonicalChapterId
+                val start = canonicalReadingStartFromSnapshot(canonicalTitleId, chapters, progressByChapter)
+                (start as? CanonicalReadingStart.Ready)?.canonicalChapterId
             } else {
                 null
             }

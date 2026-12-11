@@ -10,6 +10,7 @@ import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import tachiyomi.domain.tsuzuki.chapter.model.ChapterVariant
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
 import tachiyomi.domain.tsuzuki.reader.interactor.GetCanonicalReadingStart
+import tachiyomi.domain.tsuzuki.reader.interactor.canonicalReadingStartFromSnapshot
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalChapterHistory
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalChapterHistoryUpdate
 import tachiyomi.domain.tsuzuki.reader.model.CanonicalChapterProgress
@@ -123,6 +124,20 @@ class GetCanonicalReadingStartTest {
 
         GetCanonicalReadingStart(chapters, reading).execute("title-1") shouldBe
             CanonicalReadingStart.Ready("chapter-2")
+    }
+
+    @Test
+    fun `snapshot projection shares canonical resume order without repository reads`() {
+        val chapters = listOf(
+            chapter("later", 1).copy(volume = 2),
+            chapter("earlier", 2).copy(volume = 1),
+        )
+        val progress = listOf(
+            progress("later", read = false, updatedAt = 300L),
+            progress("earlier", read = false, updatedAt = 300L),
+        ).associateBy { it.canonicalChapterId }
+        canonicalReadingStartFromSnapshot("title-1", chapters, progress) shouldBe
+            CanonicalReadingStart.Ready("later")
     }
 
     @Test
