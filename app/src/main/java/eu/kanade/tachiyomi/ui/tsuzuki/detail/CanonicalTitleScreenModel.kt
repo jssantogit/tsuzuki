@@ -15,6 +15,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.core.common.util.system.logcat
@@ -194,6 +195,7 @@ class CanonicalTitleScreenModel(
     private var reconciledReloadOperation: Job? = null
     private var downloadOperation: Job? = null
     private var readingStartOperation: Job? = null
+    private var transferredRatingOperation: Job? = null
 
     fun start(canonicalTitleId: String): Job {
         val previousTitleId = this.canonicalTitleId
@@ -211,6 +213,18 @@ class CanonicalTitleScreenModel(
                 loadCachedFirst(canonicalTitleId)
             } else {
                 refreshInBackground(canonicalTitleId, forceChapterRefresh = false)
+            }
+        }
+        transferredRatingOperation?.cancel()
+        transferredRatingOperation = viewModelScope.launch {
+            resolveCanonicalMetadata.observeTransferredRatings(canonicalTitleId).collectLatest {
+                // Do not let an older chapter refresh overwrite the transferred rating snapshot.
+                operation?.join()
+                if (this@CanonicalTitleScreenModel.canonicalTitleId != canonicalTitleId) return@collectLatest
+                val metadata = resolveCanonicalMetadata.cached(canonicalTitleId) ?: return@collectLatest
+                val current = (_state.value as? CanonicalTitleScreenState.Loaded)
+                    ?.takeIf { it.title.id == canonicalTitleId } ?: return@collectLatest
+                _state.value = current.withIntegrationMetadata(metadata)
             }
         }
         return operation!!
@@ -600,6 +614,7 @@ class CanonicalTitleScreenModel(
 
                 val metadataResult = metadataRefresh.await()
                 val metadataElapsed = refreshStart.elapsedNow()
+                val refreshedCounts = reportedChapterCountRepository.getByTitle(canonicalTitleId)
                 val current = (_state.value as? CanonicalTitleScreenState.Loaded)
                     ?.takeIf {
                         it.title.id == canonicalTitleId &&
@@ -611,7 +626,6 @@ class CanonicalTitleScreenModel(
                     // already verified synopsis, ratings, genres or editorial facts.
                     val enriched = metadataResult.getOrNull()
                         ?.let { current.withIntegrationMetadata(it) } ?: current
-                    val refreshedCounts = reportedChapterCountRepository.getByTitle(canonicalTitleId)
                     val rowMergeStarted = System.nanoTime()
                     val mergedChapters = withMetadataSlots(
                         canonicalTitleId,
@@ -711,9 +725,7 @@ class CanonicalTitleScreenModel(
         canonicalTitleId: String,
         trace: DiagnosticTrace?,
     ) {
-        val current = (_state.value as? CanonicalTitleScreenState.Loaded)
-            ?.takeIf { it.title.id == canonicalTitleId }
-            ?: return
+        if ((_state.value as? CanonicalTitleScreenState.Loaded)?.title?.id != canonicalTitleId) return
         val staged = loadLocalState(
             canonicalTitleId = canonicalTitleId,
             includeIntegrationMetadata = false,
@@ -730,7 +742,7 @@ class CanonicalTitleScreenModel(
             addonCoverage = staged.addonCoverage,
             independentInventory = staged.independentInventory,
             isRefreshing = true,
-            refreshError = current.refreshError,
+            refreshError = latest.refreshError,
         )
         recordPublishedSnapshot(canonicalTitleId, DiagnosticChapterUiPhase.PROGRESSIVE_PUBLICATION, trace)
     }

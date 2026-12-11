@@ -106,6 +106,8 @@ class RatingEnrichmentCache private constructor(
     private data class DetailKey(val identities: Map<String, String>, val configurationFingerprint: String)
 
     private val detailEntries = MutableStateFlow<Map<DetailKey, Entry<List<CatalogScore>>>>(emptyMap())
+    private val corroboratedRevision = MutableStateFlow(0L)
+    val corroboratedRatingChanges = corroboratedRevision.asStateFlow()
     private val detailRevision = MutableStateFlow(0L)
     val detailRatingChanges = detailRevision.asStateFlow()
 
@@ -264,14 +266,18 @@ class RatingEnrichmentCache private constructor(
         if (identities.any { (provider, id) -> provider.isBlank() || id.isBlank() }) return
         if (item.externalIds[item.provider]?.let { it != item.providerId } == true) return
         mutex.withLock {
+            var changed = false
             matches.filter { match ->
                 !match.verifiedIdentity && match.externalId.isNotBlank() &&
                     match.rating.providerId.isNotBlank() && match.rating.providerId !in identities
             }.forEach { match ->
                 val key = CorroboratedKey(identities, configurationFingerprint, match.rating.providerId)
+                val previous = corroboratedEntries[key]
+                changed = changed || previous?.value != match || previous.expiresAt <= clock()
                 corroboratedEntries[key] = Entry(match, clock() + positiveTtlMillis)
             }
             trimToLimit(corroboratedEntries)
+            if (changed) corroboratedRevision.value++
         }
     }
 
@@ -324,6 +330,7 @@ class RatingEnrichmentCache private constructor(
             detailEntries.value = emptyMap()
             detailRevision.value++
             corroboratedEntries.clear()
+            corroboratedRevision.value++
             identityEntries.clear()
             ratingEntries.clear()
             val error = IllegalStateException("Rating enrichment cache cleared")

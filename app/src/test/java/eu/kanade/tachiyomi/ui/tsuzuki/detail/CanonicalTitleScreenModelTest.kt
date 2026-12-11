@@ -6,12 +6,14 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -324,6 +326,7 @@ class CanonicalTitleScreenModelTest {
             ProvenancedMetadata(ResolvedRating(7.5, 10.0), IntegrationId("provider-seven")),
         )
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } returns null
         coEvery { metadata.execute("title", any()) } returns Result.success(ResolvedMetadata(ratings = nativeRatings))
         val model = readingModel(metadata = metadata)
@@ -356,6 +359,7 @@ class CanonicalTitleScreenModelTest {
         val metadataGate = CompletableDeferred<Unit>()
         val chapterGate = CompletableDeferred<Unit>()
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } returns previous
         coEvery { metadata.execute("title", any()) } coAnswers {
             metadataGate.await()
@@ -394,6 +398,7 @@ class CanonicalTitleScreenModelTest {
     @Test
     fun `successful empty ratings snapshot removes cached ratings`() = runTest(dispatcher) {
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } returns ResolvedMetadata(
             ratings = listOf(ProvenancedMetadata(ResolvedRating(8.7, 10.0), IntegrationId("mal"))),
         )
@@ -426,6 +431,7 @@ class CanonicalTitleScreenModelTest {
             ratings = listOf(ProvenancedMetadata(ResolvedRating(8.7, 10.0), IntegrationId("mal"))),
         )
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } returns resolved
         coEvery { metadata.execute("title", any()) } returns Result.success(resolved)
         val chapters = FakeChapterRepository(listOf(readingChapter("first", "1")))
@@ -456,6 +462,7 @@ class CanonicalTitleScreenModelTest {
             synopsis = ProvenancedMetadata("Arrived after chapter reconciliation", IntegrationId("kitsu")),
         )
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } returns null
         coEvery { metadata.execute("title", any()) } coAnswers {
             metadataGate.await()
@@ -485,6 +492,7 @@ class CanonicalTitleScreenModelTest {
         )
         var cachedConfigurationActive = true
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } coAnswers {
             if (cachedConfigurationActive) resolved else null
         }
@@ -513,6 +521,7 @@ class CanonicalTitleScreenModelTest {
             synopsis = ProvenancedMetadata("Stored description", IntegrationId("kitsu")),
         )
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } returns cachedMetadata
         coEvery { metadata.execute("title", any()) } coAnswers {
             neverReturns.await()
@@ -549,6 +558,7 @@ class CanonicalTitleScreenModelTest {
             ratings = listOf(ProvenancedMetadata(ResolvedRating(8.7, 10.0), IntegrationId("mal"))),
         )
         val metadata = mockk<ResolveCanonicalMetadata>()
+        every { metadata.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { metadata.cached("title") } returns null
         coEvery { metadata.execute("title", any()) } returns Result.success(resolved)
         val model = readingModel(metadata = metadata, chapterRefresh = chapterRefresh)
@@ -816,6 +826,7 @@ class CanonicalTitleScreenModelTest {
             ),
         )
         val resolver = mockk<ResolveCanonicalMetadata>()
+        every { resolver.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { resolver.cached("title") } returns cachedMetadata
         coEvery { resolver.execute("title", false) } coAnswers {
             refreshGate.await()
@@ -901,6 +912,7 @@ class CanonicalTitleScreenModelTest {
             bannerProvider = null,
         )
         val resolver = mockk<ResolveCanonicalMetadata>()
+        every { resolver.observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { resolver.execute("title") } returns Result.success(
             ResolvedMetadata(
                 tags = ProvenancedMetadata(
@@ -1598,6 +1610,7 @@ class CanonicalTitleScreenModelTest {
     }
 
     private fun emptyMetadataResolver(): ResolveCanonicalMetadata = mockk {
+        every { observeTransferredRatings(any()) } returns emptyFlow()
         coEvery { cached(any<String>()) } returns null
         coEvery { execute(any(), any()) } returns Result.success(ResolvedMetadata())
     }

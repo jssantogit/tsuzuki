@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withTimeoutOrNull
@@ -147,10 +148,13 @@ class ResolveCanonicalMetadata private constructor(
     suspend fun cached(canonicalTitleId: String): ResolvedMetadata? {
         registry.awaitReady()
         val configurationFingerprint = registry.configurationFingerprint()
-        return snapshotRepository
+        val metadata = snapshotRepository
             ?.get(canonicalTitleId)
             ?.takeIf { snapshot -> snapshot.configurationFingerprint == configurationFingerprint }
-            ?.metadata
+            ?.metadata ?: return null
+        val transferred = overlayTransferredRatings(canonicalTitleId, metadata)
+        if (registry.configurationFingerprint() != configurationFingerprint) return null
+        return transferred ?: metadata
     }
 
     suspend fun cached(canonicalTitleIds: Collection<String>): Map<String, ResolvedMetadata> {
@@ -163,6 +167,79 @@ class ResolveCanonicalMetadata private constructor(
             .asSequence()
             .filter { snapshot -> snapshot.configurationFingerprint == configurationFingerprint }
             .associate { snapshot -> snapshot.canonicalTitleId to snapshot.metadata }
+    }
+
+    /** Cache-only delivery of newly completed, rating-only evidence to an already open title. */
+    fun observeTransferredRatings(canonicalTitleId: String): Flow<ResolvedMetadata> = flow {
+        val cache = ratingEnrichmentCache ?: return@flow
+        emitAll(
+            combine(observeCached(listOf(canonicalTitleId)), cache.corroboratedRatingChanges) { snapshots, _ ->
+                val metadata = snapshots[canonicalTitleId] ?: return@combine null
+                overlayTransferredRatings(canonicalTitleId, metadata)
+            }.filterNotNull().distinctUntilChanged(),
+        )
+    }
+
+    private suspend fun overlayTransferredRatings(
+        canonicalTitleId: String,
+        metadata: ResolvedMetadata,
+    ): ResolvedMetadata? {
+        val cache = ratingEnrichmentCache ?: return null
+        val fingerprint = registry.configurationFingerprint()
+        val identities = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
+            .filter(ExternalIdentity::verified)
+            .groupBy(ExternalIdentity::provider)
+            .mapValues { (_, rows) -> rows.map(ExternalIdentity::externalId).distinct().singleOrNull() }
+        if (identities.isEmpty() || identities.values.any { it == null }) return null
+        val anchors = identities.mapValues { requireNotNull(it.value) }
+        if (metadata.externalIds.mapKeys { it.key.value } != anchors) return null
+        val original = metadata.ratings.ifEmpty { listOfNotNull(metadata.ratingDetails) }
+        val existing = original.map { it.providerId }.toSet()
+        val supplemental = registry.ratingsProviders().mapNotNull { provider ->
+            if (provider.integrationId in existing ||
+                !registry.isGlobalCapabilityActive(provider.integrationId, IntegrationCapability.RATINGS)
+            ) return@mapNotNull null
+            val match = cache.corroboratedFor(anchors, provider.integrationId.value, fingerprint)
+                ?: return@mapNotNull null
+            ProvenancedMetadata(
+                value = ResolvedRating(
+                    value = match.rating.value,
+                    maxValue = match.rating.scaleMax,
+                    voteCount = match.rating.voteCount,
+                    identityEvidence = match.identityEvidence,
+                ),
+                providerId = provider.integrationId,
+                externalId = match.externalId,
+                attribution = registry.manifests().firstOrNull { it.integrationId == provider.integrationId }
+                    ?.policyFor(IntegrationCapability.RATINGS)?.attribution,
+            )
+        }
+        if (supplemental.isEmpty() || registry.configurationFingerprint() != fingerprint) return null
+        val ratings = (original + supplemental).sortedWith(
+            compareBy<ProvenancedMetadata<ResolvedRating>>(
+                { RATINGS_PRECEDENCE.indexOf(it.providerId.value).takeIf { index -> index >= 0 } ?: Int.MAX_VALUE },
+                { it.providerId.value },
+            ),
+        )
+        val primary = ratings.first()
+        return metadata.copy(
+            rating = ProvenancedMetadata(primary.value.value, primary.providerId, primary.externalId, primary.attribution),
+            ratingDetails = primary,
+            ratings = ratings,
+            tsuzukiRating = if (registry.isGlobalCapabilityActive(TSUZUKI_INTEGRATION_ID, IntegrationCapability.RATINGS)) {
+                ComputeTsuzukiRating(ratings.map { rating ->
+                    TsuzukiRatingSource(
+                        providerId = rating.providerId.value,
+                        value = rating.value.value,
+                        maxValue = rating.value.maxValue,
+                        voteCount = rating.value.voteCount,
+                        identityEvidence = rating.value.identityEvidence,
+                    )
+                })
+            } else {
+                null
+            },
+        )
     }
 
     /** Cache-only batch stream: table changes and configuration changes both refresh the projection. */

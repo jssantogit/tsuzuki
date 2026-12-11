@@ -316,6 +316,45 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     @Test
+    fun `completed search evidence reaches already open detail through a local observer`() = runTest {
+        val provider = CountingMetadataProvider()
+        val ratings = CountingRatingsProvider()
+        val registry = FakeRegistry(provider, listOf(ratings))
+        val cache = RatingEnrichmentCache(backgroundScope)
+        val snapshots = FakeSnapshotRepository(
+            CanonicalMetadataSnapshot(
+                TITLE_ID,
+                "cfg",
+                ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")),
+                29_000L,
+            ),
+        )
+        val resolver = resolver(
+            provider = provider,
+            snapshots = snapshots,
+            ratingProviders = listOf(ratings),
+            registry = registry,
+            ratingCache = cache,
+            clock = { 30_000L },
+            scope = backgroundScope,
+        )
+        val observed = mutableListOf<ResolvedMetadata>()
+        backgroundScope.launch { resolver.observeTransferredRatings(TITLE_ID).collect { observed += it } }
+        runCurrent()
+        observed shouldBe emptyList()
+
+        val search = SearchIntegrations(registry, cache)
+        search.enrichRatings(listOf(CatalogItem("kitsu", "k1", "Search title")))
+        runCurrent()
+
+        observed.last().ratings.single().externalId shouldBe "m1"
+        resolver.cached(TITLE_ID)?.ratings?.single()?.externalId shouldBe "m1"
+        snapshots.get(TITLE_ID)?.metadata?.ratings shouldBe emptyList()
+        provider.calls shouldBe 0
+        ratings.calls shouldBe 1
+    }
+
+    @Test
     fun `cache observer follows enrichment and rejects incompatible snapshots without remote work`() = runTest {
         val provider = CountingMetadataProvider()
         val snapshots = FakeSnapshotRepository()
