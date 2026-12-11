@@ -661,6 +661,67 @@ class StructuredDiagnosticHistoryTest {
         }
     }
 
+    @Test
+    fun `delayed drop marker is exported using the lost event window`() {
+        val executor = singleThreadExecutor(queueCapacity = 8)
+        val blocked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val store = history(
+            temporaryDirectory.resolve("delayed-drop").toFile(),
+            executor = executor,
+            maxPendingEvents = 1,
+        )
+        try {
+            executor.execute {
+                blocked.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            blocked.await(5, TimeUnit.SECONDS) shouldBe true
+            store.submit(safeEvent(timestamp = 10))
+            store.submit(safeEvent(timestamp = 11))
+            store.submit(safeEvent(timestamp = 12))
+            release.countDown()
+            store.flush() shouldBe true
+
+            val output = StringBuilder()
+            val report = store.exportTo(output, 10L, 20L)
+            output.contains("\"firstDroppedTimestampMillis\":11") shouldBe true
+            output.contains("\"lastDroppedTimestampMillis\":12") shouldBe true
+            output.contains("\"timestampMillis\":1000") shouldBe true
+            report.contains("dropped_events_reported=2") shouldBe true
+            report.contains("loss_detected=true") shouldBe true
+            report.contains("export_complete=false") shouldBe true
+
+            val overlap = store.exportTo(StringBuilder(), 12L, 12L)
+            overlap.contains("partial_drop_ranges=1") shouldBe true
+            overlap.contains("loss_attribution_uncertain=true") shouldBe true
+
+            val outside = store.exportTo(StringBuilder(), 21L, 30L)
+            outside.contains("dropped_events_reported=0") shouldBe true
+            outside.contains("loss_detected=false") shouldBe true
+        } finally {
+            release.countDown()
+            store.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `legacy drop marker after capture end makes attribution uncertain`() {
+        val directory = temporaryDirectory.resolve("legacy-drop-window").toFile()
+        val segment = directory.resolve("instance-fixture/segment-000000-0000000001000-0000.jsonl")
+        segment.parentFile.mkdirs()
+        segment.writeText(
+            """{"schemaVersion":2,"recordType":"dropped_events","timestampMillis":1000,"count":2}""" + "\n",
+        )
+        history(directory).use { store ->
+            val report = store.exportTo(StringBuilder(), 10L, 20L)
+            report.contains("legacy_drops_after_window=1") shouldBe true
+            report.contains("loss_attribution_uncertain=true") shouldBe true
+            report.contains("export_complete=false") shouldBe true
+        }
+    }
+
     private fun history(
         directory: java.io.File,
         now: Long = 1_000L,
