@@ -223,9 +223,9 @@ class StructuredDiagnosticHistoryTest {
             maxPendingEvents = 1,
         )
 
-        history.submit(safeEvent(timestamp = 10))
-        history.submit(safeEvent(timestamp = 11))
-        history.submit(safeEvent(timestamp = 12))
+        history.submitWithReceipt(safeEvent(timestamp = 10)) shouldBe DiagnosticHistorySubmission.QUEUED
+        history.submitWithReceipt(safeEvent(timestamp = 11)) shouldBe DiagnosticHistorySubmission.QUEUE_FULL
+        history.submitWithReceipt(safeEvent(timestamp = 12)) shouldBe DiagnosticHistorySubmission.QUEUE_FULL
         releaseBlocker.countDown()
 
         history.flush() shouldBe true
@@ -236,8 +236,46 @@ class StructuredDiagnosticHistoryTest {
         report.contains("dropped_events_reported=2") shouldBe true
         report.contains("export_complete=false") shouldBe true
         report.contains("loss_detected=true") shouldBe true
+        report.contains("instance_accepted_submissions=1") shouldBe true
+        report.contains("instance_rejected_submissions=2") shouldBe true
+        report.contains("instance_synced_events=1") shouldBe true
+        report.contains("instance_failed_append_events=0") shouldBe true
         history.close()
+        history.submitWithReceipt(safeEvent(timestamp = 13)) shouldBe DiagnosticHistorySubmission.CLOSED
         executor.shutdownNow()
+    }
+
+    @Test
+    fun `executor rejection has a nonfatal receipt and remains visible in export`() {
+        val executor = singleThreadExecutor(queueCapacity = 1)
+        val blockerStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val store = history(
+            temporaryDirectory.resolve("rejected-executor").toFile(),
+            executor = executor,
+        )
+        try {
+            executor.execute {
+                blockerStarted.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+            blockerStarted.await(5, TimeUnit.SECONDS) shouldBe true
+            executor.execute {}
+            store.submitWithReceipt(safeEvent(timestamp = 10)) shouldBe DiagnosticHistorySubmission.WRITER_REJECTED
+            release.countDown()
+            store.flush() shouldBe true
+
+            val report = store.exportTo(StringBuilder(), null, null)
+            report.contains("instance_accepted_submissions=0") shouldBe true
+            report.contains("instance_rejected_submissions=1") shouldBe true
+            report.contains("instance_synced_events=0") shouldBe true
+            report.contains("dropped_events_reported=1") shouldBe true
+            report.contains("export_complete=false") shouldBe true
+        } finally {
+            release.countDown()
+            store.close()
+            executor.shutdownNow()
+        }
     }
 
     @Test
@@ -340,7 +378,7 @@ class StructuredDiagnosticHistoryTest {
         val directory = temporaryDirectory.resolve("incognito").toFile()
         val enabled = AtomicBoolean(false)
         val disabledAtSubmission = history(directory, persistenceEnabled = enabled::get)
-        disabledAtSubmission.submit(safeEvent(timestamp = 1))
+        disabledAtSubmission.submitWithReceipt(safeEvent(timestamp = 1)) shouldBe DiagnosticHistorySubmission.DISABLED
         disabledAtSubmission.flush() shouldBe true
         disabledAtSubmission.snapshot() shouldBe ""
         disabledAtSubmission.close()
@@ -477,7 +515,7 @@ class StructuredDiagnosticHistoryTest {
             100L
         })
 
-        history.submit(safeEvent(timestamp = 1))
+        history.submitWithReceipt(safeEvent(timestamp = 1)) shouldBe DiagnosticHistorySubmission.QUEUED
         history.flush() shouldBe false
         failClock.set(false)
         history.submit(safeEvent(timestamp = 2))
@@ -487,6 +525,11 @@ class StructuredDiagnosticHistoryTest {
         snapshot.contains("dropped_events") shouldBe true
         snapshot.contains("\"count\":1") shouldBe true
         snapshot.contains("\"timestampMillis\":2") shouldBe true
+        val report = history.exportTo(StringBuilder(), null, null)
+        report.contains("instance_accepted_submissions=2") shouldBe true
+        report.contains("instance_synced_events=1") shouldBe true
+        report.contains("instance_failed_append_events=1") shouldBe true
+        report.contains("export_complete=false") shouldBe true
         history.close()
     }
 
