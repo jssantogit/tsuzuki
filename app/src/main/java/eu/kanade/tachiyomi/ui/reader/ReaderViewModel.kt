@@ -1261,7 +1261,8 @@ class ReaderViewModel(
                     DiagnosticAttribute.READER_VISIBLE_COUNT to DiagnosticAttributeValue.Number(visible.size.toLong()),
                     DiagnosticAttribute.READER_LABEL_REJECTED_COUNT to
                         DiagnosticAttributeValue.Number(if (published) (options.size - visible.size).toLong() else 0L),
-                    DiagnosticAttribute.READER_RETAINED_COUNT to DiagnosticAttributeValue.Number(retainedCount.toLong()),
+                    DiagnosticAttribute.READER_RETAINED_COUNT to
+                        DiagnosticAttributeValue.Number(retainedCount.toLong()),
                     DiagnosticAttribute.PROVIDER_READER_MAPPED_EVIDENCE_COUNT to DiagnosticAttributeValue.Number(
                         (evaluation?.funnel?.unattributedMapped ?: 0).toLong(),
                     ),
