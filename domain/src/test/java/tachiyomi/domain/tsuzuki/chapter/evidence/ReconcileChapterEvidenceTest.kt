@@ -439,12 +439,18 @@ class ReconcileChapterEvidenceTest {
             snapshotObservedAt = 10L,
             evidence = listOf(first, second),
         )
-        fixture.reconciler.executeProviderSnapshot(
-            canonicalTitleId = "title",
-            producerId = "provider-binding:test",
-            snapshotObservedAt = 20L,
-            evidence = listOf(second.copy(observedAt = 20L)),
+        val result = requireNotNull(
+            fixture.reconciler.executeProviderSnapshotAndReport(
+                canonicalTitleId = "title",
+                producerId = "provider-binding:test",
+                snapshotObservedAt = 20L,
+                evidence = listOf(second.copy(observedAt = 20L)),
+            ),
         )
+        result.writes.single().evidence.externalChapterKey shouldBe "chapter-2"
+        result.writes.single().mappedCanonicalChapterId shouldNotBe null
+        result.detached.single().evidence.externalChapterKey shouldBe "chapter-1"
+        result.detached.single().mappedCanonicalChapterId shouldBe null
 
         fixture.evidenceRepository.getByProducerExternalKey(
             producerKind = ProducerKind.PROVIDER,
