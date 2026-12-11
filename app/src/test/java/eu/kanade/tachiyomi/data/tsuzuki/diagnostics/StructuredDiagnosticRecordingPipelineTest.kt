@@ -51,6 +51,68 @@ class StructuredDiagnosticRecordingPipelineTest {
     }
 
     @Test
+    fun `failed history submission does not suppress the next identical catalog event`() {
+        var failHistory = true
+        var logged = 0
+        var persisted = 0
+        val health = DiagnosticRecorderHealth()
+        val pipeline = StructuredDiagnosticRecordingPipeline(
+            persistenceEnabled = { true },
+            logcatSink = { _, _ -> logged++ },
+            historySink = {
+                check(!failHistory)
+                persisted++
+            },
+            health = health,
+        )
+        val event = catalogEvent()
+        pipeline.record(event)
+        failHistory = false
+        pipeline.record(event)
+        pipeline.record(event)
+
+        assertEquals(2, logged)
+        assertEquals(1, persisted)
+        assertEquals(1L, health.snapshot().historySinkFailures)
+        assertEquals(1L, health.snapshot().catalogDuplicateEventsSuppressed)
+    }
+
+    @Test
+    fun `logcat only catalog event cannot suppress a later persistent submission`() {
+        var enabled = false
+        var logged = 0
+        var persisted = 0
+        val pipeline = StructuredDiagnosticRecordingPipeline(
+            persistenceEnabled = { enabled },
+            logcatSink = { _, _ -> logged++ },
+            historySink = { persisted++ },
+        )
+        val event = catalogEvent()
+        pipeline.record(event)
+        enabled = true
+        pipeline.record(event)
+        pipeline.record(event)
+
+        assertEquals(2, logged)
+        assertEquals(1, persisted)
+    }
+
+    @Test
+    fun `in flight catalog state is not considered delivered`() {
+        val changes = CatalogDiagnosticChanges()
+        val event = requireNotNull(
+            tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer.sanitize(catalogEvent()),
+        )
+        val first = changes.begin(event, true)
+        val second = changes.begin(event, true)
+        assertFalse(first.suppressed)
+        assertFalse(second.suppressed)
+        changes.finish(second, true)
+        changes.finish(first, false)
+        assertTrue(changes.begin(event, true).suppressed)
+    }
+
+    @Test
     fun `sends the same sanitized codec output to logcat and persistence`() {
         val logs = mutableListOf<Pair<LogPriority, String>>()
         val history = mutableListOf<String>()
@@ -127,11 +189,14 @@ class StructuredDiagnosticRecordingPipelineTest {
     }
 
     @Test
-    fun `cancellation from a sink propagates`() {
+    fun `cancellation from a sink propagates after independent history submission`() {
+        var persisted = false
+        val health = DiagnosticRecorderHealth()
         val pipeline = StructuredDiagnosticRecordingPipeline(
             persistenceEnabled = { true },
             logcatSink = { _, _ -> throw CancellationException("cancelled") },
-            historySink = {},
+            historySink = { persisted = true },
+            health = health,
         )
 
         try {
@@ -140,7 +205,22 @@ class StructuredDiagnosticRecordingPipelineTest {
         } catch (_: CancellationException) {
             // Cancellation remains observable to the operation owner.
         }
+        assertTrue(persisted)
+        assertEquals(1L, health.snapshot().logcatSinkFailures)
     }
+
+    private fun catalogEvent() = eventWithUnsafeFields().copy(
+        severity = DiagnosticSeverity.INFO,
+        subsystem = DiagnosticSubsystem.CATALOG,
+        name = DiagnosticEventName.CATALOG_ITEM_SNAPSHOT,
+        workflowId = "00000000-0000-0000-0000-000000000003",
+        stage = DiagnosticStage.RENDER,
+        outcome = DiagnosticOutcome.READY,
+        attributes = mapOf(
+            "catalog_item_ref" to DiagnosticAttributeValue.Text("0123456789abcdef"),
+            "tsuzuki_rating_permyriad" to DiagnosticAttributeValue.Number(8000),
+        ),
+    )
 
     private fun eventWithUnsafeFields() = StructuredDiagnosticEvent(
         timestampMillis = 1234,
