@@ -882,6 +882,24 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `punctuation variants can be corroborated without merging IDs or hiding numbered editions`() {
+        val original = CatalogItem(
+            "mal",
+            "main",
+            "To LOVE-Ru",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2006",
+            authors = listOf("Creator A"),
+        )
+        val compact = original.copy(provider = "mangaupdates", providerId = "other", title = "To LOVEru")
+        collapseCorroboratedSearchDuplicates(listOf(original, compact)) shouldBe listOf(original)
+        val sparse = compact.copy(authors = emptyList())
+        collapseCorroboratedSearchDuplicates(listOf(original, sparse)) shouldBe listOf(original, sparse)
+        val sequel = compact.copy(title = "To LOVE-Ru II", titles = mapOf("alias" to original.title))
+        collapseCorroboratedSearchDuplicates(listOf(original, sequel)) shouldBe listOf(original, sequel)
+    }
+
+    @Test
     fun `corroborated adjacent publication years group only for display and retain native identity`() {
         val original = CatalogItem(
             "mal",
@@ -897,7 +915,12 @@ class CatalogSearchResultPresentationTest {
         val projection = collapseFastCatalogPresentationWithGroups(listOf(original, alternate))
         projection.items shouldBe listOf(original)
         projection.groups.single().suppressed shouldBe listOf(alternate)
-        mergeSearchCatalogItemsByVerifiedIdentity(listOf(original, alternate)) shouldBe listOf(original, alternate)
+        val canonical = mergeSearchCatalogItemsByVerifiedIdentity(listOf(original, alternate))
+        canonical.map { it.provider to it.providerId } shouldBe listOf("mal" to "work-a", "kitsu" to "work-b")
+        canonical.map { it.externalIds } shouldBe listOf(
+            mapOf("mal" to "work-a"),
+            mapOf("kitsu" to "work-b"),
+        )
         val distinct = listOf(
             alternate.copy(chapterCount = 101),
             alternate.copy(coverUrl = "https://example.test/other.jpg"),

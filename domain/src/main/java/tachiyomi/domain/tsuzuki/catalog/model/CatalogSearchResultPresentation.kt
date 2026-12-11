@@ -163,6 +163,31 @@ private fun CatalogItem.searchYear(): Int? =
 private fun sharesSearchName(left: CatalogItem, right: CatalogItem): Boolean =
     left.searchNameKeys().intersect(right.searchNameKeys()).isNotEmpty()
 
+// Compact equality recognizes punctuation/spacing differences, not fuzzy
+// titles. Keep edition markers authoritative even when an alias is shared.
+private fun sharesCorroboratableSearchName(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftNames = left.searchNameKeys()
+    val rightNames = right.searchNameKeys()
+    val leftPrimary = searchTitleKey(left.title).split(' ')
+    val rightPrimary = searchTitleKey(right.title).split(' ')
+    if (hasDistinctiveSearchSuffix(leftPrimary, rightPrimary) ||
+        hasDistinctiveSearchSuffix(rightPrimary, leftPrimary)
+    ) {
+        return false
+    }
+    if (leftPrimary != rightPrimary && leftNames.intersect(rightNames).any { shared ->
+            val base = shared.split(' ')
+            hasDistinctiveSearchSuffix(base, leftPrimary) || hasDistinctiveSearchSuffix(base, rightPrimary)
+        }
+    ) {
+        return false
+    }
+    return leftNames.any { name ->
+        val compact = compactSearchTitleKey(name)
+        compact.isNotEmpty() && rightNames.any { compactSearchTitleKey(it) == compact }
+    }
+}
+
 private val SEARCH_TITLE_STOP_WORDS = setOf(
     "a", "an", "and", "as", "at", "by", "da", "das", "de", "del", "der", "des", "di", "do", "dos",
     "du", "el", "en", "for", "from", "in", "la", "las", "le", "les", "los", "my", "no", "of", "on",
@@ -258,12 +283,14 @@ internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List
     val years = items.map { it.searchYear() }
     val names = items.map { it.searchNameKeys() }
     val exactBuckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
+    val compactBuckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
     val tokenBuckets = mutableMapOf<Pair<CatalogItemFormat, String>, MutableList<Int>>()
     items.forEachIndexed { index, item ->
         if (item.format == CatalogItemFormat.UNKNOWN) return@forEachIndexed
         val candidatePeers = mutableSetOf<Int>()
         names[index].forEach { name ->
             exactBuckets[item.format to name]?.let(candidatePeers::addAll)
+            compactBuckets[item.format to compactSearchTitleKey(name)]?.let(candidatePeers::addAll)
             searchSimilarityTokens(name).forEach { token ->
                 tokenBuckets[item.format to token]?.let(candidatePeers::addAll)
             }
@@ -279,6 +306,7 @@ internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List
         }
         names[index].forEach { name ->
             exactBuckets.getOrPut(item.format to name) { mutableListOf() } += index
+            compactBuckets.getOrPut(item.format to compactSearchTitleKey(name)) { mutableListOf() } += index
             searchSimilarityTokens(name).forEach { token ->
                 tokenBuckets.getOrPut(item.format to token) { mutableListOf() } += index
             }
@@ -323,7 +351,7 @@ private fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogItem
 }
 
 private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
-    if (contradictsSearchDuplicate(left, right) || !sharesSearchName(left, right)) return false
+    if (contradictsSearchDuplicate(left, right) || !sharesCorroboratableSearchName(left, right)) return false
     val sharedCreator = left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
     val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
     val fullDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
@@ -762,7 +790,7 @@ fun retainCorroboratedPresentationScores(
                 if (!corroboratesSearchDuplicate(representative, candidate)) return@mapNotNull null
                 val ambiguous = candidatesByProvider[provider].orEmpty().any { other ->
                     other.providerId != candidate.providerId &&
-                        sharesSearchName(representative, other) &&
+                        sharesCorroboratableSearchName(representative, other) &&
                         !contradictsSearchDuplicate(representative, other)
                 }
                 if (ambiguous) return@mapNotNull null
