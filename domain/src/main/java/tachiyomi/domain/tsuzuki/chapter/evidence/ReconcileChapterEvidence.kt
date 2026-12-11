@@ -26,6 +26,12 @@ import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 import java.util.UUID
 import kotlin.time.Clock
 
+internal data class ProviderInventoryReconciliation(
+    val evidence: List<ChapterEvidence>,
+    val writes: List<PersistedChapterEvidence>,
+    val detached: List<PersistedChapterEvidence>,
+)
+
 class ReconcileChapterEvidence internal constructor(
     private val parser: ParseCanonicalChapterLabel,
     private val canonicalChapterRepository: CanonicalChapterRepository,
@@ -88,8 +94,16 @@ class ReconcileChapterEvidence internal constructor(
         snapshotObservedAt: Long,
         evidence: List<ChapterEvidence>,
     ) {
-        reconcileProviderInventory(canonicalTitleId, producerId, snapshotObservedAt, evidence, null)
+        executeProviderSnapshotAndReport(canonicalTitleId, producerId, snapshotObservedAt, evidence)
     }
+
+    internal suspend fun executeProviderSnapshotAndReport(
+        canonicalTitleId: String,
+        producerId: String,
+        snapshotObservedAt: Long,
+        evidence: List<ChapterEvidence>,
+    ): ProviderInventoryReconciliation? =
+        reconcileProviderInventory(canonicalTitleId, producerId, snapshotObservedAt, evidence, null)
 
     /**
      * Restore the previously committed prefix from the exact native generation.
@@ -99,7 +113,12 @@ class ReconcileChapterEvidence internal constructor(
     suspend fun executeResumedProviderSnapshot(
         checkpoint: ProviderProvisionalCursorCheckpoint,
         evidence: List<ChapterEvidence>,
-    ): List<ChapterEvidence>? {
+    ): List<ChapterEvidence>? = executeResumedProviderSnapshotAndReport(checkpoint, evidence)?.evidence
+
+    internal suspend fun executeResumedProviderSnapshotAndReport(
+        checkpoint: ProviderProvisionalCursorCheckpoint,
+        evidence: List<ChapterEvidence>,
+    ): ProviderInventoryReconciliation? {
         val prefix = checkpoint.nativePrefix ?: return null
         if (!MangaAllNativeChapterCoverage.supports(checkpoint.providerVersionCode, checkpoint.ref) ||
             !prefix.matches(checkpoint.ref, checkpoint.nextCursor) ||
@@ -129,7 +148,7 @@ class ReconcileChapterEvidence internal constructor(
         snapshotObservedAt: Long,
         evidence: List<ChapterEvidence>,
         checkpoint: ProviderProvisionalCursorCheckpoint?,
-    ): List<ChapterEvidence>? {
+    ): ProviderInventoryReconciliation? {
         require(canonicalTitleId.isNotBlank()) { "Canonical title id is required" }
         require(producerId.isNotBlank()) { "Provider evidence producer id is required" }
         require(snapshotObservedAt >= 0L) { "Provider snapshot timestamp must not be negative" }
@@ -189,8 +208,10 @@ class ReconcileChapterEvidence internal constructor(
                     }
                     prefix
                 }
-                if (evidence.isNotEmpty()) {
+                val writes = if (evidence.isNotEmpty()) {
                     reconcileUncontended(canonicalTitleId, evidence)
+                } else {
+                    emptyList()
                 }
 
                 val detached = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
@@ -212,7 +233,7 @@ class ReconcileChapterEvidence internal constructor(
                     evidenceRepository.upsertResolvedBatch(detached)
                 }
                 evidenceRepository.markProviderInventoryComplete(canonicalTitleId, producerId, snapshotObservedAt)
-                restored + evidence
+                ProviderInventoryReconciliation(restored + evidence, writes, detached)
             }
         }
     }
