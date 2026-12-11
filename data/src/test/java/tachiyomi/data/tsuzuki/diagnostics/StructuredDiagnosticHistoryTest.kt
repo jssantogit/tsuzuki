@@ -410,6 +410,12 @@ class StructuredDiagnosticHistoryTest {
 
         queued.flush() shouldBe true
         queued.snapshot() shouldBe ""
+        enabled.set(true)
+        val report = queued.exportTo(StringBuilder(), null, null)
+        report.contains("instance_accepted_submissions=1") shouldBe true
+        report.contains("instance_synced_events=0") shouldBe true
+        report.contains("instance_revoked_events=1") shouldBe true
+        report.contains("dropped_events_reported=0") shouldBe true
         queued.close()
         executor.shutdownNow()
     }
