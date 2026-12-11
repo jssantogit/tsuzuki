@@ -338,18 +338,23 @@ class ResolveCanonicalMetadataCachingTest {
             clock = { 30_000L },
             scope = backgroundScope,
         )
-        val observed = mutableListOf<ResolvedMetadata>()
+        val observed = mutableListOf<ResolvedMetadata?>()
         backgroundScope.launch { resolver.observeTransferredRatings(TITLE_ID).collect { observed += it } }
         runCurrent()
-        observed shouldBe emptyList()
+        observed.last()?.ratings shouldBe emptyList()
 
         val search = SearchIntegrations(registry, cache)
         search.enrichRatings(listOf(CatalogItem("kitsu", "k1", "Search title")))
         runCurrent()
 
-        observed.last().ratings.single().externalId shouldBe "m1"
+        observed.last()?.ratings?.single()?.externalId shouldBe "m1"
         resolver.cached(TITLE_ID)?.ratings?.single()?.externalId shouldBe "m1"
         snapshots.get(TITLE_ID)?.metadata?.ratings shouldBe emptyList()
+        registry.fingerprint = "cfg-revoked"
+        registry.changes.value++
+        runCurrent()
+        observed.last() shouldBe null
+        resolver.cached(TITLE_ID) shouldBe null
         provider.calls shouldBe 0
         ratings.calls shouldBe 1
     }
@@ -438,8 +443,8 @@ class ResolveCanonicalMetadataCachingTest {
         private val ratingProviders: List<RatingsProvider> = emptyList(),
     ) : IntegrationRegistry {
         var fingerprint = "cfg"
-        val changes = MutableStateFlow(Unit)
-        override fun observeChanges(): Flow<Unit> = changes
+        val changes = MutableStateFlow(0L)
+        override fun observeChanges(): Flow<Unit> = changes.map { Unit }
         var configurationFingerprintCalls = 0
         override fun configurationFingerprint(): String {
             configurationFingerprintCalls++

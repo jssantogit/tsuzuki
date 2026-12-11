@@ -217,14 +217,15 @@ class CanonicalTitleScreenModel(
         }
         transferredRatingOperation?.cancel()
         transferredRatingOperation = viewModelScope.launch {
-            resolveCanonicalMetadata.observeTransferredRatings(canonicalTitleId).collectLatest {
-                // Do not let an older chapter refresh overwrite the transferred rating snapshot.
-                operation?.join()
+            resolveCanonicalMetadata.observeTransferredRatings(canonicalTitleId).collectLatest { observed ->
+                // Clear revoked ratings immediately. For a positive delivery, re-read after
+                // the active operation so an older chapter refresh cannot overwrite it.
+                if (observed != null) operation?.join()
                 if (this@CanonicalTitleScreenModel.canonicalTitleId != canonicalTitleId) return@collectLatest
-                val metadata = resolveCanonicalMetadata.cached(canonicalTitleId) ?: return@collectLatest
+                val metadata = resolveCanonicalMetadata.cached(canonicalTitleId)
                 val current = (_state.value as? CanonicalTitleScreenState.Loaded)
                     ?.takeIf { it.title.id == canonicalTitleId } ?: return@collectLatest
-                _state.value = current.withIntegrationMetadata(metadata)
+                _state.value = current.withRatingMetadata(metadata)
             }
         }
         return operation!!
@@ -1045,6 +1046,19 @@ class CanonicalTitleScreenModel(
         return loaded.copy(
             chapterDiagnosticsRecording = diagnosticsRecording(canonicalTitleId),
             chapterDiagnosticReportAvailable = diagnosticReportAvailable(canonicalTitleId),
+        )
+    }
+
+    private fun CanonicalTitleScreenState.Loaded.withRatingMetadata(
+        metadata: ResolvedMetadata?,
+    ): CanonicalTitleScreenState.Loaded {
+        val updated = withIntegrationMetadata(metadata ?: ResolvedMetadata())
+        return copy(
+            ratingValue = updated.ratingValue,
+            ratingMaxValue = updated.ratingMaxValue,
+            ratingVoteCount = updated.ratingVoteCount,
+            ratings = updated.ratings,
+            tsuzukiRating = updated.tsuzukiRating,
         )
     }
 

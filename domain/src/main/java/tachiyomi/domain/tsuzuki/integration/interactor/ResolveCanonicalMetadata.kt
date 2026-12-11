@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withTimeoutOrNull
@@ -152,7 +151,7 @@ class ResolveCanonicalMetadata private constructor(
             ?.get(canonicalTitleId)
             ?.takeIf { snapshot -> snapshot.configurationFingerprint == configurationFingerprint }
             ?.metadata ?: return null
-        val transferred = overlayTransferredRatings(canonicalTitleId, metadata)
+        val transferred = overlayTransferredRatings(canonicalTitleId, metadata, configurationFingerprint)
         if (registry.configurationFingerprint() != configurationFingerprint) return null
         return transferred ?: metadata
     }
@@ -169,23 +168,33 @@ class ResolveCanonicalMetadata private constructor(
             .associate { snapshot -> snapshot.canonicalTitleId to snapshot.metadata }
     }
 
-    /** Cache-only delivery of newly completed, rating-only evidence to an already open title. */
-    fun observeTransferredRatings(canonicalTitleId: String): Flow<ResolvedMetadata> = flow {
+    /** Null explicitly invalidates ratings after snapshot removal or configuration revocation. */
+    fun observeTransferredRatings(canonicalTitleId: String): Flow<ResolvedMetadata?> = flow {
         val cache = ratingEnrichmentCache ?: return@flow
+        val repository = snapshotRepository ?: return@flow
+        registry.awaitReady()
         emitAll(
-            combine(observeCached(listOf(canonicalTitleId)), cache.corroboratedRatingChanges) { snapshots, _ ->
-                val metadata = snapshots[canonicalTitleId] ?: return@combine null
-                overlayTransferredRatings(canonicalTitleId, metadata)
-            }.filterNotNull().distinctUntilChanged(),
+            combine(
+                repository.observeMany(listOf(canonicalTitleId)),
+                registry.observeChanges().onStart { emit(Unit) },
+                cache.corroboratedRatingChanges,
+            ) { snapshots, _, _ ->
+                val fingerprint = registry.configurationFingerprint()
+                val metadata = snapshots[canonicalTitleId]
+                    ?.takeIf { it.configurationFingerprint == fingerprint }
+                    ?.metadata ?: return@combine null
+                val transferred = overlayTransferredRatings(canonicalTitleId, metadata, fingerprint)
+                if (registry.configurationFingerprint() != fingerprint) null else transferred ?: metadata
+            }.distinctUntilChanged(),
         )
     }
 
     private suspend fun overlayTransferredRatings(
         canonicalTitleId: String,
         metadata: ResolvedMetadata,
+        fingerprint: String,
     ): ResolvedMetadata? {
         val cache = ratingEnrichmentCache ?: return null
-        val fingerprint = registry.configurationFingerprint()
         val identities = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
             .filter(ExternalIdentity::verified)
             .groupBy(ExternalIdentity::provider)
@@ -348,6 +357,9 @@ class ResolveCanonicalMetadata private constructor(
             now - cached.refreshedAt in 0 until metadataTtlMillis &&
             !hasPendingTransferredRatings(cached.metadata, configurationFingerprint)
         ) {
+            if (registry.configurationFingerprint() != configurationFingerprint) {
+                return Result.failure(IllegalStateException("Metadata integration configuration changed during refresh"))
+            }
             return Result.success(cached.metadata)
         }
 
@@ -390,6 +402,9 @@ class ResolveCanonicalMetadata private constructor(
         val activeIds = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
             .filter(ExternalIdentity::verified)
             .associate { IntegrationId(it.provider) to it.externalId }
+        if (registry.configurationFingerprint() != configurationFingerprint) {
+            return Result.failure(IllegalStateException("Metadata integration configuration changed during refresh"))
+        }
         return cached?.takeIf { it.metadata.externalIds == activeIds }
             ?.let { Result.success(it.metadata) } ?: result
     }
