@@ -279,6 +279,43 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     @Test
+    fun `completed detail ratings replace visible catalog ratings without changing identities`() = runTest {
+        val provider = CountingMetadataProvider()
+        val ratings = CountingRatingsProvider()
+        val registry = FakeRegistry(provider, listOf(ratings))
+        val cache = RatingEnrichmentCache(backgroundScope)
+        val resolver = resolver(
+            provider = provider,
+            snapshots = FakeSnapshotRepository(),
+            ratingProviders = listOf(ratings),
+            registry = registry,
+            ratingCache = cache,
+            clock = { 30_000L },
+            scope = backgroundScope,
+        )
+        val search = SearchIntegrations(registry, cache)
+        val item = CatalogItem("kitsu", "k1", "Search title")
+        val other = item.copy(providerId = "k2")
+        val quarantined = item.copy(hasIdentityConflict = true)
+        val revision = search.detailRatingChanges.value
+
+        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow()
+        val projected = search.projectDetailRatings(listOf(item, other, quarantined))
+        projected.first().scores.single().ratingExternalId shouldBe "m1"
+        projected.first().externalIds shouldBe emptyMap()
+        projected[1] shouldBe other
+        projected[2] shouldBe quarantined
+        (search.detailRatingChanges.value > revision) shouldBe true
+
+        cache.rememberDetailRatings(mapOf("kitsu" to "k1"), emptyList(), "cfg")
+        val cleared = search.projectDetailRatings(projected).first()
+        cleared.scores shouldBe emptyList()
+        cleared.score shouldBe null
+        cleared.tsuzukiRating shouldBe null
+        ratings.calls shouldBe 1
+    }
+
+    @Test
     fun `cache observer follows enrichment and rejects incompatible snapshots without remote work`() = runTest {
         val provider = CountingMetadataProvider()
         val snapshots = FakeSnapshotRepository()

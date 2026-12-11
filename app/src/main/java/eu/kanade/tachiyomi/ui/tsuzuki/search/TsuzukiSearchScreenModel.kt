@@ -141,10 +141,26 @@ class TsuzukiSearchScreenModel(
     init {
         loadDiscover()
         viewModelScope.launch {
+            searchIntegrations.detailRatingChanges.collectLatest {
+                val current = _state.value
+                _state.value = current.withDetailRatings()
+            }
+        }
+        viewModelScope.launch {
             registry.observeChanges().collectLatest {
                 loadDiscover()
             }
         }
+    }
+
+    private fun SearchState.withDetailRatings(): SearchState = when (this) {
+        is SearchState.Results -> copy(items = searchIntegrations.projectDetailRatings(items))
+        is SearchState.Discover -> copy(
+            blocks = blocks.map { block ->
+                block.copy(items = searchIntegrations.projectDetailRatings(block.items))
+            },
+        )
+        else -> this
     }
 
     fun search(query: String): Job {
@@ -212,7 +228,7 @@ class TsuzukiSearchScreenModel(
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration) {
                                 trace.recordCatalogRenderReady(diagnosticRecorder, ordered)
-                                _state.value = SearchState.Results(normalized, ordered)
+                                _state.value = SearchState.Results(normalized, ordered).withDetailRatings()
                             }
                         }
                     }
@@ -464,7 +480,7 @@ class TsuzukiSearchScreenModel(
                                 diagnosticRecorder,
                                 published.blocks.flatMap(DiscoverBlock::items),
                             )
-                            _state.value = published
+                            _state.value = published.withDetailRatings()
                         }
                     }
                 }

@@ -600,6 +600,25 @@ class ResolveCanonicalMetadata private constructor(
                         DiagnosticAttributeValue.Flag(!resolved.artworkUrl?.value.isNullOrBlank()),
                 ),
             )
+            if (transportFailures.isEmpty() && rejectedIdentities.isEmpty() &&
+                verifiedIds.values.all { it.size == 1 } &&
+                registry.configurationFingerprint() == configurationFingerprint
+            ) {
+                ratingEnrichmentCache?.rememberDetailRatings(
+                    identities = currentIds.mapKeys { (provider, _) -> provider.value },
+                    scores = ratings.map { rating ->
+                        CatalogScore(
+                            provider = rating.providerId.value,
+                            value = rating.value.value,
+                            maxValue = rating.value.maxValue,
+                            voteCount = rating.value.voteCount,
+                            identityEvidence = rating.value.identityEvidence,
+                            ratingExternalId = rating.externalId,
+                        )
+                    },
+                    configurationFingerprint = configurationFingerprint,
+                )
+            }
             Result.success(resolved)
         } catch (error: CancellationException) {
             throw error

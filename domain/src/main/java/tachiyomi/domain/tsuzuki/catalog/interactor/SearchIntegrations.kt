@@ -101,6 +101,19 @@ class SearchIntegrations(
         baseSearchCache = baseSearchCache,
     )
 
+    val detailRatingChanges get() = ratingEnrichmentCache.detailRatingChanges
+
+    /** Apply only to final presentation rows, never to native identity reconciliation. */
+    fun projectDetailRatings(items: List<CatalogItem>): List<CatalogItem> {
+        val fingerprint = registry.configurationFingerprint()
+        val activeProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
+        return items.map { item ->
+            val scores = ratingEnrichmentCache.detailRatingsFor(item, fingerprint) ?: return@map item
+            val updated = item.copy(score = scores.firstOrNull(), scores = scores)
+            updated.withRatingScores(updated.activeScores(activeProviderIds))
+        }
+    }
+
     private val ratingLookupGate = Semaphore(RATING_LOOKUP_CONCURRENCY)
     private val itemEnrichmentGate = Semaphore(ITEM_ENRICHMENT_CONCURRENCY)
 

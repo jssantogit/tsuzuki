@@ -10,11 +10,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import java.util.LinkedHashMap
@@ -99,6 +102,12 @@ class RatingEnrichmentCache private constructor(
         val configurationFingerprint: String,
         val providerId: String,
     )
+
+    private data class DetailKey(val identities: Map<String, String>, val configurationFingerprint: String)
+
+    private val detailEntries = MutableStateFlow<Map<DetailKey, Entry<List<CatalogScore>>>>(emptyMap())
+    private val detailRevision = MutableStateFlow(0L)
+    val detailRatingChanges = detailRevision.asStateFlow()
 
     private val mutex = Mutex()
     private val corroboratedEntries = LinkedHashMap<CorroboratedKey, Entry<CatalogRatingMatch>>(16, 0.75f, true)
@@ -284,8 +293,36 @@ class RatingEnrichmentCache private constructor(
         }
     }
 
+    /** A completed detail resolution can replace, including clear, a visible rating projection. */
+    suspend fun rememberDetailRatings(
+        identities: Map<String, String>,
+        scores: List<CatalogScore>,
+        configurationFingerprint: String,
+    ) {
+        if (identities.isEmpty() || identities.any { (provider, id) -> provider.isBlank() || id.isBlank() }) return
+        val key = DetailKey(identities.toMap(), configurationFingerprint)
+        mutex.withLock {
+            val entries = LinkedHashMap(detailEntries.value)
+            entries.remove(key)
+            entries[key] = Entry(scores.toList(), clock() + positiveTtlMillis)
+            while (entries.size > maxEntries.coerceAtLeast(0)) {
+                entries.remove(entries.keys.first())
+            }
+            detailEntries.value = entries
+            detailRevision.value++
+        }
+    }
+
+    fun detailRatingsFor(item: CatalogItem, configurationFingerprint: String): List<CatalogScore>? {
+        if (item.hasIdentityConflict || item.externalIds[item.provider]?.let { it != item.providerId } == true) return null
+        val key = DetailKey(item.externalIds + (item.provider to item.providerId), configurationFingerprint)
+        return detailEntries.value[key]?.takeIf { it.expiresAt > clock() }?.value
+    }
+
     suspend fun clear() {
         mutex.withLock {
+            detailEntries.value = emptyMap()
+            detailRevision.value++
             corroboratedEntries.clear()
             identityEntries.clear()
             ratingEntries.clear()
