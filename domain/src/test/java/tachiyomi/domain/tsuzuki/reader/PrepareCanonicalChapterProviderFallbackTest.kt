@@ -346,6 +346,14 @@ class PrepareCanonicalChapterProviderFallbackTest {
         listOf(false to false, true to false, true to true).forEach { (detailed, failAudit) ->
             var evidenceReads = 0
             val localEvidence = object : ChapterEvidenceRepository by evidenceRepository(emptyList()) {
+                override suspend fun getByMappedChapter(
+                    canonicalTitleId: String,
+                    canonicalChapterId: String,
+                ): List<PersistedChapterEvidence> {
+                    evidenceReads++
+                    return emptyList()
+                }
+
                 override suspend fun getByCanonicalTitleId(
                     canonicalTitleId: String,
                 ): List<PersistedChapterEvidence> {

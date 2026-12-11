@@ -222,6 +222,57 @@ class ResolveCanonicalMetadataTest {
     }
 
     @Test
+    fun `detail uses native score from full list instead of borrowing primary score`() = runTest {
+        val repository = FakeCanonicalTitleRepository(listOf(identity("kitsu", "k1")))
+        val native = CatalogScore("kitsu", 82.0, 100.0, voteCount = 300)
+        val borrowed = CatalogScore("mal", 9.0, 10.0)
+        val registry = FakeRegistry(
+            listOf(
+                FakeMetadataProvider(
+                    "kitsu",
+                    CatalogItem("kitsu", "k1", "Fixture", score = borrowed, scores = listOf(borrowed, native)),
+                ),
+            ),
+        )
+        val resolved = ResolveCanonicalMetadata(
+            repository,
+            registry,
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        ).execute(TITLE_ID).getOrThrow()
+
+        resolved.ratings.map { it.providerId.value } shouldBe listOf("kitsu")
+        resolved.ratings.single().value.value shouldBe 82.0
+        resolved.ratings.single().value.maxValue shouldBe 100.0
+        resolved.ratings.single().value.voteCount shouldBe 300
+    }
+
+    @Test
+    fun `verified rating remains available without metadata details and rejects foreign owner`() = runTest {
+        val repository = FakeCanonicalTitleRepository(listOf(identity("mal", "m1"), identity("kitsu", "k1")))
+        fun source(id: String, returnedOwner: String) = object : RatingsProvider {
+            override val integrationId = IntegrationId(id)
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(listOf(ExternalRating(returnedOwner, returnedOwner, 8.0, 10.0, 100)))
+        }
+        val registry = FakeRegistry(
+            providers = emptyList(),
+            ratingProviders = listOf(source("mal", "mal"), source("kitsu", "other")),
+        )
+        val resolved = ResolveCanonicalMetadata(
+            repository,
+            registry,
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        ).execute(TITLE_ID).getOrThrow()
+
+        resolved.ratings.map { it.providerId.value } shouldBe listOf("mal")
+        resolved.ratings.single().externalId shouldBe "m1"
+        resolved.tsuzukiRating?.sourceCount shouldBe 1
+    }
+
+    @Test
     fun `rating composition diagnostic contains only bounded aggregate counts`() = runTest {
         val repository = FakeCanonicalTitleRepository(
             identities = listOf(

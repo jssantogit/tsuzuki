@@ -539,9 +539,10 @@ class TsuzukiSearchScreenModelTest {
 
         operation.isCompleted shouldBe true
         val items = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
-        items.map { it.provider to it.providerId } shouldBe listOf("kitsu" to "fixture-k")
-        items.first().hasIdentityConflict shouldBe true
-        items.first().externalIds shouldBe mapOf("kitsu" to "fixture-k")
+        // A clean native peer takes precedence over a quarantined representative.
+        items.map { it.provider to it.providerId } shouldBe listOf("mal" to "101")
+        items.first().hasIdentityConflict shouldBe false
+        items.first().externalIds shouldBe mapOf("mal" to "101")
     }
 
     @Test

@@ -854,21 +854,36 @@ class ResolveCanonicalMetadata private constructor(
         }
         val existingProviderIds = exactRatings.map { it.providerId.value }.toSet()
         val seed = buildRatingSeed(candidates, identities)
-            ?: return@coroutineScope exactRatings
+        val knownIds = identities.groupBy(ExternalIdentity::provider)
+            .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).distinct().singleOrNull() }
 
         val supplemental = registry.ratingsProviders()
-            .filterNot { provider -> provider.integrationId.value in existingProviderIds }
+            .filter { provider ->
+                provider.integrationId.value !in existingProviderIds &&
+                    registry.isGlobalCapabilityActive(provider.integrationId, IntegrationCapability.RATINGS)
+            }
             .map { provider ->
                 async {
+                    val owner = provider.integrationId.value
+                    val knownId = knownIds[owner]
+                    if (owner in knownIds && knownId == null) return@async null
+                    // A verified native ID is enough for a direct rating lookup even
+                    // if no metadata provider is enabled or its detail request failed.
+                    val ratingSeed = seed ?: knownId?.let {
+                        CatalogItem(provider = owner, providerId = it, title = "")
+                    } ?: return@async null
                     val result = ratingEnrichmentCache?.ratingFor(
-                        item = seed,
+                        item = ratingSeed,
                         provider = provider,
                         configurationFingerprint = configurationFingerprint,
-                    ) ?: provider.ratingFor(seed)
+                    ) ?: provider.ratingFor(ratingSeed)
                     val error = result.exceptionOrNull()
                     if (error is CancellationException) throw error
                     if (error != null) onTransportFailure(provider.integrationId)
-                    val match = result.getOrNull()
+                    val match = result.getOrNull()?.takeIf { match ->
+                        match.rating.providerId == owner && match.externalId.isNotBlank() &&
+                            (knownId == null || (match.verifiedIdentity && match.externalId == knownId))
+                    }
                     trace.child().event(
                         subsystem = DiagnosticSubsystem.METADATA,
                         name = DiagnosticEventName.RATING_PROVIDER_RESULT,
@@ -1012,7 +1027,13 @@ class ResolveCanonicalMetadata private constructor(
                 )
             }
             .mapNotNull { candidate ->
-                val score = candidate.item.score ?: return@mapNotNull null
+                // The primary score is a presentation convenience, not the owner's rating.
+                // Select only the native owner's verified observation from the full score list.
+                val score = (candidate.item.scores + listOfNotNull(candidate.item.score))
+                    .firstOrNull {
+                        it.provider == candidate.providerId.value &&
+                            it.identityEvidence == RatingIdentityEvidence.VERIFIED
+                    } ?: return@mapNotNull null
                 val attribution = registry.manifests()
                     .firstOrNull { it.integrationId == candidate.providerId }
                     ?.policyFor(IntegrationCapability.RATINGS)
