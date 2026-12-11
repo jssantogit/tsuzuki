@@ -306,20 +306,28 @@ class RefreshChapterEvidence private constructor(
                     return
                 }
                 val phaseStart = TimeSource.Monotonic.markNow()
-                var succeeded = false
+                var outcome = DiagnosticOutcome.FAILED
                 try {
                     operation()
-                    succeeded = true
+                    outcome = DiagnosticOutcome.SUCCEEDED
+                } catch (error: CancellationException) {
+                    outcome = if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                        DiagnosticOutcome.TIMEOUT
+                    } else {
+                        DiagnosticOutcome.CANCELLED
+                    }
+                    throw error
                 } finally {
                     val millis = phaseStart.elapsedNow().inWholeMilliseconds.coerceAtLeast(0)
-                    if (millis >= 16L || !succeeded || phase == DiagnosticChapterReconcilePhase.DELTA_WRITE ||
+                    if (millis >= 16L || outcome != DiagnosticOutcome.SUCCEEDED ||
+                        phase == DiagnosticChapterReconcilePhase.DELTA_WRITE ||
                         phase == DiagnosticChapterReconcilePhase.PROVIDER_SNAPSHOT_WRITE
                     ) {
                         trace.event(
                             subsystem = DiagnosticSubsystem.CHAPTER,
                             name = DiagnosticEventName.CHAPTER_RECONCILE_PHASE,
                             stage = DiagnosticStage.RECONCILE,
-                            outcome = if (succeeded) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
+                            outcome = outcome,
                             durationMillis = millis.coerceAtMost(86_400_000L),
                             attributes = mapOf(
                                 DiagnosticAttribute.CHAPTER_RECONCILE_PHASE to DiagnosticAttributeValue.Code(phase),
@@ -330,11 +338,61 @@ class RefreshChapterEvidence private constructor(
                 }
             }
 
+            suspend fun <T> withTimedLock(
+                mutex: Mutex,
+                phase: DiagnosticChapterReconcilePhase,
+                count: Int,
+                block: suspend () -> T,
+            ): T {
+                if (!structuredDiagnostics.detailedCaptureActive) return mutex.withLock { block() }
+                val started = TimeSource.Monotonic.markNow()
+                fun report(outcome: DiagnosticOutcome) {
+                    val millis = started.elapsedNow().inWholeMilliseconds.coerceAtLeast(0)
+                    if (millis < 16L && outcome == DiagnosticOutcome.SUCCEEDED) return
+                    runCatching {
+                        trace.event(
+                            subsystem = DiagnosticSubsystem.CHAPTER,
+                            name = DiagnosticEventName.CHAPTER_RECONCILE_PHASE,
+                            stage = DiagnosticStage.RECONCILE,
+                            outcome = outcome,
+                            durationMillis = millis.coerceAtMost(86_400_000L),
+                            attributes = mapOf(
+                                DiagnosticAttribute.CHAPTER_RECONCILE_PHASE to DiagnosticAttributeValue.Code(phase),
+                                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(count.toLong()),
+                            ),
+                        )
+                    }
+                }
+                var entered = false
+                return try {
+                    mutex.withLock {
+                        entered = true
+                        report(DiagnosticOutcome.SUCCEEDED)
+                        block()
+                    }
+                } catch (error: CancellationException) {
+                    if (!entered) {
+                        report(
+                            if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                                DiagnosticOutcome.TIMEOUT
+                            } else {
+                                DiagnosticOutcome.CANCELLED
+                            },
+                        )
+                    }
+                    throw error
+                }
+            }
+
             suspend fun reconcileStage(
                 observations: List<ChapterEvidence>,
                 pendingSnapshots: List<ChapterRefreshSnapshot> = emptyList(),
             ) {
-                val changedCount = stageMutex.withLock {
+                val changedCount = withTimedLock(
+                    stageMutex,
+                    DiagnosticChapterReconcilePhase.RECONCILIATION_LOCK_WAIT,
+                    observations.size,
+                ) {
                     val delta = observations.filter { observation ->
                         stagedEvidence[observation.id] != observation
                     }
@@ -363,7 +421,11 @@ class RefreshChapterEvidence private constructor(
                     delta.size
                 }
                 if (changedCount > 0) {
-                    publicationMutex.withLock {
+                    withTimedLock(
+                        publicationMutex,
+                        DiagnosticChapterReconcilePhase.PUBLICATION_LOCK_WAIT,
+                        changedCount,
+                    ) {
                         timedLocalPhase(DiagnosticChapterReconcilePhase.UI_RELOAD_CALLBACK, changedCount) {
                             notifyStageReconciled()
                         }
@@ -374,7 +436,11 @@ class RefreshChapterEvidence private constructor(
             suspend fun reconcileProviderSnapshot(
                 snapshot: ProviderReadingEvidenceSnapshot,
             ): ProviderReadingEvidenceSnapshot? {
-                val reconciledSnapshot = stageMutex.withLock {
+                val reconciledSnapshot = withTimedLock(
+                    stageMutex,
+                    DiagnosticChapterReconcilePhase.RECONCILIATION_LOCK_WAIT,
+                    snapshot.evidence.size,
+                ) {
                     var restored: List<ChapterEvidence>? = null
                     timedLocalPhase(DiagnosticChapterReconcilePhase.PROVIDER_SNAPSHOT_WRITE, snapshot.evidence.size) {
                         val checkpoint = snapshot.resumedFrom
@@ -409,7 +475,7 @@ class RefreshChapterEvidence private constructor(
                     val reconciled = if (snapshot.resumedFrom == null) {
                         snapshot
                     } else {
-                        snapshot.copy(evidence = restored ?: return null, resumedFrom = null)
+                        snapshot.copy(evidence = restored ?: return@withTimedLock null, resumedFrom = null)
                     }
                     reconciled.evidence.forEach { observation ->
                         stagedEvidence[observation.id] = observation
@@ -423,7 +489,12 @@ class RefreshChapterEvidence private constructor(
                 }
                 // Persistence and cache invalidation remain serialized. Observational
                 // publication must not hold the write gate while rebuilding the UI.
-                publicationMutex.withLock {
+                if (reconciledSnapshot == null) return null
+                withTimedLock(
+                    publicationMutex,
+                    DiagnosticChapterReconcilePhase.PUBLICATION_LOCK_WAIT,
+                    snapshot.evidence.size,
+                ) {
                     timedLocalPhase(DiagnosticChapterReconcilePhase.UI_RELOAD_CALLBACK, snapshot.evidence.size) {
                         notifyStageReconciled()
                     }
