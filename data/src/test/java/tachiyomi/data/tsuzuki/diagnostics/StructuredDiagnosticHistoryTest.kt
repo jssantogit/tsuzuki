@@ -241,6 +241,67 @@ class StructuredDiagnosticHistoryTest {
     }
 
     @Test
+    fun `catalog writer cannot starve runtime writer even during a blocked catalog append`() {
+        val catalogInsideWrite = CountDownLatch(1)
+        val releaseCatalog = CountDownLatch(1)
+        val caller = Thread.currentThread()
+        val catalog = StructuredDiagnosticHistory(
+            directory = temporaryDirectory.resolve("catalog-lane").toFile(),
+            persistenceEnabled = {
+                if (Thread.currentThread() != caller &&
+                    Thread.currentThread().name == "tsuzuki-diagnostics-catalog-writer"
+                ) {
+                    catalogInsideWrite.countDown()
+                    releaseCatalog.await(10, TimeUnit.SECONDS)
+                }
+                true
+            },
+            catalogLane = true,
+        )
+        val runtime = StructuredDiagnosticHistory(
+            directory = temporaryDirectory.resolve("runtime-lane").toFile(),
+            persistenceEnabled = { true },
+        )
+        try {
+            catalog.submit(safeEvent(timestamp = System.currentTimeMillis()))
+            catalogInsideWrite.await(5, TimeUnit.SECONDS) shouldBe true
+            runtime.submit(safeEvent(timestamp = System.currentTimeMillis()))
+            runtime.flush(2_000) shouldBe true
+            runtime.snapshot().contains("source_search_completed") shouldBe true
+        } finally {
+            releaseCatalog.countDown()
+            catalog.close()
+            runtime.close()
+        }
+    }
+
+    @Test
+    fun `separate roots can append while another root holds its persistence lock`() {
+        val catalogInsideWrite = CountDownLatch(1)
+        val releaseCatalog = CountDownLatch(1)
+        val catalog = history(
+            temporaryDirectory.resolve("locked-catalog").toFile(),
+            clockMillis = {
+                catalogInsideWrite.countDown()
+                releaseCatalog.await(10, TimeUnit.SECONDS)
+                100L
+            },
+        )
+        val runtime = history(temporaryDirectory.resolve("unlocked-runtime").toFile())
+        try {
+            catalog.submit(safeEvent(timestamp = 10))
+            catalogInsideWrite.await(5, TimeUnit.SECONDS) shouldBe true
+            runtime.submit(safeEvent(timestamp = 20))
+            runtime.flush(2_000) shouldBe true
+            runtime.snapshot().contains("source_search_completed") shouldBe true
+        } finally {
+            releaseCatalog.countDown()
+            catalog.close()
+            runtime.close()
+        }
+    }
+
+    @Test
     fun `bounded writer batches a burst without dropping accepted events`() {
         val directory = temporaryDirectory.resolve("batch-burst").toFile()
         val started = CountDownLatch(1)

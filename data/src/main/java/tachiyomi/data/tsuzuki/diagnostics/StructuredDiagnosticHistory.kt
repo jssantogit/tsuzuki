@@ -19,6 +19,7 @@ import java.nio.file.StandardOpenOption
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 import java.util.concurrent.RejectedExecutionException
@@ -46,10 +47,11 @@ class StructuredDiagnosticHistory internal constructor(
         directory: File,
         persistenceEnabled: () -> Boolean,
         maxBytes: Long = DEFAULT_MAX_BYTES,
+        catalogLane: Boolean = false,
     ) : this(
         directory = directory,
         persistenceEnabled = persistenceEnabled,
-        writerExecutor = processExecutor,
+        writerExecutor = if (catalogLane) catalogExecutor else runtimeExecutor,
         ownsWriterExecutor = false,
         maxBytes = maxBytes,
         maxAgeMillis = DEFAULT_MAX_AGE_MILLIS,
@@ -57,6 +59,7 @@ class StructuredDiagnosticHistory internal constructor(
     )
 
     private val rootDirectory = directory
+    private val rootLock = ROOT_LOCKS.computeIfAbsent(directory.absoluteFile.normalize().path) { ReentrantLock() }
     private val instanceDirectory = File(directory, "instance-${UUID.randomUUID()}")
     private val droppedEvents = AtomicLong(0)
     private val closed = AtomicLong(0)
@@ -478,7 +481,7 @@ class StructuredDiagnosticHistory internal constructor(
 
     private fun <T> withRootLock(block: () -> T): T {
         val acquiredLocally = try {
-            ROOT_LOCK.tryLock(lockTimeoutMillis, TimeUnit.MILLISECONDS)
+            rootLock.tryLock(lockTimeoutMillis, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             false
@@ -515,7 +518,7 @@ class StructuredDiagnosticHistory internal constructor(
                 acquired.use { block() }
             }
         } finally {
-            ROOT_LOCK.unlock()
+            rootLock.unlock()
         }
     }
 
@@ -548,8 +551,13 @@ class StructuredDiagnosticHistory internal constructor(
 
         private val EXPORT_DROP_COUNT = Regex(""""count":(\d+)""")
 
-        private val ROOT_LOCK = ReentrantLock()
-        private val processExecutor: ExecutorService by lazy {
+        // The application has two fixed roots. Serialize instances of the same
+        // root, never an unrelated catalog export or runtime append.
+        private val ROOT_LOCKS = ConcurrentHashMap<String, ReentrantLock>()
+        private val runtimeExecutor: ExecutorService by lazy { newLaneExecutor("runtime") }
+        private val catalogExecutor: ExecutorService by lazy { newLaneExecutor("catalog") }
+
+        private fun newLaneExecutor(lane: String): ExecutorService =
             ThreadPoolExecutor(
                 1,
                 1,
@@ -557,11 +565,10 @@ class StructuredDiagnosticHistory internal constructor(
                 TimeUnit.MILLISECONDS,
                 ArrayBlockingQueue(DEFAULT_QUEUE_CAPACITY),
                 ThreadFactory { runnable ->
-                    Thread(runnable, "tsuzuki-diagnostics-writer").apply { isDaemon = true }
+                    Thread(runnable, "tsuzuki-diagnostics-$lane-writer").apply { isDaemon = true }
                 },
                 ThreadPoolExecutor.AbortPolicy(),
             )
-        }
     }
 }
 

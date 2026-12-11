@@ -33,6 +33,7 @@ class LocalStructuredDiagnosticHistory(
             directory = File(context.noBackupFilesDir, CATALOG_DIAGNOSTICS_DIRECTORY),
             persistenceEnabled = ::isPersistenceEnabled,
             maxBytes = CATALOG_HISTORY_BYTES,
+            catalogLane = true,
         )
     }
 
