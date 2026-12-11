@@ -62,10 +62,12 @@ data class ProviderReadingEvidenceSnapshot(
     val evidence: List<ChapterEvidence>,
     /** Prior durable native pages, rechecked inside reconciliation before detaching anything. */
     val resumedFrom: ProviderProvisionalCursorCheckpoint? = null,
+    val bindingRef: ProviderBindingRef? = null,
 ) {
     init {
         require(producerId.isNotBlank()) { "Provider evidence producer ID must not be blank" }
         require(observedAt >= 0L) { "Provider evidence timestamp must not be negative" }
+        require(bindingRef == null || bindingRef.evidenceProducerId() == producerId)
         require(
             evidence.all { observation ->
                 observation.producerKind == ProducerKind.PROVIDER &&
@@ -716,6 +718,7 @@ class CollectProviderReadingEvidence private constructor(
                             producerId = producerId,
                             observedAt = observedAt,
                             evidence = evidence,
+                            bindingRef = binding.ref,
                         )
                     }
                 },
@@ -876,6 +879,7 @@ class CollectProviderReadingEvidence private constructor(
                             observedAt = initialPrefix.observedAt,
                             evidence = validatedEvidence,
                             resumedFrom = saved,
+                            bindingRef = binding.ref,
                         )
                     } else {
                         null
