@@ -2,10 +2,13 @@ package tachiyomi.data.tsuzuki.provider
 
 import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
+import app.cash.sqldelight.coroutines.asFlow
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import tachiyomi.data.Database
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
@@ -49,6 +52,11 @@ class ProviderWorkSourceAssociationRepositoryImpl(
             canonicalTitleId = canonicalTitleId,
             mapper = ::mapAssociation,
         ).awaitAsList()
+
+    override fun observeChanges(canonicalTitleId: String): Flow<Unit> =
+        database.tsuzuki_provider_work_sourcesQueries
+            .getTsuzukiProviderWorkSourcesByTitle(canonicalTitleId, ::mapAssociation)
+            .asFlow().map { Unit }
 
     private fun mapAssociation(
         canonicalTitleId: String,

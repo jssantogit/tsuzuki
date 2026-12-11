@@ -1,5 +1,7 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 
 enum class ProviderBindingVerification {
@@ -37,6 +39,8 @@ interface ProviderReadingBindingRepository {
     ): ProviderReadingBinding?
 
     suspend fun getByTitle(canonicalTitleId: String): List<ProviderReadingBinding>
+
+    fun observeChanges(canonicalTitleId: String): Flow<Unit> = emptyFlow()
 
     /**
      * Atomically reserves an empty canonical-title / Provider / facet slot.

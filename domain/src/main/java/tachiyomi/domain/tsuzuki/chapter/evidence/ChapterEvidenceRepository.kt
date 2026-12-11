@@ -1,5 +1,8 @@
 package tachiyomi.domain.tsuzuki.chapter.evidence
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
 data class PersistedChapterEvidence(
     val evidence: ChapterEvidence,
     val mappedCanonicalChapterId: String?,
@@ -29,6 +32,9 @@ interface ChapterEvidenceRepository {
         canonicalChapterId: String,
     ): List<PersistedChapterEvidence> =
         getByCanonicalTitleId(canonicalTitleId).filter { it.mappedCanonicalChapterId == canonicalChapterId }
+
+    /** Invalidate a Reader lookup when mapped evidence or inventory completion changes. */
+    fun observeReadingChanges(canonicalTitleId: String, canonicalChapterId: String): Flow<Unit> = emptyFlow()
 
     /** A completed empty inventory must also supersede delayed additive observations. */
     suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> = emptyMap()

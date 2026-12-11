@@ -1,5 +1,8 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
 /**
  * Last observed work-level assessment of one exact Provider HID.
  *
@@ -33,6 +36,8 @@ interface ProviderWorkSourceAssociationRepository {
     suspend fun get(ref: ProviderBindingRef): ProviderWorkSourceAssociation?
 
     suspend fun getByTitle(canonicalTitleId: String): List<ProviderWorkSourceAssociation>
+
+    fun observeChanges(canonicalTitleId: String): Flow<Unit> = emptyFlow()
 
     object NoOp : ProviderWorkSourceAssociationRepository {
         override suspend fun observe(association: ProviderWorkSourceAssociation): Boolean = false

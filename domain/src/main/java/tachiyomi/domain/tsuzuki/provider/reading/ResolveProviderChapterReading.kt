@@ -1,6 +1,12 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
 import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceRepository
 import tachiyomi.domain.tsuzuki.chapter.evidence.PersistedChapterEvidence
@@ -169,6 +175,18 @@ class ResolveProviderChapterReading(
 
     suspend fun options(canonicalChapterId: String): List<ProviderChapterReadingOption> =
         evaluateOptions(canonicalChapterId)
+
+    /** Invalidation only: the caller evaluates the same authoritative option pipeline. */
+    fun observeOptionInvalidations(canonicalTitleId: String, canonicalChapterId: String): Flow<Unit> =
+        merge(
+            evidenceRepository.observeReadingChanges(canonicalTitleId, canonicalChapterId),
+            bindingRepository.observeChanges(canonicalTitleId),
+            workSourceAssociationRepository.observeChanges(canonicalTitleId),
+            providerRegistry.observeChanges(),
+            canonicalChapterRepository.observeByCanonicalTitleId(canonicalTitleId)
+                .map { chapters -> chapters.firstOrNull { it.id == canonicalChapterId } }
+                .distinctUntilChanged().map { Unit },
+        ).onStart { emit(Unit) }.conflate()
 
     /** Observe the same evaluation that supplies the selector, without a second repository read. */
     suspend fun optionsWithFunnel(canonicalChapterId: String): ReaderCandidateEvaluation {

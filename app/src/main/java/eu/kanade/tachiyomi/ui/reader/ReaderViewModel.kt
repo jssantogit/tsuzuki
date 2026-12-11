@@ -62,15 +62,20 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -196,6 +201,11 @@ class ReaderViewModel(
         fun create(@Assisted savedState: SavedStateHandle): ReaderViewModel
     }
 
+    private val providerSourceRefreshGeneration = AtomicLong()
+    private val providerSourceRefreshRequests = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
 
@@ -207,6 +217,21 @@ class ReaderViewModel(
     private var canonicalPreferredLanguage = savedState.get<String>("canonical_language")
 
     init {
+        viewModelScope.launchIO {
+            state.map { it.dialog as? Dialog.ContentSelector }.distinctUntilChanged().collectLatest { selector ->
+                if (selector != null) {
+                    merge(
+                        resolveProviderChapterReading.observeOptionInvalidations(
+                            selector.canonicalTitleId,
+                            selector.canonicalChapterId,
+                        ),
+                        providerSourceRefreshRequests.filter { it == selector.canonicalChapterId }.map { Unit },
+                    ).conflate().collect {
+                        refreshProviderSourceOptionsNow(selector.canonicalChapterId)
+                    }
+                }
+            }
+        }
         viewModelScope.launchIO {
             state.map { it.canonicalTitleId }.distinctUntilChanged().collectLatest { titleId ->
                 if (titleId == null) {
@@ -1018,8 +1043,6 @@ class ReaderViewModel(
         return Long.MIN_VALUE + (canonicalChapterId.hashCode().toLong() and 0x7FFFFFFFL)
     }
 
-    private val providerSourceRefreshGeneration = AtomicLong()
-
     private suspend fun showContentSelector(
         canonicalTitleId: String,
         canonicalChapterId: String,
@@ -1043,70 +1066,71 @@ class ReaderViewModel(
                 )
             }
         }
-        refreshProviderSourceOptions(canonicalChapterId)
     }
 
-    /** Only Chapter-specific MangaAll reading options are surfaced here. */
+    /** Explicit invalidation after manual binding; the active selector owns the actual lookup. */
     fun refreshProviderSourceOptions(canonicalChapterId: String) {
-        val generation = providerSourceRefreshGeneration.incrementAndGet()
-        viewModelScope.launchIO {
-            val started = System.nanoTime()
-            val trace = if (structuredDiagnostics.detailedCaptureActive) {
-                runCatching {
-                    DiagnosticTrace.start(
-                        recorder = structuredDiagnostics,
-                        workflow = DiagnosticWorkflow.READER_OPEN,
-                        canonicalTitleId = state.value.canonicalTitleId,
-                        subsystem = DiagnosticSubsystem.READER,
-                    )
-                }.getOrNull()
-            } else {
-                null
-            }
-            var evaluation: ReaderCandidateEvaluation? = null
-            var outcome = DiagnosticOutcome.SUCCEEDED
-            val options = try {
-                val resolved = if (trace != null) {
-                    resolveProviderChapterReading.optionsWithFunnel(canonicalChapterId).also { evaluation = it }.options
-                } else {
-                    resolveProviderChapterReading.options(canonicalChapterId)
-                }
-                resolved.filter { it.providerId.value == "app.tsuzuki.mangaall" }
-            } catch (error: CancellationException) {
-                recordReaderCandidatePublication(
-                    trace,
-                    canonicalChapterId,
-                    started,
-                    DiagnosticOutcome.CANCELLED,
-                    emptyList(),
-                    null,
+        providerSourceRefreshRequests.tryEmit(canonicalChapterId)
+    }
+
+    private suspend fun refreshProviderSourceOptionsNow(canonicalChapterId: String) {
+        val generation = providerSourceRefreshGeneration.get()
+        val started = System.nanoTime()
+        val trace = if (structuredDiagnostics.detailedCaptureActive) {
+            runCatching {
+                DiagnosticTrace.start(
+                    recorder = structuredDiagnostics,
+                    workflow = DiagnosticWorkflow.READER_OPEN,
+                    canonicalTitleId = state.value.canonicalTitleId,
+                    subsystem = DiagnosticSubsystem.READER,
                 )
-                throw error
-            } catch (error: Throwable) {
-                outcome = DiagnosticOutcome.FAILED
-                logcat(LogPriority.ERROR, error) { "Failed to query MangaAll Reader source alternatives" }
-                emptyList()
-            }
-            val published = withUIContext {
-                val selector = mutableState.value.dialog as? Dialog.ContentSelector
-                if (selector?.canonicalChapterId == canonicalChapterId &&
-                    providerSourceRefreshGeneration.get() == generation &&
-                    outcome != DiagnosticOutcome.FAILED
-                ) {
-                    mutableState.update { it.copy(providerSourceOptions = options) }
-                    true
-                } else {
-                    false
-                }
-            }
-            val publication = when {
-                outcome == DiagnosticOutcome.FAILED -> outcome
-                !published -> DiagnosticOutcome.SKIPPED
-                options.isEmpty() -> DiagnosticOutcome.EMPTY
-                else -> DiagnosticOutcome.SUCCEEDED
-            }
-            recordReaderCandidatePublication(trace, canonicalChapterId, started, publication, options, evaluation)
+            }.getOrNull()
+        } else {
+            null
         }
+        var evaluation: ReaderCandidateEvaluation? = null
+        var outcome = DiagnosticOutcome.SUCCEEDED
+        val options = try {
+            val resolved = if (trace != null) {
+                resolveProviderChapterReading.optionsWithFunnel(canonicalChapterId).also { evaluation = it }.options
+            } else {
+                resolveProviderChapterReading.options(canonicalChapterId)
+            }
+            resolved.filter { it.providerId.value == "app.tsuzuki.mangaall" }
+        } catch (error: CancellationException) {
+            recordReaderCandidatePublication(
+                trace,
+                canonicalChapterId,
+                started,
+                DiagnosticOutcome.CANCELLED,
+                emptyList(),
+                null,
+            )
+            throw error
+        } catch (error: Throwable) {
+            outcome = DiagnosticOutcome.FAILED
+            logcat(LogPriority.ERROR, error) { "Failed to query MangaAll Reader source alternatives" }
+            emptyList()
+        }
+        val published = withUIContext {
+            val selector = mutableState.value.dialog as? Dialog.ContentSelector
+            if (selector?.canonicalChapterId == canonicalChapterId &&
+                providerSourceRefreshGeneration.get() == generation &&
+                outcome != DiagnosticOutcome.FAILED
+            ) {
+                mutableState.update { it.copy(providerSourceOptions = options) }
+                true
+            } else {
+                false
+            }
+        }
+        val publication = when {
+            outcome == DiagnosticOutcome.FAILED -> outcome
+            !published -> DiagnosticOutcome.SKIPPED
+            options.isEmpty() -> DiagnosticOutcome.EMPTY
+            else -> DiagnosticOutcome.SUCCEEDED
+        }
+        recordReaderCandidatePublication(trace, canonicalChapterId, started, publication, options, evaluation)
     }
 
     /** Count the exact list published to the selector and the entries its label gate can render. */

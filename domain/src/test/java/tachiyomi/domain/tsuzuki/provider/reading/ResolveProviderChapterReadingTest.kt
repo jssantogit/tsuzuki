@@ -2,8 +2,12 @@ package tachiyomi.domain.tsuzuki.provider.reading
 
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.evidence.CanonicalChapterConfirmation
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
@@ -62,6 +66,44 @@ class ResolveProviderChapterReadingTest {
         updatedAt = 1,
         confirmation = CanonicalChapterConfirmation.PROVISIONAL,
     )
+
+    @Test
+    fun `reader invalidation observes late evidence and provider changes`() = runTest {
+        val evidenceChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val providerChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val rows = mutableListOf<PersistedChapterEvidence>()
+        var enabled = true
+        val repository = object : ChapterEvidenceRepository by evidenceRepository(rows) {
+            override fun observeReadingChanges(canonicalTitleId: String, canonicalChapterId: String): Flow<Unit> =
+                evidenceChanges
+        }
+        val reader = ResolveProviderChapterReading(
+            canonicalChapterRepository = canonicalChapterRepository(chapter),
+            evidenceRepository = repository,
+            bindingRepository = bindingRepository(listOf(binding)),
+            providerRegistry = DefaultProviderRegistry(
+                registrations = { if (enabled) listOf(readingRegistration()) else emptyList() },
+                changes = providerChanges,
+            ),
+            gateway = gateway { error("pages not expected") },
+        )
+        val observed = mutableListOf<List<ProviderChapterReadingOption>>()
+        backgroundScope.launch {
+            reader.observeOptionInvalidations(chapter.canonicalTitleId, chapter.id).collect {
+                observed += reader.options(chapter.id)
+            }
+        }
+        runCurrent()
+        observed.last() shouldBe emptyList()
+        rows += evidence(binding, "late-chapter", chapter.id)
+        evidenceChanges.emit(Unit)
+        runCurrent()
+        observed.last().single().providerChapterId shouldBe "late-chapter"
+        enabled = false
+        providerChanges.emit(Unit)
+        runCurrent()
+        observed.last() shouldBe emptyList()
+    }
 
     @Test
     fun `resolves only Provider evidence belonging to an available exact binding`(): Unit = runBlocking {

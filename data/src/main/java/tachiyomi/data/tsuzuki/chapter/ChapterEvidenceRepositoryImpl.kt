@@ -2,10 +2,14 @@ package tachiyomi.data.tsuzuki.chapter
 
 import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
+import app.cash.sqldelight.coroutines.asFlow
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import tachiyomi.data.Database
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
@@ -42,6 +46,16 @@ class ChapterEvidenceRepositoryImpl(
             .getTsuzukiChapterEvidenceByMappedChapter(canonicalChapterId, ::mapEvidence)
             .awaitAsList()
             .filter { it.evidence.canonicalTitleId == canonicalTitleId }
+
+    override fun observeReadingChanges(canonicalTitleId: String, canonicalChapterId: String): Flow<Unit> =
+        merge(
+            database.tsuzuki_chapter_evidenceQueries
+                .getTsuzukiChapterEvidenceByMappedChapter(canonicalChapterId, ::mapEvidence)
+                .asFlow().map { Unit },
+            database.tsuzuki_chapter_evidenceQueries
+                .getProviderInventoryWatermarks(canonicalTitleId) { producerId, observedAt -> producerId to observedAt }
+                .asFlow().map { Unit },
+        )
 
     override suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> =
         database.tsuzuki_chapter_evidenceQueries
