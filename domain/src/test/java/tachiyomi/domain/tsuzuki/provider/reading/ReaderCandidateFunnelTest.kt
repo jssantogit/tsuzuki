@@ -37,6 +37,21 @@ class ReaderCandidateFunnelTest {
     }
 
     @Test
+    fun `matching unmapped and incorrectly attached rows are disjoint`() {
+        val funnel = ReaderCandidateFunnel()
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "pt-br", "mangaball:work")
+        funnel.observeMapping(ref, null, "chapter-1", matchesIdentity = true)
+        funnel.observeMapping(ref, "chapter-2", "chapter-1", matchesIdentity = true)
+        funnel.observeMapping(ref, "chapter-2", "chapter-1", matchesIdentity = false)
+        funnel.observeMapping(ref, "chapter-1", "chapter-1", matchesIdentity = true)
+        val counts = funnel.facets.getValue(ReaderCandidateFacet.from(ref))
+        counts.observedRows shouldBe 4
+        counts.mappedRows shouldBe 1
+        counts.matchingUnmapped shouldBe 1
+        counts.matchingOtherChapter shouldBe 1
+    }
+
+    @Test
     fun `distinguishes mapped evidence rejected candidates and deduplicated options by facet`() {
         val funnel = ReaderCandidateFunnel()
         val providerId = ProviderId("app.tsuzuki.mangaall")
