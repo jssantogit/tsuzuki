@@ -31,7 +31,7 @@ class DefaultStructuredDiagnosticRecorder(
         StructuredDiagnosticRecordingPipeline(
             persistenceEnabled = history::persistenceAllowed,
             logcatSink = { priority, encoded -> logcat(priority) { encoded } },
-            historySink = history::submit,
+            historySink = history::submitForRecorder,
             health = health,
             crashContextSink = crashContextStore::observe,
         )
