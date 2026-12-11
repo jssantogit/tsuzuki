@@ -161,8 +161,11 @@ class MangaAllOfflineCollectorSqliteCapacityTest {
                 provisionalCursorRepository = sqlite.provisionalCursorRepository,
             )
             val trackedCollector = mockk<CollectProviderReadingEvidence>()
-            coEvery { trackedCollector.execute(titleId) } coAnswers {
-                actualCollector.execute(titleId).also { collections += it }
+            coEvery { trackedCollector.executeProgressively(titleId, any()) } coAnswers {
+                val publish = secondArg<
+                    suspend (ProviderReadingEvidenceCollection) -> ProviderReadingEvidenceCollection,
+                    >()
+                actualCollector.executeProgressively(titleId, publish).also { collections += it }
             }
             coEvery { trackedCollector.commitProvisionalCursors(any()) } coAnswers {
                 actualCollector.commitProvisionalCursors(firstArg())

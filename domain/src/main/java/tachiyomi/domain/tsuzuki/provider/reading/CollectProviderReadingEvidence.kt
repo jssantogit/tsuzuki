@@ -195,7 +195,7 @@ class CollectProviderReadingEvidence private constructor(
         executeProgressively(canonicalTitleId) { it }
 
     /** Publish each completed target independently of slower sibling facets. */
-    internal suspend fun executeProgressively(
+    suspend fun executeProgressively(
         canonicalTitleId: String,
         onTargetCollected: suspend (ProviderReadingEvidenceCollection) -> ProviderReadingEvidenceCollection,
     ): ProviderReadingEvidenceCollection {
