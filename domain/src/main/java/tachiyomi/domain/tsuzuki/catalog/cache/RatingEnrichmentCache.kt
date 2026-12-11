@@ -360,7 +360,7 @@ class RatingEnrichmentCache private constructor(
     private fun ttlFor(positive: Boolean): Long =
         if (positive) positiveTtlMillis else negativeTtlMillis
 
-    private fun <T> trimToLimit(entries: LinkedHashMap<ProviderItemKey, Entry<T>>) {
+    private fun <K, T> trimToLimit(entries: LinkedHashMap<K, Entry<T>>) {
         while (entries.size > maxEntries.coerceAtLeast(0)) {
             val iterator = entries.entries.iterator()
             if (!iterator.hasNext()) return
