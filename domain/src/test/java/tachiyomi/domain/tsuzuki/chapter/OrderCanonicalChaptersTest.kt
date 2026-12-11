@@ -64,6 +64,17 @@ class OrderCanonicalChaptersTest {
             .shouldContainExactly("v1-1", "v2-1", "unknown-volume")
     }
 
+    @Test
+    fun `large shuffled inventory preserves the existing comparator order`() {
+        val chapters = (1..4_341).map { number ->
+            chapter("chapter-$number", number, (number / 100) + 1)
+        }.shuffled(kotlin.random.Random(13))
+        val reference = chapters.sortedWith(
+            compareBy<CanonicalChapter>({ it.identity }, { it.volume ?: Int.MAX_VALUE }, { it.id }),
+        )
+        orderCanonicalChapters(chapters) shouldBe reference
+    }
+
     private fun chapter(
         id: String,
         number: Int?,

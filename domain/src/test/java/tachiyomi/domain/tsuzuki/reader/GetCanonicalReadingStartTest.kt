@@ -131,6 +131,8 @@ class GetCanonicalReadingStartTest {
         val chapters = listOf(
             chapter("later", 1).copy(volume = 2),
             chapter("earlier", 2).copy(volume = 1),
+            // Repeated chapter 1 is the evidence of volume-local numbering.
+            chapter("volume-one-start", 1).copy(volume = 1),
         )
         val progress = listOf(
             progress("later", read = false, updatedAt = 300L),
