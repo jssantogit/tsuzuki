@@ -41,7 +41,7 @@ private val archiveJson = Json { ignoreUnknownKeys = true }
 
 /** Verify the archive directory and bounded manifest, not the CRC of every large log entry. */
 internal fun inspectSmokeArchive(file: File, report: MangaAllSmokeReport): SmokeArchiveStatus = runCatching {
-    ZipFile(file).use { zip ->
+    ZipFile(file).use archive@{ zip ->
         val names = zip.entries().asSequence().map { it.name }.toList()
         val required = setOf(
             "runtime.jsonl",
@@ -50,23 +50,26 @@ internal fun inspectSmokeArchive(file: File, report: MangaAllSmokeReport): Smoke
             "smoke-report.json",
             "archive-integrity.json",
         )
-        if (names.size != required.size || names.toSet() != required) return@use SmokeArchiveStatus.INVALID
+        if (names.size != required.size || names.toSet() != required) return@archive SmokeArchiveStatus.INVALID
         val entry = zip.getEntry("archive-integrity.json")
-        if (entry.size !in 1..65_536) return@use SmokeArchiveStatus.INVALID
-        val bytes = zip.getInputStream(entry).use { it.readNBytes(65_537) }
-        if (bytes.size.toLong() != entry.size) return@use SmokeArchiveStatus.INVALID
+        if (entry.size !in 1..65_536) return@archive SmokeArchiveStatus.INVALID
+        val bytes = ByteArray(entry.size.toInt())
+        java.io.DataInputStream(zip.getInputStream(entry)).use {
+            it.readFully(bytes)
+            if (it.read() != -1) return@archive SmokeArchiveStatus.INVALID
+        }
         val integrity = archiveJson.decodeFromString(DiagnosticArchiveIntegrity.serializer(), bytes.decodeToString())
-        if (integrity.schemaVersion != 1 || integrity.runId != report.runId) return@use SmokeArchiveStatus.INVALID
+        if (integrity.schemaVersion != 1 || integrity.runId != report.runId) return@archive SmokeArchiveStatus.INVALID
         val expectedWindow = report.captureEndMillis != null
         if (expectedWindow) {
             if (integrity.captureId != report.captureId ||
                 integrity.startMillis != report.captureStartMillis ||
                 integrity.endMillis != report.captureEndMillis
             ) {
-                return@use SmokeArchiveStatus.INVALID
+                return@archive SmokeArchiveStatus.INVALID
             }
         } else if (integrity.captureId != null || integrity.startMillis != null || integrity.endMillis != null) {
-            return@use SmokeArchiveStatus.INVALID
+            return@archive SmokeArchiveStatus.INVALID
         }
         val status = integrity.status()
         if (status == SmokeArchiveStatus.RETAINED_EXPORT_OK && (!report.captureComplete || !expectedWindow)) {
