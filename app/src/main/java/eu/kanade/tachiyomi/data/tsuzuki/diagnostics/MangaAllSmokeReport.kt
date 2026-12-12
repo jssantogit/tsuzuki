@@ -116,6 +116,8 @@ data class SmokeWorkReport(
     val detailsDisplayTitle: String? = null,
     val searchRatings: List<SmokeRating> = emptyList(),
     val detailsRatings: List<SmokeRating> = emptyList(),
+    val searchAggregate: SmokeRating? = null,
+    val detailsAggregate: SmokeRating? = null,
     val readerSamples: List<SmokeReaderSample> = emptyList(),
 )
 
@@ -130,7 +132,10 @@ data class MangaAllSmokeReport(
     val captureId: String? = null,
     val captureStartMillis: Long? = null,
     val captureEndMillis: Long? = null,
+    val captureExpiresAtMillis: Long? = null,
+    val ownsCapture: Boolean = false,
+    val interruption: String? = null,
     val works: List<SmokeWorkReport> = emptyList(),
     val remainingTitles: List<String> = emptyList(),
-    val note: String = "Production data projection and Reader eligibility only; no pages rendered or reading progress changed.",
+    val note: String = "Data projection and Reader eligibility only; no pages rendered or progress changed.",
 )
