@@ -1601,6 +1601,31 @@ class CollectProviderReadingEvidence private constructor(
         nativePreviews: MutableMap<ProviderBindingRef, NativePreview>? = null,
     ): List<ProviderWorkSourceAssessment> {
         val repository = workSourceAssociationRepository ?: return emptyList()
+        val providerVersionCode = target.registration.descriptor.version.code
+        if (diagnostics.detailedCaptureActive &&
+            target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
+            providerVersionCode in setOf(13L, 14L)
+        ) {
+            val expandedSources = setOf("mangaball", "atsumaru", "onisaga", "webcomics", "kagane")
+            for ((source, rows) in matches.groupBy { it.externalWorkId.substringBefore(':') }) {
+                if (source !in expandedSources) continue
+                val rejected = rows.mapNotNull { candidate ->
+                    ProviderWorkSourcePortfolio.trustRejectionReasons(
+                        target.registration.descriptor.id,
+                        target.facetId,
+                        candidate,
+                        providerVersionCode,
+                    ).takeIf { it.isNotEmpty() }
+                }
+                traceSourcePortfolioRejections(
+                    canonicalTitleId = canonicalTitleId,
+                    target = target,
+                    source = source,
+                    candidateCount = rows.size,
+                    rejected = rejected,
+                )
+            }
+        }
         // Native MangaDot coverage comes only from the exact authorized chapter
         // request, not from untrusted lookup counts or a title match.
         val trusted = ProviderWorkSourcePortfolio.trustedCandidates(
@@ -2894,6 +2919,61 @@ class CollectProviderReadingEvidence private constructor(
                     stage = DiagnosticStage.READ,
                     outcome = outcome,
                     durationMillis = elapsedMillis?.coerceIn(0L, 86_400_000L),
+                    attributes = attributes,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Detailed-capture-only aggregate of the exact expanded-source admission gate.
+     * No titles, HIDs, author names, URLs or response text are recorded.
+     */
+    private fun traceSourcePortfolioRejections(
+        canonicalTitleId: String,
+        target: ReadingTarget,
+        source: String,
+        candidateCount: Int,
+        rejected: List<Set<ProviderWorkSourceTrustRejectionReason>>,
+    ) {
+        if (!diagnostics.detailedCaptureActive || rejected.isEmpty()) return
+        runCatching {
+            val reasonCounts = rejected.flatMap { it }.groupingBy { it }.eachCount()
+            val summary = reasonCounts.entries
+                .sortedBy { it.key.name }
+                .take(12)
+                .joinToString(",") { "${it.key.name}=${it.value}" }
+            if (summary.isEmpty() || summary.length > 512) return@runCatching
+            val attributes = buildMap<String, DiagnosticAttributeValue> {
+                put("provider_id", DiagnosticAttributeValue.Text(target.registration.descriptor.id.value))
+                put(
+                    "provider_version_code",
+                    DiagnosticAttributeValue.Number(target.registration.descriptor.version.code.toLong()),
+                )
+                put(
+                    "mangaall_network_source",
+                    DiagnosticAttributeValue.Code(
+                        DiagnosticMangaAllNetworkSource.valueOf(source.uppercase()),
+                    ),
+                )
+                target.facetId?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                put("candidate_count", DiagnosticAttributeValue.Number(candidateCount.toLong()))
+                put("rejected_count", DiagnosticAttributeValue.Number(rejected.size.toLong()))
+                put("provider_source_rejection_summary", DiagnosticAttributeValue.Text(summary))
+                diagnostics.canonicalTitleReference(canonicalTitleId)?.let {
+                    put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
+                }
+            }
+            diagnostics.record(
+                StructuredDiagnosticEvent(
+                    timestampMillis = clock().coerceAtLeast(0L),
+                    severity = DiagnosticSeverity.DEBUG,
+                    subsystem = DiagnosticSubsystem.CHAPTER,
+                    name = DiagnosticEventName.PROVIDER_READING_SOURCE_ASSOCIATION,
+                    sessionId = diagnostics.sessionId,
+                    operationId = null,
+                    stage = DiagnosticStage.BINDING,
+                    outcome = DiagnosticOutcome.REJECTED,
                     attributes = attributes,
                 ),
             )

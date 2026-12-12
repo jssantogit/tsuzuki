@@ -840,4 +840,52 @@ class StructuredDiagnosticEventTest {
 
         StructuredDiagnosticSanitizer.sanitize(event)?.attributes shouldBe emptyMap()
     }
+
+    @Test
+    fun `MangaAll source rejection summaries preserve only bounded reason counts`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.DEBUG,
+            subsystem = DiagnosticSubsystem.CHAPTER,
+            name = DiagnosticEventName.PROVIDER_READING_SOURCE_ASSOCIATION,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
+            stage = DiagnosticStage.BINDING,
+            outcome = DiagnosticOutcome.REJECTED,
+            attributes = mapOf(
+                "provider_id" to DiagnosticAttributeValue.Text("app.tsuzuki.mangaall"),
+                "provider_version_code" to DiagnosticAttributeValue.Number(14L),
+                "mangaall_network_source" to DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS),
+                "requested_language" to DiagnosticAttributeValue.Text("pt"),
+                "candidate_count" to DiagnosticAttributeValue.Number(8L),
+                "rejected_count" to DiagnosticAttributeValue.Number(3L),
+                "provider_source_rejection_summary" to DiagnosticAttributeValue.Text(
+                    "AUTHOR_MISSING=2,COVERAGE_UNKNOWN=1",
+                ),
+            ),
+        )
+        val expected = mapOf(
+            DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text("app.tsuzuki.mangaall"),
+            DiagnosticAttribute.PROVIDER_VERSION_CODE to DiagnosticAttributeValue.Number(14L),
+            DiagnosticAttribute.MANGAALL_NETWORK_SOURCE to DiagnosticAttributeValue.Code(
+                DiagnosticMangaAllNetworkSource.WEBCOMICS,
+            ),
+            DiagnosticAttribute.REQUESTED_LANGUAGE to DiagnosticAttributeValue.Text("pt"),
+            DiagnosticAttribute.CANDIDATE_COUNT to DiagnosticAttributeValue.Number(8L),
+            DiagnosticAttribute.REJECTED_COUNT to DiagnosticAttributeValue.Number(3L),
+            DiagnosticAttribute.PROVIDER_SOURCE_REJECTION_SUMMARY to DiagnosticAttributeValue.Text(
+                "AUTHOR_MISSING=2,COVERAGE_UNKNOWN=1",
+            ),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes shouldBe expected
+        val unsafe = event.copy(
+            attributes = event.attributes + (
+                "provider_source_rejection_summary" to
+                    DiagnosticAttributeValue.Text("AUTHOR_MISSING=2,Authorization=secret")
+                ),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(unsafe)).attributes shouldBe
+            expected - DiagnosticAttribute.PROVIDER_SOURCE_REJECTION_SUMMARY
+    }
+
 }

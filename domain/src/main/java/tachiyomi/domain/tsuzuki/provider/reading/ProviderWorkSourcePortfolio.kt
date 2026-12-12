@@ -46,32 +46,77 @@ object ProviderWorkSourcePortfolio {
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
-                providerVersionCode in setOf(13L, 14L) -> {
-                    // Expanded source lanes may supply provisional evidence, never
-                    // automatic edition authority. Require the same independent
-                    // detail/creator/observed chapter contract as MangaDex.
-                    val source = candidate.externalWorkId.substringBefore(':')
-                    val localId = candidate.externalWorkId.substringAfter(':', "")
-                    val pattern = when (source) {
-                        "mangaball" -> Regex("[A-Za-z0-9_-]{1,128}")
-                        "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}")
-                        "onisaga" -> Regex("[a-z0-9-]{1,100}")
-                        "webcomics" -> Regex("[0-9a-f]{24}")
-                        "kagane" -> Regex("[A-Za-z0-9_-]{1,64}")
-                        else -> null
-                    }
-                    pattern?.matches(localId) == true &&
-                        MangaAllReadingIdentity.supportsSourceLanguage(source, facetId, providerVersionCode) &&
-                        candidate.detailOutcome in VERIFIED_SOURCE_DETAILS &&
-                        candidate.authors.isNotEmpty() &&
-                        candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
-                        candidate.coverageObservedCount?.let { it > 0 } == true &&
-                        (candidate.language == null || candidate.language.equals(facetId, ignoreCase = true))
-                }
+                providerVersionCode in setOf(13L, 14L) ->
+                    trustRejectionReasons(providerId, facetId, candidate, providerVersionCode).isEmpty()
                 else -> false
             }
         }
         else -> emptyList()
+    }
+
+    /**
+     * Returns every failed admission requirement for an expanded MangaAll source.
+     * This is diagnostic-only: trustedCandidates uses the same function, so the
+     * recorded reasons cannot drift from the actual publication gate.
+     */
+    internal fun trustRejectionReasons(
+        providerId: ProviderId,
+        facetId: String?,
+        candidate: ProviderWorkCandidate,
+        providerVersionCode: Long,
+    ): Set<ProviderWorkSourceTrustRejectionReason> {
+        if (providerId.value != MANGAALL_PROVIDER_ID || providerVersionCode !in setOf(13L, 14L)) {
+            return emptySet()
+        }
+        val source = candidate.externalWorkId.substringBefore(':')
+        val localId = candidate.externalWorkId.substringAfter(':', "")
+        val pattern = when (source) {
+            "mangaball" -> Regex("[A-Za-z0-9_-]{1,128}")
+            "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}")
+            "onisaga" -> Regex("[a-z0-9-]{1,100}")
+            "webcomics" -> Regex("[0-9a-f]{24}")
+            "kagane" -> Regex("[A-Za-z0-9_-]{1,64}")
+            else -> return setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+        }
+        val reasons = linkedSetOf<ProviderWorkSourceTrustRejectionReason>()
+        if (!pattern.matches(localId)) reasons += ProviderWorkSourceTrustRejectionReason.INVALID_SOURCE_ID
+        if (!MangaAllReadingIdentity.supportsSourceLanguage(source, facetId, providerVersionCode)) {
+            reasons += ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_LANGUAGE
+        }
+        if (candidate.language != null && !candidate.language.equals(facetId, ignoreCase = true)) {
+            reasons += ProviderWorkSourceTrustRejectionReason.LANGUAGE_MISMATCH
+        }
+        when (candidate.detailOutcome) {
+            ProviderWorkDetailOutcome.VERIFIED_WITH_ALIASES,
+            ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            -> Unit
+            ProviderWorkDetailOutcome.DETAIL_FAILED ->
+                reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_FAILED
+            ProviderWorkDetailOutcome.IDENTITY_MISMATCH ->
+                reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_IDENTITY_MISMATCH
+            ProviderWorkDetailOutcome.INVALID_RESPONSE ->
+                reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_INVALID_RESPONSE
+            ProviderWorkDetailOutcome.CHALLENGE_BLOCKED ->
+                reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_CHALLENGE_BLOCKED
+            else -> reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_NOT_VERIFIED
+        }
+        if (candidate.authors.isEmpty()) reasons += ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING
+        when (candidate.coverageOutcome) {
+            ProviderCoverageOutcome.OBSERVED -> {
+                if (candidate.coverageObservedCount?.let { it > 0 } != true) {
+                    reasons += ProviderWorkSourceTrustRejectionReason.COVERAGE_EMPTY
+                }
+            }
+            ProviderCoverageOutcome.EMPTY -> reasons += ProviderWorkSourceTrustRejectionReason.COVERAGE_EMPTY
+            ProviderCoverageOutcome.UNKNOWN -> reasons += ProviderWorkSourceTrustRejectionReason.COVERAGE_UNKNOWN
+            ProviderCoverageOutcome.INVALID_RESPONSE ->
+                reasons += ProviderWorkSourceTrustRejectionReason.COVERAGE_INVALID_RESPONSE
+            ProviderCoverageOutcome.CHALLENGE_BLOCKED ->
+                reasons += ProviderWorkSourceTrustRejectionReason.COVERAGE_CHALLENGE_BLOCKED
+            ProviderCoverageOutcome.FAILED -> reasons += ProviderWorkSourceTrustRejectionReason.COVERAGE_FAILED
+            null -> reasons += ProviderWorkSourceTrustRejectionReason.COVERAGE_NOT_OBSERVED
+        }
+        return reasons
     }
 
     fun assess(
@@ -331,6 +376,25 @@ object ProviderWorkSourcePortfolio {
         "oneshot",
         "special edition",
     )
+}
+
+enum class ProviderWorkSourceTrustRejectionReason {
+    UNSUPPORTED_SOURCE,
+    INVALID_SOURCE_ID,
+    UNSUPPORTED_LANGUAGE,
+    LANGUAGE_MISMATCH,
+    DETAIL_NOT_VERIFIED,
+    DETAIL_IDENTITY_MISMATCH,
+    DETAIL_INVALID_RESPONSE,
+    DETAIL_CHALLENGE_BLOCKED,
+    DETAIL_FAILED,
+    AUTHOR_MISSING,
+    COVERAGE_NOT_OBSERVED,
+    COVERAGE_EMPTY,
+    COVERAGE_UNKNOWN,
+    COVERAGE_INVALID_RESPONSE,
+    COVERAGE_CHALLENGE_BLOCKED,
+    COVERAGE_FAILED,
 }
 
 enum class ProviderWorkVerification {

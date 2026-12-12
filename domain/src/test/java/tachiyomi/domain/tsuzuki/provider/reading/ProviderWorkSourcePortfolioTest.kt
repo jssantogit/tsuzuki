@@ -729,4 +729,35 @@ class ProviderWorkSourcePortfolioTest {
                 .workVerification shouldBe ProviderWorkVerification.SOURCE_DETAIL_UNVERIFIED
         }
     }
+
+    @Test
+    fun `code14 Webcomics exposes exact trust rejection reasons without relaxing admission`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val candidate = original.copy(externalWorkId = "webcomics:" + "a".repeat(24), language = null)
+        for (facet in listOf("en", "pt", "es")) {
+            ProviderWorkSourcePortfolio.trustRejectionReasons(provider, facet, candidate, 14L) shouldBe emptySet()
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 14L) shouldBe
+                listOf(candidate)
+        }
+        ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt-br", candidate, 14L) shouldBe
+            setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_LANGUAGE)
+        ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt-br", listOf(candidate), 14L) shouldBe emptyList()
+
+        val incomplete = candidate.copy(
+            authors = emptyList(),
+            detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED,
+            coverageOutcome = ProviderCoverageOutcome.UNKNOWN,
+            coverageObservedCount = null,
+            coverageMinMilli = null,
+            coverageMaxMilli = null,
+            coverageHasMore = null,
+        )
+        ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt", incomplete, 14L) shouldBe setOf(
+            ProviderWorkSourceTrustRejectionReason.DETAIL_FAILED,
+            ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING,
+            ProviderWorkSourceTrustRejectionReason.COVERAGE_UNKNOWN,
+        )
+        ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt", listOf(incomplete), 14L) shouldBe emptyList()
+    }
+
 }
