@@ -2,10 +2,13 @@ package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 
 class DiagnosticArchiveIntegrityTest {
     @TempDir
@@ -74,17 +77,34 @@ class DiagnosticArchiveIntegrityTest {
         inspectSmokeArchive(write(current, trace = ""), report) shouldBe SmokeArchiveStatus.INVALID
     }
 
+    @Test
+    fun `production report encoders produce a recoverable six-entry archive`() {
+        val current = manifest.copy(schemaVersion = 2, traceSummaryComplete = true)
+        val archive = write(current)
+        inspectSmokeArchive(archive, report) shouldBe SmokeArchiveStatus.RETAINED_EXPORT_OK
+        ZipFile(archive).use { zip ->
+            val smoke = zip.getInputStream(zip.getEntry("smoke-report.json")).bufferedReader().use { it.readText() }
+            Json.decodeFromString(MangaAllSmokeReport.serializer(), smoke) shouldBe report
+            val trace = zip.getInputStream(zip.getEntry("mangaall-trace-summary.json"))
+                .bufferedReader().use { it.readText() }
+            val root = Json.parseToJsonElement(trace).jsonObject
+            root.getValue("runId").jsonPrimitive.content shouldBe report.runId
+            root.getValue("projectionComplete").jsonPrimitive.content shouldBe "true"
+            zip.size() shouldBe 6
+        }
+    }
+
     private fun write(
         value: DiagnosticArchiveIntegrity,
         omit: String? = null,
-        trace: String = "{}",
+        trace: String = MangaAllTraceSummary().encode(clean, report),
     ): File =
         writeDiagnosticArchive(File(directory, "test.zip")) { zip ->
             val entries = mapOf(
                 "runtime.jsonl" to "",
                 "catalog.jsonl" to "",
                 "report.txt" to "",
-                "smoke-report.json" to "{}",
+                "smoke-report.json" to Json.encodeToString(MangaAllSmokeReport.serializer(), report),
                 "archive-integrity.json" to Json.encodeToString(DiagnosticArchiveIntegrity.serializer(), value),
             )
             val versioned = if (value.schemaVersion == 2) {
