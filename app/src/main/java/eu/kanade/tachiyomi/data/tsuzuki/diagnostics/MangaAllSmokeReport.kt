@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 
 import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import java.text.Normalizer
 import java.util.Locale
@@ -58,6 +59,65 @@ internal fun smokeTargetFilter(query: String): (CatalogItem) -> Boolean {
         }
     }
 }
+
+internal data class SmokeCandidateSelection(
+    val exact: List<CatalogItem>,
+    val primary: List<CatalogItem>,
+    val fallback: List<CatalogItem>,
+) {
+    val eligible: List<CatalogItem>
+        get() = if (primary.isNotEmpty()) primary else fallback
+}
+
+private val MANGAALL_PRIMARY_READER_FORMATS = setOf(
+    CatalogItemFormat.MANGA,
+    CatalogItemFormat.MANHWA,
+    CatalogItemFormat.MANHUA,
+    CatalogItemFormat.WEBTOON,
+)
+private val MANGAALL_FALLBACK_READER_FORMATS = setOf(
+    CatalogItemFormat.ONE_SHOT,
+    CatalogItemFormat.DOUJIN,
+)
+
+/**
+ * Series formats take precedence. One-shots/doujin are eligible only when no primary
+ * manga/manhwa/manhua/webtoon identity matches the query. Novels and unknown formats
+ * are never silently opened by the MangaALL reading smoke.
+ */
+internal fun selectMangaAllSmokeCandidates(
+    query: String,
+    items: List<CatalogItem>,
+): SmokeCandidateSelection {
+    val exact = exactSmokeMatches(query, items)
+    val primary = exact.filter { it.format in MANGAALL_PRIMARY_READER_FORMATS }
+    val fallback = if (primary.isEmpty()) {
+        exact.filter { it.format in MANGAALL_FALLBACK_READER_FORMATS }
+    } else {
+        emptyList()
+    }
+    return SmokeCandidateSelection(exact, primary, fallback)
+}
+
+internal fun smokeMatchBasis(query: String, item: CatalogItem): String {
+    val target = normalizeSmokeTitle(query)
+    return when {
+        normalizeSmokeTitle(item.title) == target -> "PRIMARY_TITLE"
+        normalizeSmokeTitle(item.preferredDisplayTitle()) == target -> "DISPLAY_TITLE"
+        item.titles.values.any { normalizeSmokeTitle(it) == target } -> "TITLE_MAP_ENTRY"
+        else -> "NONE"
+    }
+}
+
+internal fun smokeReaderEligibility(item: CatalogItem, selection: SmokeCandidateSelection): String =
+    when {
+        item in selection.primary -> "PRIMARY_READER_FORMAT"
+        item in selection.fallback && selection.primary.isEmpty() -> "FALLBACK_READER_FORMAT"
+        item.format in MANGAALL_FALLBACK_READER_FORMATS -> "SUPPRESSED_BY_PRIMARY_FORMAT"
+        item.format == CatalogItemFormat.NOVEL -> "EXCLUDED_NOVEL"
+        item.format == CatalogItemFormat.UNKNOWN -> "EXCLUDED_UNKNOWN_FORMAT"
+        else -> "EXCLUDED_NON_READER_FORMAT"
+    }
 
 @Serializable
 enum class SmokeOutcome {
@@ -134,6 +194,13 @@ data class SmokeBibliographyCandidate(
     val identityConflict: Boolean,
     val catalogItemRef: String?,
     val publishedIdentityCount: Int,
+    val matchBasis: String = "UNKNOWN",
+    val readerEligibility: String = "UNKNOWN",
+    val authors: List<String> = emptyList(),
+    val artists: List<String> = emptyList(),
+    val startDate: String? = null,
+    val chapterCount: Int? = null,
+    val volumeCount: Int? = null,
 )
 
 @Serializable
@@ -194,7 +261,7 @@ data class SmokeWorkReport(
 
 @Serializable
 data class MangaAllSmokeReport(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val runId: String,
     val startedAtMillis: Long,
     val endedAtMillis: Long? = null,
@@ -210,6 +277,8 @@ data class MangaAllSmokeReport(
     val remainingTitles: List<String> = emptyList(),
     val checkPageLists: Boolean = false,
     val note: String = "Data projection and Reader eligibility; optional page-list sampling only. " +
+        "Bibliography selection prefers MANGA/MANHWA/MANHUA/WEBTOON; ONE_SHOT/DOUJIN are fallback-only. " +
+        "NOVEL and UNKNOWN formats are not selected. Candidate records include match basis and creator/date evidence. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
