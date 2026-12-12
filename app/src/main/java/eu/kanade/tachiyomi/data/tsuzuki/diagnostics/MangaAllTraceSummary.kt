@@ -238,9 +238,14 @@ internal class MangaAllTraceSummary(
         return null
     }
 
+    val projectionComplete: Boolean
+        get() = excludedRows == 0L && malformedRows == 0L
+
     fun encode(laneSummary: String, report: MangaAllSmokeReport? = null): String = buildJsonObject {
         put("schemaVersion", 1)
         put("scope", "retained_runtime_records_only")
+        report?.let { put("runId", it.runId) }
+        put("projectionComplete", projectionComplete)
         put("runtimeLaneSummary", laneSummary)
         put("excludedRows", excludedRows)
         put("malformedRows", malformedRows)
