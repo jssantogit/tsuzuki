@@ -309,6 +309,7 @@ internal class MangaAllTraceSummary(
     private fun workRows(report: MangaAllSmokeReport): JsonArray {
         val invocationTitles = invocations.entries.groupBy { it.value.titleRef }
         val evidenceTitles = evidence.keys.groupBy { it.titleRef }
+        val invocationParents = invocations.entries.groupBy { it.value.parent }
         val repeatedTitles = report.works.mapNotNull { it.canonicalTitleRef }.groupingBy { it }.eachCount()
         return JsonArray(
             report.works.map { work ->
@@ -324,17 +325,51 @@ internal class MangaAllTraceSummary(
                         val linkedEvidence = evidenceTitles[title].orEmpty()
                         put("retainedInvocationCount", linkedInvocations.size)
                         put("retainedHostEvidenceGroupCount", linkedEvidence.size)
-                        put("hostInvocationsWithoutRouterTelemetry", linkedInvocations.count {
-                            it.value.outcomes.isNotEmpty() && !it.value.routerObserved
-                        })
+                        put(
+                            "hostInvocationsWithoutRouterTelemetry",
+                            linkedInvocations.count { it.value.outcomes.isNotEmpty() && !it.value.routerObserved },
+                        )
                     }
                     put("finished", work.finished)
                     put("readerSampleCount", work.readerSamples.size)
                     put("readerFacets", readerFacetRows(work))
+                    put("pageProbes", pageProbeRows(work, invocationParents))
                 }
             },
         )
     }
+
+    private fun pageProbeRows(
+        work: SmokeWorkReport,
+        invocationParents: Map<String?, List<Map.Entry<InvocationKey, Invocation>>>,
+    ) = JsonArray(
+        work.pageProbes.map { probe ->
+            buildJsonObject {
+                put("operationId", probe.operationId)
+                put("source", probe.source)
+                probe.language?.let { put("language", it) }
+                put("chapterNumber", probe.chapterNumber)
+                probe.chapterVolume?.let { put("chapterVolume", it) }
+                put("outcome", probe.outcome.name)
+                probe.pageCount?.let { put("pageCount", it) }
+                val linked = invocationParents[probe.operationId].orEmpty().filter {
+                    // A conflicting title reference must not be assigned to this probe.
+                    it.value.titleRef == null || it.value.titleRef == work.canonicalTitleRef
+                }
+                put(
+                    "retainedInvocations",
+                    JsonArray(
+                        linked.map { (key, _) ->
+                            buildJsonObject {
+                                put("sessionId", key.session)
+                                put("operationId", key.operation)
+                            }
+                        },
+                    ),
+                )
+            }
+        },
+    )
 
     private fun readerFacetRows(work: SmokeWorkReport): JsonArray {
         val grouped = work.readerSamples.flatMap { sample ->
