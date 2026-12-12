@@ -255,6 +255,46 @@ class MangaAllTraceSummaryTest {
         result.getValue("invocations").jsonArray.size shouldBe 0
     }
 
+    @Test
+    fun `retains explicit source skips and redirect rejection without inventing candidate counts`() {
+        val summary = MangaAllTraceSummary()
+        summary.record(
+            event(
+                "mangaall_router_progress",
+                "session",
+                "lookup",
+                "skipped",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("mangaall_network_source", value("KAGANE"))
+                    put("requested_language", value("pt-br"))
+                    put("provider_error_code", value("NOT_READING_READY"))
+                },
+            ),
+        )
+        summary.record(
+            event(
+                "provider_http_request",
+                "session",
+                "redirect",
+                "failed",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("mangaall_network_source", value("MANGABALL"))
+                    put("http_status", value("301"))
+                    put("provider_http_failure", value("REDIRECT_POLICY"))
+                    put("provider_http_redirect_reason", value("ORIGIN_HOST_CHANGED"))
+                },
+            ),
+        )
+        val result = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        val facet = result.getValue("facets").jsonArray.single().jsonObject
+        facet.getValue("codes").jsonArray.single().jsonPrimitive.content shouldBe "NOT_READING_READY"
+        facet.getValue("maxObservedCounters").jsonObject.isEmpty() shouldBe true
+        val transport = result.getValue("transportOperations").jsonArray.single().jsonObject
+        transport.getValue("redirectReasons").jsonArray.single().jsonPrimitive.content shouldBe "ORIGIN_HOST_CHANGED"
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
