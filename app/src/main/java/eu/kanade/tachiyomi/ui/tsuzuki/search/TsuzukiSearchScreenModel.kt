@@ -210,146 +210,23 @@ class TsuzukiSearchScreenModel(
                 // Keep provider decoding, normalization, identity reconciliation and ratings
                 // projection off the UI thread. Only immutable snapshots cross back to Main.
                 withContext(computationDispatcher) {
-                    suspend fun publishResults(items: List<CatalogItem>) {
-                        val projection = collapseFastCatalogPresentationWithGroups(items)
-                        trace.recordCatalogProjection(
-                            recorder = diagnosticRecorder,
-                            inputItems = items,
-                            projection = projection,
-                            stage = DiagnosticStage.RECONCILE,
-                        )
-                        val recovered = retainCorroboratedPresentationScores(projection, items)
-                        val rated = if (recovered == projection.items) {
-                            recovered
-                        } else {
-                            searchIntegrations.refreshProjectedRatings(recovered)
-                        }
-                        val ordered = prioritizeCatalogSearchResults(normalized, rated)
+                    executeCatalogSearchPresentation(
+                        searchIntegrations,
+                        diagnosticRecorder,
+                        trace,
+                        normalized,
+                        RATING_PUBLICATION_WINDOW_MS,
+                    ) { ordered ->
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration) {
-                                trace.recordCatalogRenderReady(diagnosticRecorder, ordered)
-                                _state.value = SearchState.Results(normalized, ordered).withDetailRatings()
-                            }
-                        }
-                    }
-
-                    val baseItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
-                        query = CatalogQuery(query = normalized, sort = CatalogSort.RELEVANCE),
-                    ) { partialItems ->
-                        if (partialItems.isNotEmpty()) {
-                            publishResults(partialItems)
-                        }
-                    }
-                    if (baseItems.isEmpty()) {
-                        trace.child().event(
-                            subsystem = DiagnosticSubsystem.CATALOG,
-                            name = DiagnosticEventName.WORKFLOW_COMPLETED,
-                            stage = DiagnosticStage.COMPLETE,
-                            outcome = DiagnosticOutcome.EMPTY,
-                            attributes = mapOf(
-                                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(0),
-                            ),
-                        )
-                        withContext(Dispatchers.Main.immediate) {
-                            if (generation == operationGeneration) {
-                                _state.value = SearchState.Empty(normalized)
-                            }
-                        }
-                        return@withContext
-                    }
-
-                    // Native details and ratings remain independent. Serialize evidence updates;
-                    // never mutate the published list and never reorder the native candidate indices.
-                    coroutineScope {
-                        val candidates = baseItems.toMutableList()
-                        var details = SearchDuplicateEvidence()
-                        val publicationGate = Mutex()
-                        var ratingsStarted = false
-                        suspend fun publish() {
-                            val rows = if (ratingsStarted) {
-                                searchIntegrations.consolidateEnrichedResults(candidates)
-                            } else {
-                                candidates.toList()
-                            }
-                            val projected = if (details.details.isEmpty() && details.creatorAliases.isEmpty()) {
-                                CatalogPresentationProjection(rows, emptyList())
-                            } else {
-                                searchIntegrations.projectSearchResultsWithGroups(rows, details)
-                            }
-                            if (details.details.isNotEmpty() || details.creatorAliases.isNotEmpty()) {
-                                trace.recordCatalogProjection(
-                                    recorder = diagnosticRecorder,
-                                    inputItems = rows,
-                                    projection = projected,
-                                    stage = DiagnosticStage.MATCH,
-                                )
-                            }
-                            val recovered = retainCorroboratedPresentationScores(projected, rows)
-                            publishResults(
-                                if (recovered == projected.items) {
-                                    recovered
+                                if (ordered.isEmpty()) {
+                                    _state.value = SearchState.Empty(normalized)
                                 } else {
-                                    searchIntegrations.refreshProjectedRatings(recovered)
-                                },
-                            )
-                        }
-                        publish()
-                        // Native identity changes must be reflected immediately. Rating-only
-                        // updates can arrive in bursts; coalesce their expensive full projection.
-                        val ratingSignals = Channel<Unit>(Channel.CONFLATED)
-                        val ratingPublisher = launch {
-                            var publishedFirstUpdate = false
-                            for (signal in ratingSignals) {
-                                if (publishedFirstUpdate) {
-                                    delay(RATING_PUBLICATION_WINDOW_MS)
-                                } else {
-                                    publishedFirstUpdate = true
-                                }
-                                publicationGate.withLock { publish() }
-                            }
-                        }
-                        launch {
-                            // Already grouped title variants need no additional native-detail or creator-alias lookup.
-                            // Only independently visible candidates can benefit from optional corroboration.
-                            val unresolvedRows = collapseFastCatalogPresentation(baseItems)
-                            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(unresolvedRows) { partial ->
-                                publicationGate.withLock {
-                                    details = partial
-                                    ratingSignals.trySend(Unit)
+                                    trace.recordCatalogRenderReady(diagnosticRecorder, ordered)
+                                    _state.value = SearchState.Results(normalized, ordered).withDetailRatings()
                                 }
                             }
-                            publicationGate.withLock {
-                                details = fetched
-                                publish()
-                            }
                         }
-                        val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
-                            if (index !in candidates.indices) return@enrichRatingsProgressively
-                            publicationGate.withLock {
-                                candidates[index] = item
-                                ratingsStarted = true
-                                ratingSignals.trySend(Unit)
-                            }
-                        }
-                        // The final immutable snapshot always contains all ratings, including
-                        // changes that arrived inside the last coalescing window.
-                        ratingSignals.close()
-                        ratingPublisher.cancelAndJoin()
-                        publicationGate.withLock {
-                            enriched.forEachIndexed { index, item -> candidates[index] = item }
-                            ratingsStarted = true
-                            publish()
-                        }
-                        trace.child().event(
-                            subsystem = DiagnosticSubsystem.CATALOG,
-                            name = DiagnosticEventName.WORKFLOW_COMPLETED,
-                            stage = DiagnosticStage.COMPLETE,
-                            outcome = DiagnosticOutcome.SUCCEEDED,
-                            attributes = mapOf(
-                                DiagnosticAttribute.ITEM_COUNT to
-                                    DiagnosticAttributeValue.Number(enriched.size.toLong()),
-                            ),
-                        )
                     }
                 }
             } catch (error: CancellationException) {
@@ -801,5 +678,149 @@ class TsuzukiSearchScreenModel(
         const val DISCOVER_LIMIT = 20
         const val DISCOVER_REQUEST_COUNT = 5
         const val DISCOVER_NETWORK_CONCURRENCY = 4
+    }
+}
+
+/** Same native acquisition, identity reconciliation and rating projection used by interactive Search. */
+internal suspend fun executeCatalogSearchPresentation(
+    searchIntegrations: SearchIntegrations,
+    diagnosticRecorder: StructuredDiagnosticRecorder,
+    trace: DiagnosticTrace,
+    normalized: String,
+    ratingPublicationWindowMillis: Long = 80L,
+    onResults: suspend (List<CatalogItem>) -> Unit,
+) {
+    suspend fun publishResults(items: List<CatalogItem>) {
+        val projection = collapseFastCatalogPresentationWithGroups(items)
+        trace.recordCatalogProjection(
+            recorder = diagnosticRecorder,
+            inputItems = items,
+            projection = projection,
+            stage = DiagnosticStage.RECONCILE,
+        )
+        val recovered = retainCorroboratedPresentationScores(projection, items)
+        val rated = if (recovered == projection.items) {
+            recovered
+        } else {
+            searchIntegrations.refreshProjectedRatings(recovered)
+        }
+        val ordered = prioritizeCatalogSearchResults(normalized, rated)
+        onResults(searchIntegrations.projectDetailRatings(ordered))
+    }
+
+    val baseItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
+        query = CatalogQuery(query = normalized, sort = CatalogSort.RELEVANCE),
+    ) { partialItems ->
+        if (partialItems.isNotEmpty()) {
+            publishResults(partialItems)
+        }
+    }
+    if (baseItems.isEmpty()) {
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+            stage = DiagnosticStage.COMPLETE,
+            outcome = DiagnosticOutcome.EMPTY,
+            attributes = mapOf(
+                DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(0),
+            ),
+        )
+        onResults(emptyList())
+        return
+    }
+
+    // Native details and ratings remain independent. Serialize evidence updates;
+    // never mutate the published list and never reorder the native candidate indices.
+    coroutineScope {
+        val candidates = baseItems.toMutableList()
+        var details = SearchDuplicateEvidence()
+        val publicationGate = Mutex()
+        var ratingsStarted = false
+        suspend fun publish() {
+            val rows = if (ratingsStarted) {
+                searchIntegrations.consolidateEnrichedResults(candidates)
+            } else {
+                candidates.toList()
+            }
+            val projected = if (details.details.isEmpty() && details.creatorAliases.isEmpty()) {
+                CatalogPresentationProjection(rows, emptyList())
+            } else {
+                searchIntegrations.projectSearchResultsWithGroups(rows, details)
+            }
+            if (details.details.isNotEmpty() || details.creatorAliases.isNotEmpty()) {
+                trace.recordCatalogProjection(
+                    recorder = diagnosticRecorder,
+                    inputItems = rows,
+                    projection = projected,
+                    stage = DiagnosticStage.MATCH,
+                )
+            }
+            val recovered = retainCorroboratedPresentationScores(projected, rows)
+            publishResults(
+                if (recovered == projected.items) {
+                    recovered
+                } else {
+                    searchIntegrations.refreshProjectedRatings(recovered)
+                },
+            )
+        }
+        publish()
+        // Native identity changes must be reflected immediately. Rating-only
+        // updates can arrive in bursts; coalesce their expensive full projection.
+        val ratingSignals = Channel<Unit>(Channel.CONFLATED)
+        val ratingPublisher = launch {
+            var publishedFirstUpdate = false
+            for (signal in ratingSignals) {
+                if (publishedFirstUpdate) {
+                    delay(ratingPublicationWindowMillis)
+                } else {
+                    publishedFirstUpdate = true
+                }
+                publicationGate.withLock { publish() }
+            }
+        }
+        val duplicateEvidenceJob = launch {
+            // Already grouped title variants need no additional native-detail or creator-alias lookup.
+            // Only independently visible candidates can benefit from optional corroboration.
+            val unresolvedRows = collapseFastCatalogPresentation(baseItems)
+            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(unresolvedRows) { partial ->
+                publicationGate.withLock {
+                    details = partial
+                    ratingSignals.trySend(Unit)
+                }
+            }
+            publicationGate.withLock {
+                details = fetched
+                publish()
+            }
+        }
+        val enriched = searchIntegrations.enrichRatingsProgressively(baseItems) { index, item ->
+            if (index !in candidates.indices) return@enrichRatingsProgressively
+            publicationGate.withLock {
+                candidates[index] = item
+                ratingsStarted = true
+                ratingSignals.trySend(Unit)
+            }
+        }
+        // The final immutable snapshot always contains all ratings, including
+        // changes that arrived inside the last coalescing window.
+        ratingSignals.close()
+        ratingPublisher.cancelAndJoin()
+        publicationGate.withLock {
+            enriched.forEachIndexed { index, item -> candidates[index] = item }
+            ratingsStarted = true
+            publish()
+        }
+        duplicateEvidenceJob.join()
+        trace.child().event(
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.WORKFLOW_COMPLETED,
+            stage = DiagnosticStage.COMPLETE,
+            outcome = DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                DiagnosticAttribute.ITEM_COUNT to
+                    DiagnosticAttributeValue.Number(enriched.size.toLong()),
+            ),
+        )
     }
 }
