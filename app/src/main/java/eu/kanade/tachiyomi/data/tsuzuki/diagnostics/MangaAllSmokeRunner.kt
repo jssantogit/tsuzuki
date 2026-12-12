@@ -239,27 +239,44 @@ class MangaAllSmokeRunner(
     }
 
     /** Only the user's explicit share action may open Android's share sheet. */
-    fun shareLatest() {
-        val current = state.value
-        if (!current.archiveReady || current.running || current.exporting || !store.allowed()) return
-        val report = current.report ?: return
-        val archive = store.archive(report)
-        if (archive.isFile) exporter.shareArchive(archive)
+    suspend fun shareLatest() {
+        if (!gate.tryLock()) return
+        try {
+            val current = state.value
+            if (!current.archiveReady || current.running || current.exporting || !store.allowed()) return
+            val report = current.report ?: return
+            val archive = store.archive(report)
+            val status = withContext(Dispatchers.IO) { store.inspectArchive(report) }
+            if (!store.allowed()) {
+                discardRevoked(report)
+                return
+            }
+            if (status != SmokeArchiveStatus.RETAINED_EXPORT_OK && status != SmokeArchiveStatus.PARTIAL) {
+                mutableState.value = SmokeRunnerState(
+                    report = report,
+                    archiveStatus = status,
+                    error = "Archive verification failed",
+                )
+                return
+            }
+            mutableState.value = current.copy(archiveStatus = status)
+            exporter.shareArchive(archive)
+        } finally {
+            gate.unlock()
+        }
     }
 
     private suspend fun finish(report: MangaAllSmokeReport, window: DiagnosticCaptureWindow?) {
         mutableState.value = SmokeRunnerState(report = report, exporting = true)
         try {
             if (!store.allowed()) {
-                store.discard(report)
-                mutableState.value = SmokeRunnerState(error = "Persistence disabled")
+                discardRevoked(report)
                 return
             }
             store.save(report)
             exporter.createArchive(store.archive(report), window, testReport = store.encode(report))
             if (!store.allowed()) {
-                store.discard(report)
-                mutableState.value = SmokeRunnerState(error = "Persistence disabled")
+                discardRevoked(report)
                 return
             }
             val status = store.inspectArchive(report)
@@ -274,10 +291,24 @@ class MangaAllSmokeRunner(
             store.retainLatestArchive(report)
             mutableState.value = SmokeRunnerState(report = report, archiveReady = true, archiveStatus = status)
         } catch (error: CancellationException) {
+            if (!store.allowed()) {
+                discardRevoked(report)
+            } else {
+                mutableState.value = SmokeRunnerState(report = report, error = "Export cancelled")
+            }
             throw error
         } catch (error: Exception) {
-            mutableState.value = SmokeRunnerState(report = report, error = error.javaClass.simpleName)
+            if (!store.allowed()) {
+                discardRevoked(report)
+            } else {
+                mutableState.value = SmokeRunnerState(report = report, error = error.javaClass.simpleName)
+            }
         }
+    }
+
+    private fun discardRevoked(report: MangaAllSmokeReport) {
+        runCatching { store.discard(report) }
+        mutableState.value = SmokeRunnerState(error = "Persistence disabled")
     }
 
     private fun MangaAllSmokeReport.window(): DiagnosticCaptureWindow? {
