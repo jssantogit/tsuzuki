@@ -88,8 +88,7 @@ object ProviderWorkSourcePortfolio {
         }
         when (candidate.detailOutcome) {
             ProviderWorkDetailOutcome.VERIFIED_WITH_ALIASES,
-            ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
-            -> Unit
+            ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES -> Unit
             ProviderWorkDetailOutcome.DETAIL_FAILED ->
                 reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_FAILED
             ProviderWorkDetailOutcome.IDENTITY_MISMATCH ->
