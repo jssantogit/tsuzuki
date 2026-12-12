@@ -62,8 +62,12 @@ class DiagnosticCaptureSession(
         val capture = active ?: start()
         return DiagnosticCaptureLease(
             capture = capture,
-            startedAtMillis = Clock.System.now().toEpochMilliseconds()
-                .coerceIn(capture.startedAtMillis, capture.expiresAtMillis),
+            startedAtMillis = if (active == null) {
+                capture.startedAtMillis
+            } else {
+                Clock.System.now().toEpochMilliseconds()
+                    .coerceIn(capture.startedAtMillis, capture.expiresAtMillis)
+            },
             ownsCapture = active == null,
         )
     }
@@ -84,7 +88,7 @@ class DiagnosticCaptureSession(
             ?.copy(startedAtMillis = lease.startedAtMillis)
         return DiagnosticCaptureLeaseResult(
             window = window,
-            complete = sameCapture && window != null,
+            complete = sameCapture && window != null && window.endedAtMillis < lease.capture.expiresAtMillis,
         )
     }
 
