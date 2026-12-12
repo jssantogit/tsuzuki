@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticRuntimeSnapshot
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LocalStructuredDiagnosticHistory
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatCapture
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatFailure
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllSmokeStore
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.collectForExport
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.writeDiagnosticArchive
 import eu.kanade.tachiyomi.extension.ExtensionManager
@@ -50,6 +51,7 @@ class CrashLogUtil(
     private val diagnosticCrashContextStore: DiagnosticCrashContextStore,
     private val diagnosticRuntimeSnapshot: DiagnosticRuntimeSnapshot,
     private val logcatCollector: BoundedLogcatCollector,
+    private val smokeStore: MangaAllSmokeStore,
 ) {
 
     private val persistentCrashLogStore = PersistentCrashLogStore(context)
@@ -152,6 +154,7 @@ class CrashLogUtil(
         diagnosticRecorderHealth.reset()
         val historyCleared = structuredHistory.clear()
         val crashCleared = persistentCrashLogStore.clear()
+        val smokeCleared = smokeStore.clear()
         var cachedReportsCleared = true
         listOfNotNull(
             context.externalCacheDir?.let { File(it, "tsuzuki_logs.txt") },
@@ -162,7 +165,7 @@ class CrashLogUtil(
         ).forEach { file ->
             if (file.exists() && !file.delete()) cachedReportsCleared = false
         }
-        historyCleared && crashCleared && cachedReportsCleared
+        historyCleared && crashCleared && cachedReportsCleared && smokeCleared
     }
 
     // Native crashes, LMK kills and ANRs may never run the JVM uncaught
