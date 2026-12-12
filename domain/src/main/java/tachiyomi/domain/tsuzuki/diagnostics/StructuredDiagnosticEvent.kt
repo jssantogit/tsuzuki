@@ -302,6 +302,7 @@ enum class DiagnosticAttribute {
     PROVIDER_CANONICAL_CREDIT_BASIS,
     PROVIDER_EDITION_QUALIFICATION,
     PROVIDER_HTTP_FAILURE,
+    PROVIDER_HTTP_REDIRECT_REASON,
     MANGAALL_NETWORK_SOURCE,
     PROVIDER_RUNTIME_PHASE,
     PROVIDER_BROWSER_FAILURE,
@@ -520,6 +521,18 @@ enum class DiagnosticProviderBrowserFailure : DiagnosticSafeCode {
     WEBVIEW_UNSUPPORTED,
     SELECTOR_MISSING,
     CANCELLED,
+    UNKNOWN,
+}
+
+enum class DiagnosticProviderHttpRedirectReason : DiagnosticSafeCode {
+    ORIGIN_HOST_CHANGED,
+    ORIGIN_SCHEME_CHANGED,
+    ORIGIN_PORT_CHANGED,
+    ORIGIN_NOT_ALLOWED,
+    CREDENTIALS,
+    LOCAL_NETWORK,
+    INVALID_URL,
+    SCHEME,
     UNKNOWN,
 }
 
@@ -1109,6 +1122,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
+        DiagnosticAttribute.PROVIDER_HTTP_REDIRECT_REASON -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticProviderHttpRedirectReason }
         DiagnosticAttribute.READER_PRESENTATION_PHASE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticReaderPresentationPhase }
         DiagnosticAttribute.SOURCE_SCHEDULE_REASON -> (value as? DiagnosticAttributeValue.Code)
