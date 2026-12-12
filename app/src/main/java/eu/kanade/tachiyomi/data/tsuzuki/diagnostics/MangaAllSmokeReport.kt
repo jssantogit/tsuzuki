@@ -74,6 +74,7 @@ data class SmokeStageResult(
     val elapsedMillis: Long,
     val counts: Map<String, Int> = emptyMap(),
     val reason: String? = null,
+    val completedAtMillis: Long? = null,
 )
 
 @Serializable
@@ -120,6 +121,13 @@ data class SmokeWorkReport(
     val searchAggregate: SmokeRating? = null,
     val detailsAggregate: SmokeRating? = null,
     val readerSamples: List<SmokeReaderSample> = emptyList(),
+    val ordinal: Int? = null,
+    val operationId: String? = null,
+    val startedAtMillis: Long? = null,
+    val endedAtMillis: Long? = null,
+    val searchWorkflowId: String? = null,
+    val canonicalTitleRef: String? = null,
+    val catalogItemRef: String? = null,
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
@@ -150,5 +158,6 @@ data class MangaAllSmokeReport(
     val works: List<SmokeWorkReport> = emptyList(),
     val remainingTitles: List<String> = emptyList(),
     val note: String = "Data projection and Reader eligibility only; no pages rendered or progress changed. " +
-        "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs.",
+        "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
+        "Work intervals alone do not establish event ownership; use explicit references where available.",
 )
