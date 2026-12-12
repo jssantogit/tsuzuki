@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
 enum class SmokeArchiveStatus {
@@ -22,6 +23,7 @@ data class DiagnosticArchiveIntegrity(
     val endMillis: Long? = null,
     val lanes: Map<String, String>,
     val logcatFailures: List<String>,
+    val traceSummaryComplete: Boolean? = null,
 ) {
     fun status(): SmokeArchiveStatus {
         if (lanes.keys != setOf("runtime.jsonl", "catalog.jsonl")) return SmokeArchiveStatus.INVALID
@@ -29,7 +31,7 @@ data class DiagnosticArchiveIntegrity(
             val fields = summary.split(' ').toSet()
             "export_complete=true" in fields && "window_start_before_retained=false" in fields
         }
-        return if (complete && logcatFailures.isEmpty()) {
+        return if (complete && logcatFailures.isEmpty() && traceSummaryComplete != false) {
             SmokeArchiveStatus.RETAINED_EXPORT_OK
         } else {
             SmokeArchiveStatus.PARTIAL
@@ -39,7 +41,7 @@ data class DiagnosticArchiveIntegrity(
 
 private val archiveJson = Json { ignoreUnknownKeys = true }
 
-/** Verify the archive directory and bounded manifest, not the CRC of every large log entry. */
+/** Verify the directory, manifest and v2 report CRCs; raw log lanes are not reread here. */
 internal fun inspectSmokeArchive(file: File, report: MangaAllSmokeReport): SmokeArchiveStatus = runCatching {
     ZipFile(file).use archive@{ zip ->
         val names = zip.entries().asSequence().map { it.name }.toList()
@@ -50,7 +52,7 @@ internal fun inspectSmokeArchive(file: File, report: MangaAllSmokeReport): Smoke
             "smoke-report.json",
             "archive-integrity.json",
         )
-        if (names.size != required.size || names.toSet() != required) return@archive SmokeArchiveStatus.INVALID
+        if (!names.containsAll(required) || names.size != names.toSet().size) return@archive SmokeArchiveStatus.INVALID
         val entry = zip.getEntry("archive-integrity.json")
         if (entry.size !in 1..65_536) return@archive SmokeArchiveStatus.INVALID
         val bytes = ByteArray(entry.size.toInt())
@@ -59,7 +61,23 @@ internal fun inspectSmokeArchive(file: File, report: MangaAllSmokeReport): Smoke
             if (it.read() != -1) return@archive SmokeArchiveStatus.INVALID
         }
         val integrity = archiveJson.decodeFromString(DiagnosticArchiveIntegrity.serializer(), bytes.decodeToString())
-        if (integrity.schemaVersion != 1 || integrity.runId != report.runId) return@archive SmokeArchiveStatus.INVALID
+        if (integrity.runId != report.runId) return@archive SmokeArchiveStatus.INVALID
+        val expectedEntries = when (integrity.schemaVersion) {
+            1 -> required
+            2 -> required + "mangaall-trace-summary.json"
+            else -> return@archive SmokeArchiveStatus.INVALID
+        }
+        if (names.toSet() != expectedEntries) return@archive SmokeArchiveStatus.INVALID
+        if (CRC32().apply { update(bytes) }.value != entry.crc) return@archive SmokeArchiveStatus.INVALID
+        if (integrity.schemaVersion == 2) {
+            if (integrity.traceSummaryComplete == null) return@archive SmokeArchiveStatus.INVALID
+            if (!verifySmokeEntry(zip, "mangaall-trace-summary.json", 32L * 1024 * 1024)) {
+                return@archive SmokeArchiveStatus.INVALID
+            }
+            if (!verifySmokeEntry(zip, "smoke-report.json", 16L * 1024 * 1024)) {
+                return@archive SmokeArchiveStatus.INVALID
+            }
+        }
         val expectedWindow = report.captureEndMillis != null
         if (expectedWindow) {
             if (integrity.captureId != report.captureId ||
@@ -79,3 +97,22 @@ internal fun inspectSmokeArchive(file: File, report: MangaAllSmokeReport): Smoke
         }
     }
 }.getOrDefault(SmokeArchiveStatus.INVALID)
+
+/** Bound decompression and memory use when checking derived reports; never inflate whole log lanes. */
+private fun verifySmokeEntry(zip: ZipFile, name: String, maxBytes: Long): Boolean {
+    val entry = zip.getEntry(name) ?: return false
+    if (entry.size !in 1..maxBytes || entry.crc < 0) return false
+    val crc = CRC32()
+    var total = 0L
+    zip.getInputStream(entry).use { input ->
+        val buffer = ByteArray(32 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > entry.size || total > maxBytes) return false
+            crc.update(buffer, 0, count)
+        }
+    }
+    return total == entry.size && crc.value == entry.crc
+}
