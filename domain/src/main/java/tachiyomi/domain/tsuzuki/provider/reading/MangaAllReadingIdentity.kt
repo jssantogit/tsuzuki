@@ -33,6 +33,11 @@ object MangaAllReadingIdentity {
         "onisaga" to MANGAALL_MANGADEX_LANGUAGES,
         "webcomics" to setOf("en", "pt-br", "es"),
     )
+    // Code14 follows the upstream Webcomics locale declaration ("pt"), while
+    // preserving code13's historical "pt-br" facet and immutable package.
+    private val code14LanguageOverrides = mapOf(
+        "webcomics" to setOf("en", "pt", "es"),
+    )
     private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
 
     /** Content source for UI/diagnostics, distinct from the one Provider ID. */
@@ -50,8 +55,13 @@ object MangaAllReadingIdentity {
      */
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
         if (source in code13Languages) {
+            val languages = if (version == 14L) {
+                code14LanguageOverrides[source] ?: code13Languages.getValue(source)
+            } else {
+                code13Languages.getValue(source)
+            }
             return (version == null || version in setOf(13L, 14L)) &&
-                language?.lowercase() in code13Languages.getValue(source)
+                language?.lowercase() in languages
         }
         if (source !in legacyLanguages) return false
         val languages = when {

@@ -184,13 +184,21 @@ class MangaAllReadingIdentityTest {
 
     @Test
     fun `code14 preserves the reviewed source and language matrix without admitting unknown generations`() {
-        for (source in listOf("mangadex", "mangadot", "mangafire", "mangaball", "atsumaru", "onisaga", "webcomics")) {
+        for (source in listOf("mangadex", "mangadot", "mangafire", "mangaball", "atsumaru", "onisaga")) {
             for (language in listOf("en", "pt-br", "pt", "es", "fr")) {
                 MangaAllReadingIdentity.supportsSourceLanguage(source, language, 14L) shouldBe
                     MangaAllReadingIdentity.supportsSourceLanguage(source, language, 13L)
                 MangaAllReadingIdentity.supportsSourceLanguage(source, language, 15L) shouldBe false
             }
         }
+        for (language in listOf("en", "pt-br", "pt", "es", "fr")) {
+            MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 13L) shouldBe
+                (language in setOf("en", "pt-br", "es"))
+            MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 14L) shouldBe
+                (language in setOf("en", "pt", "es"))
+            MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 15L) shouldBe false
+        }
+        MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", null) shouldBe false
         val ref = ProviderBindingRef(mangaAllId, "pt-br", "mangaball:work")
         MangaAllReadingIdentity.accepts(ref, "mangaball:chapter", "pt-br", 14L) shouldBe true
         MangaAllReadingIdentity.accepts(ref, "mangaball:chapter", "pt", 14L) shouldBe false
@@ -209,16 +217,21 @@ class MangaAllReadingIdentityTest {
     }
 
     @Test
-    fun `Webcomics accepts only exact free-reader source identities and supported facets`() {
+    fun `Webcomics accepts the source-specific language matrix for each package generation`() {
         val work = "a".repeat(24)
         val chapter = "b".repeat(24)
         for (language in listOf("en", "pt-br", "es")) {
             val ref = ProviderBindingRef(mangaAllId, language, "webcomics:$work")
             MangaAllReadingIdentity.accepts(ref, "webcomics:$work:$chapter", language, 13L) shouldBe true
-            MangaAllReadingIdentity.accepts(ref, "webcomics:$work:$chapter", language, 12L) shouldBe false
-            MangaAllReadingIdentity.accepts(ref, "webcomics:$work:$chapter", "pt", 13L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "webcomics:$work:$chapter", language, 14L) shouldBe
+                (language != "pt-br")
             MangaAllReadingIdentity.accepts(ref, "webcomics:$chapter:$chapter", language, 13L) shouldBe false
         }
+        val portuguese = ProviderBindingRef(mangaAllId, "pt", "webcomics:$work")
+        MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt", 13L) shouldBe false
+        MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt", 14L) shouldBe true
+        MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt-br", 14L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", 13L) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", 14L) shouldBe true
     }
 }
