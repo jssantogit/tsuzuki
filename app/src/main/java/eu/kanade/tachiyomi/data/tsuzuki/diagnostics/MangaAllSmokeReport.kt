@@ -47,12 +47,16 @@ internal fun normalizeSmokeTitle(value: String): String = Normalizer.normalize(v
 
 /** Never choose the first ranked result on behalf of a test when editions remain ambiguous. */
 internal fun exactSmokeMatches(query: String, items: List<CatalogItem>): List<CatalogItem> {
+    return items.filter(smokeTargetFilter(query)).distinctBy { it.provider to it.providerId }
+}
+
+internal fun smokeTargetFilter(query: String): (CatalogItem) -> Boolean {
     val target = normalizeSmokeTitle(query)
-    return items.filter { item ->
+    return { item ->
         (listOf(item.title, item.preferredDisplayTitle()) + item.titles.values).any {
             normalizeSmokeTitle(it) == target
         }
-    }.distinctBy { it.provider to it.providerId }
+    }
 }
 
 @Serializable
@@ -158,6 +162,8 @@ data class SmokeWorkReport(
     val plannedPageProbes: Int? = null,
     val interruption: String? = null,
     val stagesWithoutTerminalResult: List<String> = emptyList(),
+    val searchEnrichmentComplete: Boolean? = null,
+    val activeStage: String? = null,
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
@@ -165,7 +171,7 @@ data class SmokeWorkReport(
     fun finish(checkPageLists: Boolean = false): SmokeWorkReport {
         val missing = missingStages(checkPageLists)
             .map { SmokeStageResult(it, SmokeOutcome.NOT_RUN, 0, reason = "Previous stage unavailable") }
-        return copy(stages = stages + missing, finished = true)
+        return copy(stages = stages + missing, finished = true, activeStage = null)
     }
 
     /** Missing terminal checkpoints after process loss are unknown, not evidence of a stage never starting. */
