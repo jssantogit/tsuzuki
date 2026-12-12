@@ -16,6 +16,7 @@ import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
@@ -129,7 +130,9 @@ class MangaAllSmokeProbe(
                 },
             )
             val identityStart = TimeSource.Monotonic.markNow()
-            val exact = exactSmokeMatches(query, rows)
+            val selection = selectMangaAllSmokeCandidates(query, rows)
+            val exact = selection.exact
+            val eligible = selection.eligible
             report = report.copy(
                 bibliographyCandidates = exact.take(100).map { candidate ->
                     SmokeBibliographyCandidate(
@@ -139,18 +142,45 @@ class MangaAllSmokeProbe(
                         identityConflict = candidate.hasIdentityConflict,
                         catalogItemRef = recorder.catalogItemReference(candidate.provider, candidate.providerId),
                         publishedIdentityCount = candidate.externalIds.size,
+                        matchBasis = smokeMatchBasis(query, candidate),
+                        readerEligibility = smokeReaderEligibility(candidate, selection),
+                        authors = candidate.authors.asSequence().filter(String::isNotBlank).distinct().take(4)
+                            .map { it.take(128) }.toList(),
+                        artists = candidate.artists.asSequence().filter(String::isNotBlank).distinct().take(4)
+                            .map { it.take(128) }.toList(),
+                        startDate = candidate.startDate?.take(16),
+                        chapterCount = candidate.chapterCount,
+                        volumeCount = candidate.volumeCount,
                     )
                 },
             )
             checkpoint()
-            val item = exact.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
+            val item = eligible.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
             if (item == null) {
+                val outcome = when {
+                    exact.isEmpty() || eligible.isEmpty() -> SmokeOutcome.EMPTY
+                    else -> SmokeOutcome.AMBIGUOUS
+                }
+                val reason = when {
+                    exact.isEmpty() -> "No exact catalog title or title-map entry"
+                    eligible.isEmpty() -> "Exact candidates exist, but none use a supported MangaALL reader format"
+                    eligible.size > 1 -> "Multiple MangaALL-readable exact identities; no automatic selection"
+                    else -> "Only reader-eligible candidate has conflicting published identity evidence"
+                }
                 finish(
                     "bibliography",
-                    if (exact.isEmpty()) SmokeOutcome.EMPTY else SmokeOutcome.AMBIGUOUS,
+                    outcome,
                     identityStart,
-                    mapOf("exact_rows" to exact.size, "reported_candidates" to report.bibliographyCandidates.size),
-                    "No unambiguous exact title or attested alias",
+                    mapOf(
+                        "exact_rows" to exact.size,
+                        "reader_eligible_rows" to eligible.size,
+                        "primary_format_rows" to selection.primary.size,
+                        "fallback_format_rows" to selection.fallback.size,
+                        "format_excluded_rows" to exact.size - eligible.size,
+                        "identity_conflict_rows" to eligible.count(CatalogItem::hasIdentityConflict),
+                        "reported_candidates" to report.bibliographyCandidates.size,
+                    ),
+                    reason,
                 )
                 return@withContext report
             }
@@ -170,7 +200,19 @@ class MangaAllSmokeProbe(
                     }
                 },
             )
-            finish("bibliography", SmokeOutcome.PASSED, identityStart, mapOf("exact_rows" to 1))
+            finish(
+                "bibliography",
+                SmokeOutcome.PASSED,
+                identityStart,
+                mapOf(
+                    "exact_rows" to exact.size,
+                    "reader_eligible_rows" to 1,
+                    "primary_format_rows" to selection.primary.size,
+                    "fallback_format_rows" to selection.fallback.size,
+                    "format_excluded_rows" to exact.size - eligible.size,
+                ),
+                if (exact.size > 1) "Selected the unique MangaALL-readable identity; excluded incompatible formats" else null,
+            )
 
             val detailStart = TimeSource.Monotonic.markNow()
             val details = attempt("details", DETAILS_LIMIT_MS) { loadDetails(title.id) } ?: return@withContext report
