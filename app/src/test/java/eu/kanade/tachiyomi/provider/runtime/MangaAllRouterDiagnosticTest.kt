@@ -100,6 +100,31 @@ class MangaAllRouterDiagnosticTest {
     }
 
     @Test
+    fun `rejected metadata breakdown survives sanitizer without admitting candidates`() {
+        val row = """
+            {
+              "stage":"lookup","source":"webcomics","language":"en","outcome":"received",
+              "received":3,"matched":0,"filtered":3,
+              "rejectedDetailVerified":1,"rejectedDetailFailed":1,
+              "rejectedDetailUnverified":1,"rejectedAliasPresent":1
+            }
+        """.trimIndent()
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(row))))
+        for (attribute in listOf(
+            DiagnosticAttribute.ROUTER_REJECTED_DETAIL_VERIFIED_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_DETAIL_FAILED_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_DETAIL_UNVERIFIED_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_ALIAS_PRESENT_COUNT,
+        )) {
+            sanitized.attributes[attribute] shouldBe DiagnosticAttributeValue.Number(1)
+        }
+        decode(row.replace("\"rejectedDetailFailed\":1", "\"rejectedDetailFailed\":2")) shouldBe null
+        decode(row.replace("\"filtered\":3", "\"filtered\":2")) shouldBe null
+        decode(row.replace("\"rejectedAliasPresent\":1", "\"rejectedAliasPresent\":4")) shouldBe null
+        decode(row.replace("\"received\"", "\"published\"")) shouldBe null
+    }
+
+    @Test
     fun `new source page delivery survives structured diagnostic sanitization`() {
         val event = checkNotNull(
             decode(

@@ -44,6 +44,10 @@ private val keys = setOf(
     "detailFailed",
     "detailUnverified",
     "authorPresent",
+    "rejectedDetailVerified",
+    "rejectedDetailFailed",
+    "rejectedDetailUnverified",
+    "rejectedAliasPresent",
     "filtered",
     "published",
     "duplicates",
@@ -125,6 +129,18 @@ internal fun decodeMangaAllRouterDiagnostic(
             require(authorPresent != null && authorPresent <= matched)
         }
         val filtered = number("filtered", 16_000)
+        val rejectedDetails = listOf(
+            number("rejectedDetailVerified", 16_000),
+            number("rejectedDetailFailed", 16_000),
+            number("rejectedDetailUnverified", 16_000),
+        )
+        val rejectedAliases = number("rejectedAliasPresent", 16_000)
+        if (rejectedDetails.any { it != null } || rejectedAliases != null) {
+            require(stage == DiagnosticStage.LOOKUP && kind == "received")
+            require(received != null && matched != null && filtered != null && received == matched + filtered)
+            require(rejectedDetails.all { it != null } && rejectedDetails.filterNotNull().sum() == filtered)
+            require(rejectedAliases != null && rejectedAliases <= filtered)
+        }
         val published = number("published", 16_000)
         val duplicates = number("duplicates", 16_000)
         val deferred = number("deferred", 16_000)
@@ -175,6 +191,16 @@ internal fun decodeMangaAllRouterDiagnostic(
                 detailBreakdown[2]?.let { put("router_detail_unverified_count", DiagnosticAttributeValue.Number(it)) }
                 authorPresent?.let { put("router_author_present_count", DiagnosticAttributeValue.Number(it)) }
                 filtered?.let { put("rejected_count", DiagnosticAttributeValue.Number(it)) }
+                rejectedDetails[0]?.let {
+                    put("router_rejected_detail_verified_count", DiagnosticAttributeValue.Number(it))
+                }
+                rejectedDetails[1]?.let {
+                    put("router_rejected_detail_failed_count", DiagnosticAttributeValue.Number(it))
+                }
+                rejectedDetails[2]?.let {
+                    put("router_rejected_detail_unverified_count", DiagnosticAttributeValue.Number(it))
+                }
+                rejectedAliases?.let { put("router_rejected_alias_present_count", DiagnosticAttributeValue.Number(it)) }
                 published?.let { put("router_published_count", DiagnosticAttributeValue.Number(it)) }
                 duplicates?.let { put("router_duplicate_count", DiagnosticAttributeValue.Number(it)) }
                 deferred?.let { put("router_deferred_count", DiagnosticAttributeValue.Number(it)) }

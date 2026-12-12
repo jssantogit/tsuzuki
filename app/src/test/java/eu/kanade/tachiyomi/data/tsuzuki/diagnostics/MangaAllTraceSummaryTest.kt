@@ -41,6 +41,35 @@ class MangaAllTraceSummaryTest {
     }
 
     @Test
+    fun `rejected metadata counters are retained as per facet maxima`() {
+        val summary = MangaAllTraceSummary()
+        summary.record(
+            event(
+                "mangaall_router_progress",
+                "session",
+                "invocation",
+                "succeeded",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("mangaall_network_source", value("WEBCOMICS"))
+                    put("requested_language", value("en"))
+                    put("router_rejected_detail_verified_count", value("1"))
+                    put("router_rejected_detail_failed_count", value("2"))
+                    put("router_rejected_detail_unverified_count", value("3"))
+                    put("router_rejected_alias_present_count", value("4"))
+                },
+            ),
+        )
+        val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        val counters = report.getValue("facets").jsonArray.single().jsonObject
+            .getValue("maxObservedCounters").jsonObject
+        counters.getValue("router_rejected_detail_verified_count").jsonPrimitive.content shouldBe "1"
+        counters.getValue("router_rejected_detail_failed_count").jsonPrimitive.content shouldBe "2"
+        counters.getValue("router_rejected_detail_unverified_count").jsonPrimitive.content shouldBe "3"
+        counters.getValue("router_rejected_alias_present_count").jsonPrimitive.content shouldBe "4"
+    }
+
+    @Test
     fun `reports projection truncation without truncating the raw history`() {
         val summary = MangaAllTraceSummary(limit = 1)
         val rows = listOf(host("session", "one"), router("session", "two", "accepted", 1))
