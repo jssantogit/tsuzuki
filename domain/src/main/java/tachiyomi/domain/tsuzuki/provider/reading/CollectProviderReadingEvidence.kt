@@ -1056,13 +1056,15 @@ class CollectProviderReadingEvidence private constructor(
             !fairDiscovery || sources.mapNotNull { MangaAllReadingIdentity.sourceId(it.ref) }
                 .toSet().containsAll(supportedFamilies)
 
-        // Code14 is explicitly bounded: one independently corroborated source with
-        // observed chapters is enough to start provisional collection. Missing or
-        // blocked families remain unresolved for a later refresh; they must not
-        // consume the whole target deadline before any source is scheduled.
-        fun shouldStartProvisionalCollection(sources: List<ProviderWorkSourceAssessment>): Boolean =
-            sources.isNotEmpty() && (boundedDiscovery || coverageFamiliesSatisfied(sources))
+        fun shouldStartProvisionalCollection(
+            sources: List<ProviderWorkSourceAssessment>,
+            lookupBudgetExhausted: Boolean = false,
+        ): Boolean = sources.isNotEmpty() &&
+            (coverageFamiliesSatisfied(sources) || (boundedDiscovery && lookupBudgetExhausted))
 
+        // Keep the discovery lane shorter than the outer 20 s target budget.
+        // This leaves a guaranteed window for provisional chapter collection.
+        suspend fun runDiscovery(): ProviderCallResult<BindingDiscovery> {
         for ((queryIndex, title) in titles.withIndex()) {
             val queryStarted = System.nanoTime()
             traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
@@ -1104,7 +1106,11 @@ class CollectProviderReadingEvidence private constructor(
                         unresolved = true
                         val confirmed = collectedWorkSources.values
                             .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                        if (shouldStartProvisionalCollection(confirmed)) {
+                        if (shouldStartProvisionalCollection(
+                                confirmed,
+                                lookupBudgetExhausted = result.error.code == ProviderErrorCode.TIMEOUT,
+                            )
+                        ) {
                             return ProviderCallResult.Success(
                                 BindingDiscovery(
                                     unresolved = true,
@@ -1175,7 +1181,11 @@ class CollectProviderReadingEvidence private constructor(
                     .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
                 // Do not wait for every installed source family. A missing or blocked
                 // family is not evidence against a source already verified independently.
-                if (shouldStartProvisionalCollection(confirmed)) {
+                if (shouldStartProvisionalCollection(
+                        confirmed,
+                        lookupBudgetExhausted = lookup.partialErrorCode == ProviderErrorCode.TIMEOUT,
+                    )
+                ) {
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
@@ -1372,9 +1382,9 @@ class CollectProviderReadingEvidence private constructor(
                     matches.filter { it.externalWorkId.startsWith("mangadot:") },
                     nativePreviews,
                 ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
-                // A verified work may be represented by several HIDs. Once a source
-                // independently corroborates its author and an observed chapter page,
-                // code14 collects it provisionally without selecting an edition.
+                // A verified work may be represented by several HIDs. The
+                // provisional portfolio is collected when all supported families are
+                // covered or when the bounded code14 discovery lane expires.
                 // Unknown rivals and missing families stay unresolved for later refreshes.
                 val confirmedSources = collectedWorkSources.values
                     .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
@@ -1424,6 +1434,25 @@ class CollectProviderReadingEvidence private constructor(
         return ProviderCallResult.Success(
             BindingDiscovery(
                 unresolved = unresolved,
+                workSources = balanceWorkSources(
+                    collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters),
+                ).take(sourceCollectionLimit),
+                nativePreviews = nativePreviews.toMap(),
+            ),
+        )
+        }
+
+        val discovery = if (boundedDiscovery) {
+            withTimeoutOrNull(MAX_CODE14_DISCOVERY_MILLIS) { runDiscovery() }
+        } else {
+            runDiscovery()
+        }
+        if (discovery == null) {
+            trace(canonicalTitleId, target, DiagnosticStage.LOOKUP, DiagnosticOutcome.TIMEOUT)
+        }
+        return discovery ?: ProviderCallResult.Success(
+            BindingDiscovery(
+                unresolved = true,
                 workSources = balanceWorkSources(
                     collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters),
                 ).take(sourceCollectionLimit),
@@ -3413,6 +3442,7 @@ class CollectProviderReadingEvidence private constructor(
         // Leave time for work association and the actual chapter inventory
         // instead of spending the entire outer deadline on one lookup cursor.
         const val MAX_CODE14_LOOKUP_MILLIS = 8_000L
+        const val MAX_CODE14_DISCOVERY_MILLIS = 12_000L
 
         // A missing catalog snapshot gets one bounded independent identity
         // fetch before source lookup, not an unbounded provider discovery.
