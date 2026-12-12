@@ -61,7 +61,22 @@ class DiagnosticArchiveIntegrityTest {
         inspectSmokeArchive(broken, report) shouldBe SmokeArchiveStatus.INVALID
     }
 
-    private fun write(value: DiagnosticArchiveIntegrity, omit: String? = null): File =
+    @Test
+    fun `current six-entry smoke archive is shareable and projection loss is partial`() {
+        val current = manifest.copy(schemaVersion = 2, traceSummaryComplete = true)
+        inspectSmokeArchive(write(current), report) shouldBe SmokeArchiveStatus.RETAINED_EXPORT_OK
+        inspectSmokeArchive(write(current.copy(traceSummaryComplete = false)), report) shouldBe SmokeArchiveStatus.PARTIAL
+        inspectSmokeArchive(write(current.copy(traceSummaryComplete = null)), report) shouldBe SmokeArchiveStatus.INVALID
+        inspectSmokeArchive(write(current, omit = "mangaall-trace-summary.json"), report) shouldBe
+            SmokeArchiveStatus.INVALID
+        inspectSmokeArchive(write(current, trace = ""), report) shouldBe SmokeArchiveStatus.INVALID
+    }
+
+    private fun write(
+        value: DiagnosticArchiveIntegrity,
+        omit: String? = null,
+        trace: String = "{}",
+    ): File =
         writeDiagnosticArchive(File(directory, "test.zip")) { zip ->
             val entries = mapOf(
                 "runtime.jsonl" to "",
@@ -70,7 +85,12 @@ class DiagnosticArchiveIntegrityTest {
                 "smoke-report.json" to "{}",
                 "archive-integrity.json" to Json.encodeToString(DiagnosticArchiveIntegrity.serializer(), value),
             )
-            entries.filterKeys { it != omit }.forEach { (name, data) ->
+            val versioned = if (value.schemaVersion == 2) {
+                entries + ("mangaall-trace-summary.json" to trace)
+            } else {
+                entries
+            }
+            versioned.filterKeys { it != omit }.forEach { (name, data) ->
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(data.toByteArray())
                 zip.closeEntry()
