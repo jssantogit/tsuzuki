@@ -91,7 +91,10 @@ class MangaAllSmokeRunner(
                         val completed = report.works
                         publish(report, title)
                         marker(
-                            report, DiagnosticEventName.SMOKE_TEST_WORK_STARTED, DiagnosticOutcome.STARTED, index + 1,
+                            report,
+                            DiagnosticEventName.SMOKE_TEST_WORK_STARTED,
+                            DiagnosticOutcome.STARTED,
+                            index + 1,
                         )
                         val work = withTimeoutOrNull(remaining) {
                             probe.execute(title) { partial ->
