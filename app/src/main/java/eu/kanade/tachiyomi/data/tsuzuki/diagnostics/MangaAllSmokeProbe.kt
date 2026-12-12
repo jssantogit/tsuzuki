@@ -27,6 +27,7 @@ import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFacet
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /** Uses production search, detail ViewModel and Reader resolver without opening a reading session. */
@@ -46,7 +47,7 @@ class MangaAllSmokeProbe(
             fun finish(
                 stage: String,
                 outcome: SmokeOutcome,
-                started: TimeSource.Monotonic.ValueTimeMark,
+                started: TimeMark,
                 counts: Map<String, Int> = emptyMap(),
                 reason: String? = null,
             ) {
@@ -100,6 +101,7 @@ class MangaAllSmokeProbe(
                 ?: return@withContext report
             report = report.copy(
                 searchDisplayTitle = item.preferredDisplayTitle(),
+                searchAggregate = item.tsuzukiRating?.let { SmokeRating("tsuzuki", it.value, it.maxValue, null) },
                 searchRatings = item.scores.ifEmpty { listOfNotNull(item.score) }.mapNotNull { score ->
                     if (score.value.isFinite() && score.maxValue.isFinite() && score.maxValue > 0) {
                         SmokeRating(score.provider, score.value, score.maxValue, score.voteCount)
@@ -119,6 +121,7 @@ class MangaAllSmokeProbe(
             }
             report = report.copy(
                 detailsDisplayTitle = loaded.title.displayTitle,
+                detailsAggregate = loaded.tsuzukiRating?.let { SmokeRating("tsuzuki", it.value, it.maxValue, null) },
                 detailsRatings = loaded.ratings.mapNotNull { score ->
                     if (score.value.isFinite() && score.maxValue.isFinite() && score.maxValue > 0) {
                         SmokeRating(score.providerId, score.value, score.maxValue, score.voteCount)
@@ -135,16 +138,26 @@ class MangaAllSmokeProbe(
                 loaded.refreshError?.javaClass?.simpleName,
             )
             val titleStart = TimeSource.Monotonic.markNow()
-            val sameTitle = normalizeSmokeTitle(report.searchDisplayTitle.orEmpty()) ==
+            fun hasCyrillic(value: String) = value.any {
+                Character.UnicodeScript.of(it.code) == Character.UnicodeScript.CYRILLIC
+            }
+            val unexpectedScript = !hasCyrillic(query) &&
+                (hasCyrillic(report.searchDisplayTitle.orEmpty()) || hasCyrillic(report.detailsDisplayTitle.orEmpty()))
+            val sameTitle = !unexpectedScript && normalizeSmokeTitle(report.searchDisplayTitle.orEmpty()) ==
                 normalizeSmokeTitle(report.detailsDisplayTitle.orEmpty())
             finish(
                 "display_title",
                 if (sameTitle) SmokeOutcome.PASSED else SmokeOutcome.PARTIAL,
                 titleStart,
-                reason = if (sameTitle) null else "Display title changed; inspect identity and aliases",
+                reason = when {
+                    unexpectedScript -> "Unexpected Cyrillic display title"
+                    !sameTitle -> "Display title changed; inspect identity and aliases"
+                    else -> null
+                },
             )
             val ratingsStart = TimeSource.Monotonic.markNow()
-            val sameRatings = report.searchRatings.sortedBy { it.source } == report.detailsRatings.sortedBy { it.source }
+            val sameRatings = report.searchRatings.sortedBy { it.source } ==
+                report.detailsRatings.sortedBy { it.source } && report.searchAggregate == report.detailsAggregate
             finish(
                 "ratings",
                 if (sameRatings && loaded.refreshError == null) SmokeOutcome.PASSED else SmokeOutcome.PARTIAL,
@@ -187,7 +200,8 @@ class MangaAllSmokeProbe(
                     continue
                 }
                 val eligible = evaluation.options.filter {
-                    it.providerId.value == "app.tsuzuki.mangaall" && readerProviderSourceName(it.contentSourceId) != null
+                    it.providerId.value == "app.tsuzuki.mangaall" &&
+                        readerProviderSourceName(it.contentSourceId) != null
                 }.groupingBy { ReaderCandidateFacet.from(it.bindingRef()) }.eachCount()
                 val facets = evaluation.funnel.reportingFacets().map { (facet, counts) ->
                     SmokeReaderFacet(
@@ -234,9 +248,19 @@ class MangaAllSmokeProbe(
 
     private suspend fun search(query: String): List<CatalogItem> {
         registry.awaitReady()
-        val trace = DiagnosticTrace.start(recorder, DiagnosticWorkflow.CATALOG_SEARCH, subsystem = DiagnosticSubsystem.CATALOG)
-        trace.recordCatalogProviderSet(registry.searchProviders().map { it.integrationId.value }, DiagnosticStage.SEARCH)
-        trace.recordCatalogProviderSet(registry.ratingsProviders().map { it.integrationId.value }, DiagnosticStage.LOOKUP)
+        val trace = DiagnosticTrace.start(
+            recorder,
+            DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        trace.recordCatalogProviderSet(
+            registry.searchProviders().map { it.integrationId.value },
+            DiagnosticStage.SEARCH,
+        )
+        trace.recordCatalogProviderSet(
+            registry.ratingsProviders().map { it.integrationId.value },
+            DiagnosticStage.LOOKUP,
+        )
         if (registry.searchProviders().isEmpty()) {
             trace.event(
                 DiagnosticSubsystem.CATALOG,
