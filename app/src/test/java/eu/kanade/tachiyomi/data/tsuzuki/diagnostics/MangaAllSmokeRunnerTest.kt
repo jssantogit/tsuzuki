@@ -40,6 +40,9 @@ class MangaAllSmokeRunnerTest {
         val report = requireNotNull(state.report)
         report.outcome shouldBe SmokeOutcome.PARTIAL
         report.works.map { it.finished } shouldBe listOf(true, true)
+        report.works.map { it.ordinal } shouldBe listOf(1, 2)
+        report.works.map { it.operationId }.distinct().size shouldBe 2
+        report.works.all { it.startedAtMillis != null && it.endedAtMillis != null } shouldBe true
         report.works.all {
             it.stages.single { stage -> stage.stage == "reader" }.outcome == SmokeOutcome.NOT_RUN
         } shouldBe
@@ -68,6 +71,9 @@ class MangaAllSmokeRunnerTest {
         report.outcome shouldBe SmokeOutcome.CANCELLED
         report.works.single().finished shouldBe false
         report.works.single().passed shouldBe false
+        report.works.single().operationId.isNullOrBlank() shouldBe false
+        val work = report.works.single()
+        (requireNotNull(work.endedAtMillis) >= requireNotNull(work.startedAtMillis)) shouldBe true
         report.remainingTitles shouldBe listOf("Second")
         fixture.runner.state.value.archiveReady shouldBe true
         coVerify(exactly = 0) { fixture.probe.execute("Second", any()) }
@@ -102,6 +108,25 @@ class MangaAllSmokeRunnerTest {
         verify(exactly = 0) { fixture.exporter.shareArchive(any()) }
     }
 
+    @Test
+    fun `partial archive remains shareable but invalid archive is not offered`() = runTest {
+        val fixture = fixture()
+        coEvery { fixture.probe.execute(any(), any()) } returns SmokeWorkReport(
+            "First",
+            listOf(SmokeStageResult("search", SmokeOutcome.EMPTY, 1)),
+        )
+        every { fixture.store.inspectArchive(any()) } returns SmokeArchiveStatus.PARTIAL
+        fixture.runner.execute("First")
+        fixture.runner.state.value.archiveReady shouldBe true
+        fixture.runner.state.value.archiveStatus shouldBe SmokeArchiveStatus.PARTIAL
+
+        every { fixture.store.inspectArchive(any()) } returns SmokeArchiveStatus.INVALID
+        fixture.runner.execute("First")
+        fixture.runner.state.value.archiveReady shouldBe false
+        fixture.runner.state.value.archiveStatus shouldBe SmokeArchiveStatus.INVALID
+        verify(exactly = 1) { fixture.store.retainLatestArchive(any()) }
+    }
+
     private fun fixture(): Fixture {
         val now = Clock.System.now().toEpochMilliseconds()
         val capture = ActiveDiagnosticCapture(
@@ -120,6 +145,7 @@ class MangaAllSmokeRunnerTest {
         every { store.allowed() } returns true
         every { store.archive(any()) } returns File(directory, "smoke.zip")
         every { store.encode(any()) } returns "{}"
+        every { store.inspectArchive(any()) } returns SmokeArchiveStatus.RETAINED_EXPORT_OK
         val exporter = mockk<CrashLogUtil>(relaxed = true)
         coEvery { exporter.createArchive(any(), any(), any(), any()) } returns File(directory, "smoke.zip")
         val recorder = mockk<StructuredDiagnosticRecorder>(relaxed = true)
