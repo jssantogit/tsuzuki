@@ -358,11 +358,53 @@ class ProviderHttpHostServiceTest {
             blocked.requestCount shouldBe 0
             diagnostics.size shouldBe 2
             diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.REDIRECT_POLICY
+            diagnostics.last().redirectPolicyReason shouldBe ProviderRedirectPolicyReason.ORIGIN_PORT_CHANGED
             diagnostics.last().statusCode shouldBe 302
             diagnostics.last().operationId shouldBe diagnostics.first().operationId
         } finally {
             allowed.close()
             blocked.close()
+        }
+    }
+
+    @Test
+    fun `redirect to another hostname is identified without sending a request to it`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse(
+                code = 301,
+                headers = headersOf("Location", "https://unapproved.invalid/private?token=example"),
+            ),
+        )
+        server.start()
+        try {
+            val owner = ProviderResourceOwner("org.example.reader", "invocation-host")
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf(origin),
+                    allowLocalNetwork = true,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                diagnosticSink = diagnostics::add,
+            )
+
+            (
+                runCatching { http.getText(server.url("/redirect").toString()) }
+                    .exceptionOrNull() is ProviderNetworkPolicyException
+                ) shouldBe true
+            server.requestCount shouldBe 1
+            diagnostics.size shouldBe 2
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.REDIRECT_POLICY
+            diagnostics.last().redirectPolicyReason shouldBe ProviderRedirectPolicyReason.ORIGIN_HOST_CHANGED
+            diagnostics.last().statusCode shouldBe 301
+            diagnostics.last().toString().contains("unapproved.invalid") shouldBe false
+            diagnostics.last().toString().contains("token=example") shouldBe false
+        } finally {
+            server.close()
         }
     }
 
