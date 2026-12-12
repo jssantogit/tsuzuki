@@ -9,12 +9,17 @@ import java.util.zip.ZipOutputStream
  * Publish only a closed ZIP. A failed or interrupted replacement leaves the previous report intact.
  * The staging file lives in the same directory and is never offered for sharing.
  */
-internal fun writeDiagnosticArchive(destination: File, write: (ZipOutputStream) -> Unit): File {
+internal fun writeDiagnosticArchive(
+    destination: File,
+    beforePublish: () -> Unit = {},
+    write: (ZipOutputStream) -> Unit,
+): File {
     val parent = requireNotNull(destination.absoluteFile.parentFile)
     check(parent.isDirectory || parent.mkdirs()) { "Diagnostic export directory unavailable" }
     val staging = File.createTempFile("diagnostic-", ".partial", parent)
     try {
         ZipOutputStream(staging.outputStream().buffered()).use(write)
+        beforePublish()
         Files.move(
             staging.toPath(),
             destination.toPath(),
