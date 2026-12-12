@@ -112,6 +112,70 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `bibliography evidence preserves provider id creators and published mappings`() {
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "54378",
+            title = "My Wife is a Demon Queen",
+            titles = mapOf(
+                "en_us" to "My Wife is a Demon Queen",
+                "zh_cn" to "我老婆是魔王大人",
+            ),
+            format = CatalogItemFormat.MANHUA,
+            externalIds = mapOf("anilist" to "107966", "mal" to "87844"),
+            authors = listOf("Rong Rong"),
+            artists = listOf("DW"),
+            publishers = listOf("Tencent Animation & Comics"),
+            magazines = listOf("Tencent Animation & Comics"),
+            demographics = listOf("Shounen"),
+            startDate = "2019-01-01",
+            endDate = "2023-09-02",
+            chapterCount = 460,
+            country = "China",
+        )
+        val selection = selectMangaAllSmokeCandidates(item.title, listOf(item))
+        val candidate = smokeBibliographyCandidate(
+            query = item.title,
+            item = item,
+            selection = selection,
+            catalogItemRef = "catalog-ref",
+        )
+
+        candidate.provider shouldBe "kitsu"
+        candidate.providerItemId shouldBe "54378"
+        candidate.sourceTitle shouldBe "My Wife is a Demon Queen"
+        candidate.sourceTitles shouldBe mapOf(
+            "en_us" to "My Wife is a Demon Queen",
+            "zh_cn" to "我老婆是魔王大人",
+        )
+        candidate.authors shouldBe listOf("Rong Rong")
+        candidate.artists shouldBe listOf("DW")
+        candidate.publishedIdentities shouldBe listOf("anilist:107966", "mal:87844")
+        candidate.startDate shouldBe "2019-01-01"
+        candidate.endDate shouldBe "2023-09-02"
+        candidate.chapterCount shouldBe 460
+        candidate.publishers shouldBe listOf("Tencent Animation & Comics")
+        candidate.demographics shouldBe listOf("Shounen")
+        candidate.readerEligibility shouldBe "PRIMARY_READER_FORMAT"
+    }
+
+    @Test
+    fun `invalid or oversized published identifiers are omitted rather than truncated`() {
+        val item = CatalogItem(
+            provider = "mal",
+            providerId = "1",
+            title = "Work",
+            externalIds = mapOf(
+                "kitsu" to "8208",
+                "unsafe provider" to "value",
+                "oversized" to "x".repeat(129),
+            ),
+        )
+
+        smokePublishedIdentities(item) shouldBe listOf("kitsu:8208")
+    }
+
+    @Test
     fun `match basis distinguishes primary titles from title map entries`() {
         val primary = CatalogItem("mal", "1", "The Boxer")
         val alias = CatalogItem("hikka", "2", "Боксер", titles = mapOf("en" to "The Boxer"))
