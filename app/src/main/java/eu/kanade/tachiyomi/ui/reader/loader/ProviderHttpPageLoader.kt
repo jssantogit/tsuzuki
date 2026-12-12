@@ -110,6 +110,7 @@ internal class ProviderHttpPageLoader(
 
     // Only sources with an explicitly bound release refresh callback use
     // this path. An expired URL is renewed before it is sent to the network.
+    private val pageLocks = ConcurrentHashMap<Int, Mutex>()
     private val manifestMutex = Mutex()
     private var currentRequests = requests
 
@@ -132,6 +133,13 @@ internal class ProviderHttpPageLoader(
     }
 
     override suspend fun loadPage(page: ReaderPage) {
+        if (isRecycled) return
+        pageLocks.getOrPut(page.index) { Mutex() }.withLock {
+            loadPageLocked(page)
+        }
+    }
+
+    private suspend fun loadPageLocked(page: ReaderPage) {
         // A viewer can still request a page while switching chapters. The old
         // loader is no longer responsible for rendering anything.
         if (isRecycled) return
@@ -294,6 +302,12 @@ internal class ProviderHttpPageLoader(
                 .build()
             val call = requestClient.newCall(httpRequest)
             activeCalls += call
+            if (isRecycled) {
+                activeCalls.remove(call)
+                call.cancel()
+                continuation.cancel(CancellationException("Provider Reader recycled"))
+                return@suspendCancellableCoroutine
+            }
 
             continuation.invokeOnCancellation {
                 call.cancel()
@@ -321,7 +335,7 @@ internal class ProviderHttpPageLoader(
                     }
 
                     override fun onResponse(call: Call, response: Response) {
-                        activeCalls.remove(call)
+                        // Keep the call registered until the body has been consumed or cancelled.
                         try {
                             response.use { value ->
                                 if (!value.isSuccessful) {
@@ -346,6 +360,9 @@ internal class ProviderHttpPageLoader(
                                         while (true) {
                                             val read = input.read(buffer)
                                             if (read < 0) break
+                                            if (!continuation.isActive || call.isCanceled()) {
+                                                throw IOException("Provider Reader response cancelled")
+                                            }
                                             if (read == 0) continue
                                             total += read
                                             if (total > maxImageBytes) {
@@ -356,31 +373,41 @@ internal class ProviderHttpPageLoader(
                                             }
                                             output.write(buffer, 0, read)
                                         }
+                                        if (total == 0L) {
+                                            throw ProviderHttpPageException("Provider Reader page body was empty")
+                                        }
                                         output.flush()
                                         output.fd.sync()
                                     }
                                 }
                             }
 
-                            if (continuation.isActive) {
+                            if (continuation.isActive && !call.isCanceled() && !isRecycled) {
                                 continuation.resume(Unit)
                             } else {
                                 target.delete()
+                                continuation.cancel(CancellationException("Provider Reader response cancelled"))
                             }
                         } catch (error: Throwable) {
                             target.delete()
                             if (continuation.isActive) {
-                                continuation.resumeWithException(
-                                    if (error is ProviderHttpPageException) {
-                                        error
-                                    } else {
-                                        ProviderHttpPageException(
-                                            "Provider Reader page download failed",
-                                            error,
-                                        )
-                                    },
-                                )
+                                if (call.isCanceled() || isRecycled) {
+                                    continuation.cancel(CancellationException("Provider Reader response cancelled"))
+                                } else {
+                                    continuation.resumeWithException(
+                                        if (error is ProviderHttpPageException) {
+                                            error
+                                        } else {
+                                            ProviderHttpPageException(
+                                                "Provider Reader page download failed",
+                                                error,
+                                            )
+                                        },
+                                    )
+                                }
                             }
+                        } finally {
+                            activeCalls.remove(call)
                         }
                     }
                 },
