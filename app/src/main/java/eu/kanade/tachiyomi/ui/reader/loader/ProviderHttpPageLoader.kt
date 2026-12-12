@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -134,8 +135,8 @@ internal class ProviderHttpPageLoader(
         replacement
     }
 
-    override suspend fun loadPage(page: ReaderPage) {
-        if (isRecycled) return
+    override suspend fun loadPage(page: ReaderPage) = withContext(Dispatchers.IO) {
+        if (isRecycled) return@withContext
         pageLocks.getOrPut(page.index) { Mutex() }.withLock {
             loadPageLocked(page)
         }
