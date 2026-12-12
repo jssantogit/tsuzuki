@@ -100,6 +100,18 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `published identity evidence is sorted and bounded`() {
+        val item = CatalogItem(
+            "mal",
+            "8610",
+            "Blue Period",
+            externalIds = mapOf("mal" to "8610", "kitsu" to "8261"),
+        )
+
+        smokePublishedIdentities(item) shouldBe listOf("kitsu:8261", "mal:8610")
+    }
+
+    @Test
     fun `match basis distinguishes primary titles from title map entries`() {
         val primary = CatalogItem("mal", "1", "The Boxer")
         val alias = CatalogItem("hikka", "2", "Боксер", titles = mapOf("en" to "The Boxer"))
