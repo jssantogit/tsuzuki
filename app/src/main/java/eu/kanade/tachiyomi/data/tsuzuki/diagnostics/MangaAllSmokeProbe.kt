@@ -26,8 +26,13 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterReadingOption
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDiagnosticScope
 import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFacet
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
+import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -42,7 +47,11 @@ class MangaAllSmokeProbe(
     private val resolveReading: ResolveProviderChapterReading,
     private val recorder: StructuredDiagnosticRecorder,
 ) {
-    suspend fun execute(query: String, onProgress: suspend (SmokeWorkReport) -> Unit): SmokeWorkReport =
+    suspend fun execute(
+        query: String,
+        checkPageLists: Boolean = false,
+        onProgress: suspend (SmokeWorkReport) -> Unit,
+    ): SmokeWorkReport =
         withContext(Dispatchers.Default) {
             var report = SmokeWorkReport(query, emptyList())
             suspend fun checkpoint() = onProgress(report)
@@ -229,6 +238,7 @@ class MangaAllSmokeProbe(
                 .distinctBy { it.chapter.id }
             val readerStart = TimeSource.Monotonic.markNow()
             var failedSamples = 0
+            val pageCandidates = linkedMapOf<ReaderCandidateFacet, PageCandidate>()
             for (sample in samples) {
                 val evaluation = attempt("reader_sample", READER_LIMIT_MS) {
                     resolveReading.optionsWithFunnel(sample.chapter.id)
@@ -237,10 +247,20 @@ class MangaAllSmokeProbe(
                     failedSamples++
                     continue
                 }
-                val eligible = evaluation.options.filter {
+                val eligibleOptions = evaluation.options.filter {
                     it.providerId.value == "app.tsuzuki.mangaall" &&
                         readerProviderSourceName(it.contentSourceId) != null
-                }.groupingBy { ReaderCandidateFacet.from(it.bindingRef()) }.eachCount()
+                }
+                if (checkPageLists) {
+                    eligibleOptions.forEach { option ->
+                        val facet = ReaderCandidateFacet.from(option.bindingRef())
+                        pageCandidates.putIfAbsent(
+                            facet,
+                            PageCandidate(option, sample.chapter.displayNumber, sample.chapter.volume),
+                        )
+                    }
+                }
+                val eligible = eligibleOptions.groupingBy { ReaderCandidateFacet.from(it.bindingRef()) }.eachCount()
                 val facets = evaluation.funnel.reportingFacets().map { (facet, counts) ->
                     SmokeReaderFacet(
                         source = facet.source.name,
@@ -281,8 +301,95 @@ class MangaAllSmokeProbe(
                 mapOf("sampled" to report.readerSamples.size, "with_options" to readableSamples),
                 "Resolver eligibility only; pages not requested",
             )
+            if (checkPageLists) {
+                val pageStart = TimeSource.Monotonic.markNow()
+                val selected = selectSmokePageFacets(pageCandidates.keys.toList(), MAX_PAGE_PROBES)
+                report = report.copy(
+                    availablePageProbeFacets = pageCandidates.size,
+                    plannedPageProbes = selected.size,
+                )
+                checkpoint()
+                for (facet in selected) {
+                    val candidate = pageCandidates.getValue(facet)
+                    report = report.copy(pageProbes = report.pageProbes + probePageList(
+                        candidate,
+                        facet,
+                        report.canonicalTitleRef,
+                    ))
+                    checkpoint()
+                }
+                val successful = report.pageProbes.count { it.outcome == SmokeOutcome.PASSED }
+                finish(
+                    "page_lists",
+                    when {
+                        selected.isEmpty() -> SmokeOutcome.EMPTY
+                        successful == selected.size -> SmokeOutcome.PASSED
+                        successful > 0 -> SmokeOutcome.PARTIAL
+                        else -> SmokeOutcome.FAILED
+                    },
+                    pageStart,
+                    mapOf(
+                        "available_facets" to pageCandidates.size,
+                        "sampled_facets" to selected.size,
+                        "nonempty_page_lists" to successful,
+                    ),
+                    "Bounded authorized page-list sample only; no image download or render",
+                )
+            }
             report
         }
+
+    private data class PageCandidate(
+        val option: ProviderChapterReadingOption,
+        val chapterNumber: String,
+        val chapterVolume: Int?,
+    )
+
+    private suspend fun probePageList(
+        candidate: PageCandidate,
+        facet: ReaderCandidateFacet,
+        titleRef: String?,
+    ): SmokePageProbe {
+        val operationId = UUID.randomUUID().toString()
+        val started = TimeSource.Monotonic.markNow()
+        fun result(outcome: SmokeOutcome, count: Int? = null, reason: String? = null) = SmokePageProbe(
+            chapterNumber = candidate.chapterNumber,
+            chapterVolume = candidate.chapterVolume,
+            source = facet.source.name,
+            language = facet.language,
+            operationId = operationId,
+            outcome = outcome,
+            elapsedMillis = started.elapsedNow().inWholeMilliseconds,
+            pageCount = count,
+            reason = reason,
+        )
+        return try {
+            val scope = ProviderReadingDiagnosticScope(operationId, titleRef, facet.language)
+            when (val delivery = withTimeoutOrNull(PAGE_LIST_LIMIT_MS) {
+                withContext(scope) { resolveReading.delivery(candidate.option) }
+            }) {
+                null -> result(SmokeOutcome.TIMEOUT)
+                is ProviderCallResult.Failure -> result(
+                    SmokeOutcome.FAILED,
+                    reason = delivery.error.code.name,
+                )
+                is ProviderCallResult.Success -> when (val value = delivery.value) {
+                    is ProviderReadingDelivery.PageList -> result(
+                        if (value.pages.isEmpty()) SmokeOutcome.EMPTY else SmokeOutcome.PASSED,
+                        count = value.pages.size,
+                    )
+                    is ProviderReadingDelivery.ManagedFile -> result(
+                        SmokeOutcome.PARTIAL,
+                        reason = "Managed file not opened",
+                    )
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            result(SmokeOutcome.FAILED, reason = error.javaClass.simpleName)
+        }
+    }
 
     private suspend fun search(query: String, onTrace: suspend (String) -> Unit): List<CatalogItem> {
         registry.awaitReady()
@@ -343,5 +450,15 @@ class MangaAllSmokeProbe(
         const val DETAILS_LIMIT_MS = 150_000L
         const val LOCAL_LIMIT_MS = 15_000L
         const val READER_LIMIT_MS = 15_000L
+        const val PAGE_LIST_LIMIT_MS = 10_000L
+        const val MAX_PAGE_PROBES = 4
     }
+}
+
+/** Prefer one facet per source before spending the remaining bounded sample on other languages. */
+internal fun selectSmokePageFacets(facets: List<ReaderCandidateFacet>, limit: Int): List<ReaderCandidateFacet> {
+    require(limit >= 0)
+    val distinct = facets.distinct()
+    val firstPerSource = distinct.distinctBy { it.source }
+    return (firstPerSource + distinct.filterNot { it in firstPerSource }).take(limit)
 }
