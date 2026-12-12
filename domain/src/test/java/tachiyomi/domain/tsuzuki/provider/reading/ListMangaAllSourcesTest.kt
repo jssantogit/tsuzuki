@@ -36,7 +36,12 @@ class ListMangaAllSourcesTest {
                 edition = ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT,
             ),
             association("mangafire", "fr", "wrong-language"),
-            association("mangaball", "en", "unavailable"),
+            association("mangaball", "en", "available"),
+            association("kagane", "pt-br", "series"),
+            association("webcomics", "pt", "a".repeat(24)),
+            association("webcomics", "pt-br", "b".repeat(24)),
+            association("kagane", "fr", "unsupported"),
+            association("comikey", "en", "catalog-only"),
             ProviderWorkSourceAssociation(
                 canonicalTitleId = canonical,
                 ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangafire"), "en", "legacy"),
@@ -58,6 +63,10 @@ class ListMangaAllSourcesTest {
             "mangadex:dex-1",
             "mangadot:dot-1",
             "mangafire:colored",
+            "mangaball:available",
+            "kagane:series",
+            "webcomics:${"a".repeat(24)}",
+            "webcomics:${"b".repeat(24)}",
         )
         result.map { it.sourceId } shouldBe listOf(
             "mangafire",
@@ -65,13 +74,22 @@ class ListMangaAllSourcesTest {
             "mangadex",
             "mangadot",
             "mangafire",
+            "mangaball",
+            "kagane",
+            "webcomics",
+            "webcomics",
         )
-        result.map { it.requestedLanguage } shouldBe listOf("en", "en", "pt-br", "en", "en")
+        result.map { it.requestedLanguage } shouldBe
+            listOf("en", "en", "pt-br", "en", "en", "en", "pt-br", "pt", "pt-br")
         result.map { it.workVerification } shouldBe listOf(
             ProviderWorkVerification.AUTHOR_CORROBORATED,
             ProviderWorkVerification.AUTHOR_CORROBORATED,
             ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
             ProviderWorkVerification.AUTHOR_CONFLICT,
+            ProviderWorkVerification.AUTHOR_CORROBORATED,
+            ProviderWorkVerification.AUTHOR_CORROBORATED,
+            ProviderWorkVerification.AUTHOR_CORROBORATED,
+            ProviderWorkVerification.AUTHOR_CORROBORATED,
             ProviderWorkVerification.AUTHOR_CORROBORATED,
         )
         result.all { !it.isReaderVerified } shouldBe true

@@ -47,8 +47,10 @@ class SelectMangaAllSourceTest {
         val associations = fakeAssociations(listOf(associated(english)))
         val selections = MemorySelections()
         val picker = SelectMangaAllSource(associations, selections)
-        val unknown = english.copy(externalWorkId = "mangaball:123")
+        val unknown = english.copy(externalWorkId = "comikey:123")
         picker.select(title, unknown, 50) shouldBe MangaAllSourceSelectionResult.UNSUPPORTED
+        val unobservedBall = english.copy(externalWorkId = "mangaball:123")
+        picker.select(title, unobservedBall, 50) shouldBe MangaAllSourceSelectionResult.NOT_ASSOCIATED
         picker.select(title, english.copy(facetId = "fr"), 50) shouldBe MangaAllSourceSelectionResult.UNSUPPORTED
         picker.select(title, english.copy(providerId = ProviderId("app.tsuzuki.mangafire")), 50) shouldBe
             MangaAllSourceSelectionResult.UNSUPPORTED
@@ -57,6 +59,22 @@ class SelectMangaAllSourceTest {
         picker.select(title, english.copy(externalWorkId = "mangafire:unobserved"), 50) shouldBe
             MangaAllSourceSelectionResult.NOT_ASSOCIATED
         selections.writes shouldBe 0
+    }
+
+    @Test
+    fun `code14 structural preferences retain distinct Portuguese facets without granting Reader authority`() = runBlocking {
+        val kagane = ProviderBindingRef(mangaAll, "pt-br", "kagane:series")
+        val webcomics = ProviderBindingRef(mangaAll, "pt", "webcomics:" + "a".repeat(24))
+        val selections = MemorySelections()
+        val picker = SelectMangaAllSource(fakeAssociations(listOf(associated(kagane), associated(webcomics))), selections)
+        picker.select(title, kagane, 50) shouldBe MangaAllSourceSelectionResult.SELECTED
+        picker.select(title, webcomics, 51) shouldBe MangaAllSourceSelectionResult.SELECTED
+        selections.get(title, "pt-br")?.ref shouldBe kagane
+        selections.get(title, "pt")?.ref shouldBe webcomics
+        selections.writes shouldBe 2
+        picker.select(title, webcomics.copy(facetId = "pt-br"), 52) shouldBe
+            MangaAllSourceSelectionResult.NOT_ASSOCIATED
+        selections.writes shouldBe 2
     }
 
     @Test
