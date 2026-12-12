@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 
 class MangaAllSmokeReportTest {
     @Test
@@ -15,6 +16,45 @@ class MangaAllSmokeReportTest {
         assertThrows(IllegalArgumentException::class.java) {
             parseSmokeCorpus((1..51).joinToString(",") { "Title $it" })
         }
+    }
+
+    @Test
+    fun `reader selection excludes novels and prefers primary formats over one shots`() {
+        val manga = CatalogItem("mal", "1", "The Witch and the Beast", format = CatalogItemFormat.MANGA)
+        val oneShot = CatalogItem("mal", "2", "The Witch and the Beast", format = CatalogItemFormat.ONE_SHOT)
+        val novel = CatalogItem("kitsu", "3", "The Witch and the Beast", format = CatalogItemFormat.NOVEL)
+        val unknown = CatalogItem("kitsu", "4", "The Witch and the Beast", format = CatalogItemFormat.UNKNOWN)
+        val selection = selectMangaAllSmokeCandidates(
+            "The Witch and the Beast",
+            listOf(oneShot, novel, unknown, manga),
+        )
+
+        selection.exact shouldBe listOf(oneShot, novel, unknown, manga)
+        selection.eligible shouldBe listOf(manga)
+        smokeReaderEligibility(manga, selection) shouldBe "PRIMARY_READER_FORMAT"
+        smokeReaderEligibility(oneShot, selection) shouldBe "SUPPRESSED_BY_PRIMARY_FORMAT"
+        smokeReaderEligibility(novel, selection) shouldBe "EXCLUDED_NOVEL"
+        smokeReaderEligibility(unknown, selection) shouldBe "EXCLUDED_UNKNOWN_FORMAT"
+    }
+
+    @Test
+    fun `one shot and doujin are fallback formats only when no series format matches`() {
+        val oneShot = CatalogItem("mal", "1", "Standalone", format = CatalogItemFormat.ONE_SHOT)
+        val doujin = CatalogItem("nhentai", "2", "Standalone", format = CatalogItemFormat.DOUJIN)
+        val selection = selectMangaAllSmokeCandidates("Standalone", listOf(oneShot, doujin))
+
+        selection.eligible shouldBe listOf(oneShot, doujin)
+        smokeReaderEligibility(oneShot, selection) shouldBe "FALLBACK_READER_FORMAT"
+        smokeReaderEligibility(doujin, selection) shouldBe "FALLBACK_READER_FORMAT"
+    }
+
+    @Test
+    fun `match basis distinguishes primary titles from title map entries`() {
+        val primary = CatalogItem("mal", "1", "The Boxer")
+        val alias = CatalogItem("hikka", "2", "Боксер", titles = mapOf("en" to "The Boxer"))
+
+        smokeMatchBasis("The Boxer", primary) shouldBe "PRIMARY_TITLE"
+        smokeMatchBasis("The Boxer", alias) shouldBe "TITLE_MAP_ENTRY"
     }
 
     @Test
