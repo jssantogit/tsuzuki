@@ -22,6 +22,18 @@ enum class ProviderHttpFailureFamily {
     UNKNOWN,
 }
 
+enum class ProviderRedirectPolicyReason {
+    ORIGIN_HOST_CHANGED,
+    ORIGIN_SCHEME_CHANGED,
+    ORIGIN_PORT_CHANGED,
+    ORIGIN_NOT_ALLOWED,
+    CREDENTIALS,
+    LOCAL_NETWORK,
+    INVALID_URL,
+    SCHEME,
+    UNKNOWN,
+}
+
 data class ProviderHttpDiagnostic(
     val phase: ProviderHttpDiagnosticPhase,
     val host: String,
@@ -33,4 +45,5 @@ data class ProviderHttpDiagnostic(
     val operationId: String? = null,
     /** Previous allowed redirect hop, if any. */
     val parentOperationId: String? = null,
+    val redirectPolicyReason: ProviderRedirectPolicyReason? = null,
 )
