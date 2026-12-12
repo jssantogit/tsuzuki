@@ -597,4 +597,42 @@ class ProviderHttpPageLoaderTest {
     }
 
 
+
+    @Test
+    fun `does not refresh OniSaga access refusal as a Kagane page token`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(
+            MockResponse.Builder()
+                .code(403)
+                .addHeader("Content-Type", "application/json")
+                .build(),
+        )
+        val refreshCalls = AtomicInteger()
+        val initial = PreparedHttpPage(
+            url = server.url("/page?e=9999999999").toString(),
+            allowedOrigins = setOf(server.origin()),
+            allowLocalNetwork = true,
+        )
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(initial),
+            cacheRoot = tempDir.toFile(),
+            refreshPages = {
+                refreshCalls.incrementAndGet()
+                listOf(initial.copy(url = server.url("/page?e=9999999999&refresh=1").toString()))
+            },
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            (page.status is Page.State.Error) shouldBe true
+            refreshCalls.get() shouldBe 0
+            server.takeRequest().path shouldBe "/page?e=9999999999"
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+
 }
