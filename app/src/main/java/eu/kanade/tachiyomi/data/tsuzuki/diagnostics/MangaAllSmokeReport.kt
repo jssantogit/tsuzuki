@@ -260,6 +260,14 @@ data class SmokeRating(
 )
 
 @Serializable
+data class SmokeChapterDiagnostics(
+    val outcome: String,
+    val report: String? = null,
+    val byteCount: Int = 0,
+    val eventCount: Int = 0,
+)
+
+@Serializable
 data class SmokeReaderFacet(
     val source: String,
     val language: String?,
@@ -355,6 +363,7 @@ data class SmokeWorkReport(
     val detailsRatings: List<SmokeRating> = emptyList(),
     val searchAggregate: SmokeRating? = null,
     val detailsAggregate: SmokeRating? = null,
+    val chapterDiagnostics: SmokeChapterDiagnostics? = null,
     val readerSamples: List<SmokeReaderSample> = emptyList(),
     val ordinal: Int? = null,
     val operationId: String? = null,
@@ -424,6 +433,7 @@ data class MangaAllSmokeReport(
         "Candidate records include provider IDs, source titles, creator/date evidence, published IDs, country, " +
         "publishers, magazines, demographics, status, genres and tags. Ambiguous exact identities also receive " +
         "bounded metadata detail checks by exact provider ID; this never auto-selects or merges them. " +
+        "Per-title chapter-pipeline diagnostics are embedded when the capture slot is free; manual captures are preserved. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
