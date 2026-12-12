@@ -150,6 +150,13 @@ class MangaAllSmokeProbe(
                         startDate = candidate.startDate?.take(16),
                         chapterCount = candidate.chapterCount,
                         volumeCount = candidate.volumeCount,
+                        publishedIdentities = smokePublishedIdentities(candidate),
+                        country = candidate.country?.take(32),
+                        status = candidate.status.name,
+                        genres = candidate.genres.asSequence().filter(String::isNotBlank).distinct().take(8)
+                            .map { it.take(64) }.toList(),
+                        tags = candidate.tags.asSequence().filter(String::isNotBlank).distinct().take(8)
+                            .map { it.take(64) }.toList(),
                     )
                 },
             )
