@@ -60,17 +60,26 @@ class InMemoryChapterInventoryDiagnostics internal constructor(
 
     override fun start(canonicalTitleId: String): String {
         require(canonicalTitleId.isNotBlank()) { "Canonical title id is required" }
+        return synchronized(lock) { startLocked(canonicalTitleId) }
+    }
+
+    override fun tryStart(canonicalTitleId: String): String? {
+        if (canonicalTitleId.isBlank()) return null
+        return synchronized(lock) {
+            if (recordingTitleHash != null) null else startLocked(canonicalTitleId)
+        }
+    }
+
+    private fun startLocked(canonicalTitleId: String): String {
         val sessionId = sessionIdFactory().takeIf(SESSION_ID::matches) ?: UUID.randomUUID().toString()
         val titleHash = hashTitle(canonicalTitleId)
-        synchronized(lock) {
-            eventLines.clear()
-            failureSummaries.clear()
-            firstBlockers.clear()
-            eventOrdinal = 0
-            recordingTitleHash = titleHash
-            reportTitleHash = titleHash
-            reportSessionId = sessionId
-        }
+        eventLines.clear()
+        failureSummaries.clear()
+        firstBlockers.clear()
+        eventOrdinal = 0
+        recordingTitleHash = titleHash
+        reportTitleHash = titleHash
+        reportSessionId = sessionId
         return sessionId
     }
 
