@@ -1,0 +1,136 @@
+package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
+
+import kotlinx.serialization.Serializable
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import java.text.Normalizer
+import java.util.Locale
+
+/** Bounded corpus; a quoted field can contain commas, and newlines are also separators. */
+internal fun parseSmokeCorpus(input: String): List<String> {
+    require(input.length <= 8_192) { "Corpus exceeds input limit" }
+    val rows = mutableListOf<String>()
+    val field = StringBuilder()
+    var quoted = false
+    var index = 0
+    fun finish() {
+        val title = field.toString().trim()
+        field.clear()
+        if (title.isNotEmpty()) {
+            require(title.length <= 256) { "Title exceeds input limit" }
+            rows += title
+        }
+    }
+    while (index < input.length) {
+        when (val char = input[index++]) {
+            '"' -> if (quoted && input.getOrNull(index) == '"') {
+                field.append('"')
+                index++
+            } else {
+                quoted = !quoted
+            }
+            ',', '\n', '\r' -> if (quoted) field.append(char) else finish()
+            else -> field.append(char)
+        }
+    }
+    require(!quoted) { "Unclosed quoted title" }
+    finish()
+    val result = rows.distinctBy(::normalizeSmokeTitle)
+    require(result.size in 1..50) { "Enter between 1 and 50 titles" }
+    return result
+}
+
+internal fun normalizeSmokeTitle(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
+    .trim()
+    .replace(Regex("\\s+"), " ")
+    .lowercase(Locale.ROOT)
+
+/** Never choose the first ranked result on behalf of a test when editions remain ambiguous. */
+internal fun exactSmokeMatches(query: String, items: List<CatalogItem>): List<CatalogItem> {
+    val target = normalizeSmokeTitle(query)
+    return items.filter { item ->
+        (listOf(item.title, item.preferredDisplayTitle()) + item.titles.values).any {
+            normalizeSmokeTitle(it) == target
+        }
+    }.distinctBy { it.provider to it.providerId }
+}
+
+@Serializable
+enum class SmokeOutcome {
+    PASSED,
+    PARTIAL,
+    EMPTY,
+    AMBIGUOUS,
+    FAILED,
+    TIMEOUT,
+    CANCELLED,
+    NOT_RUN,
+}
+
+@Serializable
+data class SmokeStageResult(
+    val stage: String,
+    val outcome: SmokeOutcome,
+    val elapsedMillis: Long,
+    val counts: Map<String, Int> = emptyMap(),
+    val reason: String? = null,
+)
+
+@Serializable
+data class SmokeRating(
+    val source: String,
+    val value: Double,
+    val scale: Double,
+    val votes: Int?,
+)
+
+@Serializable
+data class SmokeReaderFacet(
+    val source: String,
+    val language: String?,
+    val observed: Boolean,
+    val knownWorks: Int,
+    val eligibleWorks: Int,
+    val mappedRows: Int,
+    val matchingUnmapped: Int,
+    val matchingOtherChapter: Int,
+    val preDedup: Int,
+    val options: Int,
+    val labelEligible: Int,
+    val rejections: Map<String, Int>,
+)
+
+@Serializable
+data class SmokeReaderSample(
+    val chapterNumber: String,
+    val chapterVolume: Int?,
+    val facets: List<SmokeReaderFacet>,
+    val unattributedMapped: Int,
+)
+
+@Serializable
+data class SmokeWorkReport(
+    val query: String,
+    val stages: List<SmokeStageResult>,
+    val searchDisplayTitle: String? = null,
+    val detailsDisplayTitle: String? = null,
+    val searchRatings: List<SmokeRating> = emptyList(),
+    val detailsRatings: List<SmokeRating> = emptyList(),
+    val readerSamples: List<SmokeReaderSample> = emptyList(),
+)
+
+@Serializable
+data class MangaAllSmokeReport(
+    val schemaVersion: Int = 1,
+    val runId: String,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long? = null,
+    val outcome: SmokeOutcome = SmokeOutcome.PARTIAL,
+    val captureComplete: Boolean = false,
+    val captureId: String? = null,
+    val captureStartMillis: Long? = null,
+    val captureEndMillis: Long? = null,
+    val works: List<SmokeWorkReport> = emptyList(),
+    val remainingTitles: List<String> = emptyList(),
+    val note: String = "Production data projection and Reader eligibility only; no pages rendered or reading progress changed.",
+)
