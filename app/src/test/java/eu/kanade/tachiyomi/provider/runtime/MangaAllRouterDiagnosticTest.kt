@@ -71,6 +71,28 @@ class MangaAllRouterDiagnosticTest {
     }
 
     @Test
+    fun `match detail breakdown validates complete partitions and rejects impossible counts`() {
+        val row = """{"stage":"lookup","source":"webcomics","language":"en","outcome":"received","received":4,"matched":3,"filtered":1,"primaryExact":1,"aliasExact":1,"qualifiedMatch":1,"detailVerified":1,"detailFailed":1,"detailUnverified":1,"authorPresent":1}"""
+        val event = checkNotNull(decode(row))
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+        for (attribute in listOf(
+            DiagnosticAttribute.ROUTER_PRIMARY_EXACT_COUNT,
+            DiagnosticAttribute.ROUTER_ALIAS_EXACT_COUNT,
+            DiagnosticAttribute.ROUTER_QUALIFIED_MATCH_COUNT,
+            DiagnosticAttribute.ROUTER_DETAIL_VERIFIED_COUNT,
+            DiagnosticAttribute.ROUTER_DETAIL_FAILED_COUNT,
+            DiagnosticAttribute.ROUTER_DETAIL_UNVERIFIED_COUNT,
+            DiagnosticAttribute.ROUTER_AUTHOR_PRESENT_COUNT,
+        )) {
+            sanitized.attributes[attribute] shouldBe DiagnosticAttributeValue.Number(1)
+        }
+        decode(row.replace("\"primaryExact\":1", "\"primaryExact\":2")) shouldBe null
+        decode(row.replace("\"authorPresent\":1", "\"authorPresent\":4")) shouldBe null
+        decode(row.replace(",\"detailFailed\":1", "")) shouldBe null
+        decode(row.replace("\"received\"", "\"published\"")) shouldBe null
+    }
+
+    @Test
     fun `new source page delivery survives structured diagnostic sanitization`() {
         val event = checkNotNull(
             decode(
