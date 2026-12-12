@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -157,6 +158,43 @@ class MangaAllSmokeReportTest {
         candidate.publishers shouldBe listOf("Tencent Animation & Comics")
         candidate.demographics shouldBe listOf("Shounen")
         candidate.readerEligibility shouldBe "PRIMARY_READER_FORMAT"
+    }
+
+    @Test
+    fun `schema three report serializes primary source identity and bibliography evidence`() {
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "54378",
+            title = "My Wife is a Demon Queen",
+            format = CatalogItemFormat.MANHUA,
+            authors = listOf("Rong Rong"),
+            artists = listOf("DW"),
+            externalIds = mapOf("anilist" to "107966"),
+        )
+        val selection = selectMangaAllSmokeCandidates(item.title, listOf(item))
+        val candidate = smokeBibliographyCandidate(item.title, item, selection, "catalog-ref")
+        val report = MangaAllSmokeReport(
+            schemaVersion = 3,
+            runId = "00000000-0000-0000-0000-000000000003",
+            startedAtMillis = 1L,
+            works = listOf(
+                SmokeWorkReport(
+                    query = item.title,
+                    stages = emptyList(),
+                    bibliographyCandidates = listOf(candidate),
+                ),
+            ),
+        )
+
+        val encoded = Json.encodeToString(MangaAllSmokeReport.serializer(), report)
+        encoded.contains("\\"schemaVersion\\":3") shouldBe true
+        encoded.contains("\\"providerItemId\\":\\"54378\\"") shouldBe true
+        encoded.contains("\\"sourceTitle\\":\\"My Wife is a Demon Queen\\"") shouldBe true
+        encoded.contains("\\"authors\\":[\\"Rong Rong\\"]") shouldBe true
+        encoded.contains("\\"artists\\":[\\"DW\\"]") shouldBe true
+        encoded.contains("\\"publishedIdentities\\":[\\"anilist:107966\\"]") shouldBe true
+
+        Json.decodeFromString(MangaAllSmokeReport.serializer(), encoded).schemaVersion shouldBe 3
     }
 
     @Test
