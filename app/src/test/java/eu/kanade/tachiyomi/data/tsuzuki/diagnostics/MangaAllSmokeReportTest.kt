@@ -38,6 +38,47 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `direct reader title suppresses unrelated title map aliases of the same format`() {
+        val direct = CatalogItem("mal", "1", "Blue Period", format = CatalogItemFormat.MANGA)
+        val unrelatedAlias = CatalogItem(
+            "mal",
+            "2",
+            "Nigai Kajitsu",
+            titles = mapOf("en" to "Blue Period"),
+            format = CatalogItemFormat.MANGA,
+        )
+        val selection = selectMangaAllSmokeCandidates("Blue Period", listOf(unrelatedAlias, direct))
+
+        selection.eligible shouldBe listOf(direct)
+        smokeReaderEligibility(unrelatedAlias, selection) shouldBe "SUPPRESSED_BY_DIRECT_TITLE_MATCH"
+    }
+
+    @Test
+    fun `excluded novel title does not suppress readable manhua aliases`() {
+        val novel = CatalogItem("kitsu", "1", "Please Take My Brother Away", format = CatalogItemFormat.NOVEL)
+        val manhuaA = CatalogItem(
+            "mal",
+            "2",
+            "Please Take My Brother Away Manhua",
+            titles = mapOf("en" to "Please Take My Brother Away"),
+            format = CatalogItemFormat.MANHUA,
+        )
+        val manhuaB = CatalogItem(
+            "mangaupdates",
+            "3",
+            "Please Take My Brother Away",
+            format = CatalogItemFormat.MANHUA,
+        )
+        val selection = selectMangaAllSmokeCandidates(
+            "Please Take My Brother Away",
+            listOf(novel, manhuaA, manhuaB),
+        )
+
+        selection.eligible shouldBe listOf(manhuaA, manhuaB)
+        smokeReaderEligibility(novel, selection) shouldBe "EXCLUDED_NOVEL"
+    }
+
+    @Test
     fun `same format duplicate identities remain ambiguous after reader filtering`() {
         val first = CatalogItem("mal", "1", "The Fable", format = CatalogItemFormat.MANGA)
         val second = CatalogItem("mal", "2", "The Fable", format = CatalogItemFormat.MANGA)
