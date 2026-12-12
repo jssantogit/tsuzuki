@@ -63,6 +63,7 @@ class MangaAllSmokeProbe(
                 reason: String? = null,
             ) {
                 report = report.copy(
+                    activeStage = null,
                     stages = report.stages + SmokeStageResult(
                         stage,
                         outcome,
@@ -78,6 +79,8 @@ class MangaAllSmokeProbe(
             suspend fun <T : Any> attempt(stage: String, limit: Long, block: suspend () -> T): T? {
                 val started = TimeSource.Monotonic.markNow()
                 return try {
+                    report = report.copy(activeStage = stage)
+                    checkpoint()
                     val result = withTimeoutOrNull(limit) { block() }
                     if (result == null) finish(stage, SmokeOutcome.TIMEOUT, started)
                     result
@@ -94,18 +97,35 @@ class MangaAllSmokeProbe(
 
             checkpoint()
             val searchStart = TimeSource.Monotonic.markNow()
-            val rows = attempt("search", SEARCH_LIMIT_MS) {
-                search(query) { workflowId ->
-                    report = report.copy(searchWorkflowId = workflowId)
-                    checkpoint()
-                }
+            val searchResult = attempt("search", SEARCH_LIMIT_MS) {
+                search(
+                    query = query,
+                    onTrace = { workflowId ->
+                        report = report.copy(searchWorkflowId = workflowId)
+                        checkpoint()
+                    },
+                    onBaseReady = {
+                        report = report.copy(activeStage = "search_enrichment")
+                        checkpoint()
+                    },
+                )
             } ?: return@withContext report
+            val rows = searchResult.rows
+            report = report.copy(searchEnrichmentComplete = searchResult.enrichmentComplete)
             finish(
                 "search",
-                if (rows.isEmpty()) SmokeOutcome.EMPTY else SmokeOutcome.PASSED,
+                when {
+                    !searchResult.enrichmentComplete -> SmokeOutcome.PARTIAL
+                    rows.isEmpty() -> SmokeOutcome.EMPTY
+                    else -> SmokeOutcome.PASSED
+                },
                 searchStart,
                 mapOf("projected_rows" to rows.size),
-                if (rows.isEmpty()) "No projected results; inspect provider outcomes" else null,
+                when {
+                    !searchResult.enrichmentComplete -> "Target enrichment budget exhausted; retained partial projection"
+                    rows.isEmpty() -> "No exact projected results; inspect provider outcomes"
+                    else -> null
+                },
             )
             val identityStart = TimeSource.Monotonic.markNow()
             val exact = exactSmokeMatches(query, rows)
@@ -396,7 +416,13 @@ class MangaAllSmokeProbe(
         }
     }
 
-    private suspend fun search(query: String, onTrace: suspend (String) -> Unit): List<CatalogItem> {
+    private data class SmokeSearchResult(val rows: List<CatalogItem>, val enrichmentComplete: Boolean)
+
+    private suspend fun search(
+        query: String,
+        onTrace: suspend (String) -> Unit,
+        onBaseReady: suspend () -> Unit,
+    ): SmokeSearchResult {
         registry.awaitReady()
         val trace = DiagnosticTrace.start(
             recorder,
@@ -419,12 +445,20 @@ class MangaAllSmokeProbe(
                 DiagnosticStage.COMPLETE,
                 DiagnosticOutcome.EMPTY,
             )
-            return emptyList()
+            return SmokeSearchResult(emptyList(), true)
         }
         var latest = emptyList<CatalogItem>()
         try {
-            executeCatalogSearchPresentation(searchIntegrations, recorder, trace, query) { latest = it }
-            return searchIntegrations.projectDetailRatings(latest)
+            val complete = executeCatalogSearchPresentation(
+                searchIntegrations,
+                recorder,
+                trace,
+                query,
+                targetFilter = smokeTargetFilter(query),
+                enrichmentBudgetMillis = SEARCH_ENRICHMENT_LIMIT_MS,
+                onBaseReady = onBaseReady,
+            ) { latest = it }
+            return SmokeSearchResult(searchIntegrations.projectDetailRatings(latest), complete)
         } catch (error: Throwable) {
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
@@ -452,6 +486,7 @@ class MangaAllSmokeProbe(
 
     private companion object {
         const val SEARCH_LIMIT_MS = 120_000L
+        const val SEARCH_ENRICHMENT_LIMIT_MS = 25_000L
         const val DETAILS_LIMIT_MS = 150_000L
         const val LOCAL_LIMIT_MS = 15_000L
         const val READER_LIMIT_MS = 15_000L
