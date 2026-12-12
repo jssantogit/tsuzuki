@@ -1701,4 +1701,5 @@
     <string name="tsuzuki_smoke_partial">Test finished with partial results or issues</string>
     <string name="tsuzuki_smoke_share">Share test logs</string>
     <string name="tsuzuki_smoke_retry_export">Retry report export</string>
+    <string name="tsuzuki_smoke_log_coverage_warning">Logs may be incomplete. Share the report anyway; it includes the export limitations.</string>
 </resources>
