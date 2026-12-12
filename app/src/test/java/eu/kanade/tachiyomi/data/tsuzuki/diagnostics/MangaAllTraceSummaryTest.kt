@@ -142,6 +142,46 @@ class MangaAllTraceSummaryTest {
         works[2].containsKey("retainedInvocationCount") shouldBe false
     }
 
+    @Test
+    fun `page probe links only its exact parent and rejects conflicting title references`() {
+        val summary = MangaAllTraceSummary()
+        fun invocation(id: String, parent: String, title: String) = buildJsonObject {
+            put("name", "mangaall_router_invocation")
+            put("sessionId", "session")
+            put("operationId", id)
+            put("parentOperationId", parent)
+            put("stage", "reader")
+            put("outcome", "started")
+            put(
+                "attributes",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("canonical_title_ref", value(title))
+                    put("requested_language", value("pt-br"))
+                },
+            )
+        }.toString()
+        listOf(
+            invocation("matched", "probe", "opaque-title"),
+            invocation("other-title", "probe", "different-title"),
+            invocation("other-probe", "different-probe", "opaque-title"),
+        ).forEach(summary::record)
+        val work = SmokeWorkReport(
+            query = "First",
+            stages = emptyList(),
+            canonicalTitleRef = "opaque-title",
+            pageProbes = listOf(
+                SmokePageProbe("1", null, "MANGAFIRE", "pt-br", "probe", SmokeOutcome.PARTIAL, 0),
+            ),
+        )
+        val smoke = MangaAllSmokeReport(runId = "test", startedAtMillis = 1, works = listOf(work))
+        val result = Json.parseToJsonElement(summary.encode("export_complete=true", smoke)).jsonObject
+        val probe = result.getValue("works").jsonArray.single().jsonObject
+            .getValue("pageProbes").jsonArray.single().jsonObject
+        probe.getValue("retainedInvocations").jsonArray.single().jsonObject
+            .getValue("operationId").jsonPrimitive.content shouldBe "matched"
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
