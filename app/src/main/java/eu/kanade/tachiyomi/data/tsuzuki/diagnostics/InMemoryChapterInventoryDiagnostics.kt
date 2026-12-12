@@ -98,6 +98,8 @@ class InMemoryChapterInventoryDiagnostics internal constructor(
         return synchronized(lock) { recordingTitleHash == titleHash }
     }
 
+    override fun isRecordingAny(): Boolean = synchronized(lock) { recordingTitleHash != null }
+
     override fun record(event: ChapterInventoryDiagnosticEvent) {
         synchronized(lock) {
             if (recordingTitleHash == null) return
