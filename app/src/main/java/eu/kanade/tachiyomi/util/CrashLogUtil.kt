@@ -36,14 +36,13 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.offsetAt
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
 import java.io.File
 import java.io.OutputStreamWriter
 import java.util.zip.ZipEntry
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 @Inject
 class CrashLogUtil(
@@ -86,6 +85,11 @@ class CrashLogUtil(
             check(testReport == null || smokeStore.allowed()) { "Smoke export persistence revoked" }
         }
         checkSmokeAuthorization()
+        val exportStarted = TimeSource.Monotonic.markNow()
+        val phaseMillis = linkedMapOf<String, Long>()
+        val smokeReport = testReport?.let {
+            Json { ignoreUnknownKeys = true }.decodeFromString(MangaAllSmokeReport.serializer(), it)
+        }
         val debugInfo = getDebugInfo()
         val extensionsInfo = getExtensionsInfo()
         val exceptionText = exception?.stackTraceToString()
@@ -104,6 +108,8 @@ class CrashLogUtil(
         }
         val crashContext = diagnosticCrashContextStore.describe()
         val persistentCrash = persistentCrashLogStore.read()
+        phaseMillis["prepare"] = exportStarted.elapsedNow().inWholeMilliseconds
+        val logcatStarted = TimeSource.Monotonic.markNow()
         val logcat = try {
             logcatCollector.collectForExport(verboseLogging)
         } catch (error: CancellationException) {
@@ -111,12 +117,14 @@ class CrashLogUtil(
         } catch (_: Exception) {
             LogcatCapture.unavailable(LogcatFailure.START_FAILED)
         }
+        phaseMillis["logcat"] = logcatStarted.elapsedNow().inWholeMilliseconds
         checkSmokeAuthorization()
         writeDiagnosticArchive(destination, beforePublish = ::checkSmokeAuthorization) { zip ->
             val summaries = linkedMapOf<String, String>()
             val traceSummary = if (testReport != null) MangaAllTraceSummary() else null
             for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
                 checkSmokeAuthorization()
+                val laneStarted = TimeSource.Monotonic.markNow()
                 zip.putNextEntry(ZipEntry(name))
                 val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
                 val result = if (testReport != null && window == null) {
@@ -128,6 +136,7 @@ class CrashLogUtil(
                 writer.flush()
                 zip.closeEntry()
                 summaries[name] = result
+                phaseMillis[name] = laneStarted.elapsedNow().inWholeMilliseconds
             }
             val health = diagnosticRecorderHealth.snapshot()
             val report = CrashLogReportComposer.compose(
@@ -145,32 +154,15 @@ class CrashLogUtil(
                 crashContext = crashContext,
                 persistentCrash = persistentCrash,
             )
-            val integrity = DiagnosticArchiveIntegrity(
-                schemaVersion = if (traceSummary != null) 2 else 1,
-                runId = testReport?.let {
-                    Json.parseToJsonElement(it).jsonObject.getValue("runId").jsonPrimitive.content
-                },
-                captureId = window?.id,
-                startMillis = window?.startedAtMillis,
-                endMillis = window?.endedAtMillis,
-                lanes = summaries,
-                logcatFailures = logcat.failures.map { it.marker },
-                traceSummaryComplete = traceSummary?.projectionComplete,
-            )
-            zip.putNextEntry(ZipEntry("archive-integrity.json"))
-            val manifest = Json.encodeToString(DiagnosticArchiveIntegrity.serializer(), integrity)
-            zip.write(manifest.toByteArray(Charsets.UTF_8))
-            zip.closeEntry()
             if (traceSummary != null) {
                 checkSmokeAuthorization()
+                val traceStarted = TimeSource.Monotonic.markNow()
                 zip.putNextEntry(ZipEntry("mangaall-trace-summary.json"))
-                val smokeReport = testReport?.let {
-                    Json { ignoreUnknownKeys = true }.decodeFromString(MangaAllSmokeReport.serializer(), it)
-                }
                 val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
                 traceSummary.writeTo(writer, summaries.getValue("runtime.jsonl"), smokeReport)
                 writer.flush()
                 zip.closeEntry()
+                phaseMillis["trace_summary"] = traceStarted.elapsedNow().inWholeMilliseconds
             }
             if (testReport != null) {
                 checkSmokeAuthorization()
@@ -180,6 +172,22 @@ class CrashLogUtil(
             }
             zip.putNextEntry(ZipEntry("report.txt"))
             zip.write(report.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            phaseMillis["before_manifest"] = exportStarted.elapsedNow().inWholeMilliseconds
+            val integrity = DiagnosticArchiveIntegrity(
+                schemaVersion = if (traceSummary != null) 2 else 1,
+                runId = smokeReport?.runId,
+                captureId = window?.id,
+                startMillis = window?.startedAtMillis,
+                endMillis = window?.endedAtMillis,
+                lanes = summaries,
+                logcatFailures = logcat.failures.map { it.marker },
+                traceSummaryComplete = traceSummary?.projectionComplete,
+                exportPhaseMillis = phaseMillis,
+            )
+            zip.putNextEntry(ZipEntry("archive-integrity.json"))
+            val manifest = Json.encodeToString(DiagnosticArchiveIntegrity.serializer(), integrity)
+            zip.write(manifest.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
         }
     }
