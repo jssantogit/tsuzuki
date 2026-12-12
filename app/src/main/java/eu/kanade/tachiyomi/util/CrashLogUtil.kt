@@ -160,8 +160,9 @@ class CrashLogUtil(
                 val smokeReport = testReport?.let {
                     Json { ignoreUnknownKeys = true }.decodeFromString(MangaAllSmokeReport.serializer(), it)
                 }
-                val summary = traceSummary.encode(summaries.getValue("runtime.jsonl"), smokeReport)
-                zip.write(summary.toByteArray(Charsets.UTF_8))
+                val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
+                traceSummary.writeTo(writer, summaries.getValue("runtime.jsonl"), smokeReport)
+                writer.flush()
                 zip.closeEntry()
             }
             if (testReport != null) {
