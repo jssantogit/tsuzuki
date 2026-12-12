@@ -67,6 +67,17 @@ internal class MangaAllTraceSummary(
         var maxDurationMillis: Long? = null
     }
 
+    private data class ReaderKey(
+        val session: String,
+        val operation: String,
+        val titleRef: String?,
+        val chapterRef: String?,
+        val index: Long,
+        val name: String,
+        val phase: String?,
+    )
+
+    private val readerEvidence = linkedMapOf<ReaderKey, Evidence>()
     private val evidence = linkedMapOf<EvidenceKey, Evidence>()
     private val transport = linkedMapOf<InvocationKey, Transport>()
     private val invocations = linkedMapOf<InvocationKey, Invocation>()
@@ -109,6 +120,10 @@ internal class MangaAllTraceSummary(
             val name = event.text("name") ?: return
             if (name !in EVENT_NAMES) return
             val attrs = event["attributes"] as? JsonObject ?: error("Missing attributes")
+            if (name in READER_NAMES) {
+                recordReader(name, event, attrs)
+                return
+            }
             if (name in EVIDENCE_NAMES) {
                 recordEvidence(name, event, attrs)
                 return
@@ -165,6 +180,33 @@ internal class MangaAllTraceSummary(
             }
         } catch (_: Exception) {
             malformedRows++
+        }
+    }
+
+    private fun recordReader(name: String, event: JsonObject, attrs: JsonObject) {
+        val index = attrs.value("page_index")?.toLongOrNull()?.takeIf { it >= 0 } ?: error("Missing page index")
+        val key = ReaderKey(
+            session = requireNotNull(event.text("sessionId")),
+            operation = requireNotNull(event.text("operationId")),
+            titleRef = attrs.value("canonical_title_ref"),
+            chapterRef = attrs.value("canonical_chapter_ref"),
+            index = index,
+            name = name,
+            phase = attrs.value("reader_presentation_phase"),
+        )
+        val item = readerEvidence[key] ?: if (readerEvidence.size < limit) {
+            Evidence().also { readerEvidence[key] = it }
+        } else {
+            excludedRows++
+            return
+        }
+        item.outcomes.increment(requireNotNull(event.text("outcome")))
+        for (counter in READER_COUNTERS) {
+            val count = attrs.value(counter)?.toLongOrNull()?.takeIf { it >= 0 } ?: continue
+            item.maxima[counter] = maxOf(item.maxima[counter] ?: 0L, count)
+        }
+        event.text("durationMillis")?.toLongOrNull()?.takeIf { it >= 0 }?.let {
+            item.maxDurationMillis = maxOf(item.maxDurationMillis ?: 0L, it)
         }
     }
 
@@ -283,6 +325,7 @@ internal class MangaAllTraceSummary(
         writeRows(output, "transportOperations", transportRows())
         writeRows(output, "facets", facetRows())
         writeRows(output, "hostEvidence", evidenceRows())
+        writeRows(output, "readerPresentationEvidence", readerEvidenceRows())
         report?.let { writeRows(output, "works", workRows(it).asSequence()) }
         output.append('}')
     }
@@ -352,6 +395,22 @@ internal class MangaAllTraceSummary(
             key.source?.let { put("source", it) }
             key.language?.let { put("language", it) }
             key.reason?.let { put("scheduleReason", it) }
+            item.maxDurationMillis?.let { put("maxDurationMillis", it) }
+            put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+            put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
+        }
+    }
+
+    /** Retained real Reader events, not automatic probe outcomes or source attribution. */
+    private fun readerEvidenceRows() = readerEvidence.asSequence().map { (key, item) ->
+        buildJsonObject {
+            put("sessionId", key.session)
+            put("operationId", key.operation)
+            key.titleRef?.let { put("canonicalTitleRef", it) }
+            key.chapterRef?.let { put("canonicalChapterRef", it) }
+            put("pageIndex", key.index)
+            put("event", key.name)
+            key.phase?.let { put("presentationPhase", it) }
             item.maxDurationMillis?.let { put("maxDurationMillis", it) }
             put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
             put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
@@ -469,7 +528,9 @@ internal class MangaAllTraceSummary(
             "provider_reading_snapshot_result",
             "provider_reading_source_schedule",
         )
-        val EVENT_NAMES = EVIDENCE_NAMES + setOf(
+        val READER_NAMES = setOf("reader_page_load", "reader_page_presentation")
+        val READER_COUNTERS = listOf("page_count", "page_bytes", "http_status")
+        val EVENT_NAMES = EVIDENCE_NAMES + READER_NAMES + setOf(
             "mangaall_router_invocation",
             "mangaall_router_progress",
             "provider_http_request",
