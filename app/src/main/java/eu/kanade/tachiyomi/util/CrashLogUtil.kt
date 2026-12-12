@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticRuntimeSnapshot
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LocalStructuredDiagnosticHistory
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatCapture
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatFailure
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllSmokeReport
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllSmokeStore
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllTraceSummary
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.collectForExport
@@ -154,7 +155,10 @@ class CrashLogUtil(
             zip.closeEntry()
             if (traceSummary != null) {
                 zip.putNextEntry(ZipEntry("mangaall-trace-summary.json"))
-                val summary = traceSummary.encode(summaries.getValue("runtime.jsonl"))
+                val smokeReport = testReport?.let {
+                    Json { ignoreUnknownKeys = true }.decodeFromString(MangaAllSmokeReport.serializer(), it)
+                }
+                val summary = traceSummary.encode(summaries.getValue("runtime.jsonl"), smokeReport)
                 zip.write(summary.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
