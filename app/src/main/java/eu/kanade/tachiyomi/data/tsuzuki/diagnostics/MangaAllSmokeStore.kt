@@ -63,6 +63,15 @@ class MangaAllSmokeStore(context: Context, private val preferences: BasePreferen
         archiveDir.listFiles().orEmpty().filter { it != current }.forEach { it.delete() }
     }
 
+    /** Revoke only this run; do not delete an unrelated archive or manual history. */
+    fun discard(report: MangaAllSmokeReport) {
+        val savedId = runCatching {
+            json.decodeFromString(MangaAllSmokeReport.serializer(), journal.readText()).runId
+        }.getOrNull()
+        if (savedId == report.runId) journal.delete()
+        archive(report).delete()
+    }
+
     fun clear(): Boolean {
         val journalCleared = !journalDir.exists() || journalDir.deleteRecursively()
         val archiveCleared = !archiveDir.exists() || archiveDir.deleteRecursively()
