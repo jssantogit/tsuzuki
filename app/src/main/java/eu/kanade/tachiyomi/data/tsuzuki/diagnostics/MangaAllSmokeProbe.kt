@@ -134,29 +134,11 @@ class MangaAllSmokeProbe(
             val eligible = selection.eligible
             report = report.copy(
                 bibliographyCandidates = exact.take(100).map { candidate ->
-                    SmokeBibliographyCandidate(
-                        provider = candidate.provider,
-                        displayTitle = candidate.preferredDisplayTitle().take(256),
-                        format = candidate.format.name,
-                        identityConflict = candidate.hasIdentityConflict,
+                    smokeBibliographyCandidate(
+                        query = query,
+                        item = candidate,
+                        selection = selection,
                         catalogItemRef = recorder.catalogItemReference(candidate.provider, candidate.providerId),
-                        publishedIdentityCount = candidate.externalIds.size,
-                        matchBasis = smokeMatchBasis(query, candidate),
-                        readerEligibility = smokeReaderEligibility(candidate, selection),
-                        authors = candidate.authors.asSequence().filter(String::isNotBlank).distinct().take(4)
-                            .map { it.take(128) }.toList(),
-                        artists = candidate.artists.asSequence().filter(String::isNotBlank).distinct().take(4)
-                            .map { it.take(128) }.toList(),
-                        startDate = candidate.startDate?.take(16),
-                        chapterCount = candidate.chapterCount,
-                        volumeCount = candidate.volumeCount,
-                        publishedIdentities = smokePublishedIdentities(candidate),
-                        country = candidate.country?.take(32),
-                        status = candidate.status.name,
-                        genres = candidate.genres.asSequence().filter(String::isNotBlank).distinct().take(8)
-                            .map { it.take(64) }.toList(),
-                        tags = candidate.tags.asSequence().filter(String::isNotBlank).distinct().take(8)
-                            .map { it.take(64) }.toList(),
                     )
                 },
             )
