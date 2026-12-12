@@ -368,9 +368,11 @@ class MangaAllSmokeProbe(
         )
         return try {
             val scope = ProviderReadingDiagnosticScope(pending.operationId, titleRef, pending.language)
-            when (val delivery = withTimeoutOrNull(PAGE_LIST_LIMIT_MS) {
-                withContext(scope) { resolveReading.delivery(candidate.option) }
-            }) {
+            when (
+                val delivery = withTimeoutOrNull(PAGE_LIST_LIMIT_MS) {
+                    withContext(scope) { resolveReading.delivery(candidate.option) }
+                }
+            ) {
                 null -> result(SmokeOutcome.TIMEOUT)
                 is ProviderCallResult.Failure -> result(
                     SmokeOutcome.FAILED,
