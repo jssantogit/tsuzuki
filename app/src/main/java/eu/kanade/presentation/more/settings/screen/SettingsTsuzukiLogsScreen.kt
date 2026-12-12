@@ -54,7 +54,8 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
         var testJob by remember { mutableStateOf<Job?>(null) }
         var recovering by remember { mutableStateOf(true) }
         var manualOperation by remember { mutableStateOf(false) }
-        val busy = smokeState.running || smokeState.exporting || recovering || testJob?.isActive == true || manualOperation
+        val busy = smokeState.running || smokeState.exporting || recovering ||
+            testJob?.isActive == true || manualOperation
 
         var captureActive by remember {
             mutableStateOf(captureSession.current() != null)
@@ -250,13 +251,11 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                             Text(title, style = MaterialTheme.typography.bodyMedium)
                         }
                         smokeState.report?.let { report ->
-                            val passed = report.works.count { work ->
-                                work.stages.isNotEmpty() && work.stages.all { it.outcome == SmokeOutcome.PASSED }
-                            }
+                            val passed = report.works.count { it.passed }
                             Text(
                                 text = stringResource(
                                     MR.strings.tsuzuki_smoke_progress,
-                                    report.works.size,
+                                    report.works.count { it.finished },
                                     report.works.size + report.remainingTitles.size,
                                     passed,
                                 ),
