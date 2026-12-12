@@ -297,6 +297,7 @@ data class MangaAllSmokeReport(
     val note: String = "Data projection and Reader eligibility; optional page-list sampling only. " +
         "Bibliography selection prefers MANGA/MANHWA/MANHUA/WEBTOON; ONE_SHOT/DOUJIN are fallback-only. " +
         "Within reader formats, direct provider titles outrank title-map aliases; NOVEL and UNKNOWN are not selected. " +
+        "This is smoke selection only: it never merges catalog identities or publishes crosswalks. " +
         "Candidate records include match basis, creator/date evidence, published IDs, country, status, genres and tags. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
