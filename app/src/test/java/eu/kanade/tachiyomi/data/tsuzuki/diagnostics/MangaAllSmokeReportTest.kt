@@ -202,7 +202,17 @@ class MangaAllSmokeReportTest {
             externalIds = mapOf("anilist" to "107966"),
         )
         val selection = selectMangaAllSmokeCandidates(item.title, listOf(item))
-        val candidate = smokeBibliographyCandidate(item.title, item, selection, "catalog-ref")
+        val detailEvidence = smokeBibliographyDetailEvidence(
+            item,
+            item.copy(authors = listOf("Rong Rong"), artists = listOf("DW")),
+        )
+        val candidate = smokeBibliographyCandidate(
+            item.title,
+            item,
+            selection,
+            "catalog-ref",
+            detailEvidence,
+        )
         val report = MangaAllSmokeReport(
             schemaVersion = 3,
             runId = "00000000-0000-0000-0000-000000000003",
@@ -223,8 +233,17 @@ class MangaAllSmokeReportTest {
         encoded.contains("\"authors\":[\"Rong Rong\"]") shouldBe true
         encoded.contains("\"artists\":[\"DW\"]") shouldBe true
         encoded.contains("\"publishedIdentities\":[\"anilist:107966\"]") shouldBe true
+        encoded.contains("\"detailEvidence\"") shouldBe true
+        encoded.contains("\"outcome\":\"VERIFIED\"") shouldBe true
 
         Json.decodeFromString(MangaAllSmokeReport.serializer(), encoded).schemaVersion shouldBe 3
+    }
+
+    @Test
+    fun `reports without a schema version remain readable as legacy schema two`() {
+        val legacy = """{"runId":"00000000-0000-0000-0000-000000000003","startedAtMillis":1}"""
+
+        Json.decodeFromString(MangaAllSmokeReport.serializer(), legacy).schemaVersion shouldBe 2
     }
 
     @Test
