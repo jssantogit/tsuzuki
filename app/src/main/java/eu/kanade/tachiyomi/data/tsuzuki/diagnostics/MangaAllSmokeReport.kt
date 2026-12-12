@@ -126,6 +126,12 @@ internal fun smokeReaderEligibility(item: CatalogItem, selection: SmokeCandidate
         else -> "EXCLUDED_NON_READER_FORMAT"
     }
 
+internal fun smokePublishedIdentities(item: CatalogItem): List<String> =
+    item.externalIds.entries
+        .sortedBy { it.key }
+        .take(8)
+        .map { (provider, externalId) -> "${provider}:${externalId}".take(128) }
+
 @Serializable
 enum class SmokeOutcome {
     PASSED,
@@ -208,6 +214,11 @@ data class SmokeBibliographyCandidate(
     val startDate: String? = null,
     val chapterCount: Int? = null,
     val volumeCount: Int? = null,
+    val publishedIdentities: List<String> = emptyList(),
+    val country: String? = null,
+    val status: String = "UNKNOWN",
+    val genres: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable
@@ -286,7 +297,7 @@ data class MangaAllSmokeReport(
     val note: String = "Data projection and Reader eligibility; optional page-list sampling only. " +
         "Bibliography selection prefers MANGA/MANHWA/MANHUA/WEBTOON; ONE_SHOT/DOUJIN are fallback-only. " +
         "Within reader formats, direct provider titles outrank title-map aliases; NOVEL and UNKNOWN are not selected. " +
-        "Candidate records include match basis and creator/date evidence. " +
+        "Candidate records include match basis, creator/date evidence, published IDs, country, status, genres and tags. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
