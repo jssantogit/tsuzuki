@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -70,10 +71,10 @@ internal class MangaAllTraceSummary(
     }
 
     fun record(line: String) {
-        if (EVENT_NAMES.none(line::contains)) return
+        if (EVENT_NAMES.none { line.contains(it) }) return
         try {
             val event = Json.parseToJsonElement(line) as? JsonObject ?: error("Invalid event")
-            val name = event.text("name")
+            val name = event.text("name") ?: return
             if (name !in EVENT_NAMES) return
             val attrs = event["attributes"] as? JsonObject ?: error("Missing attributes")
             if (attrs.value("provider_id") != "app.tsuzuki.mangaall") return
@@ -175,55 +176,61 @@ internal class MangaAllTraceSummary(
             "hostInvocationsWithoutRetainedRouterTelemetry",
             invocations.values.count { it.outcomes.isNotEmpty() && !it.routerObserved },
         )
-        put("invocations", buildJsonArray {
-            invocations.forEach { (key, item) ->
-                add(buildJsonObject {
-                    put("sessionId", key.session)
-                    put("operationId", key.operation)
-                    item.titleRef?.let { put("canonicalTitleRef", it) }
-                    item.parent?.let { put("targetOperationId", it) }
-                    item.requestedLanguage?.let { put("hostRequestedLanguage", it) }
-                    put("hostOutcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
-                    put("routerTelemetryObserved", item.routerObserved)
-                })
-            }
-        })
+        put("invocations", invocationRows())
         put("unlinkedTransportOperations", transport.keys.count { rootInvocation(it) == null })
-        put("transportOperations", buildJsonArray {
-            transport.forEach { (key, item) ->
-                add(buildJsonObject {
-                    put("sessionId", key.session)
-                    put("operationId", key.operation)
-                    put("kind", item.kind)
-                    item.source?.let { put("source", it) }
-                    item.parent?.let { put("parentOperationId", it) }
-                    put("conflictingIdentity", item.conflicting)
-                    rootInvocation(key)?.let { root ->
-                        put("invocationOperationId", root.operation)
-                        // The requested facet is host scope, not proof of an upstream response language.
-                        invocations[root]?.requestedLanguage?.let { put("hostRequestedLanguage", it) }
-                    }
-                    put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
-                    put("httpStatuses", buildJsonArray { item.statuses.forEach { add(JsonPrimitive(it)) } })
-                    put("failures", buildJsonArray { item.failures.forEach { add(JsonPrimitive(it)) } })
-                })
-            }
-        })
-        put("facets", buildJsonArray {
-            facets.forEach { (key, item) ->
-                add(buildJsonObject {
-                    put("sessionId", key.invocation.session)
-                    put("operationId", key.invocation.operation)
-                    put("stage", key.stage)
-                    put("source", key.source)
-                    key.language?.let { put("language", it) }
-                    put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
-                    // Progress counters can be cumulative or repeated. Never sum them as unique inventory.
-                    put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
-                })
-            }
-        })
+        put("transportOperations", transportRows())
+        put("facets", facetRows())
     }.toString()
+
+    private fun invocationRows() = JsonArray(
+        invocations.map { (key, item) ->
+            buildJsonObject {
+                put("sessionId", key.session)
+                put("operationId", key.operation)
+                item.titleRef?.let { put("canonicalTitleRef", it) }
+                item.parent?.let { put("targetOperationId", it) }
+                item.requestedLanguage?.let { put("hostRequestedLanguage", it) }
+                put("hostOutcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+                put("routerTelemetryObserved", item.routerObserved)
+            }
+        },
+    )
+
+    private fun transportRows() = JsonArray(
+        transport.map { (key, item) ->
+            buildJsonObject {
+                put("sessionId", key.session)
+                put("operationId", key.operation)
+                put("kind", item.kind)
+                item.source?.let { put("source", it) }
+                item.parent?.let { put("parentOperationId", it) }
+                put("conflictingIdentity", item.conflicting)
+                rootInvocation(key)?.let { root ->
+                    put("invocationOperationId", root.operation)
+                    // The requested facet is host scope, not proof of an upstream response language.
+                    invocations[root]?.requestedLanguage?.let { put("hostRequestedLanguage", it) }
+                }
+                put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+                put("httpStatuses", buildJsonArray { item.statuses.forEach { add(JsonPrimitive(it)) } })
+                put("failures", buildJsonArray { item.failures.forEach { add(JsonPrimitive(it)) } })
+            }
+        },
+    )
+
+    private fun facetRows() = JsonArray(
+        facets.map { (key, item) ->
+            buildJsonObject {
+                put("sessionId", key.invocation.session)
+                put("operationId", key.invocation.operation)
+                put("stage", key.stage)
+                put("source", key.source)
+                key.language?.let { put("language", it) }
+                put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+                // Progress counters can be cumulative or repeated. Never sum them as unique inventory.
+                put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
+            }
+        },
+    )
 
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.content
 
