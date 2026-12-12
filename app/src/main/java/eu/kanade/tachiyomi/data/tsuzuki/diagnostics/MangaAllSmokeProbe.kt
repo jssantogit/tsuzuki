@@ -54,7 +54,11 @@ class MangaAllSmokeProbe(
             ) {
                 report = report.copy(
                     stages = report.stages + SmokeStageResult(
-                        stage, outcome, started.elapsedNow().inWholeMilliseconds, counts, reason,
+                        stage,
+                        outcome,
+                        started.elapsedNow().inWholeMilliseconds,
+                        counts,
+                        reason,
                     ),
                 )
                 checkpoint()
