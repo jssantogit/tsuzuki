@@ -315,8 +315,17 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !busy && smokeState.archiveReady,
                             onClick = {
-                                runCatching { smokeRunner.shareLatest() }.onFailure {
-                                    context.toast(MR.strings.tsuzuki_smoke_failed)
+                                manualOperation = true
+                                scope.launch {
+                                    try {
+                                        smokeRunner.shareLatest()
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (_: Exception) {
+                                        context.toast(MR.strings.tsuzuki_smoke_failed)
+                                    } finally {
+                                        manualOperation = false
+                                    }
                                 }
                             },
                         )
