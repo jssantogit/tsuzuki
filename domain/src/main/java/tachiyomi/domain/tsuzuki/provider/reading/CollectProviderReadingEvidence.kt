@@ -53,6 +53,7 @@ import tachiyomi.domain.tsuzuki.provider.ProviderRuntimeKind
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import tachiyomi.domain.tsuzuki.repository.TitleNameObservationRepository
 import java.security.MessageDigest
+import java.util.UUID
 import kotlin.math.roundToLong
 
 /** One complete chapter inventory emitted by one exact Provider binding. */
@@ -308,7 +309,12 @@ class CollectProviderReadingEvidence private constructor(
             val providerGates = targets.map { it.registration.descriptor.id }.distinct()
                 .associateWith { Semaphore(MAX_CONCURRENT_FACETS_PER_PROVIDER) }
             targets.map { target ->
-                async {
+                val scope = ProviderReadingDiagnosticScope(
+                    target.operationId,
+                    diagnostics.canonicalTitleReference(canonicalTitleId),
+                    target.facetId,
+                )
+                async(scope) {
                     val collected = withTargetPermit(
                         canonicalTitleId,
                         target,
@@ -2587,7 +2593,7 @@ class CollectProviderReadingEvidence private constructor(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT,
                     sessionId = diagnostics.sessionId,
-                    operationId = null,
+                    operationId = target.operationId,
                     stage = DiagnosticStage.LOOKUP,
                     outcome = outcome,
                     durationMillis = elapsedMillis?.coerceIn(0L, 86_400_000L),
@@ -2824,6 +2830,9 @@ class CollectProviderReadingEvidence private constructor(
                     null
                 }
                 source?.let { put("mangaall_network_source", DiagnosticAttributeValue.Code(it)) }
+                diagnostics.catalogItemReference(ref.providerId.value, ref.externalWorkId)?.let {
+                    put("catalog_item_ref", DiagnosticAttributeValue.Text(it))
+                }
                 itemCount?.let { put("item_count", DiagnosticAttributeValue.Number(it.toLong())) }
                 errorCode?.let { put("provider_error_code", DiagnosticAttributeValue.Text(it.name)) }
             }
@@ -2834,7 +2843,7 @@ class CollectProviderReadingEvidence private constructor(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = DiagnosticEventName.PROVIDER_READING_CHAPTER_ATTEMPT,
                     sessionId = diagnostics.sessionId,
-                    operationId = null,
+                    operationId = target.operationId,
                     stage = DiagnosticStage.READ,
                     outcome = outcome,
                     durationMillis = elapsedMillis?.coerceIn(0L, 86_400_000L),
@@ -3150,7 +3159,7 @@ class CollectProviderReadingEvidence private constructor(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = name,
                     sessionId = diagnostics.sessionId,
-                    operationId = null,
+                    operationId = target?.operationId,
                     stage = stage,
                     outcome = outcome,
                     durationMillis = elapsedMillis?.coerceIn(0L, 86_400_000L),
@@ -3241,6 +3250,7 @@ class CollectProviderReadingEvidence private constructor(
     private data class ReadingTarget(
         val registration: ProviderRegistration,
         val facetId: String?,
+        val operationId: String = UUID.randomUUID().toString(),
     )
 
     private companion object {
