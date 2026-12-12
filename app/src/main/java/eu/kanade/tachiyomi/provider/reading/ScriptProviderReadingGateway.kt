@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.provider.reading
 
 import eu.kanade.tachiyomi.provider.runtime.ProviderHostInvocationPolicy
 import eu.kanade.tachiyomi.provider.runtime.ProviderRuntimeClient
+import eu.kanade.tachiyomi.provider.runtime.mangaAllInvocationDiagnosticId
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -19,8 +20,17 @@ import tachiyomi.core.provider.runtime.ProviderRuntimeLimitsDto
 import tachiyomi.core.provider.runtime.ProviderRuntimeProtocol
 import tachiyomi.core.provider.supplychain.ProviderArtifactStore
 import tachiyomi.core.provider.supplychain.sha256Hex
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderMalformedResultStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilityRef
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.ProviderLifecycleStatus
@@ -44,12 +54,14 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPageRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDiagnosticScope
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkCandidate
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkDetailOutcome
 import java.util.UUID
+import kotlin.coroutines.coroutineContext
 
 data class ActiveProviderScriptPackage(
     val repositoryId: String,
@@ -118,6 +130,7 @@ class ScriptProviderReadingGateway internal constructor(
     private val enableExperimentalMangaAllV2: Boolean = false,
     /** Test-only; the public production constructor NEVER enables unsigned archives. */
     private val allowUnsignedMangaAllV2Fixtures: Boolean = false,
+    private val diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
 ) : ProviderReadingGateway {
 
     constructor(
@@ -127,6 +140,7 @@ class ScriptProviderReadingGateway internal constructor(
         limits: ProviderRuntimeLimitsDto = ProviderRuntimeLimitsDto(),
         managedResources: ProviderManagedResourceResolver = ProviderManagedResourceResolver.DenyAll,
         enableExperimentalMangaAllV2: Boolean = false,
+        diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
     ) : this(
         registry = registry,
         packageSource = packageSource,
@@ -134,6 +148,7 @@ class ScriptProviderReadingGateway internal constructor(
         limits = limits,
         managedResources = managedResources,
         enableExperimentalMangaAllV2 = enableExperimentalMangaAllV2,
+        diagnostics = diagnostics,
     )
 
     private val json = Json {
@@ -584,6 +599,9 @@ class ScriptProviderReadingGateway internal constructor(
             return malformed()
         }
 
+        val diagnosticScope = coroutineContext[ProviderReadingDiagnosticScope]
+        val invocationStarted = System.nanoTime()
+        traceInvocation(providerId, capability, invocationId, diagnosticScope, DiagnosticOutcome.STARTED)
         val response = try {
             invokePackage.invoke(
                 request = runtimeRequest,
@@ -592,10 +610,38 @@ class ScriptProviderReadingGateway internal constructor(
                 hostPolicy = hostPolicy,
             )
         } catch (error: CancellationException) {
+            traceInvocation(
+                providerId,
+                capability,
+                invocationId,
+                diagnosticScope,
+                if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                    DiagnosticOutcome.TIMEOUT
+                } else {
+                    DiagnosticOutcome.CANCELLED
+                },
+                invocationStarted,
+            )
             throw error
         } catch (_: Throwable) {
+            traceInvocation(
+                providerId,
+                capability,
+                invocationId,
+                diagnosticScope,
+                DiagnosticOutcome.FAILED,
+                invocationStarted,
+            )
             return unavailable(retryable = true)
         }
+        traceInvocation(
+            providerId,
+            capability,
+            invocationId,
+            diagnosticScope,
+            if (response.failure == null) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.FAILED,
+            invocationStarted,
+        )
 
         // Invocations cross an isolated process boundary and can finish after
         // a capability is revoked or its package is replaced. Never publish
@@ -658,6 +704,47 @@ class ScriptProviderReadingGateway internal constructor(
             malformed(DiagnosticProviderMalformedResultStage.SCHEMA_DECODE)
         } catch (_: Throwable) {
             malformed(DiagnosticProviderMalformedResultStage.CONTRACT_VALIDATION)
+        }
+    }
+
+    /** Bridge between the host-owned target and source telemetry from the isolated invocation. */
+    private fun traceInvocation(
+        providerId: ProviderId,
+        capability: ProviderCapabilityRef,
+        invocationId: String,
+        scope: ProviderReadingDiagnosticScope?,
+        outcome: DiagnosticOutcome,
+        startedNanos: Long? = null,
+    ) {
+        if (providerId.value != MANGAALL_PROVIDER_ID || !diagnostics.detailedCaptureActive) return
+        val stage = when (capability.id) {
+            "reading.lookup" -> DiagnosticStage.LOOKUP
+            "reading.chapters" -> DiagnosticStage.READ
+            "reading.pages" -> DiagnosticStage.READER
+            else -> return
+        }
+        runCatching {
+            diagnostics.record(
+                StructuredDiagnosticEvent(
+                    timestampMillis = System.currentTimeMillis(),
+                    severity = DiagnosticSeverity.DEBUG,
+                    subsystem = DiagnosticSubsystem.CHAPTER,
+                    name = DiagnosticEventName.MANGAALL_ROUTER_INVOCATION,
+                    sessionId = diagnostics.sessionId,
+                    operationId = mangaAllInvocationDiagnosticId(invocationId),
+                    parentOperationId = scope?.targetOperationId,
+                    stage = stage,
+                    outcome = outcome,
+                    durationMillis = startedNanos?.let {
+                        ((System.nanoTime() - it) / 1_000_000L).coerceIn(0L, 86_400_000L)
+                    },
+                    attributes = buildMap {
+                        put("provider_id", DiagnosticAttributeValue.Text(providerId.value))
+                        scope?.canonicalTitleRef?.let { put("canonical_title_ref", DiagnosticAttributeValue.Text(it)) }
+                        scope?.requestedLanguage?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                    },
+                ),
+            )
         }
     }
 
