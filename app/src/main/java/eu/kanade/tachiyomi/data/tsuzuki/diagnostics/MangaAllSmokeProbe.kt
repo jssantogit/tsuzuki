@@ -216,7 +216,11 @@ class MangaAllSmokeProbe(
                     "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) selection.aliasMatches.size else 0,
                     "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                 ),
-                if (exact.size > 1) "Selected the unique MangaALL-readable identity; excluded incompatible formats" else null,
+                if (exact.size > 1) {
+                    "Selected the unique reader-eligible identity by format/title evidence; suppressed alternatives remain in diagnostics"
+                } else {
+                    null
+                },
             )
 
             val detailStart = TimeSource.Monotonic.markNow()
