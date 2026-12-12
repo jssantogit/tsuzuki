@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.crash.PersistentCrashLogStore
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.BoundedLogcatCollector
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.CrashLogReportComposer
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticArchiveIntegrity
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCaptureState
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCaptureWindow
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCrashContextStore
@@ -32,6 +33,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.offsetAt
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
 import java.io.File
@@ -102,7 +106,7 @@ class CrashLogUtil(
             LogcatCapture.unavailable(LogcatFailure.START_FAILED)
         }
         writeDiagnosticArchive(destination) { zip ->
-            val summaries = mutableListOf<String>()
+            val summaries = linkedMapOf<String, String>()
             for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
                 zip.putNextEntry(ZipEntry(name))
                 val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
@@ -113,14 +117,14 @@ class CrashLogUtil(
                 }
                 writer.flush()
                 zip.closeEntry()
-                summaries += "$name $result"
+                summaries[name] = result
             }
             val health = diagnosticRecorderHealth.snapshot()
             val report = CrashLogReportComposer.compose(
                 debugInfo = debugInfo,
                 extensionsInfo = extensionsInfo,
                 exception = exceptionText,
-                diagnosticSummary = summaries.joinToString("\n") +
+                diagnosticSummary = summaries.entries.joinToString("\n") { (name, result) -> "$name $result" } +
                     "\nWriter health: $health" +
                     "\nCounts refer to retained records; cap rotation can evict earlier history. " +
                     "Compare first/last timestamps with capture window.",
@@ -131,6 +135,20 @@ class CrashLogUtil(
                 crashContext = crashContext,
                 persistentCrash = persistentCrash,
             )
+            val integrity = DiagnosticArchiveIntegrity(
+                runId = testReport?.let {
+                    Json.parseToJsonElement(it).jsonObject.getValue("runId").jsonPrimitive.content
+                },
+                captureId = window?.id,
+                startMillis = window?.startedAtMillis,
+                endMillis = window?.endedAtMillis,
+                lanes = summaries,
+                logcatFailures = logcat.failures.map { it.marker },
+            )
+            zip.putNextEntry(ZipEntry("archive-integrity.json"))
+            val manifest = Json.encodeToString(DiagnosticArchiveIntegrity.serializer(), integrity)
+            zip.write(manifest.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
             if (testReport != null) {
                 zip.putNextEntry(ZipEntry("smoke-report.json"))
                 zip.write(testReport.toByteArray(Charsets.UTF_8))
