@@ -223,8 +223,8 @@ class MangaAllSmokeReportTest {
                     stages = emptyList(),
                     chapterDiagnostics = SmokeChapterDiagnostics(
                         outcome = "CAPTURED",
-                        report = "diagnostic v2\\ncorrelationId=session|event=1",
-                        byteCount = 39,
+                        report = "diagnostic v2\ncorrelationId=session|event=1",
+                        byteCount = "diagnostic v2\ncorrelationId=session|event=1".toByteArray(Charsets.UTF_8).size,
                         eventCount = 1,
                     ),
                     bibliographyCandidates = listOf(candidate),
