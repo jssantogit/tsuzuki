@@ -161,6 +161,33 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `detail evidence requires exact provider and item identity`() {
+        val searchItem = CatalogItem(
+            provider = "kitsu",
+            providerId = "54378",
+            title = "My Wife is a Demon Queen",
+            format = CatalogItemFormat.MANHUA,
+        )
+        val exactDetails = searchItem.copy(
+            authors = listOf("Rong Rong"),
+            artists = listOf("DW"),
+            externalIds = mapOf("anilist" to "107966"),
+        )
+
+        val verified = smokeBibliographyDetailEvidence(searchItem, exactDetails)
+        verified.outcome shouldBe "VERIFIED"
+        verified.providerItemId shouldBe "54378"
+        verified.authors shouldBe listOf("Rong Rong")
+        verified.artists shouldBe listOf("DW")
+        verified.publishedIdentities shouldBe listOf("anilist:107966")
+
+        val mismatch = smokeBibliographyDetailEvidence(searchItem, exactDetails.copy(providerId = "54379"))
+        mismatch.outcome shouldBe "IDENTITY_MISMATCH"
+        mismatch.authors shouldBe emptyList()
+        mismatch.publishedIdentities shouldBe emptyList()
+    }
+
+    @Test
     fun `schema three report serializes primary source identity and bibliography evidence`() {
         val item = CatalogItem(
             provider = "kitsu",
