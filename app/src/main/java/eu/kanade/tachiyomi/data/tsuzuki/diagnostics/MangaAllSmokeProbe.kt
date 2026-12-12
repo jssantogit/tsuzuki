@@ -6,9 +6,11 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.ui.reader.readerProviderSourceName
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenModel
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
+import eu.kanade.tachiyomi.ui.tsuzuki.detail.ChapterDiagnosticsStartOutcome
 import eu.kanade.tachiyomi.ui.tsuzuki.search.executeCatalogSearchPresentation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.MihonViewModelFactory
@@ -268,7 +270,14 @@ class MangaAllSmokeProbe(
             )
 
             val detailStart = TimeSource.Monotonic.markNow()
-            val details = attempt("details", DETAILS_LIMIT_MS) { loadDetails(title.id) } ?: return@withContext report
+            val details = attempt("details", DETAILS_LIMIT_MS) {
+                loadDetails(title.id) { chapterDiagnostics ->
+                    withContext(Dispatchers.Default) {
+                        report = report.copy(chapterDiagnostics = chapterDiagnostics)
+                        checkpoint()
+                    }
+                }
+            } ?: return@withContext report
             val loaded = details as? CanonicalTitleScreenState.Loaded
             if (loaded == null) {
                 finish("details", SmokeOutcome.FAILED, detailStart, reason = "No loaded detail state")
@@ -610,17 +619,54 @@ class MangaAllSmokeProbe(
         }
     }
 
-    private suspend fun loadDetails(titleId: String): CanonicalTitleScreenState =
+    private suspend fun loadDetails(
+        titleId: String,
+        onChapterDiagnostics: suspend (SmokeChapterDiagnostics) -> Unit,
+    ): CanonicalTitleScreenState =
         withContext(Dispatchers.Main.immediate) {
             val store = ViewModelStore()
+            var model: CanonicalTitleScreenModel? = null
+            var diagnosticsStartOutcome = ChapterDiagnosticsStartOutcome.UNAVAILABLE
             try {
-                val model = ViewModelProvider.create(store, viewModelFactory)[CanonicalTitleScreenModel::class]
+                model = ViewModelProvider.create(store, viewModelFactory)[CanonicalTitleScreenModel::class]
+                diagnosticsStartOutcome = model.tryStartChapterDiagnostics(titleId)
                 val job = model.start(titleId)
                 job.join()
                 check(!job.isCancelled) { "Detail refresh cancelled" }
                 model.state.value
             } finally {
-                store.clear()
+                val activeModel = model
+                val capture = when (diagnosticsStartOutcome) {
+                    ChapterDiagnosticsStartOutcome.STARTED -> {
+                        activeModel?.stopChapterDiagnostics()
+                        val rawReport = activeModel?.chapterDiagnosticReport()?.takeIf(String::isNotBlank)
+                        SmokeChapterDiagnostics(
+                            outcome = if (rawReport == null) "EMPTY" else "CAPTURED",
+                            report = rawReport,
+                            byteCount = rawReport?.toByteArray(Charsets.UTF_8)?.size ?: 0,
+                            eventCount = rawReport?.lineSequence()?.count {
+                                "|correlationId=" in it && "|event=" in it
+                            } ?: 0,
+                        )
+                    }
+                    ChapterDiagnosticsStartOutcome.ALREADY_RECORDING ->
+                        SmokeChapterDiagnostics(outcome = "SKIPPED_ACTIVE_SESSION")
+                    ChapterDiagnosticsStartOutcome.UNAVAILABLE ->
+                        SmokeChapterDiagnostics(outcome = "UNAVAILABLE")
+                }
+                try {
+                    withContext(NonCancellable) {
+                        try {
+                            onChapterDiagnostics(capture)
+                        } finally {
+                            if (diagnosticsStartOutcome == ChapterDiagnosticsStartOutcome.STARTED) {
+                                activeModel?.clearChapterDiagnostics()
+                            }
+                        }
+                    }
+                } finally {
+                    store.clear()
+                }
             }
         }
 
