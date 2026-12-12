@@ -454,6 +454,12 @@ class MangaAllSmokeProbe(
                     checkpoint()
                 }
                 val successful = report.pageProbes.count { it.outcome == SmokeOutcome.PASSED }
+                val pageCoverage = smokePageLanguageCoverage(
+                    availableFacets = pageCandidates.keys.toList(),
+                    probedFacets = selected,
+                )
+                report = report.copy(pageLanguageCoverage = pageCoverage)
+                checkpoint()
                 finish(
                     "page_lists",
                     when {
@@ -467,6 +473,10 @@ class MangaAllSmokeProbe(
                         "available_facets" to pageCandidates.size,
                         "sampled_facets" to selected.size,
                         "nonempty_page_lists" to successful,
+                        "requested_languages" to pageCoverage.requested.size,
+                        "available_languages" to pageCoverage.available.size,
+                        "probed_languages" to pageCoverage.probed.size,
+                        "missing_languages" to pageCoverage.missing.size,
                     ),
                     "Bounded authorized page-list sample only; no image download or render",
                 )
@@ -685,10 +695,59 @@ class MangaAllSmokeProbe(
     }
 }
 
-/** Prefer one facet per source before spending the remaining bounded sample on other languages. */
+private val SMOKE_PAGE_LANGUAGE_PRIORITY = listOf("pt-br", "en", "es", "pt")
+
+internal fun normalizeSmokePageLanguage(language: String): String = when (language.trim().lowercase()) {
+    "pt-pt" -> "pt"
+    else -> language.trim().lowercase()
+}
+
+/** Cover the four requested languages first, preferring a different source when one is available. */
 internal fun selectSmokePageFacets(facets: List<ReaderCandidateFacet>, limit: Int): List<ReaderCandidateFacet> {
     require(limit >= 0)
+    if (limit == 0) return emptyList()
     val distinct = facets.distinct()
-    val firstPerSource = distinct.distinctBy { it.source }
-    return (firstPerSource + distinct.filterNot { it in firstPerSource }).take(limit)
+    val selected = mutableListOf<ReaderCandidateFacet>()
+    val usedSources = mutableSetOf<DiagnosticMangaAllNetworkSource>()
+
+    for (language in SMOKE_PAGE_LANGUAGE_PRIORITY) {
+        if (selected.size >= limit) break
+        val candidates = distinct.filter { normalizeSmokePageLanguage(it.language) == language }
+        val candidate = candidates.firstOrNull { it.source !in usedSources } ?: candidates.firstOrNull()
+        if (candidate != null && candidate !in selected) {
+            selected += candidate
+            usedSources += candidate.source
+        }
+    }
+
+    // After language coverage, preserve source-family diversity before adding more facets.
+    for (facet in distinct) {
+        if (selected.size >= limit) break
+        if (facet.source !in usedSources && facet !in selected) {
+            selected += facet
+            usedSources += facet.source
+        }
+    }
+    for (facet in distinct) {
+        if (selected.size >= limit) break
+        if (facet !in selected) selected += facet
+    }
+    return selected
+}
+
+internal fun smokePageLanguageCoverage(
+    availableFacets: List<ReaderCandidateFacet>,
+    probedFacets: List<ReaderCandidateFacet>,
+): SmokePageLanguageCoverage {
+    val availableSet = availableFacets.map { normalizeSmokePageLanguage(it.language) }.toSet()
+    val probedSet = probedFacets.map { normalizeSmokePageLanguage(it.language) }.toSet()
+    val requested = SMOKE_PAGE_LANGUAGE_PRIORITY
+    val available = requested.filter { it in availableSet }
+    val probed = requested.filter { it in probedSet }
+    return SmokePageLanguageCoverage(
+        requested = requested,
+        available = available,
+        probed = probed,
+        missing = requested.filterNot { it in availableSet },
+    )
 }
