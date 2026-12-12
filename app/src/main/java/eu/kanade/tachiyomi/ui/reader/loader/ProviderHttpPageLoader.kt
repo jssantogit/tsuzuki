@@ -38,6 +38,8 @@ import tachiyomi.domain.tsuzuki.reader.model.PreparedHttpPage
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
@@ -156,10 +158,27 @@ internal class ProviderHttpPageLoader(
         recordPage(trace, page.index, DiagnosticOutcome.STARTED, started)
         page.status = Page.State.DownloadImage
         try {
-            download(
-                request = requestFor(page.index),
-                target = target,
-            )
+            val staging = File.createTempFile("page-${page.index}-", ".partial", directory)
+            try {
+                download(
+                    request = requestFor(page.index),
+                    target = staging,
+                )
+                if (isRecycled) {
+                    recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
+                    return
+                }
+                // A cancelled callback may finish after the next attempt starts.
+                // Its private staging file must never be the new attempt's ready file.
+                Files.move(
+                    staging.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } finally {
+                staging.delete()
+            }
             if (isRecycled) {
                 target.delete()
                 recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
