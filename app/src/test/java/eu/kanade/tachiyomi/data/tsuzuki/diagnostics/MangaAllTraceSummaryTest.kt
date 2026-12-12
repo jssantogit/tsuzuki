@@ -182,6 +182,40 @@ class MangaAllTraceSummaryTest {
             .getValue("operationId").jsonPrimitive.content shouldBe "matched"
     }
 
+    @Test
+    fun `reports missing host attribution and quarantines contradictory invocation markers`() {
+        val summary = MangaAllTraceSummary()
+        summary.record(host("one", "invocation"))
+        summary.record(host("one", "invocation").replace("opaque-title", "conflicting-title"))
+        summary.record(
+            event(
+                "provider_reading_reconciled_writes",
+                "one",
+                "write",
+                "succeeded",
+                buildJsonObject { put("canonical_title_ref", value("opaque-title")) },
+            ),
+        )
+        summary.record(
+            event(
+                "provider_reading_snapshot_result",
+                "one",
+                "snapshot",
+                "succeeded",
+                buildJsonObject { put("provider_id", value("app.tsuzuki.mangaall")) },
+            ),
+        )
+        val work = SmokeWorkReport("First", emptyList(), canonicalTitleRef = "opaque-title")
+        val smoke = MangaAllSmokeReport(runId = "test", startedAtMillis = 1, works = listOf(work))
+        val result = Json.parseToJsonElement(summary.encode("export_complete=true", smoke)).jsonObject
+        result.getValue("hostEvidenceWithoutProviderAttribution").jsonPrimitive.content shouldBe "1"
+        result.getValue("mangaallHostEvidenceWithoutCorrelation").jsonPrimitive.content shouldBe "1"
+        result.getValue("invocations").jsonArray.single().jsonObject
+            .getValue("conflictingIdentity").jsonPrimitive.content shouldBe "true"
+        result.getValue("works").jsonArray.single().jsonObject
+            .getValue("retainedInvocationCount").jsonPrimitive.content shouldBe "0"
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
