@@ -48,6 +48,11 @@ private val keys = setOf(
     "rejectedDetailFailed",
     "rejectedDetailUnverified",
     "rejectedAliasPresent",
+    "rejectedPrefixUnqualified",
+    "rejectedContainsNotPrefix",
+    "rejectedTokenOverlapOnly",
+    "rejectedNoUsableTitle",
+    "rejectedNoTokenOverlap",
     "filtered",
     "published",
     "duplicates",
@@ -135,11 +140,24 @@ internal fun decodeMangaAllRouterDiagnostic(
             number("rejectedDetailUnverified", 16_000),
         )
         val rejectedAliases = number("rejectedAliasPresent", 16_000)
+        val rejectedTitleBreakdown = listOf(
+            number("rejectedPrefixUnqualified", 16_000),
+            number("rejectedContainsNotPrefix", 16_000),
+            number("rejectedTokenOverlapOnly", 16_000),
+            number("rejectedNoUsableTitle", 16_000),
+            number("rejectedNoTokenOverlap", 16_000),
+        )
         if (rejectedDetails.any { it != null } || rejectedAliases != null) {
             require(stage == DiagnosticStage.LOOKUP && kind == "received")
             require(received != null && matched != null && filtered != null && received == matched + filtered)
             require(rejectedDetails.all { it != null } && rejectedDetails.filterNotNull().sum() == filtered)
             require(rejectedAliases != null && rejectedAliases <= filtered)
+        }
+        if (rejectedTitleBreakdown.any { it != null }) {
+            require(stage == DiagnosticStage.LOOKUP && kind == "received")
+            require(received != null && matched != null && filtered != null && received == matched + filtered)
+            require(rejectedTitleBreakdown.all { it != null } &&
+                rejectedTitleBreakdown.filterNotNull().sum() == filtered)
         }
         val published = number("published", 16_000)
         val duplicates = number("duplicates", 16_000)
@@ -201,6 +219,21 @@ internal fun decodeMangaAllRouterDiagnostic(
                     put("router_rejected_detail_unverified_count", DiagnosticAttributeValue.Number(it))
                 }
                 rejectedAliases?.let { put("router_rejected_alias_present_count", DiagnosticAttributeValue.Number(it)) }
+                rejectedTitleBreakdown[0]?.let {
+                    put("router_rejected_prefix_unqualified_count", DiagnosticAttributeValue.Number(it))
+                }
+                rejectedTitleBreakdown[1]?.let {
+                    put("router_rejected_contains_not_prefix_count", DiagnosticAttributeValue.Number(it))
+                }
+                rejectedTitleBreakdown[2]?.let {
+                    put("router_rejected_token_overlap_count", DiagnosticAttributeValue.Number(it))
+                }
+                rejectedTitleBreakdown[3]?.let {
+                    put("router_rejected_no_usable_title_count", DiagnosticAttributeValue.Number(it))
+                }
+                rejectedTitleBreakdown[4]?.let {
+                    put("router_rejected_no_token_overlap_count", DiagnosticAttributeValue.Number(it))
+                }
                 published?.let { put("router_published_count", DiagnosticAttributeValue.Number(it)) }
                 duplicates?.let { put("router_duplicate_count", DiagnosticAttributeValue.Number(it)) }
                 deferred?.let { put("router_deferred_count", DiagnosticAttributeValue.Number(it)) }

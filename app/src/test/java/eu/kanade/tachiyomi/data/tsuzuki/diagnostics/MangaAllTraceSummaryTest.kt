@@ -57,6 +57,11 @@ class MangaAllTraceSummaryTest {
                     put("router_rejected_detail_failed_count", value("2"))
                     put("router_rejected_detail_unverified_count", value("3"))
                     put("router_rejected_alias_present_count", value("4"))
+                    put("router_rejected_prefix_unqualified_count", value("1"))
+                    put("router_rejected_contains_not_prefix_count", value("2"))
+                    put("router_rejected_token_overlap_count", value("3"))
+                    put("router_rejected_no_usable_title_count", value("4"))
+                    put("router_rejected_no_token_overlap_count", value("5"))
                 },
             ),
         )
@@ -67,6 +72,11 @@ class MangaAllTraceSummaryTest {
         counters.getValue("router_rejected_detail_failed_count").jsonPrimitive.content shouldBe "2"
         counters.getValue("router_rejected_detail_unverified_count").jsonPrimitive.content shouldBe "3"
         counters.getValue("router_rejected_alias_present_count").jsonPrimitive.content shouldBe "4"
+        counters.getValue("router_rejected_prefix_unqualified_count").jsonPrimitive.content shouldBe "1"
+        counters.getValue("router_rejected_contains_not_prefix_count").jsonPrimitive.content shouldBe "2"
+        counters.getValue("router_rejected_token_overlap_count").jsonPrimitive.content shouldBe "3"
+        counters.getValue("router_rejected_no_usable_title_count").jsonPrimitive.content shouldBe "4"
+        counters.getValue("router_rejected_no_token_overlap_count").jsonPrimitive.content shouldBe "5"
     }
 
     @Test

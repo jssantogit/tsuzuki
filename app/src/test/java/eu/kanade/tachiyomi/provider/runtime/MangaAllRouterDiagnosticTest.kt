@@ -104,9 +104,12 @@ class MangaAllRouterDiagnosticTest {
         val row = """
             {
               "stage":"lookup","source":"webcomics","language":"en","outcome":"received",
-              "received":3,"matched":0,"filtered":3,
+              "received":5,"matched":0,"filtered":5,
               "rejectedDetailVerified":1,"rejectedDetailFailed":1,
-              "rejectedDetailUnverified":1,"rejectedAliasPresent":1
+              "rejectedDetailUnverified":3,"rejectedAliasPresent":1,
+              "rejectedPrefixUnqualified":1,"rejectedContainsNotPrefix":1,
+              "rejectedTokenOverlapOnly":1,"rejectedNoUsableTitle":1,
+              "rejectedNoTokenOverlap":1
             }
         """.trimIndent()
         val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(row))))
@@ -115,12 +118,18 @@ class MangaAllRouterDiagnosticTest {
             DiagnosticAttribute.ROUTER_REJECTED_DETAIL_FAILED_COUNT,
             DiagnosticAttribute.ROUTER_REJECTED_DETAIL_UNVERIFIED_COUNT,
             DiagnosticAttribute.ROUTER_REJECTED_ALIAS_PRESENT_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_PREFIX_UNQUALIFIED_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_CONTAINS_NOT_PREFIX_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_TOKEN_OVERLAP_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_NO_USABLE_TITLE_COUNT,
+            DiagnosticAttribute.ROUTER_REJECTED_NO_TOKEN_OVERLAP_COUNT,
         )) {
             sanitized.attributes[attribute] shouldBe DiagnosticAttributeValue.Number(1)
         }
         decode(row.replace("\"rejectedDetailFailed\":1", "\"rejectedDetailFailed\":2")) shouldBe null
         decode(row.replace("\"filtered\":3", "\"filtered\":2")) shouldBe null
-        decode(row.replace("\"rejectedAliasPresent\":1", "\"rejectedAliasPresent\":4")) shouldBe null
+        decode(row.replace("\"rejectedAliasPresent\":1", "\"rejectedAliasPresent\":6")) shouldBe null
+        decode(row.replace("\"rejectedNoTokenOverlap\":1", "\"rejectedNoTokenOverlap\":2")) shouldBe null
         decode(row.replace("\"received\"", "\"published\"")) shouldBe null
     }
 
