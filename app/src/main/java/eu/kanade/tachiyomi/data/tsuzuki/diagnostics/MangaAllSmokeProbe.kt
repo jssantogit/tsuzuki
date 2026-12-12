@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.MihonViewModelFactory
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
@@ -134,7 +135,11 @@ class MangaAllSmokeProbe(
             )
             finish(
                 "details",
-                if (loaded.refreshError != null || loaded.isRefreshing) SmokeOutcome.PARTIAL else SmokeOutcome.PASSED,
+                when {
+                    loaded.refreshError != null || loaded.isRefreshing -> SmokeOutcome.PARTIAL
+                    loaded.metadataSources.isEmpty() -> SmokeOutcome.EMPTY
+                    else -> SmokeOutcome.PASSED
+                },
                 detailStart,
                 mapOf("metadata_sources" to loaded.metadataSources.size, "genres" to loaded.genres.size),
                 loaded.refreshError?.javaClass?.simpleName,
@@ -162,7 +167,11 @@ class MangaAllSmokeProbe(
                 report.detailsRatings.sortedBy { it.source } && report.searchAggregate == report.detailsAggregate
             finish(
                 "ratings",
-                if (sameRatings && loaded.refreshError == null) SmokeOutcome.PASSED else SmokeOutcome.PARTIAL,
+                when {
+                    !sameRatings || loaded.refreshError != null -> SmokeOutcome.PARTIAL
+                    report.searchRatings.isEmpty() && report.detailsRatings.isEmpty() -> SmokeOutcome.EMPTY
+                    else -> SmokeOutcome.PASSED
+                },
                 ratingsStart,
                 mapOf("search" to report.searchRatings.size, "details" to report.detailsRatings.size),
             )
@@ -180,7 +189,7 @@ class MangaAllSmokeProbe(
                 mapOf(
                     "observed" to observed.size,
                     "inferred" to loaded.chapters.count { it.inferredFromCount },
-                ),
+                ) + observed.groupingBy { it.confirmation.name.lowercase() }.eachCount(),
                 "Observed canonical chapters are not proof of complete source inventories",
             )
             if (observed.isEmpty()) {
@@ -273,8 +282,18 @@ class MangaAllSmokeProbe(
             return emptyList()
         }
         var latest = emptyList<CatalogItem>()
-        executeCatalogSearchPresentation(searchIntegrations, recorder, trace, query) { latest = it }
-        return searchIntegrations.projectDetailRatings(latest)
+        try {
+            executeCatalogSearchPresentation(searchIntegrations, recorder, trace, query) { latest = it }
+            return searchIntegrations.projectDetailRatings(latest)
+        } catch (error: Throwable) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = error.toCatalogDiagnosticOutcome(),
+            )
+            throw error
+        }
     }
 
     private suspend fun loadDetails(titleId: String): CanonicalTitleScreenState =
