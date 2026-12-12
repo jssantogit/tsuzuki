@@ -122,7 +122,8 @@ class MangaAllSmokeProbe(
                 searchStart,
                 mapOf("projected_rows" to rows.size),
                 when {
-                    !searchResult.enrichmentComplete -> "Target enrichment budget exhausted; retained partial projection"
+                    !searchResult.enrichmentComplete ->
+                        "Target enrichment budget exhausted; retained partial projection"
                     rows.isEmpty() -> "No exact projected results; inspect provider outcomes"
                     else -> null
                 },
