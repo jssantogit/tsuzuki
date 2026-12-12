@@ -147,6 +147,29 @@ class CanonicalTitleScreenModelTest {
     }
 
     @Test
+    fun `smoke diagnostics refuse to overwrite an active manual capture`() = runTest(dispatcher) {
+        val diagnostics = mockk<tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnostics>()
+        every { diagnostics.isRecordingAny() } returns true
+        val model = readingModel(diagnostics = diagnostics)
+
+        model.tryStartChapterDiagnostics("title") shouldBe ChapterDiagnosticsStartOutcome.ALREADY_RECORDING
+
+        coVerify(exactly = 0) { diagnostics.start(any()) }
+    }
+
+    @Test
+    fun `smoke diagnostics can start before the title refresh begins`() = runTest(dispatcher) {
+        val diagnostics = RecordingChapterInventoryDiagnostics()
+        val model = readingModel(diagnostics = diagnostics)
+
+        model.tryStartChapterDiagnostics("title") shouldBe ChapterDiagnosticsStartOutcome.STARTED
+        diagnostics.isRecording("title") shouldBe true
+
+        model.stopChapterDiagnostics()
+        diagnostics.isRecording("title") shouldBe false
+    }
+
+    @Test
     fun `failed optional inventory read cannot block existing canonical chapters`() = runTest(dispatcher) {
         val inventory = mockk<GetIndependentInventorySnapshot>()
         coEvery { inventory.execute("title") } throws IllegalStateException("corrupt optional ledger")
@@ -696,6 +719,8 @@ class CanonicalTitleScreenModelTest {
         chapterRefresh: RefreshChapterEvidence? = null,
         inventorySnapshot: GetIndependentInventorySnapshot = emptyInventorySnapshot(),
         sourceManga: ResolveCanonicalSourceManga? = null,
+        diagnostics: tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnostics =
+            tachiyomi.domain.tsuzuki.chapter.diagnostics.NoOpChapterInventoryDiagnostics,
     ): CanonicalTitleScreenModel {
         val downloads = mockk<CanonicalDownloadRepository>()
         coEvery { downloads.getChapterIdsByCanonicalTitle(any()) } returns emptySet()
@@ -723,6 +748,7 @@ class CanonicalTitleScreenModelTest {
             addonRepository = FakeAddonRepository(),
             refreshReportedChapterCounts = metadataRefresh(),
             refreshChapterEvidence = chapterRefresh ?: refresh,
+            diagnostics = diagnostics,
             resolveCanonicalMetadata = metadata,
             resolveCanonicalSourceManga = source,
             resolveCanonicalArtwork = artwork,
