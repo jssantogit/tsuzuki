@@ -292,6 +292,14 @@ data class SmokeReaderSample(
 )
 
 @Serializable
+data class SmokePageLanguageCoverage(
+    val requested: List<String>,
+    val available: List<String>,
+    val probed: List<String>,
+    val missing: List<String>,
+)
+
+@Serializable
 data class SmokePageProbe(
     val chapterNumber: String,
     val chapterVolume: Int?,
@@ -375,6 +383,7 @@ data class SmokeWorkReport(
     val canonicalIdentityState: String? = null,
     val bibliographyCandidates: List<SmokeBibliographyCandidate> = emptyList(),
     val pageProbes: List<SmokePageProbe> = emptyList(),
+    val pageLanguageCoverage: SmokePageLanguageCoverage? = null,
     val availablePageProbeFacets: Int? = null,
     val plannedPageProbes: Int? = null,
     val interruption: String? = null,
