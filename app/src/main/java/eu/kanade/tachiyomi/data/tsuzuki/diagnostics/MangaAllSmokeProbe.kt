@@ -28,6 +28,7 @@ import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFacet
 import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
+import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -59,6 +60,7 @@ class MangaAllSmokeProbe(
                         started.elapsedNow().inWholeMilliseconds,
                         counts,
                         reason,
+                        completedAtMillis = Clock.System.now().toEpochMilliseconds(),
                     ),
                 )
                 checkpoint()
@@ -83,7 +85,12 @@ class MangaAllSmokeProbe(
 
             checkpoint()
             val searchStart = TimeSource.Monotonic.markNow()
-            val rows = attempt("search", SEARCH_LIMIT_MS) { search(query) } ?: return@withContext report
+            val rows = attempt("search", SEARCH_LIMIT_MS) {
+                search(query) { workflowId ->
+                    report = report.copy(searchWorkflowId = workflowId)
+                    checkpoint()
+                }
+            } ?: return@withContext report
             finish(
                 "search",
                 if (rows.isEmpty()) SmokeOutcome.EMPTY else SmokeOutcome.PASSED,
@@ -107,6 +114,8 @@ class MangaAllSmokeProbe(
             val title = attempt("bibliography", LOCAL_LIMIT_MS) { materializeTitle.execute(item) }
                 ?: return@withContext report
             report = report.copy(
+                canonicalTitleRef = recorder.canonicalTitleReference(title.id),
+                catalogItemRef = recorder.catalogItemReference(item.provider, item.providerId),
                 searchDisplayTitle = item.preferredDisplayTitle(),
                 searchAggregate = item.tsuzukiRating?.let { SmokeRating("tsuzuki", it.value, it.maxValue, null) },
                 searchRatings = item.scores.ifEmpty { listOfNotNull(item.score) }.mapNotNull { score ->
@@ -261,13 +270,14 @@ class MangaAllSmokeProbe(
             report
         }
 
-    private suspend fun search(query: String): List<CatalogItem> {
+    private suspend fun search(query: String, onTrace: suspend (String) -> Unit): List<CatalogItem> {
         registry.awaitReady()
         val trace = DiagnosticTrace.start(
             recorder,
             DiagnosticWorkflow.CATALOG_SEARCH,
             subsystem = DiagnosticSubsystem.CATALOG,
         )
+        onTrace(trace.workflowId)
         trace.recordCatalogProviderSet(
             registry.searchProviders().map { it.integrationId.value },
             DiagnosticStage.SEARCH,
