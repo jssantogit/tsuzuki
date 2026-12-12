@@ -28,11 +28,11 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllSmokeService
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.SmokeArchiveStatus
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.SmokeOutcome
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -56,11 +56,11 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
         val smokeState by smokeRunner.state.collectAsState()
         var corpus by rememberSaveable { mutableStateOf("") }
         var checkPageLists by rememberSaveable { mutableStateOf(false) }
-        var testJob by remember { mutableStateOf<Job?>(null) }
+        val launchPending by smokeRunner.launchPending.collectAsState()
         var recovering by remember { mutableStateOf(true) }
         var manualOperation by remember { mutableStateOf(false) }
         val busy = smokeState.running || smokeState.exporting || recovering ||
-            testJob?.isActive == true || manualOperation
+            launchPending || manualOperation
 
         var captureActive by remember {
             mutableStateOf(captureSession.current() != null)
@@ -236,12 +236,15 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                                 )
                             }
                         }
-                        if (smokeState.running) {
+                        if (smokeState.running || (launchPending && !smokeState.exporting)) {
                             DefaultSkinSecondaryButton(
                                 text = stringResource(MR.strings.action_cancel),
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = testJob?.isActive == true,
-                                onClick = { testJob?.cancel() },
+                                enabled = true,
+                                onClick = {
+                                    runCatching { MangaAllSmokeService.cancel(context) }
+                                        .onFailure { context.toast(MR.strings.tsuzuki_smoke_failed) }
+                                },
                             )
                         } else {
                             DefaultSkinPrimaryButton(
@@ -252,16 +255,8 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                                     if (runCatching { smokeRunner.validate(corpus) }.isFailure) {
                                         context.toast(MR.strings.tsuzuki_smoke_invalid_corpus)
                                     } else {
-                                        testJob = scope.launch {
-                                            try {
-                                                smokeRunner.execute(corpus, checkPageLists = checkPageLists)
-                                            } catch (error: CancellationException) {
-                                                throw error
-                                            } catch (_: Exception) {
-                                                context.toast(MR.strings.tsuzuki_smoke_failed)
-                                            } finally {
-                                                testJob = null
-                                            }
+                                        if (!MangaAllSmokeService.start(context, corpus, checkPageLists)) {
+                                            context.toast(MR.strings.tsuzuki_smoke_failed)
                                         }
                                     }
                                 },
