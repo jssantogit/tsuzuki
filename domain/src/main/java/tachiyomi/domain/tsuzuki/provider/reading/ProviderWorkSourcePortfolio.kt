@@ -135,7 +135,13 @@ object ProviderWorkSourcePortfolio {
         return candidates.distinctBy(ProviderWorkCandidate::externalWorkId).map { candidate ->
             val exactTitle = sequenceOf(candidate.title)
                 .plus(candidate.aliases.asSequence())
-                .any { normalizeTitle(it) == normalizedQuery }
+                .any { name ->
+                    if (providerId.value == "app.tsuzuki.mangaall") {
+                        MangaAllReadingIdentity.matchesExactTitle(queryTitle, name)
+                    } else {
+                        normalizeTitle(name) == normalizedQuery
+                    }
+                }
             val detailVerified = candidate.detailOutcome in VERIFIED_SOURCE_DETAILS
             val sourceAuthors = candidate.authors.flatMap(::creatorKeys).toSet()
             val verification = when {

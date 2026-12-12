@@ -760,4 +760,38 @@ class ProviderWorkSourcePortfolioTest {
         ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt", listOf(incomplete), 14L) shouldBe emptyList()
     }
 
+
+    @Test
+    fun `code14 Webcomics publication keeps router-equivalent exact title identity`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val candidate = original.copy(
+            externalWorkId = "webcomics:" + "a".repeat(24),
+            title = "Café: Fixture",
+        )
+        val trusted = ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt", listOf(candidate), 14L)
+        trusted shouldBe listOf(candidate)
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            providerId = provider,
+            facetId = "pt",
+            queryTitle = "Cafe Fixture",
+            independentlyVerifiedAuthors = setOf("Fujimoto Tatsuki"),
+            candidates = trusted,
+        ).single()
+        assessment.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+        assessment.canCollectProvisionalChapters shouldBe true
+        assessment.canPromoteChapters shouldBe false
+        assessment.canOpenReader shouldBe false
+
+        val qualified = candidate.copy(title = "Café: Fixture Special Edition")
+        val rejected = ProviderWorkSourcePortfolio.assess(
+            providerId = provider,
+            facetId = "pt",
+            queryTitle = "Cafe Fixture",
+            independentlyVerifiedAuthors = setOf("Fujimoto Tatsuki"),
+            candidates = listOf(qualified),
+        ).single()
+        rejected.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
+        rejected.canCollectProvisionalChapters shouldBe false
+    }
+
 }

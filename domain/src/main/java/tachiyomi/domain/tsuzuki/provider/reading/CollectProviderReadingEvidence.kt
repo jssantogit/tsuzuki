@@ -997,7 +997,7 @@ class CollectProviderReadingEvidence private constructor(
         for (title in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES)) {
             val result = collectLookup(binding.ref.providerId, title, target.facetId)
             val lookup = (result as? ProviderCallResult.Success)?.value ?: continue
-            val exact = exactFacetMatches(title, target.facetId, lookup.items)
+            val exact = exactFacetMatches(binding.ref.providerId, title, target.facetId, lookup.items)
                 .filter { it.externalWorkId == binding.ref.externalWorkId }
             val assessment = ProviderWorkSourcePortfolio.assess(
                 binding.ref.providerId,
@@ -1129,7 +1129,7 @@ class CollectProviderReadingEvidence private constructor(
             }
             val candidates = lookup.items
             val normalizedTitle = normalize(title)
-            val matches = exactFacetMatches(title, target.facetId, candidates)
+            val matches = exactFacetMatches(target.registration.descriptor.id, title, target.facetId, candidates)
             val mangaAll = target.registration.descriptor.id.value == "app.tsuzuki.mangaall"
             // Source association is deliberately a shadow work-level portfolio.
             // Multiple corroborated HIDs never become one preferred edition or
@@ -1816,7 +1816,7 @@ class CollectProviderReadingEvidence private constructor(
                         null
                     } else {
                         { candidates ->
-                            val exact = exactFacetMatches(title, target.facetId, candidates)
+                            val exact = exactFacetMatches(target.registration.descriptor.id, title, target.facetId, candidates)
                             val trusted = if (nativeOnly) {
                                 emptyList()
                             } else {
@@ -1868,7 +1868,7 @@ class CollectProviderReadingEvidence private constructor(
                 candidateCount = lookup.items.size,
                 errorCode = lookup.partialErrorCode,
             )
-            val matches = exactFacetMatches(title, target.facetId, lookup.items)
+            val matches = exactFacetMatches(binding.ref.providerId, title, target.facetId, lookup.items)
             traceLookupCandidates(
                 canonicalTitleId = canonicalTitleId,
                 target = target,
@@ -1977,6 +1977,7 @@ class CollectProviderReadingEvidence private constructor(
         }
 
     private fun exactFacetMatches(
+        providerId: ProviderId,
         title: String,
         facetId: String?,
         candidates: List<ProviderWorkCandidate>,
@@ -1990,7 +1991,13 @@ class CollectProviderReadingEvidence private constructor(
             .filter { candidate ->
                 sequenceOf(candidate.title)
                     .plus(candidate.aliases.asSequence())
-                    .any { normalize(it) == normalizedTitle }
+                    .any { candidateTitle ->
+                        if (providerId.value == "app.tsuzuki.mangaall") {
+                            MangaAllReadingIdentity.matchesExactTitle(title, candidateTitle)
+                        } else {
+                            normalize(candidateTitle) == normalizedTitle
+                        }
+                    }
             }
             .distinctBy(ProviderWorkCandidate::externalWorkId)
             .toList()

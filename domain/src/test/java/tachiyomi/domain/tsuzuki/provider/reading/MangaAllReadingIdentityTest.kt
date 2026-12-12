@@ -260,4 +260,15 @@ class MangaAllReadingIdentityTest {
         MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", 13L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", 14L) shouldBe true
     }
+
+    @Test
+    fun `MangaAll exact title matching mirrors router normalization without fuzzy matches`() {
+        MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Café: Fixture") shouldBe true
+        MangaAllReadingIdentity.matchesExactTitle("One Punch Man", "one-punch-man") shouldBe true
+        MangaAllReadingIdentity.matchesExactTitle("The Broken Ring", "THE BROKEN RING") shouldBe true
+        MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Cafe Fixture Special Edition") shouldBe false
+        MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Special Cafe Fixture") shouldBe false
+        MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Fixture Cafe") shouldBe false
+    }
+
 }

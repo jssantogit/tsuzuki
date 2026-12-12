@@ -1,5 +1,8 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import java.text.Normalizer
+import java.util.Locale
+
 /** The four requested facets are distinct; never alias pt to pt-br or es to es-la. */
 internal val MANGAALL_MANGADEX_LANGUAGES = setOf("en", "pt-br", "pt", "es")
 
@@ -40,6 +43,21 @@ object MangaAllReadingIdentity {
         "kagane" to setOf("en", "pt-br", "pt", "es"),
     )
     private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
+    private val titleTokenSeparators = Regex("[^\\p{L}\\p{N}]+")
+    private val combiningMarks = Regex("\\p{M}+")
+
+    /** Exact token identity matching the MangaAll JS router (diacritics and punctuation folded). */
+    fun matchesExactTitle(left: String, right: String): Boolean {
+        val expected = titleTokens(left)
+        return expected.isNotEmpty() && expected == titleTokens(right)
+    }
+
+    private fun titleTokens(value: String): List<String> =
+        Normalizer.normalize(value, Normalizer.Form.NFKD)
+            .lowercase(Locale.ROOT)
+            .replace(combiningMarks, "")
+            .split(titleTokenSeparators)
+            .filter(String::isNotBlank)
 
     /** Content source for UI/diagnostics, distinct from the one Provider ID. */
     fun sourceId(ref: ProviderBindingRef): String? {
