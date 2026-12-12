@@ -20,6 +20,7 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -710,10 +711,18 @@ internal fun selectSmokePageFacets(facets: List<ReaderCandidateFacet>, limit: In
     val selected = mutableListOf<ReaderCandidateFacet>()
     val usedSources = mutableSetOf<DiagnosticMangaAllNetworkSource>()
 
-    for (language in SMOKE_PAGE_LANGUAGE_PRIORITY) {
+    for ((index, language) in SMOKE_PAGE_LANGUAGE_PRIORITY.withIndex()) {
         if (selected.size >= limit) break
         val candidates = distinct.filter { normalizeSmokePageLanguage(it.language) == language }
-        val candidate = candidates.firstOrNull { it.source !in usedSources } ?: candidates.firstOrNull()
+        val remainingLanguages = SMOKE_PAGE_LANGUAGE_PRIORITY.drop(index + 1).toSet()
+        val candidate = candidates
+            .filter { it.source !in usedSources }
+            .minByOrNull { facet ->
+                distinct.count {
+                    it.source == facet.source &&
+                        normalizeSmokePageLanguage(it.language) in remainingLanguages
+                }
+            } ?: candidates.firstOrNull()
         if (candidate != null && candidate !in selected) {
             selected += candidate
             usedSources += candidate.source
