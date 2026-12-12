@@ -676,7 +676,15 @@ class ProviderWorkSourcePortfolioTest {
             trusted(candidate.copy(externalWorkId = "kagane:series:book")) shouldBe emptyList()
             trusted(candidate.copy(authors = emptyList())) shouldBe emptyList()
             trusted(candidate.copy(detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED)) shouldBe emptyList()
-            trusted(candidate.copy(coverageObservedCount = 0)) shouldBe emptyList()
+            trusted(
+                candidate.copy(
+                    coverageOutcome = ProviderCoverageOutcome.EMPTY,
+                    coverageObservedCount = 0,
+                    coverageMinMilli = null,
+                    coverageMaxMilli = null,
+                    coverageHasMore = false,
+                ),
+            ) shouldBe emptyList()
             trusted(candidate.copy(language = if (facet == "pt") "pt-br" else "pt")) shouldBe emptyList()
             val assessment = ProviderWorkSourcePortfolio.assess(
                 provider,

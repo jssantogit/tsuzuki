@@ -1097,7 +1097,10 @@ class CollectProviderReadingEvidence private constructor(
                         unresolved = true
                         val confirmed = collectedWorkSources.values
                             .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                        if (boundedDiscovery && result.error.code == ProviderErrorCode.TIMEOUT && confirmed.isNotEmpty()) {
+                        if (boundedDiscovery &&
+                            result.error.code == ProviderErrorCode.TIMEOUT &&
+                            confirmed.isNotEmpty()
+                        ) {
                             return ProviderCallResult.Success(
                                 BindingDiscovery(
                                     unresolved = true,
