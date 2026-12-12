@@ -1692,6 +1692,8 @@
     <string name="tsuzuki_smoke_title">MangaALL automated test</string>
     <string name="tsuzuki_smoke_summary">Enter up to 50 titles, separated by commas or new lines. Use quotes around titles containing commas. Detailed capture starts automatically; the test checks search, details and reading candidates, not page rendering. Your input titles are included in the private report.</string>
     <string name="tsuzuki_smoke_corpus">Work titles</string>
+    <string name="tsuzuki_smoke_page_lists">Check page lists (optional)</string>
+    <string name="tsuzuki_smoke_page_lists_summary">Tests up to four source/language combinations per work through normal authorized Reader delivery. No images are downloaded or rendered.</string>
     <string name="tsuzuki_smoke_start">Start test</string>
     <string name="tsuzuki_smoke_invalid_corpus">Enter 1–50 valid titles (up to 256 characters each).</string>
     <string name="tsuzuki_smoke_failed">Test or export failed. Check the partial report and try again.</string>
