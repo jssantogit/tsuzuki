@@ -317,17 +317,22 @@ class CanonicalTitleScreenModel(
      */
     fun tryStartChapterDiagnostics(canonicalTitleId: String): ChapterDiagnosticsStartOutcome {
         if (canonicalTitleId.isBlank()) return ChapterDiagnosticsStartOutcome.UNAVAILABLE
-        val recording = try {
-            diagnostics.isRecordingAny()
+        val sessionId = try {
+            diagnostics.tryStart(canonicalTitleId)
         } catch (_: Exception) {
             return ChapterDiagnosticsStartOutcome.UNAVAILABLE
         }
-        if (recording) return ChapterDiagnosticsStartOutcome.ALREADY_RECORDING
-        return if (startChapterDiagnosticsForTitle(canonicalTitleId)) {
-            ChapterDiagnosticsStartOutcome.STARTED
-        } else {
-            ChapterDiagnosticsStartOutcome.UNAVAILABLE
+        if (sessionId == null) {
+            val recording = try {
+                diagnostics.isRecordingAny()
+            } catch (_: Exception) {
+                false
+            }
+            return if (recording) ChapterDiagnosticsStartOutcome.ALREADY_RECORDING
+            else ChapterDiagnosticsStartOutcome.UNAVAILABLE
         }
+        activateChapterDiagnostics(canonicalTitleId, sessionId)
+        return ChapterDiagnosticsStartOutcome.STARTED
     }
 
     private fun startChapterDiagnosticsForTitle(id: String): Boolean {
@@ -337,6 +342,12 @@ class CanonicalTitleScreenModel(
             return false
         }
         if (sessionId.isBlank()) return false
+        activateChapterDiagnostics(id, sessionId)
+        return true
+    }
+
+    private fun activateChapterDiagnostics(id: String, sessionId: String) {
+        if (sessionId.isBlank()) return
         diagnosticTitleId = id
         val loaded = _state.value as? CanonicalTitleScreenState.Loaded
         if (loaded?.title?.id == id) {
@@ -347,7 +358,6 @@ class CanonicalTitleScreenModel(
             )
             updateDiagnosticUiState(id)
         }
-        return true
     }
 
     fun stopChapterDiagnostics() {
