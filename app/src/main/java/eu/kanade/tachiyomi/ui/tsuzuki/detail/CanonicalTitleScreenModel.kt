@@ -322,7 +322,7 @@ class CanonicalTitleScreenModel(
         } catch (_: Exception) {
             return ChapterDiagnosticsStartOutcome.UNAVAILABLE
         }
-        if (sessionId == null) {
+        if (sessionId.isNullOrBlank()) {
             val recording = try {
                 diagnostics.isRecordingAny()
             } catch (_: Exception) {
@@ -337,10 +337,10 @@ class CanonicalTitleScreenModel(
 
     private fun startChapterDiagnosticsForTitle(id: String): Boolean {
         val sessionId = try {
-            diagnostics.start(id)
+            diagnostics.tryStart(id)
         } catch (_: Exception) {
             return false
-        }
+        } ?: return false
         if (sessionId.isBlank()) return false
         activateChapterDiagnostics(id, sessionId)
         return true
