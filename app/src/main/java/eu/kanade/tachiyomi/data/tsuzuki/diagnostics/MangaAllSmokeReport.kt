@@ -112,6 +112,7 @@ data class SmokeReaderSample(
 data class SmokeWorkReport(
     val query: String,
     val stages: List<SmokeStageResult>,
+    val finished: Boolean = false,
     val searchDisplayTitle: String? = null,
     val detailsDisplayTitle: String? = null,
     val searchRatings: List<SmokeRating> = emptyList(),
@@ -119,7 +120,10 @@ data class SmokeWorkReport(
     val searchAggregate: SmokeRating? = null,
     val detailsAggregate: SmokeRating? = null,
     val readerSamples: List<SmokeReaderSample> = emptyList(),
-)
+) {
+    val passed: Boolean
+        get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
+}
 
 @Serializable
 data class MangaAllSmokeReport(
@@ -137,5 +141,6 @@ data class MangaAllSmokeReport(
     val interruption: String? = null,
     val works: List<SmokeWorkReport> = emptyList(),
     val remainingTitles: List<String> = emptyList(),
-    val note: String = "Data projection and Reader eligibility only; no pages rendered or progress changed.",
+    val note: String = "Data projection and Reader eligibility only; no pages rendered or progress changed. " +
+        "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs.",
 )
