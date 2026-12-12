@@ -183,6 +183,20 @@ class MangaAllReadingIdentityTest {
     }
 
     @Test
+    fun `code14 preserves the reviewed source and language matrix without admitting unknown generations`() {
+        for (source in listOf("mangadex", "mangadot", "mangafire", "mangaball", "atsumaru", "onisaga", "webcomics")) {
+            for (language in listOf("en", "pt-br", "pt", "es", "fr")) {
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 14L) shouldBe
+                    MangaAllReadingIdentity.supportsSourceLanguage(source, language, 13L)
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 15L) shouldBe false
+            }
+        }
+        val ref = ProviderBindingRef(mangaAllId, "pt-br", "mangaball:work")
+        MangaAllReadingIdentity.accepts(ref, "mangaball:chapter", "pt-br", 14L) shouldBe true
+        MangaAllReadingIdentity.accepts(ref, "mangaball:chapter", "pt", 14L) shouldBe false
+    }
+
+    @Test
     fun `OniSaga uses exact work unit release and language in code13`() {
         for (language in listOf("en", "pt-br", "pt", "es")) {
             val ref = ProviderBindingRef(mangaAllId, language, "onisaga:fixture")
