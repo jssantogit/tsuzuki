@@ -38,6 +38,7 @@ class MangaAllSmokeRunnerTest {
         val state = fixture.runner.state.value
         state.archiveReady shouldBe true
         val report = requireNotNull(state.report)
+        report.schemaVersion shouldBe 3
         report.outcome shouldBe SmokeOutcome.PARTIAL
         report.works.map { it.finished } shouldBe listOf(true, true)
         report.works.map { it.ordinal } shouldBe listOf(1, 2)
@@ -102,6 +103,7 @@ class MangaAllSmokeRunnerTest {
         fixture.runner.recoverLatest()
 
         val report = requireNotNull(fixture.runner.state.value.report)
+        report.schemaVersion shouldBe 2
         report.captureComplete shouldBe false
         report.outcome shouldBe SmokeOutcome.PARTIAL
         report.remainingTitles shouldBe listOf("First")
