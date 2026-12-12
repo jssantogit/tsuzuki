@@ -50,7 +50,8 @@ object MangaAllReadingIdentity {
      */
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
         if (source in code13Languages) {
-            return (version == null || version in setOf(13L, 14L)) && language?.lowercase() in code13Languages.getValue(source)
+            return (version == null || version in setOf(13L, 14L)) &&
+                language?.lowercase() in code13Languages.getValue(source)
         }
         if (source !in legacyLanguages) return false
         val languages = when {
