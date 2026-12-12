@@ -14,16 +14,38 @@ import kotlinx.coroutines.sync.withPermit
 internal fun balanceWorkSources(
     sources: List<ProviderWorkSourceAssessment>,
     sourceFamily: (ProviderBindingRef) -> String? = MangaAllReadingIdentity::sourceId,
+    startFamilyIndex: Int = 0,
 ): List<ProviderWorkSourceAssessment> {
-    val families = sources.distinctBy { it.ref }.groupBy { source ->
+    val familyBuckets = sources.distinctBy { it.ref }.groupBy { source ->
         sourceFamily(source.ref) ?: source.ref.providerId.value
-    }.values
+    }.values.toList()
+    val offset = if (familyBuckets.isEmpty()) 0 else Math.floorMod(startFamilyIndex, familyBuckets.size)
+    val families = familyBuckets.drop(offset) + familyBuckets.take(offset)
     return buildList {
         val count = families.maxOfOrNull { it.size } ?: 0
         for (index in 0 until count) {
             families.forEach { family -> family.getOrNull(index)?.let(::add) }
         }
     }
+}
+
+/**
+ * Rotate the first family across refresh epochs so a slow first lane does not
+ * repeatedly receive the earliest share of the bounded collection deadline.
+ * The seed changes only ordering; it never changes source trust or eligibility.
+ */
+internal fun sourceFamilyRotationIndex(
+    canonicalTitleId: String,
+    sources: List<ProviderWorkSourceAssessment>,
+    rotationEpoch: Long,
+    sourceFamily: (ProviderBindingRef) -> String? = MangaAllReadingIdentity::sourceId,
+): Int {
+    val familyCount = sources.distinctBy { it.ref }
+        .map { source -> sourceFamily(source.ref) ?: source.ref.providerId.value }
+        .distinct()
+        .size
+    if (familyCount <= 1) return 0
+    return Math.floorMod(canonicalTitleId.hashCode().toLong() + rotationEpoch, familyCount.toLong()).toInt()
 }
 
 /**
@@ -37,12 +59,13 @@ internal fun reserveSourceFamilySlots(
     supportedFamilies: Set<String>,
     limit: Int,
     sourceFamily: (ProviderBindingRef) -> String? = MangaAllReadingIdentity::sourceId,
+    startFamilyIndex: Int = 0,
 ): List<ProviderWorkSourceAssessment> {
     require(limit >= 0)
     val visited = attempted.mapNotNull(sourceFamily).toMutableSet()
     preferredFamily?.let(visited::add)
     val selected = mutableListOf<ProviderWorkSourceAssessment>()
-    val ordered = balanceWorkSources(sources, sourceFamily).filterNot { it.ref in attempted }
+    val ordered = balanceWorkSources(sources, sourceFamily, startFamilyIndex).filterNot { it.ref in attempted }
     for (source in ordered) {
         val family = sourceFamily(source.ref) ?: continue
         if (family !in supportedFamilies || family in visited) continue
