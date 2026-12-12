@@ -143,55 +143,6 @@ class MangaAllSmokeProbe(
                 },
             )
             checkpoint()
-            if (eligible.size > 1) {
-                val detailStart = TimeSource.Monotonic.markNow()
-                val validDetailCandidates = eligible
-                    .filter { it.providerId.isNotBlank() && it.providerId.length <= 128 }
-                    .sortedWith(compareBy<CatalogItem> { it.provider }.thenBy { it.providerId })
-                val detailCandidates = validDetailCandidates.take(MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES)
-                val detailSkipped = eligible.size - detailCandidates.size
-                val detailEvidence = attempt("bibliography_details", BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS) {
-                    loadAmbiguousBibliographyDetails(detailCandidates)
-                }
-                if (detailEvidence != null) {
-                    report = report.copy(
-                        bibliographyCandidates = report.bibliographyCandidates.map { candidate ->
-                            val key = candidate.provider to candidate.providerItemId
-                            val evidence = if (candidate.providerItemId == null) null else detailEvidence[key]
-                            if (evidence == null) candidate else candidate.copy(detailEvidence = evidence)
-                        },
-                    )
-                    val values = detailEvidence.values
-                    val verified = values.count { it.outcome == "VERIFIED" }
-                    val mismatched = values.count { it.outcome == "IDENTITY_MISMATCH" }
-                    val timedOut = values.count { it.outcome == "TIMEOUT" }
-                    val failed = values.count { it.outcome == "FAILED" }
-                    val noProvider = values.count { it.outcome == "NO_METADATA_PROVIDER" }
-                    val stageOutcome = when {
-                        values.isEmpty() -> SmokeOutcome.EMPTY
-                        verified == values.size && detailSkipped == 0 -> SmokeOutcome.PASSED
-                        verified > 0 -> SmokeOutcome.PARTIAL
-                        else -> SmokeOutcome.FAILED
-                    }
-                    finish(
-                        "bibliography_details",
-                        stageOutcome,
-                        detailStart,
-                        mapOf(
-                            "eligible_candidates" to eligible.size,
-                            "requested" to values.size,
-                            "verified" to verified,
-                            "identity_mismatches" to mismatched,
-                            "timed_out" to timedOut,
-                            "failed" to failed,
-                            "missing_metadata_provider" to noProvider,
-                            "skipped" to detailSkipped,
-                        ),
-                        if (stageOutcome == SmokeOutcome.PASSED) null
-                        else "Ambiguous candidate details were incomplete or failed exact identity verification",
-                    )
-                }
-            }
             val item = eligible.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
             if (item == null) {
                 val outcome = when {
@@ -222,6 +173,55 @@ class MangaAllSmokeProbe(
                     ),
                     reason,
                 )
+                if (eligible.size > 1) {
+                    val detailStart = TimeSource.Monotonic.markNow()
+                    val validDetailCandidates = eligible
+                        .filter { it.providerId.isNotBlank() && it.providerId.length <= 128 }
+                        .sortedWith(compareBy<CatalogItem> { it.provider }.thenBy { it.providerId })
+                    val detailCandidates = validDetailCandidates.take(MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES)
+                    val detailSkipped = eligible.size - detailCandidates.size
+                    val detailEvidence = attempt("bibliography_details", BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS) {
+                        loadAmbiguousBibliographyDetails(detailCandidates)
+                    }
+                    if (detailEvidence != null) {
+                        report = report.copy(
+                            bibliographyCandidates = report.bibliographyCandidates.map { candidate ->
+                                val key = candidate.provider to candidate.providerItemId
+                                val evidence = if (candidate.providerItemId == null) null else detailEvidence[key]
+                                if (evidence == null) candidate else candidate.copy(detailEvidence = evidence)
+                            },
+                        )
+                        val values = detailEvidence.values
+                        val verified = values.count { it.outcome == "VERIFIED" }
+                        val mismatched = values.count { it.outcome == "IDENTITY_MISMATCH" }
+                        val timedOut = values.count { it.outcome == "TIMEOUT" }
+                        val failed = values.count { it.outcome == "FAILED" }
+                        val noProvider = values.count { it.outcome == "NO_METADATA_PROVIDER" }
+                        val stageOutcome = when {
+                            values.isEmpty() && detailSkipped == 0 -> SmokeOutcome.EMPTY
+                            values.isEmpty() || verified == 0 -> SmokeOutcome.PARTIAL
+                            verified == values.size && detailSkipped == 0 -> SmokeOutcome.PASSED
+                            else -> SmokeOutcome.PARTIAL
+                        }
+                        finish(
+                            "bibliography_details",
+                            stageOutcome,
+                            detailStart,
+                            mapOf(
+                                "eligible_candidates" to eligible.size,
+                                "requested" to values.size,
+                                "verified" to verified,
+                                "identity_mismatches" to mismatched,
+                                "timed_out" to timedOut,
+                                "failed" to failed,
+                                "missing_metadata_provider" to noProvider,
+                                "skipped" to detailSkipped,
+                            ),
+                            if (stageOutcome == SmokeOutcome.PASSED) null
+                            else "Ambiguous candidate details were incomplete or failed exact identity verification",
+                        )
+                    }
+                }
                 return@withContext report
             }
             val title = attempt("bibliography", LOCAL_LIMIT_MS) { materializeTitle.execute(item) }
