@@ -748,8 +748,11 @@ class ScriptProviderReadingGatewayTest {
         ) { request, _, input, _ ->
             input.contains(target) shouldBe false
             input.contains(titleRef) shouldBe false
-            val message = """mangaall_router_v1:{"stage":"lookup","source":"mangadex","language":"en","outcome":"started"}"""
-            events += requireNotNull(decodeMangaAllRouterDiagnostic(id.value, request.invocationId, message, session, 1))
+            val message = "mangaall_router_v1:" +
+                """{"stage":"lookup","source":"mangadex","language":"en","outcome":"started"}"""
+            events += requireNotNull(
+                decodeMangaAllRouterDiagnostic(id.value, request.invocationId, message, session, 1),
+            )
             ProviderRuntimeInvocationResponse.success("""{"items":[],"nextCursor":null}""")
         }
 
