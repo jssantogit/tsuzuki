@@ -30,6 +30,7 @@ internal class MangaAllTraceSummary(
         var requestedLanguage: String? = null
         val outcomes = sortedMapOf<String, Int>()
         var routerObserved = false
+        var conflicting = false
     }
 
     private class Facet {
@@ -70,6 +71,8 @@ internal class MangaAllTraceSummary(
     private val facets = linkedMapOf<FacetKey, Facet>()
     private var excludedRows = 0L
     private var malformedRows = 0L
+    private var hostEvidenceWithoutProvider = 0L
+    private var hostEvidenceWithoutCorrelation = 0L
 
     init {
         require(limit > 0)
@@ -115,9 +118,18 @@ internal class MangaAllTraceSummary(
                 return
             }
             if (name == "mangaall_router_invocation") {
-                invocation.titleRef = attrs.value("canonical_title_ref") ?: invocation.titleRef
-                invocation.parent = event.text("parentOperationId") ?: invocation.parent
-                invocation.requestedLanguage = attrs.value("requested_language") ?: invocation.requestedLanguage
+                val title = attrs.value("canonical_title_ref")
+                val parent = event.text("parentOperationId")
+                val language = attrs.value("requested_language")
+                if (conflicts(invocation.titleRef, title) ||
+                    conflicts(invocation.parent, parent) ||
+                    conflicts(invocation.requestedLanguage, language)
+                ) {
+                    invocation.conflicting = true
+                }
+                invocation.titleRef = invocation.titleRef ?: title
+                invocation.parent = invocation.parent ?: parent
+                invocation.requestedLanguage = invocation.requestedLanguage ?: language
                 invocation.outcomes.increment(outcome)
                 return
             }
@@ -146,13 +158,23 @@ internal class MangaAllTraceSummary(
 
     private fun recordEvidence(name: String, event: JsonObject, attrs: JsonObject) {
         val provider = attrs.value("provider_id")
-        // Additive writes may lack provider ID; retain only explicitly attributed MangaALL records.
+        // Absence of attribution is an instrumentation gap, not proof of source or query absence.
+        if (provider == null) {
+            hostEvidenceWithoutProvider++
+            return
+        }
         if (provider != "app.tsuzuki.mangaall") return
-        val title = attrs.value("canonical_title_ref") ?: return
+        val title = attrs.value("canonical_title_ref")
+        val session = event.text("sessionId")
+        val operation = event.text("operationId")
+        if (title == null || session == null || operation == null) {
+            hostEvidenceWithoutCorrelation++
+            return
+        }
         val key = EvidenceKey(
             title,
-            requireNotNull(event.text("sessionId")),
-            requireNotNull(event.text("operationId")),
+            session,
+            operation,
             name,
             attrs.value("mangaall_network_source"),
             attrs.value("language") ?: attrs.value("requested_language"),
@@ -209,7 +231,7 @@ internal class MangaAllTraceSummary(
         val visited = mutableSetOf<InvocationKey>()
         repeat(32) {
             if (!visited.add(current)) return null
-            val item = transport[current] ?: return current.takeIf { it in invocations }
+            val item = transport[current] ?: return current.takeIf { invocations[it]?.conflicting == false }
             if (item.conflicting) return null
             current = InvocationKey(current.session, item.parent ?: return null)
         }
@@ -222,6 +244,8 @@ internal class MangaAllTraceSummary(
         put("runtimeLaneSummary", laneSummary)
         put("excludedRows", excludedRows)
         put("malformedRows", malformedRows)
+        put("hostEvidenceWithoutProviderAttribution", hostEvidenceWithoutProvider)
+        put("mangaallHostEvidenceWithoutCorrelation", hostEvidenceWithoutCorrelation)
         put("invocationsWithHostMarkers", invocations.values.count { it.outcomes.isNotEmpty() })
         put(
             "hostInvocationsWithoutRetainedRouterTelemetry",
@@ -245,6 +269,7 @@ internal class MangaAllTraceSummary(
                 item.requestedLanguage?.let { put("hostRequestedLanguage", it) }
                 put("hostOutcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
                 put("routerTelemetryObserved", item.routerObserved)
+                put("conflictingIdentity", item.conflicting)
             }
         },
     )
@@ -307,9 +332,9 @@ internal class MangaAllTraceSummary(
      * unrelated concurrent work on the same title cannot be assigned exclusively to the smoke.
      */
     private fun workRows(report: MangaAllSmokeReport): JsonArray {
-        val invocationTitles = invocations.entries.groupBy { it.value.titleRef }
+        val invocationTitles = invocations.entries.filterNot { it.value.conflicting }.groupBy { it.value.titleRef }
         val evidenceTitles = evidence.keys.groupBy { it.titleRef }
-        val invocationParents = invocations.entries.groupBy { it.value.parent }
+        val invocationParents = invocations.entries.filterNot { it.value.conflicting }.groupBy { it.value.parent }
         val repeatedTitles = report.works.mapNotNull { it.canonicalTitleRef }.groupingBy { it }.eachCount()
         return JsonArray(
             report.works.map { work ->
@@ -392,6 +417,9 @@ internal class MangaAllTraceSummary(
         )
     }
 
+    private fun conflicts(first: String?, second: String?): Boolean =
+        first != null && second != null && first != second
+
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.content
 
     private fun JsonObject.value(key: String): String? = (get(key) as? JsonObject)?.text("value")
@@ -402,6 +430,7 @@ internal class MangaAllTraceSummary(
 
     private companion object {
         val EVIDENCE_NAMES = setOf(
+            "provider_reading_reconciled_writes",
             "provider_reading_target_admission",
             "provider_reading_target_publication",
             "provider_reading_lookup_attempt",
