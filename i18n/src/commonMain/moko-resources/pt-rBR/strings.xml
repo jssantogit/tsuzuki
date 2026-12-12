@@ -1441,6 +1441,8 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_smoke_title">Teste automatizado MangaALL</string>
     <string name="tsuzuki_smoke_summary">Insira até 50 títulos, separados por vírgulas ou novas linhas. Use aspas em títulos com vírgulas. A captura detalhada inicia automaticamente; o teste verifica busca, detalhes e candidatos de leitura, não a renderização de páginas. Os títulos informados integram o relatório privado.</string>
     <string name="tsuzuki_smoke_corpus">Nomes das obras</string>
+    <string name="tsuzuki_smoke_page_lists">Verificar listas de páginas (opcional)</string>
+    <string name="tsuzuki_smoke_page_lists_summary">Testa até quatro combinações de fonte e idioma por obra pelo fluxo autorizado do Reader. Nenhuma imagem é baixada ou renderizada.</string>
     <string name="tsuzuki_smoke_start">Iniciar teste</string>
     <string name="tsuzuki_smoke_invalid_corpus">Insira de 1 a 50 títulos válidos (até 256 caracteres cada).</string>
     <string name="tsuzuki_smoke_failed">Falha no teste ou na exportação. Confira o relatório parcial e tente novamente.</string>
