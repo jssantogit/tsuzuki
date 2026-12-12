@@ -55,12 +55,13 @@ class MangaAllNativeChapterCoverageTest {
     }
 
     @Test
-    fun `code12 and code13 native previews permit four exact facets while code11 remains restricted`() {
+    fun `code12 through code14 native previews permit four exact facets while code11 remains restricted`() {
         for (language in listOf("en", "pt-br", "pt", "es")) {
             val ref = binding.copy(facetId = language)
             val page = ProviderPage(listOf(row.copy(language = language)), null)
             MangaAllNativeChapterCoverage.project(12L, ref, candidate, page)?.coverageObservedCount shouldBe 1
             MangaAllNativeChapterCoverage.project(13L, ref, candidate, page)?.coverageObservedCount shouldBe 1
+            MangaAllNativeChapterCoverage.project(14L, ref, candidate, page)?.coverageObservedCount shouldBe 1
             MangaAllNativeChapterCoverage.project(11L, ref, candidate, page)
                 ?.coverageObservedCount shouldBe if (language in setOf("en", "pt-br")) 1 else null
         }
@@ -70,7 +71,7 @@ class MangaAllNativeChapterCoverageTest {
     fun `native preview rejects wrong version work source language origin and malformed rows`() {
         val page = ProviderPage(listOf(row), null)
         MangaAllNativeChapterCoverage.project(10L, binding, candidate, page) shouldBe null
-        MangaAllNativeChapterCoverage.project(14L, binding, candidate, page) shouldBe null
+        MangaAllNativeChapterCoverage.project(15L, binding, candidate, page) shouldBe null
         MangaAllNativeChapterCoverage.project(11L, binding.copy(facetId = "es"), candidate, page) shouldBe null
         MangaAllNativeChapterCoverage.project(
             11L,
