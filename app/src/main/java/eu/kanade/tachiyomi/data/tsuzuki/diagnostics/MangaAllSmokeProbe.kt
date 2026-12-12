@@ -143,6 +143,55 @@ class MangaAllSmokeProbe(
                 },
             )
             checkpoint()
+            if (eligible.size > 1) {
+                val detailStart = TimeSource.Monotonic.markNow()
+                val validDetailCandidates = eligible
+                    .filter { it.providerId.isNotBlank() && it.providerId.length <= 128 }
+                    .sortedWith(compareBy<CatalogItem> { it.provider }.thenBy { it.providerId })
+                val detailCandidates = validDetailCandidates.take(MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES)
+                val detailSkipped = eligible.size - detailCandidates.size
+                val detailEvidence = attempt("bibliography_details", BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS) {
+                    loadAmbiguousBibliographyDetails(detailCandidates)
+                }
+                if (detailEvidence != null) {
+                    report = report.copy(
+                        bibliographyCandidates = report.bibliographyCandidates.map { candidate ->
+                            val key = candidate.provider to candidate.providerItemId
+                            val evidence = if (candidate.providerItemId == null) null else detailEvidence[key]
+                            if (evidence == null) candidate else candidate.copy(detailEvidence = evidence)
+                        },
+                    )
+                    val values = detailEvidence.values
+                    val verified = values.count { it.outcome == "VERIFIED" }
+                    val mismatched = values.count { it.outcome == "IDENTITY_MISMATCH" }
+                    val timedOut = values.count { it.outcome == "TIMEOUT" }
+                    val failed = values.count { it.outcome == "FAILED" }
+                    val noProvider = values.count { it.outcome == "NO_METADATA_PROVIDER" }
+                    val stageOutcome = when {
+                        values.isEmpty() -> SmokeOutcome.EMPTY
+                        verified == values.size && detailSkipped == 0 -> SmokeOutcome.PASSED
+                        verified > 0 -> SmokeOutcome.PARTIAL
+                        else -> SmokeOutcome.FAILED
+                    }
+                    finish(
+                        "bibliography_details",
+                        stageOutcome,
+                        detailStart,
+                        mapOf(
+                            "eligible_candidates" to eligible.size,
+                            "requested" to values.size,
+                            "verified" to verified,
+                            "identity_mismatches" to mismatched,
+                            "timed_out" to timedOut,
+                            "failed" to failed,
+                            "missing_metadata_provider" to noProvider,
+                            "skipped" to detailSkipped,
+                        ),
+                        if (stageOutcome == SmokeOutcome.PASSED) null
+                        else "Ambiguous candidate details were incomplete or failed exact identity verification",
+                    )
+                }
+            }
             val item = eligible.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
             if (item == null) {
                 val outcome = when {
@@ -460,6 +509,43 @@ class MangaAllSmokeProbe(
 
     private data class SmokeSearchResult(val rows: List<CatalogItem>, val enrichmentComplete: Boolean)
 
+    private suspend fun loadAmbiguousBibliographyDetails(
+        candidates: List<CatalogItem>,
+    ): Map<Pair<String, String>, SmokeBibliographyDetailEvidence> {
+        val providers = registry.metadataProviders()
+        return buildMap {
+            for (candidate in candidates) {
+                val key = candidate.provider to candidate.providerId
+                val provider = providers.singleOrNull { it.integrationId.value == candidate.provider }
+                if (provider == null) {
+                    put(key, SmokeBibliographyDetailEvidence(outcome = "NO_METADATA_PROVIDER"))
+                    continue
+                }
+                val result = try {
+                    withTimeoutOrNull(BIBLIOGRAPHY_DETAIL_ITEM_LIMIT_MS) {
+                        provider.getDetails(candidate.providerId)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                if (result == null) {
+                    put(key, SmokeBibliographyDetailEvidence(outcome = "TIMEOUT"))
+                    continue
+                }
+                val failure = result.exceptionOrNull()
+                if (failure is CancellationException) throw failure
+                val detail = result.getOrNull()
+                if (detail == null) {
+                    put(key, SmokeBibliographyDetailEvidence(outcome = "FAILED"))
+                    continue
+                }
+                put(key, smokeBibliographyDetailEvidence(candidate, detail))
+            }
+        }
+    }
+
     private suspend fun search(
         query: String,
         onTrace: suspend (String) -> Unit,
@@ -527,6 +613,9 @@ class MangaAllSmokeProbe(
         }
 
     private companion object {
+        const val MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES = 4
+        const val BIBLIOGRAPHY_DETAIL_ITEM_LIMIT_MS = 2_000L
+        const val BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS = 9_000L
         const val SEARCH_LIMIT_MS = 120_000L
         const val SEARCH_ENRICHMENT_LIMIT_MS = 25_000L
         const val DETAILS_LIMIT_MS = 150_000L
