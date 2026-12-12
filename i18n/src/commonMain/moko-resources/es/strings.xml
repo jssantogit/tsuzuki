@@ -906,7 +906,7 @@
     <string name="tsuzuki_reader_hide_release_options">Ocultar %1$d opciones</string>
     <string name="tsuzuki_reader_release_option">Opción %1$d</string>
     <string name="tsuzuki_smoke_title">Prueba automatizada de MangaALL</string>
-    <string name="tsuzuki_smoke_summary">Introduce hasta 50 títulos separados por comas o saltos de línea. Usa comillas en títulos con comas. La captura detallada comienza automáticamente; la prueba verifica búsqueda, detalles y candidatos de lectura, no la visualización de páginas. Los títulos introducidos forman parte del informe privado.</string>
+    <string name="tsuzuki_smoke_summary">Introduce hasta 50 títulos separados por comas o saltos de línea. Usa comillas en títulos con comas. La captura detallada comienza automáticamente; la prueba verifica búsqueda, detalles y candidatos de lectura, no la visualización de páginas. Los títulos introducidos forman parte del informe privado. La prueba continúa al salir de esta pantalla o minimizar la aplicación. El progreso y la cancelación están en la notificación; forzar la detención puede interrumpirla.</string>
     <string name="tsuzuki_smoke_corpus">Títulos de las obras</string>
     <string name="tsuzuki_smoke_page_lists">Comprobar listas de páginas (opcional)</string>
     <string name="tsuzuki_smoke_page_lists_summary">Prueba hasta cuatro combinaciones de fuente e idioma por obra mediante el flujo autorizado del lector. No se descargan ni se muestran imágenes.</string>
