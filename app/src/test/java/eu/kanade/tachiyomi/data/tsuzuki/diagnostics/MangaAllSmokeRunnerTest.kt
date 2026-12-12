@@ -142,6 +142,42 @@ class MangaAllSmokeRunnerTest {
         coVerify(exactly = 1) { fixture.probe.execute("First", true, any()) }
     }
 
+    @Test
+    fun `sharing rechecks archive integrity and refuses invalid files`() = runTest {
+        val fixture = fixture()
+        coEvery { fixture.probe.execute(any(), any(), any()) } returns SmokeWorkReport(
+            "First",
+            listOf(SmokeStageResult("search", SmokeOutcome.EMPTY, 1)),
+        )
+        fixture.runner.execute("First")
+        fixture.runner.state.value.archiveReady shouldBe true
+        every { fixture.store.inspectArchive(any()) } returns SmokeArchiveStatus.INVALID
+        fixture.runner.shareLatest()
+        fixture.runner.state.value.archiveReady shouldBe false
+        fixture.runner.state.value.archiveStatus shouldBe SmokeArchiveStatus.INVALID
+        verify(exactly = 0) { fixture.exporter.shareArchive(any()) }
+    }
+
+    @Test
+    fun `revocation during failed export discards current smoke report`() = runTest {
+        val fixture = fixture()
+        coEvery { fixture.probe.execute(any(), any(), any()) } returns SmokeWorkReport(
+            "First",
+            listOf(SmokeStageResult("search", SmokeOutcome.EMPTY, 1)),
+        )
+        coEvery { fixture.exporter.createArchive(any(), any(), any(), any()) } coAnswers {
+            every { fixture.store.allowed() } returns false
+            error("Persistence revoked")
+        }
+        fixture.runner.execute("First")
+        val state = fixture.runner.state.value
+        state.report shouldBe null
+        state.exporting shouldBe false
+        state.archiveReady shouldBe false
+        verify(exactly = 1) { fixture.store.discard(any()) }
+        verify(exactly = 0) { fixture.store.retainLatestArchive(any()) }
+    }
+
     private fun fixture(): Fixture {
         val now = Clock.System.now().toEpochMilliseconds()
         val capture = ActiveDiagnosticCapture(
