@@ -147,8 +147,13 @@ internal class ProviderHttpPageLoader(
         val current = currentRequests.getOrNull(index)
             ?: throw ProviderHttpPageException("Provider Reader page index is invalid")
         // Another page may already have refreshed the shared chapter token.
-        // Reuse that manifest instead of issuing duplicate challenge requests.
-        if (current != rejected) return current
+        // Reuse a valid replacement instead of issuing duplicate challenge requests.
+        if (
+            current != rejected &&
+            !isProviderPageUrlExpiring(current.url, System.currentTimeMillis() / 1000)
+        ) {
+            return current
+        }
 
         val renewed = refresh()
         if (renewed.size != requests.size) {
