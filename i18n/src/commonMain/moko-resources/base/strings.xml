@@ -1689,4 +1689,16 @@
     <string name="tsuzuki_reader_show_release_options">Show %1$d options</string>
     <string name="tsuzuki_reader_hide_release_options">Hide %1$d options</string>
     <string name="tsuzuki_reader_release_option">Option %1$d</string>
+    <string name="tsuzuki_smoke_title">MangaALL automated test</string>
+    <string name="tsuzuki_smoke_summary">Enter up to 50 titles, separated by commas or new lines. Use quotes around titles containing commas. Detailed capture starts automatically; the test checks search, details and reading candidates, not page rendering. Your input titles are included in the private report.</string>
+    <string name="tsuzuki_smoke_corpus">Work titles</string>
+    <string name="tsuzuki_smoke_start">Start test</string>
+    <string name="tsuzuki_smoke_invalid_corpus">Enter 1–50 valid titles (up to 256 characters each).</string>
+    <string name="tsuzuki_smoke_failed">Test or export failed. Check the partial report and try again.</string>
+    <string name="tsuzuki_smoke_exporting">Preparing report…</string>
+    <string name="tsuzuki_smoke_progress">%1$d / %2$d works inspected · %3$d passed</string>
+    <string name="tsuzuki_smoke_completed">Test completed</string>
+    <string name="tsuzuki_smoke_partial">Test finished with partial results or issues</string>
+    <string name="tsuzuki_smoke_share">Share test logs</string>
+    <string name="tsuzuki_smoke_retry_export">Retry report export</string>
 </resources>
