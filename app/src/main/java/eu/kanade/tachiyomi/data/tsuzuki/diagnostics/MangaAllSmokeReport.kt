@@ -110,6 +110,16 @@ data class SmokeReaderSample(
 )
 
 @Serializable
+data class SmokeBibliographyCandidate(
+    val provider: String,
+    val displayTitle: String,
+    val format: String,
+    val identityConflict: Boolean,
+    val catalogItemRef: String?,
+    val publishedIdentityCount: Int,
+)
+
+@Serializable
 data class SmokeWorkReport(
     val query: String,
     val stages: List<SmokeStageResult>,
@@ -128,6 +138,8 @@ data class SmokeWorkReport(
     val searchWorkflowId: String? = null,
     val canonicalTitleRef: String? = null,
     val catalogItemRef: String? = null,
+    val canonicalIdentityState: String? = null,
+    val bibliographyCandidates: List<SmokeBibliographyCandidate> = emptyList(),
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
