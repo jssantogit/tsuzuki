@@ -110,6 +110,19 @@ data class SmokeReaderSample(
 )
 
 @Serializable
+data class SmokePageProbe(
+    val chapterNumber: String,
+    val chapterVolume: Int?,
+    val source: String,
+    val language: String?,
+    val operationId: String,
+    val outcome: SmokeOutcome,
+    val elapsedMillis: Long,
+    val pageCount: Int? = null,
+    val reason: String? = null,
+)
+
+@Serializable
 data class SmokeBibliographyCandidate(
     val provider: String,
     val displayTitle: String,
@@ -140,14 +153,18 @@ data class SmokeWorkReport(
     val catalogItemRef: String? = null,
     val canonicalIdentityState: String? = null,
     val bibliographyCandidates: List<SmokeBibliographyCandidate> = emptyList(),
+    val pageProbes: List<SmokePageProbe> = emptyList(),
+    val availablePageProbeFacets: Int? = null,
+    val plannedPageProbes: Int? = null,
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
 
-    fun finish(): SmokeWorkReport {
+    fun finish(checkPageLists: Boolean = false): SmokeWorkReport {
         val observed = stages.map { it.stage }.toSet()
-        val missing = listOf("search", "bibliography", "details", "display_title", "ratings", "chapters", "reader")
-            .filterNot { it in observed }
+        val required = listOf("search", "bibliography", "details", "display_title", "ratings", "chapters", "reader") +
+            if (checkPageLists) listOf("page_lists") else emptyList()
+        val missing = required.filterNot { it in observed }
             .map { SmokeStageResult(it, SmokeOutcome.NOT_RUN, 0, reason = "Previous stage unavailable") }
         return copy(stages = stages + missing, finished = true)
     }
@@ -169,7 +186,9 @@ data class MangaAllSmokeReport(
     val interruption: String? = null,
     val works: List<SmokeWorkReport> = emptyList(),
     val remainingTitles: List<String> = emptyList(),
-    val note: String = "Data projection and Reader eligibility only; no pages rendered or progress changed. " +
+    val checkPageLists: Boolean = false,
+    val note: String = "Data projection and Reader eligibility; optional page-list sampling only. " +
+        "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
 )
