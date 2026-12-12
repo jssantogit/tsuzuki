@@ -37,6 +37,13 @@ private val keys = setOf(
     "outcome",
     "received",
     "matched",
+    "primaryExact",
+    "aliasExact",
+    "qualifiedMatch",
+    "detailVerified",
+    "detailFailed",
+    "detailUnverified",
+    "authorPresent",
     "filtered",
     "published",
     "duplicates",
@@ -99,6 +106,24 @@ internal fun decodeMangaAllRouterDiagnostic(
         val language = text("language")?.also { require(it in setOf("en", "pt-br", "pt", "es")) }
         val received = number("received", 16_000)
         val matched = number("matched", 16_000)
+        val matchBreakdown = listOf(
+            number("primaryExact", 16_000),
+            number("aliasExact", 16_000),
+            number("qualifiedMatch", 16_000),
+        )
+        val detailBreakdown = listOf(
+            number("detailVerified", 16_000),
+            number("detailFailed", 16_000),
+            number("detailUnverified", 16_000),
+        )
+        val authorPresent = number("authorPresent", 16_000)
+        if (matchBreakdown.any { it != null } || detailBreakdown.any { it != null } || authorPresent != null) {
+            require(stage == DiagnosticStage.LOOKUP && kind == "received")
+            require(matched != null && received != null && matched <= received)
+            require(matchBreakdown.all { it != null } && matchBreakdown.filterNotNull().sum() == matched)
+            require(detailBreakdown.all { it != null } && detailBreakdown.filterNotNull().sum() == matched)
+            require(authorPresent != null && authorPresent <= matched)
+        }
         val filtered = number("filtered", 16_000)
         val published = number("published", 16_000)
         val duplicates = number("duplicates", 16_000)
@@ -142,6 +167,13 @@ internal fun decodeMangaAllRouterDiagnostic(
                 language?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
                 received?.let { put("candidate_count", DiagnosticAttributeValue.Number(it)) }
                 matched?.let { put("router_matched_count", DiagnosticAttributeValue.Number(it)) }
+                matchBreakdown[0]?.let { put("router_primary_exact_count", DiagnosticAttributeValue.Number(it)) }
+                matchBreakdown[1]?.let { put("router_alias_exact_count", DiagnosticAttributeValue.Number(it)) }
+                matchBreakdown[2]?.let { put("router_qualified_match_count", DiagnosticAttributeValue.Number(it)) }
+                detailBreakdown[0]?.let { put("router_detail_verified_count", DiagnosticAttributeValue.Number(it)) }
+                detailBreakdown[1]?.let { put("router_detail_failed_count", DiagnosticAttributeValue.Number(it)) }
+                detailBreakdown[2]?.let { put("router_detail_unverified_count", DiagnosticAttributeValue.Number(it)) }
+                authorPresent?.let { put("router_author_present_count", DiagnosticAttributeValue.Number(it)) }
                 filtered?.let { put("rejected_count", DiagnosticAttributeValue.Number(it)) }
                 published?.let { put("router_published_count", DiagnosticAttributeValue.Number(it)) }
                 duplicates?.let { put("router_duplicate_count", DiagnosticAttributeValue.Number(it)) }
