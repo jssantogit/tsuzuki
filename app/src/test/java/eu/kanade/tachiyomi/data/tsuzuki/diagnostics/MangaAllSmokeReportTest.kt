@@ -183,6 +183,9 @@ class MangaAllSmokeReportTest {
 
         val mismatch = smokeBibliographyDetailEvidence(searchItem, exactDetails.copy(providerId = "54379"))
         mismatch.outcome shouldBe "IDENTITY_MISMATCH"
+        mismatch.provider shouldBe "kitsu"
+        mismatch.providerItemId shouldBe "54379"
+        mismatch.sourceTitle shouldBe "My Wife is a Demon Queen"
         mismatch.authors shouldBe emptyList()
         mismatch.publishedIdentities shouldBe emptyList()
     }
