@@ -439,6 +439,10 @@ class ProviderHttpHostServiceTest {
             diagnostics[3].failureFamily shouldBe ProviderHttpFailureFamily.REDIRECT_LIMIT
             diagnostics[3].operationId shouldBe diagnostics[2].operationId
             (diagnostics[0].operationId != diagnostics[2].operationId) shouldBe true
+            diagnostics[0].parentOperationId shouldBe null
+            diagnostics[1].parentOperationId shouldBe null
+            diagnostics[2].parentOperationId shouldBe diagnostics[0].operationId
+            diagnostics[3].parentOperationId shouldBe diagnostics[0].operationId
         } finally {
             server.close()
         }
