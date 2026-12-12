@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.crash.PersistentCrashLogStore
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.BoundedLogcatCollector
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.CrashLogReportComposer
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCaptureState
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCaptureWindow
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCrashContextStore
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticRecorderHealth
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticRuntimeSnapshot
@@ -56,72 +57,92 @@ class CrashLogUtil(
 
     suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
         try {
-            val debugInfo = getDebugInfo()
-            val extensionsInfo = getExtensionsInfo()
-            val exceptionText = exception?.stackTraceToString()
-            val reportFile = withContext(Dispatchers.IO) {
-                val window = diagnosticCaptureState.latestWindow()
-                val captureWindow = diagnosticCaptureState.describeWindow()
-                val verboseLogging = networkPreferences.verboseLogging.get()
-                val runtimeSnapshot = buildString {
-                    appendLine(diagnosticRuntimeSnapshot.build())
-                    appendLine("verbose_logging=$verboseLogging")
-                    appendLine("incognito=${preferences.incognitoMode.get()}")
-                    appendLine("installed_extensions=${extensionManager.getInstalledExtensions().size}")
-                    appendLine("detailed_capture_active=${diagnosticCaptureState.isDetailedCaptureActive()}")
-                    appendLine("Historical process exits (Android):")
-                    append(processExitHistory())
-                }
-                val crashContext = diagnosticCrashContextStore.describe()
-                val persistentCrash = persistentCrashLogStore.read()
-                val logcat = try {
-                    logcatCollector.collectForExport(verboseLogging)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    LogcatCapture.unavailable(LogcatFailure.START_FAILED)
-                }
-                context.createFileInCacheDir("tsuzuki_logs.zip").apply {
-                    ZipOutputStream(outputStream().buffered()).use { zip ->
-                        val summaries = mutableListOf<String>()
-                        for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
-                            zip.putNextEntry(ZipEntry(name))
-                            val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
-                            val result = structuredHistory.exportLane(catalog, writer, window)
-                            writer.flush()
-                            zip.closeEntry()
-                            summaries += "$name $result"
-                        }
-                        val health = diagnosticRecorderHealth.snapshot()
-                        val report = CrashLogReportComposer.compose(
-                            debugInfo = debugInfo,
-                            extensionsInfo = extensionsInfo,
-                            exception = exceptionText,
-                            diagnosticSummary = summaries.joinToString("\n") +
-                                "\nWriter health: $health" +
-                                "\nCounts refer to retained records; cap rotation can evict earlier history. " +
-                                "Compare first/last timestamps with capture window.",
-                            structuredHistory = "See runtime.jsonl and catalog.jsonl in this archive.",
-                            logcat = logcat,
-                            runtimeSnapshot = runtimeSnapshot,
-                            captureWindow = captureWindow,
-                            crashContext = crashContext,
-                            persistentCrash = persistentCrash,
-                        )
-                        zip.putNextEntry(ZipEntry("report.txt"))
-                        zip.write(report.toByteArray(Charsets.UTF_8))
-                        zip.closeEntry()
-                    }
-                }
-            }
-
-            val uri = reportFile.getUriCompat(context)
-            context.startActivity(uri.toShareIntent(context, "application/zip"))
+            val window = diagnosticCaptureState.latestWindow()
+            val destination = context.createFileInCacheDir("tsuzuki_logs.zip")
+            val reportFile = createArchive(destination, window, exception = exception)
+            shareArchive(reportFile)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {
             withUIContext { context.toast("Failed to get logs") }
         }
+    }
+
+    /** Build an archive without opening Android's share sheet. A null window is full history. */
+    suspend fun createArchive(
+        destination: File,
+        window: DiagnosticCaptureWindow?,
+        exception: Throwable? = null,
+        testReport: String? = null,
+    ): File = withContext(Dispatchers.IO) {
+        val debugInfo = getDebugInfo()
+        val extensionsInfo = getExtensionsInfo()
+        val exceptionText = exception?.stackTraceToString()
+        val captureWindow = window?.let {
+            "capture_id=${it.id.take(8)} start_ms=${it.startedAtMillis} end_ms=${it.endedAtMillis}"
+        }
+        val verboseLogging = networkPreferences.verboseLogging.get()
+        val runtimeSnapshot = buildString {
+            appendLine(diagnosticRuntimeSnapshot.build())
+            appendLine("verbose_logging=$verboseLogging")
+            appendLine("incognito=${preferences.incognitoMode.get()}")
+            appendLine("installed_extensions=${extensionManager.getInstalledExtensions().size}")
+            appendLine("detailed_capture_active=${diagnosticCaptureState.isDetailedCaptureActive()}")
+            appendLine("Historical process exits (Android):")
+            append(processExitHistory())
+        }
+        val crashContext = diagnosticCrashContextStore.describe()
+        val persistentCrash = persistentCrashLogStore.read()
+        val logcat = try {
+            logcatCollector.collectForExport(verboseLogging)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            LogcatCapture.unavailable(LogcatFailure.START_FAILED)
+        }
+        destination.apply {
+            ZipOutputStream(outputStream().buffered()).use { zip ->
+                val summaries = mutableListOf<String>()
+                for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
+                    zip.putNextEntry(ZipEntry(name))
+                    val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
+                    val result = structuredHistory.exportLane(catalog, writer, window)
+                    writer.flush()
+                    zip.closeEntry()
+                    summaries += "$name $result"
+                }
+                val health = diagnosticRecorderHealth.snapshot()
+                val report = CrashLogReportComposer.compose(
+                    debugInfo = debugInfo,
+                    extensionsInfo = extensionsInfo,
+                    exception = exceptionText,
+                    diagnosticSummary = summaries.joinToString("\n") +
+                        "\nWriter health: $health" +
+                        "\nCounts refer to retained records; cap rotation can evict earlier history. " +
+                        "Compare first/last timestamps with capture window.",
+                    structuredHistory = "See runtime.jsonl and catalog.jsonl in this archive.",
+                    logcat = logcat,
+                    runtimeSnapshot = runtimeSnapshot,
+                    captureWindow = captureWindow,
+                    crashContext = crashContext,
+                    persistentCrash = persistentCrash,
+                )
+                if (testReport != null) {
+                    zip.putNextEntry(ZipEntry("smoke-report.json"))
+                    zip.write(testReport.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                zip.putNextEntry(ZipEntry("report.txt"))
+                zip.write(report.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+    }
+
+    /** Sharing is an explicit user action, independent of archive creation. */
+    fun shareArchive(reportFile: File) {
+        val uri = reportFile.getUriCompat(context)
+        context.startActivity(uri.toShareIntent(context, "application/zip"))
     }
 
     suspend fun clearLogs(): Boolean = withContext(Dispatchers.IO) {
