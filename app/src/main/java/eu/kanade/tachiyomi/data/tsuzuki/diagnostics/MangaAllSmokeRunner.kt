@@ -34,7 +34,7 @@ data class SmokeRunnerState(
     val error: String? = null,
 )
 
-/** A sequential, screen-owned test. No background scheduling, implicit sharing or reading session. */
+/** Sequential user-initiated test; its foreground service owns execution, never a screen. */
 @Inject
 @SingleIn(AppScope::class)
 class MangaAllSmokeRunner(
@@ -47,6 +47,16 @@ class MangaAllSmokeRunner(
     private val gate = Mutex()
     private val mutableState = MutableStateFlow(SmokeRunnerState())
     val state = mutableState.asStateFlow()
+    private val mutableLaunchPending = MutableStateFlow(false)
+    val launchPending = mutableLaunchPending.asStateFlow()
+
+    /** Reserve the single user-initiated run before the Android service receives its intent. */
+    fun reserveLaunch(): Boolean = !gate.isLocked && mutableLaunchPending.compareAndSet(false, true)
+
+    fun releaseLaunch(error: String? = null) {
+        if (error != null) mutableState.value = mutableState.value.copy(error = error)
+        mutableLaunchPending.value = false
+    }
 
     fun validate(input: String): List<String> = parseSmokeCorpus(input)
 
@@ -191,7 +201,7 @@ class MangaAllSmokeRunner(
 
     /** Recover a journal left by a process exit, or rebuild a missing archive on explicit screen entry. */
     suspend fun recoverLatest() {
-        if (!gate.tryLock()) return
+        if (launchPending.value || !gate.tryLock()) return
         try {
             withContext(Dispatchers.IO) {
                 val saved = store.read()
@@ -242,7 +252,9 @@ class MangaAllSmokeRunner(
     }
 
     fun resetAfterClear() {
-        if (!state.value.running && !state.value.exporting) mutableState.value = SmokeRunnerState()
+        if (!launchPending.value && !state.value.running && !state.value.exporting) {
+            mutableState.value = SmokeRunnerState()
+        }
     }
 
     /** Only the user's explicit share action may open Android's share sheet. */
