@@ -116,8 +116,8 @@ internal class ProviderHttpPageLoader(
 
     override suspend fun getPages(): List<ReaderPage> = pages
 
-    // Only sources with an explicitly bound release refresh callback use
-    // this path. An expired URL is renewed before it is sent to the network.
+    // Refresh callbacks are bound to the selected source: OniSaga renews
+    // expiring signed URLs; Kagane may renew a rejected page token exactly once.
     private val pageLocks = ConcurrentHashMap<Int, Mutex>()
     private val manifestMutex = Mutex()
     private var currentRequests = requests
