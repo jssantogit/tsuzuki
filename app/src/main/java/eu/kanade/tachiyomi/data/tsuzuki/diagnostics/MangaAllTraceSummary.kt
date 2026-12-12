@@ -48,6 +48,23 @@ internal class MangaAllTraceSummary(
         val failures = sortedSetOf<String>()
     }
 
+    private data class EvidenceKey(
+        val titleRef: String,
+        val session: String,
+        val operation: String,
+        val name: String,
+        val source: String?,
+        val language: String?,
+        val reason: String?,
+    )
+
+    private class Evidence {
+        val outcomes = sortedMapOf<String, Int>()
+        val maxima = sortedMapOf<String, Long>()
+        var maxDurationMillis: Long? = null
+    }
+
+    private val evidence = linkedMapOf<EvidenceKey, Evidence>()
     private val transport = linkedMapOf<InvocationKey, Transport>()
     private val invocations = linkedMapOf<InvocationKey, Invocation>()
     private val facets = linkedMapOf<FacetKey, Facet>()
@@ -77,6 +94,10 @@ internal class MangaAllTraceSummary(
             val name = event.text("name") ?: return
             if (name !in EVENT_NAMES) return
             val attrs = event["attributes"] as? JsonObject ?: error("Missing attributes")
+            if (name in EVIDENCE_NAMES) {
+                recordEvidence(name, event, attrs)
+                return
+            }
             if (attrs.value("provider_id") != "app.tsuzuki.mangaall") return
             val key = InvocationKey(
                 requireNotNull(event.text("sessionId")),
@@ -120,6 +141,36 @@ internal class MangaAllTraceSummary(
             }
         } catch (_: Exception) {
             malformedRows++
+        }
+    }
+
+    private fun recordEvidence(name: String, event: JsonObject, attrs: JsonObject) {
+        val provider = attrs.value("provider_id")
+        // Additive writes may lack provider ID; retain only explicitly attributed MangaALL records.
+        if (provider != "app.tsuzuki.mangaall") return
+        val title = attrs.value("canonical_title_ref") ?: return
+        val key = EvidenceKey(
+            title,
+            requireNotNull(event.text("sessionId")),
+            requireNotNull(event.text("operationId")),
+            name,
+            attrs.value("mangaall_network_source"),
+            attrs.value("language") ?: attrs.value("requested_language"),
+            attrs.value("source_schedule_reason"),
+        )
+        val item = evidence[key] ?: if (evidence.size < limit) {
+            Evidence().also { evidence[key] = it }
+        } else {
+            excludedRows++
+            return
+        }
+        item.outcomes.increment(requireNotNull(event.text("outcome")))
+        for (counter in EVIDENCE_COUNTERS) {
+            val count = attrs.value(counter)?.toLongOrNull()?.takeIf { it >= 0 } ?: continue
+            item.maxima[counter] = maxOf(item.maxima[counter] ?: 0L, count)
+        }
+        event.text("durationMillis")?.toLongOrNull()?.takeIf { it >= 0 }?.let {
+            item.maxDurationMillis = maxOf(item.maxDurationMillis ?: 0L, it)
         }
     }
 
@@ -180,6 +231,7 @@ internal class MangaAllTraceSummary(
         put("unlinkedTransportOperations", transport.keys.count { rootInvocation(it) == null })
         put("transportOperations", transportRows())
         put("facets", facetRows())
+        put("hostEvidence", evidenceRows())
     }.toString()
 
     private fun invocationRows() = JsonArray(
@@ -232,6 +284,23 @@ internal class MangaAllTraceSummary(
         },
     )
 
+    private fun evidenceRows() = JsonArray(
+        evidence.map { (key, item) ->
+            buildJsonObject {
+                put("canonicalTitleRef", key.titleRef)
+                put("sessionId", key.session)
+                put("operationId", key.operation)
+                put("event", key.name)
+                key.source?.let { put("source", it) }
+                key.language?.let { put("language", it) }
+                key.reason?.let { put("scheduleReason", it) }
+                item.maxDurationMillis?.let { put("maxDurationMillis", it) }
+                put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+                put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
+            }
+        },
+    )
+
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.content
 
     private fun JsonObject.value(key: String): String? = (get(key) as? JsonObject)?.text("value")
@@ -241,11 +310,31 @@ internal class MangaAllTraceSummary(
     }
 
     private companion object {
-        val EVENT_NAMES = setOf(
+        val EVIDENCE_NAMES = setOf(
+            "provider_reading_target_admission",
+            "provider_reading_target_publication",
+            "provider_reading_lookup_attempt",
+            "provider_reading_chapter_attempt",
+            "provider_reading_snapshot_result",
+            "provider_reading_source_schedule",
+        )
+        val EVENT_NAMES = EVIDENCE_NAMES + setOf(
             "mangaall_router_invocation",
             "mangaall_router_progress",
             "provider_http_request",
             "provider_browser_request",
+        )
+        val EVIDENCE_COUNTERS = listOf(
+            "candidate_count",
+            "accepted_count",
+            "binding_count",
+            "observation_count",
+            "partial_evidence_count",
+            "item_count",
+            "chapter_count",
+            "persisted_mapped_count",
+            "persisted_unmapped_count",
+            "persisted_detached_count",
         )
         val COUNTERS = listOf(
             "candidate_count",
