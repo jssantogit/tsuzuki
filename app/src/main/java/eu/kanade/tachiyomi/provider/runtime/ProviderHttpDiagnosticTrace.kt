@@ -55,6 +55,7 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
         name = DiagnosticEventName.PROVIDER_HTTP_REQUEST,
         sessionId = sessionId,
         operationId = operationId,
+        parentOperationId = parentOperationId,
         stage = DiagnosticStage.READ,
         outcome = when (phase) {
             ProviderHttpDiagnosticPhase.STARTED -> DiagnosticOutcome.STARTED
