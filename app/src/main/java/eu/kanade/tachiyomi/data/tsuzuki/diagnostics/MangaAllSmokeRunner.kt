@@ -65,10 +65,10 @@ class MangaAllSmokeRunner(
                     ownsCapture = lease.ownsCapture,
                     remainingTitles = titles,
                 )
-                fun publish(value: MangaAllSmokeReport, current: String? = null) {
+                suspend fun publish(value: MangaAllSmokeReport, current: String? = null) {
                     report = value
                     mutableState.value = SmokeRunnerState(report = report, running = true, currentTitle = current)
-                    store.save(report)
+                    withContext(Dispatchers.IO) { store.save(report) }
                 }
 
                 var outcome = SmokeOutcome.PASSED
@@ -126,7 +126,8 @@ class MangaAllSmokeRunner(
                 } finally {
                     withContext(NonCancellable + Dispatchers.IO) {
                         marker(report, DiagnosticEventName.WORKFLOW_COMPLETED, outcome.toDiagnosticOutcome())
-                        val capture = captureSession.finishTest(lease)
+                        val capture = runCatching { captureSession.finishTest(lease) }
+                            .getOrElse { DiagnosticCaptureLeaseResult(null, false) }
                         report = report.copy(
                             endedAtMillis = now(),
                             outcome = if (outcome == SmokeOutcome.PASSED && !capture.complete) {
@@ -152,7 +153,11 @@ class MangaAllSmokeRunner(
         if (!gate.tryLock()) return
         try {
             withContext(Dispatchers.IO) {
-                val saved = store.read() ?: return@withContext
+                val saved = store.read()
+                if (saved == null) {
+                    mutableState.value = SmokeRunnerState()
+                    return@withContext
+                }
                 if (saved.endedAtMillis != null && store.archive(saved).isFile) {
                     mutableState.value = SmokeRunnerState(report = saved, archiveReady = true)
                     return@withContext
@@ -185,6 +190,10 @@ class MangaAllSmokeRunner(
         }
     }
 
+    fun resetAfterClear() {
+        if (!state.value.running && !state.value.exporting) mutableState.value = SmokeRunnerState()
+    }
+
     /** Only the user's explicit share action may open Android's share sheet. */
     fun shareLatest() {
         val current = state.value
@@ -198,14 +207,14 @@ class MangaAllSmokeRunner(
         mutableState.value = SmokeRunnerState(report = report, exporting = true)
         try {
             if (!store.allowed()) {
-                store.clear()
+                store.discard(report)
                 mutableState.value = SmokeRunnerState(error = "Persistence disabled")
                 return
             }
             store.save(report)
             exporter.createArchive(store.archive(report), window, testReport = store.encode(report))
             if (!store.allowed()) {
-                store.clear()
+                store.discard(report)
                 mutableState.value = SmokeRunnerState(error = "Persistence disabled")
                 return
             }
