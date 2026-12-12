@@ -37,6 +37,7 @@ internal class MangaAllTraceSummary(
 
     private class Facet {
         val outcomes = sortedMapOf<String, Int>()
+        val codes = sortedSetOf<String>()
         val maxima = sortedMapOf<String, Long>()
     }
 
@@ -49,6 +50,7 @@ internal class MangaAllTraceSummary(
         val outcomes = sortedMapOf<String, Int>()
         val statuses = sortedSetOf<Int>()
         val failures = sortedSetOf<String>()
+        val redirectReasons = sortedSetOf<String>()
     }
 
     private data class EvidenceKey(
@@ -174,6 +176,7 @@ internal class MangaAllTraceSummary(
                 return
             }
             facet.outcomes.increment(outcome)
+            attrs.value("provider_error_code")?.let(facet.codes::add)
             for (counter in COUNTERS) {
                 val count = attrs.value(counter)?.toLongOrNull()?.takeIf { it >= 0 } ?: continue
                 facet.maxima[counter] = maxOf(facet.maxima[counter] ?: 0L, count)
@@ -276,6 +279,7 @@ internal class MangaAllTraceSummary(
         item.outcomes.increment(outcome)
         attrs.value("http_status")?.toIntOrNull()?.takeIf { it in 100..599 }?.let(item.statuses::add)
         attrs.value("provider_http_failure")?.let(item.failures::add)
+        attrs.value("provider_http_redirect_reason")?.let(item.redirectReasons::add)
         attrs.value("provider_browser_failure")?.let(item.failures::add)
     }
 
@@ -370,6 +374,7 @@ internal class MangaAllTraceSummary(
             put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
             put("httpStatuses", buildJsonArray { item.statuses.forEach { add(JsonPrimitive(it)) } })
             put("failures", buildJsonArray { item.failures.forEach { add(JsonPrimitive(it)) } })
+            put("redirectReasons", buildJsonArray { item.redirectReasons.forEach { add(JsonPrimitive(it)) } })
         }
     }
 
@@ -381,6 +386,7 @@ internal class MangaAllTraceSummary(
             put("source", key.source)
             key.language?.let { put("language", it) }
             put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+            put("codes", buildJsonArray { item.codes.forEach { add(JsonPrimitive(it)) } })
             // Progress counters can be cumulative or repeated. Never sum them as unique inventory.
             put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
         }
