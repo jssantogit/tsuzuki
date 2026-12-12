@@ -89,28 +89,43 @@ class MangaAllSmokeRunner(
                             break
                         }
                         val completed = report.works
-                        publish(report, title)
+                        val workId = UUID.randomUUID().toString()
+                        val workStarted = now()
+                        var recordedStages = 0
+                        fun correlated(partial: SmokeWorkReport) = partial.copy(
+                            ordinal = index + 1,
+                            operationId = workId,
+                            startedAtMillis = workStarted,
+                        )
+                        suspend fun checkpoint(partial: SmokeWorkReport, current: String? = title) {
+                            val linked = correlated(partial)
+                            publish(
+                                report.copy(works = completed + linked, remainingTitles = titles.drop(index + 1)),
+                                current,
+                            )
+                            linked.stages.drop(recordedStages).forEach { stage ->
+                                stageMarker(report, linked, stage)
+                            }
+                            recordedStages = linked.stages.size
+                        }
+                        checkpoint(SmokeWorkReport(title, emptyList()))
                         marker(
                             report,
                             DiagnosticEventName.SMOKE_TEST_WORK_STARTED,
                             DiagnosticOutcome.STARTED,
                             index + 1,
+                            operationId = workId,
                         )
                         val work = withTimeoutOrNull(remaining) {
-                            probe.execute(title) { partial ->
-                                publish(
-                                    report.copy(works = completed + partial, remainingTitles = titles.drop(index + 1)),
-                                    title,
-                                )
-                            }
+                            probe.execute(title) { partial -> checkpoint(partial) }
                         }
                         if (work == null) {
                             outcome = SmokeOutcome.TIMEOUT
                             interruption = "Capture expired during work"
                             break
                         }
-                        val finished = work.finish()
-                        publish(report.copy(works = completed + finished, remainingTitles = titles.drop(index + 1)))
+                        val finished = correlated(work.finish()).copy(endedAtMillis = now())
+                        checkpoint(finished, current = null)
                         val passed = finished.passed
                         if (!passed) outcome = SmokeOutcome.PARTIAL
                         marker(
@@ -118,6 +133,8 @@ class MangaAllSmokeRunner(
                             DiagnosticEventName.SMOKE_TEST_WORK_COMPLETED,
                             if (passed) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
                             index + 1,
+                            operationId = workId,
+                            canonicalTitleRef = finished.canonicalTitleRef,
                         )
                     }
                 } catch (error: CancellationException) {
@@ -129,6 +146,20 @@ class MangaAllSmokeRunner(
                     interruption = error.javaClass.simpleName
                 } finally {
                     withContext(NonCancellable + Dispatchers.IO) {
+                        val interruptedWork = report.works.lastOrNull()?.takeUnless { it.finished }
+                        if (interruptedWork != null) {
+                            marker(
+                                report,
+                                DiagnosticEventName.SMOKE_TEST_WORK_COMPLETED,
+                                outcome.toDiagnosticOutcome(),
+                                interruptedWork.ordinal,
+                                operationId = interruptedWork.operationId ?: UUID.randomUUID().toString(),
+                                canonicalTitleRef = interruptedWork.canonicalTitleRef,
+                            )
+                            report = report.copy(
+                                works = report.works.dropLast(1) + interruptedWork.copy(endedAtMillis = now()),
+                            )
+                        }
                         marker(report, DiagnosticEventName.WORKFLOW_COMPLETED, outcome.toDiagnosticOutcome())
                         val capture = runCatching { captureSession.finishTest(lease) }
                             .getOrElse { DiagnosticCaptureLeaseResult(null, false) }
@@ -244,6 +275,11 @@ class MangaAllSmokeRunner(
         name: DiagnosticEventName,
         outcome: DiagnosticOutcome,
         attempt: Int? = null,
+        operationId: String = UUID.randomUUID().toString(),
+        parentOperationId: String? = null,
+        canonicalTitleRef: String? = null,
+        stage: DiagnosticStage = DiagnosticStage.CAPTURE,
+        durationMillis: Long? = null,
     ) {
         runCatching {
             recorder.record(
@@ -253,16 +289,46 @@ class MangaAllSmokeRunner(
                     subsystem = DiagnosticSubsystem.DIAGNOSTICS,
                     name = name,
                     sessionId = recorder.sessionId,
-                    operationId = UUID.randomUUID().toString(),
+                    operationId = operationId,
+                    parentOperationId = parentOperationId,
                     workflowId = report.runId,
                     workflow = DiagnosticWorkflow.MANGAALL_SMOKE,
-                    stage = DiagnosticStage.CAPTURE,
+                    stage = stage,
                     outcome = outcome,
+                    durationMillis = durationMillis,
                     attempt = attempt,
-                    attributes = mapOf("item_count" to DiagnosticAttributeValue.Number(report.works.size.toLong())),
+                    attributes = buildMap {
+                        put("item_count", DiagnosticAttributeValue.Number(report.works.size.toLong()))
+                        canonicalTitleRef?.let { put("canonical_title_ref", DiagnosticAttributeValue.Text(it)) }
+                    },
                 ),
             )
         }
+    }
+
+    private fun stageMarker(report: MangaAllSmokeReport, work: SmokeWorkReport, result: SmokeStageResult) {
+        if (result.outcome == SmokeOutcome.NOT_RUN) return
+        val stage = when (result.stage) {
+            "search" -> DiagnosticStage.SEARCH
+            "bibliography" -> DiagnosticStage.MATCH
+            "details" -> DiagnosticStage.RESOLVE
+            "display_title" -> DiagnosticStage.RENDER
+            "ratings" -> DiagnosticStage.LOOKUP
+            "chapters" -> DiagnosticStage.RECONCILE
+            "reader" -> DiagnosticStage.READER
+            "reader_sample" -> DiagnosticStage.READ
+            else -> return
+        }
+        marker(
+            report,
+            DiagnosticEventName.SMOKE_TEST_STAGE_COMPLETED,
+            result.outcome.toDiagnosticOutcome(),
+            work.ordinal,
+            parentOperationId = work.operationId,
+            canonicalTitleRef = work.canonicalTitleRef,
+            stage = stage,
+            durationMillis = result.elapsedMillis.coerceIn(0L, 86_400_000L),
+        )
     }
 
     private fun SmokeOutcome.toDiagnosticOutcome(): DiagnosticOutcome = when (this) {
@@ -270,6 +336,9 @@ class MangaAllSmokeRunner(
         SmokeOutcome.TIMEOUT -> DiagnosticOutcome.TIMEOUT
         SmokeOutcome.CANCELLED -> DiagnosticOutcome.CANCELLED
         SmokeOutcome.FAILED -> DiagnosticOutcome.FAILED
+        SmokeOutcome.EMPTY -> DiagnosticOutcome.EMPTY
+        SmokeOutcome.AMBIGUOUS -> DiagnosticOutcome.NEEDS_CONFIRMATION
+        SmokeOutcome.NOT_RUN -> DiagnosticOutcome.SKIPPED
         else -> DiagnosticOutcome.PARTIAL
     }
 
