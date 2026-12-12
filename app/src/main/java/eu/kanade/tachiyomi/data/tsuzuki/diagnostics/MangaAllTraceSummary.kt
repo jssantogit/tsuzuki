@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
  */
 internal class MangaAllTraceSummary(
     private val limit: Int = 8192,
+    private val parseLimit: Long = 250_000,
 ) {
     private data class InvocationKey(val session: String, val operation: String)
 
@@ -70,6 +71,8 @@ internal class MangaAllTraceSummary(
     private val transport = linkedMapOf<InvocationKey, Transport>()
     private val invocations = linkedMapOf<InvocationKey, Invocation>()
     private val facets = linkedMapOf<FacetKey, Facet>()
+    private var parsedRows = 0L
+    private var projectionBudgetSkippedRows = 0L
     private var excludedRows = 0L
     private var malformedRows = 0L
     private var hostEvidenceWithoutProvider = 0L
@@ -77,6 +80,7 @@ internal class MangaAllTraceSummary(
 
     init {
         require(limit > 0)
+        require(parseLimit > 0)
     }
 
     /**
@@ -93,6 +97,13 @@ internal class MangaAllTraceSummary(
 
     fun record(line: String) {
         if (EVENT_NAMES.none { line.contains(it) }) return
+        // Projection runs during the locked raw export. Keep its additional parsing work bounded;
+        // the raw JSONL writer is never limited by this derived summary budget.
+        if (parsedRows >= parseLimit) {
+            projectionBudgetSkippedRows++
+            return
+        }
+        parsedRows++
         try {
             val event = Json.parseToJsonElement(line) as? JsonObject ?: error("Invalid event")
             val name = event.text("name") ?: return
@@ -240,7 +251,7 @@ internal class MangaAllTraceSummary(
     }
 
     val projectionComplete: Boolean
-        get() = excludedRows == 0L && malformedRows == 0L
+        get() = excludedRows == 0L && malformedRows == 0L && projectionBudgetSkippedRows == 0L
 
     fun encode(laneSummary: String, report: MangaAllSmokeReport? = null): String = buildString {
         writeTo(this, laneSummary, report)
@@ -255,6 +266,8 @@ internal class MangaAllTraceSummary(
             put("projectionComplete", projectionComplete)
             put("runtimeLaneSummary", laneSummary)
             put("excludedRows", excludedRows)
+            put("parsedRows", parsedRows)
+            put("projectionBudgetSkippedRows", projectionBudgetSkippedRows)
             put("malformedRows", malformedRows)
             put("hostEvidenceWithoutProviderAttribution", hostEvidenceWithoutProvider)
             put("mangaallHostEvidenceWithoutCorrelation", hostEvidenceWithoutCorrelation)
