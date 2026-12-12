@@ -75,6 +75,73 @@ class MangaAllTraceSummaryTest {
         operations.getValue("loop").containsKey("invocationOperationId") shouldBe false
     }
 
+    @Test
+    fun `separates retained persistence evidence from sampled Reader options and missing title references`() {
+        val summary = MangaAllTraceSummary()
+        summary.record(host("one", "invocation"))
+        summary.record(
+            event(
+                "provider_reading_snapshot_result",
+                "one",
+                "snapshot",
+                "partial",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("canonical_title_ref", value("opaque-title"))
+                    put("mangaall_network_source", value("MANGAFIRE"))
+                    put("language", value("pt-br"))
+                    put("persisted_mapped_count", value("12"))
+                    put("persisted_unmapped_count", value("3"))
+                },
+            ),
+        )
+        val facet = SmokeReaderFacet(
+            source = "MANGAFIRE",
+            language = "pt-br",
+            observed = true,
+            knownWorks = 1,
+            eligibleWorks = 1,
+            mappedRows = 1,
+            matchingUnmapped = 0,
+            matchingOtherChapter = 0,
+            preDedup = 1,
+            options = 1,
+            labelEligible = 1,
+            rejections = emptyMap(),
+        )
+        val work = SmokeWorkReport(
+            query = "First",
+            stages = emptyList(),
+            ordinal = 1,
+            canonicalTitleRef = "opaque-title",
+            readerSamples = listOf(
+                SmokeReaderSample("1", null, listOf(facet), 0),
+                SmokeReaderSample("2", null, listOf(facet.copy(labelEligible = 0)), 0),
+            ),
+        )
+        val smoke = MangaAllSmokeReport(
+            runId = "test",
+            startedAtMillis = 1,
+            works = listOf(
+                work,
+                work.copy(query = "Alias", ordinal = 2),
+                SmokeWorkReport("Unknown", emptyList(), ordinal = 3),
+            ),
+        )
+        val result = Json.parseToJsonElement(summary.encode("export_complete=true", smoke)).jsonObject
+        val evidence = result.getValue("hostEvidence").jsonArray.single().jsonObject
+        evidence.getValue("maxObservedCounters").jsonObject
+            .getValue("persisted_mapped_count").jsonPrimitive.content shouldBe "12"
+        val works = result.getValue("works").jsonArray.map { it.jsonObject }
+        works[0].getValue("retainedInvocationCount").jsonPrimitive.content shouldBe "1"
+        works[0].getValue("sameTitleInMultipleSmokeWorks").jsonPrimitive.content shouldBe "true"
+        val reader = works[0].getValue("readerFacets").jsonArray.single().jsonObject
+        reader.getValue("reportedSamples").jsonPrimitive.content shouldBe "2"
+        reader.getValue("samplesWithEligibleOptions").jsonPrimitive.content shouldBe "1"
+        works[2].getValue("association").jsonPrimitive.content shouldBe "NO_TITLE_REFERENCE"
+        works[2].containsKey("retainedInvocationCount") shouldBe false
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
