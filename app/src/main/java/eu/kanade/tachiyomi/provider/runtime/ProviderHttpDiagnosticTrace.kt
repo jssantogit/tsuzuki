@@ -100,6 +100,8 @@ internal fun sourceFamilyForMangaAllHost(host: String): DiagnosticMangaAllNetwor
             value == "media.onisaga.com" -> DiagnosticMangaAllNetworkSource.ONISAGA
         value == "official-website-api.webcomicsapp.com" ||
             value.endsWith(".mangaina.com") -> DiagnosticMangaAllNetworkSource.WEBCOMICS
+        value == "kagane.moe" ||
+            value == "kstatic.to" -> DiagnosticMangaAllNetworkSource.KAGANE
         else -> null
     }
 }

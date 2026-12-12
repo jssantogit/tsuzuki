@@ -60,7 +60,11 @@ object MangaAllReadingIdentity {
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
         if (source in code13Languages || source in code14LanguageOverrides) {
             val languages = when (version) {
-                null, 13L -> code13Languages[source] ?: return false
+                // Persisted structural evidence can originate in either reviewed
+                // generation. Active collection and delivery still require the
+                // exact installed version; this union does not authorize a request.
+                null -> code13Languages[source].orEmpty() + code14LanguageOverrides[source].orEmpty()
+                13L -> code13Languages[source] ?: return false
                 14L -> code14LanguageOverrides[source] ?: code13Languages[source] ?: return false
                 else -> return false
             }

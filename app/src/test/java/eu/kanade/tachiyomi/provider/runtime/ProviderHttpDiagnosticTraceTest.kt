@@ -70,6 +70,8 @@ class ProviderHttpDiagnosticTraceTest {
             "media.onisaga.com" to DiagnosticMangaAllNetworkSource.ONISAGA,
             "official-website-api.webcomicsapp.com" to DiagnosticMangaAllNetworkSource.WEBCOMICS,
             "cdn.mangaina.com" to DiagnosticMangaAllNetworkSource.WEBCOMICS,
+            "kagane.moe" to DiagnosticMangaAllNetworkSource.KAGANE,
+            "kstatic.to" to DiagnosticMangaAllNetworkSource.KAGANE,
         )
         for ((host, source) in sources) {
             val event = ProviderHttpDiagnostic(
@@ -97,6 +99,10 @@ class ProviderHttpDiagnosticTraceTest {
             "app.tsuzuki.mangaall" to "evil-onisaga.com",
             "app.tsuzuki.mangaall" to "mangaina.com",
             "app.tsuzuki.mangaall" to "evil-mangaina.com",
+            "app.tsuzuki.mangaall" to "kagane.moe.evil.example",
+            "app.tsuzuki.mangaall" to "evil-kstatic.to",
+            "app.tsuzuki.mangaall" to "cdn.kstatic.to",
+            "app.tsuzuki.other" to "kagane.moe",
             "app.tsuzuki.other" to "mangafire.to",
         )) {
             val event = ProviderHttpDiagnostic(

@@ -198,8 +198,12 @@ class MangaAllReadingIdentityTest {
                 (language in setOf("en", "pt", "es"))
             MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 15L) shouldBe false
         }
-        MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", null) shouldBe false
+        MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", null) shouldBe true
+        MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt-br", null) shouldBe true
+        MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "fr", null) shouldBe false
         for (language in listOf("en", "pt-br", "pt", "es", "fr")) {
+            MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, null) shouldBe
+                (language in setOf("en", "pt-br", "pt", "es"))
             MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 13L) shouldBe false
             MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 14L) shouldBe
                 (language in setOf("en", "pt-br", "pt", "es"))
@@ -226,6 +230,9 @@ class MangaAllReadingIdentityTest {
     fun `Kagane native Reader requires exact series book and code14 language`() {
         val ref = ProviderBindingRef(mangaAllId, "pt-br", "kagane:series")
         MangaAllReadingIdentity.accepts(ref, "kagane:series:book", "pt-br", 14L) shouldBe true
+        MangaAllReadingIdentity.accepts(ref, "kagane:series:book", "pt-br") shouldBe true
+        MangaAllReadingIdentity.accepts(ref, "kagane:other:book", "pt-br") shouldBe false
+        MangaAllReadingIdentity.accepts(ref, "kagane:series:book", "pt") shouldBe false
         MangaAllReadingIdentity.accepts(ref, "kagane:other:book", "pt-br", 14L) shouldBe false
         MangaAllReadingIdentity.accepts(ref, "kagane:series:other", "pt-br", 14L) shouldBe true
         MangaAllReadingIdentity.accepts(ref, "kagane:series:book", "pt", 14L) shouldBe false
@@ -247,6 +254,8 @@ class MangaAllReadingIdentityTest {
         val portuguese = ProviderBindingRef(mangaAllId, "pt", "webcomics:$work")
         MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt", 13L) shouldBe false
         MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt", 14L) shouldBe true
+        MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt") shouldBe true
+        MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt-br") shouldBe false
         MangaAllReadingIdentity.accepts(portuguese, "webcomics:$work:$chapter", "pt-br", 14L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", 13L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", 14L) shouldBe true
