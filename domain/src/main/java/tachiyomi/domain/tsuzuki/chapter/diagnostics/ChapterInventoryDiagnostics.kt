@@ -144,6 +144,15 @@ interface ChapterInventoryDiagnostics {
     /** Whether any title currently owns the single in-memory capture slot. */
     fun isRecordingAny(): Boolean = false
 
+    /**
+     * Starts only when the capture slot is idle. Implementations with a shared slot should
+     * override this atomically; the default is best-effort for simple test/no-op implementations.
+     */
+    fun tryStart(canonicalTitleId: String): String? {
+        if (canonicalTitleId.isBlank() || isRecordingAny()) return null
+        return start(canonicalTitleId).takeIf(String::isNotBlank)
+    }
+
     /** Records one structured, sanitized event if collection is active. */
     fun record(event: ChapterInventoryDiagnosticEvent)
 
