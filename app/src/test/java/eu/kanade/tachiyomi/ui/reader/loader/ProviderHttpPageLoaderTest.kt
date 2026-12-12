@@ -9,8 +9,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -414,6 +418,57 @@ class ProviderHttpPageLoaderTest {
             page.status shouldBe Page.State.Ready
             page.stream!!.invoke().use { it.readBytes().decodeToString() shouldBe "image-bytes" }
         } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `cancelled earlier attempt cannot delete a successful retry file`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().body("retry-image").build())
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val attempts = AtomicInteger()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                if (attempts.getAndIncrement() == 0) {
+                    firstEntered.countDown()
+                    check(releaseFirst.await(5, TimeUnit.SECONDS))
+                    throw IOException("Cancelled first attempt")
+                }
+                chain.proceed(chain.request())
+            }
+            .build()
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(
+                PreparedHttpPage(
+                    url = server.url("/retry.jpg").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                ),
+            ),
+            cacheRoot = tempDir.toFile(),
+            client = client,
+        )
+        try {
+            val page = loader.getPages().single()
+            val first = launch(Dispatchers.IO) { loader.loadPage(page) }
+            check(firstEntered.await(5, TimeUnit.SECONDS))
+            first.cancelAndJoin()
+            withContext(Dispatchers.IO) { loader.loadPage(page) }
+            page.status shouldBe Page.State.Ready
+            releaseFirst.countDown()
+            withContext(Dispatchers.IO) {
+                withTimeout(5_000) {
+                    while (client.dispatcher.runningCallsCount() != 0) delay(10)
+                }
+            }
+            page.stream!!.invoke().use { it.readBytes().decodeToString() shouldBe "retry-image" }
+            tempDir.toFile().walkTopDown().filter { it.isFile }.map { it.name }.toList() shouldBe listOf("page-0.bin")
+        } finally {
+            releaseFirst.countDown()
             loader.recycle()
             server.close()
         }
