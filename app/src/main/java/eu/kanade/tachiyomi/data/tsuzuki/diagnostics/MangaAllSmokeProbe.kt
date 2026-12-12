@@ -224,12 +224,13 @@ class MangaAllSmokeProbe(
             finish(
                 "ratings",
                 when {
-                    !sameRatings || loaded.refreshError != null -> SmokeOutcome.PARTIAL
+                    !searchResult.enrichmentComplete || !sameRatings || loaded.refreshError != null -> SmokeOutcome.PARTIAL
                     report.searchRatings.isEmpty() && report.detailsRatings.isEmpty() -> SmokeOutcome.EMPTY
                     else -> SmokeOutcome.PASSED
                 },
                 ratingsStart,
                 mapOf("search" to report.searchRatings.size, "details" to report.detailsRatings.size),
+                if (!searchResult.enrichmentComplete) "Search rating enrichment incomplete" else null,
             )
 
             val chapterStart = TimeSource.Monotonic.markNow()
