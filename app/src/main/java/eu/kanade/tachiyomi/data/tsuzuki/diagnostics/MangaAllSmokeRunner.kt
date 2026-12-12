@@ -106,7 +106,7 @@ class MangaAllSmokeRunner(
                             interruption = "Capture expired during work"
                             break
                         }
-                        val finished = work.copy(finished = true)
+                        val finished = work.finish()
                         publish(report.copy(works = completed + finished, remainingTitles = titles.drop(index + 1)))
                         val passed = finished.passed
                         if (!passed) outcome = SmokeOutcome.PARTIAL
