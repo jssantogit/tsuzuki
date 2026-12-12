@@ -1037,6 +1037,12 @@
     <string name="tsuzuki_smoke_failed">Falha no teste ou na exportação. Consulte o relatório parcial e tente novamente.</string>
     <string name="tsuzuki_smoke_exporting">A preparar relatório…</string>
     <string name="tsuzuki_smoke_progress">%1$d / %2$d obras verificadas · %3$d aprovadas</string>
+    <string name="tsuzuki_smoke_stage_search">A pesquisar nos catálogos bibliográficos…</string>
+    <string name="tsuzuki_smoke_stage_enrichment">A conciliar a identidade e as avaliações da obra…</string>
+    <string name="tsuzuki_smoke_stage_bibliography">A resolver a identidade bibliográfica…</string>
+    <string name="tsuzuki_smoke_stage_details">A carregar detalhes e capítulos…</string>
+    <string name="tsuzuki_smoke_stage_reader">A verificar candidatos de leitura…</string>
+    <string name="tsuzuki_smoke_stage_running">A inspecionar a obra…</string>
     <string name="tsuzuki_smoke_completed">Teste concluído</string>
     <string name="tsuzuki_smoke_partial">Teste terminado com resultados parciais ou problemas</string>
     <string name="tsuzuki_smoke_share">Partilhar registos do teste</string>
