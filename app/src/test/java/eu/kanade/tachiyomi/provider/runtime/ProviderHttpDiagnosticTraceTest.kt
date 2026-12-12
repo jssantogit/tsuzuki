@@ -5,12 +5,14 @@ import org.junit.jupiter.api.Test
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnostic
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnosticPhase
 import tachiyomi.core.provider.runtime.ProviderHttpFailureFamily
+import tachiyomi.core.provider.runtime.ProviderRedirectPolicyReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpRedirectReason
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 
 class ProviderHttpDiagnosticTraceTest {
@@ -117,6 +119,7 @@ class ProviderHttpDiagnosticTraceTest {
             timeoutMs = 20_000,
             statusCode = 301,
             failureFamily = ProviderHttpFailureFamily.REDIRECT_POLICY,
+            redirectPolicyReason = ProviderRedirectPolicyReason.ORIGIN_HOST_CHANGED,
         ).toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
         val attributes = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes
         attributes[DiagnosticAttribute.PROVIDER_HTTP_FAILURE] shouldBe
@@ -124,7 +127,9 @@ class ProviderHttpDiagnosticTraceTest {
         attributes[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe
             DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGABALL)
         attributes[DiagnosticAttribute.HTTP_STATUS] shouldBe DiagnosticAttributeValue.Number(301)
-        attributes.size shouldBe 4
+        attributes[DiagnosticAttribute.PROVIDER_HTTP_REDIRECT_REASON] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticProviderHttpRedirectReason.ORIGIN_HOST_CHANGED)
+        attributes.size shouldBe 5
     }
 
     @Test
