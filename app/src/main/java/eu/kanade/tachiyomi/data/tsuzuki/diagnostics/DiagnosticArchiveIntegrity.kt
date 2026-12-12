@@ -24,6 +24,7 @@ data class DiagnosticArchiveIntegrity(
     val lanes: Map<String, String>,
     val logcatFailures: List<String>,
     val traceSummaryComplete: Boolean? = null,
+    val exportPhaseMillis: Map<String, Long> = emptyMap(),
 ) {
     fun status(): SmokeArchiveStatus {
         if (lanes.keys != setOf("runtime.jsonl", "catalog.jsonl")) return SmokeArchiveStatus.INVALID
