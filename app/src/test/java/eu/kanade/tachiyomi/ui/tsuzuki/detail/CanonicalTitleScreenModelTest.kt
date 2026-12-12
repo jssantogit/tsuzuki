@@ -154,7 +154,7 @@ class CanonicalTitleScreenModelTest {
 
         model.tryStartChapterDiagnostics("title") shouldBe ChapterDiagnosticsStartOutcome.ALREADY_RECORDING
 
-        coVerify(exactly = 0) { diagnostics.start(any()) }
+        verify(exactly = 0) { diagnostics.start(any()) }
     }
 
     @Test
