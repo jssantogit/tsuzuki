@@ -120,7 +120,7 @@ internal fun decodeMangaAllRouterDiagnostic(
             subsystem = DiagnosticSubsystem.CHAPTER,
             name = DiagnosticEventName.MANGAALL_ROUTER_PROGRESS,
             sessionId = sessionId,
-            operationId = UUID.nameUUIDFromBytes(("mangaall:" + invocationId).encodeToByteArray()).toString(),
+            operationId = mangaAllInvocationDiagnosticId(invocationId),
             stage = stage,
             outcome = outcome,
             durationMillis = elapsed,
@@ -146,3 +146,7 @@ internal fun decodeMangaAllRouterDiagnostic(
         )
     }.getOrNull()
 }
+
+/** Same opaque operation ID for Host invocation markers and validated script telemetry. */
+internal fun mangaAllInvocationDiagnosticId(invocationId: String): String =
+    UUID.nameUUIDFromBytes(("mangaall:" + invocationId).encodeToByteArray()).toString()
