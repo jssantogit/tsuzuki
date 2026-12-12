@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LocalStructuredDiagnosticHis
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatCapture
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatFailure
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllSmokeStore
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllTraceSummary
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.collectForExport
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.writeDiagnosticArchive
 import eu.kanade.tachiyomi.extension.ExtensionManager
@@ -107,13 +108,15 @@ class CrashLogUtil(
         }
         writeDiagnosticArchive(destination) { zip ->
             val summaries = linkedMapOf<String, String>()
+            val traceSummary = if (testReport != null) MangaAllTraceSummary() else null
             for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
                 zip.putNextEntry(ZipEntry(name))
                 val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
                 val result = if (testReport != null && window == null) {
                     "export_complete=false reason=test_capture_window_unavailable"
                 } else {
-                    structuredHistory.exportLane(catalog, writer, window)
+                    val output = if (!catalog && traceSummary != null) traceSummary.observe(writer) else writer
+                    structuredHistory.exportLane(catalog, output, window)
                 }
                 writer.flush()
                 zip.closeEntry()
@@ -149,6 +152,12 @@ class CrashLogUtil(
             val manifest = Json.encodeToString(DiagnosticArchiveIntegrity.serializer(), integrity)
             zip.write(manifest.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
+            if (traceSummary != null) {
+                zip.putNextEntry(ZipEntry("mangaall-trace-summary.json"))
+                val summary = traceSummary.encode(summaries.getValue("runtime.jsonl"))
+                zip.write(summary.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
             if (testReport != null) {
                 zip.putNextEntry(ZipEntry("smoke-report.json"))
                 zip.write(testReport.toByteArray(Charsets.UTF_8))
