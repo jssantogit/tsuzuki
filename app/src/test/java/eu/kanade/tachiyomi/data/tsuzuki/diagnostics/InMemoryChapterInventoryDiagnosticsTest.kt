@@ -27,6 +27,7 @@ class InMemoryChapterInventoryDiagnosticsTest {
         )
 
         diagnostics.isRecording("canonical-title") shouldBe false
+        diagnostics.isRecordingAny() shouldBe false
         diagnostics.record(event(label = "1"))
         diagnostics.report() shouldBe ""
 
@@ -34,10 +35,14 @@ class InMemoryChapterInventoryDiagnosticsTest {
         sessionId shouldBe "test-session"
         diagnostics.isRecording("canonical-title") shouldBe true
         diagnostics.isRecording("another-title") shouldBe false
+        diagnostics.isRecordingAny() shouldBe true
         diagnostics.record(event(label = "1"))
 
         diagnostics.report().contains("test-session") shouldBe true
         diagnostics.report().contains("1") shouldBe true
+        diagnostics.stop()
+        diagnostics.isRecordingAny() shouldBe false
+        diagnostics.report().contains("test-session") shouldBe true
     }
 
     @Test
@@ -224,6 +229,7 @@ class InMemoryChapterInventoryDiagnosticsTest {
 
         diagnostics.report() shouldBe ""
         diagnostics.isRecording("title") shouldBe false
+        diagnostics.isRecordingAny() shouldBe false
         diagnostics.record(event(label = "139"))
         diagnostics.report() shouldBe ""
     }
