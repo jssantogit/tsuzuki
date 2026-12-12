@@ -628,12 +628,13 @@ class MangaAllSmokeProbe(
             var model: CanonicalTitleScreenModel? = null
             var diagnosticsStartOutcome = ChapterDiagnosticsStartOutcome.UNAVAILABLE
             try {
-                model = ViewModelProvider.create(store, viewModelFactory)[CanonicalTitleScreenModel::class]
-                diagnosticsStartOutcome = model.tryStartChapterDiagnostics(titleId)
-                val job = model.start(titleId)
+                val createdModel = ViewModelProvider.create(store, viewModelFactory)[CanonicalTitleScreenModel::class]
+                model = createdModel
+                diagnosticsStartOutcome = createdModel.tryStartChapterDiagnostics(titleId)
+                val job = createdModel.start(titleId)
                 job.join()
                 check(!job.isCancelled) { "Detail refresh cancelled" }
-                model.state.value
+                createdModel.state.value
             } finally {
                 val activeModel = model
                 val capture = when (diagnosticsStartOutcome) {
