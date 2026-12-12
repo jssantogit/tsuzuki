@@ -28,6 +28,31 @@ class BalanceProviderWorkSourcesTest {
     }
 
     @Test
+    fun `source families rotate their first collection slot across refresh epochs`() {
+        fun assessment(id: String) = ProviderWorkSourceAssessment(
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", id),
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            sourceChapterPageAttested = true,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+        )
+        val sources = listOf(
+            assessment("mangadex:one"),
+            assessment("mangadex:two"),
+            assessment("mangafire:three"),
+            assessment("mangadot:four"),
+        )
+        val firstEpoch = sourceFamilyRotationIndex("title-1", sources, rotationEpoch = 100L)
+        val nextEpoch = sourceFamilyRotationIndex("title-1", sources, rotationEpoch = 101L)
+
+        nextEpoch shouldBe (firstEpoch + 1) % 3
+        val firstOrder = balanceWorkSources(sources, startFamilyIndex = firstEpoch)
+        val nextOrder = balanceWorkSources(sources, startFamilyIndex = nextEpoch)
+        (firstOrder.first().ref != nextOrder.first().ref) shouldBe true
+        firstOrder.map { MangaAllReadingIdentity.sourceId(it.ref) }.distinct().size shouldBe 3
+        nextOrder.map { MangaAllReadingIdentity.sourceId(it.ref) }.distinct().size shouldBe 3
+    }
+
+    @Test
     fun `reserve missing source families across multiple title lookups`() {
         fun assessment(id: String) = ProviderWorkSourceAssessment(
             ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "es", id),
