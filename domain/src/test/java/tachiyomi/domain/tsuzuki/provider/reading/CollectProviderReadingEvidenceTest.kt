@@ -5313,9 +5313,8 @@ class CollectProviderReadingEvidenceTest {
                             ),
                         )
                     } else {
-                        // Three individually successful aliases would exceed the
-                        // 20 s target deadline if discovery kept searching after
-                        // already finding a safe provisional source portfolio.
+                        // Slow aliases must stay inside the 12 s discovery lane,
+                        // reserving the remaining target budget for source collection.
                         kotlinx.coroutines.delay(7_000)
                         ProviderCallResult.Success(ProviderPage(emptyList(), nextCursor = null))
                     }
@@ -5355,7 +5354,7 @@ class CollectProviderReadingEvidenceTest {
 
         val result = collector.execute(title.id)
 
-        queries shouldBe listOf(title.displayTitle)
+        queries shouldBe listOf(title.displayTitle, "Alternate 1", "Alternate 2")
         collectedWorks.toSet() shouldBe setOf(dexA, dexB)
         observed.getByTitle(title.id).map { it.ref.externalWorkId }.toSet() shouldBe setOf(dexA, dexB)
         bindings.getByTitle(title.id) shouldBe emptyList()
