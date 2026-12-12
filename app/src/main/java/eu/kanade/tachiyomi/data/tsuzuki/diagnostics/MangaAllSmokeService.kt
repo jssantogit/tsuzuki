@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
@@ -72,6 +73,7 @@ class MangaAllSmokeService : Service() {
         val checkPageLists = intent.getBooleanExtra(EXTRA_CHECK_PAGES, false)
         runJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var failure: String? = null
+            val previousRunId = runner.state.value.report?.runId
             val progress = launch {
                 runner.state.collect { state ->
                     if (state.running || state.exporting) {
@@ -91,8 +93,14 @@ class MangaAllSmokeService : Service() {
                 if (!destroyed) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     val state = runner.state.value
-                    if (state.archiveReady || state.error != null || failure != null) {
-                        publishNotification(Notifications.ID_MANGAALL_SMOKE_COMPLETE, state, ongoing = false)
+                    val newReport = state.report?.runId != null && state.report.runId != previousRunId
+                    if (failure != null || (newReport && (state.archiveReady || state.error != null))) {
+                        val finalState = if (failure != null) {
+                            SmokeRunnerState(error = failure)
+                        } else {
+                            state
+                        }
+                        publishNotification(Notifications.ID_MANGAALL_SMOKE_COMPLETE, finalState, ongoing = false)
                     }
                     stopSelf()
                 }
@@ -103,7 +111,7 @@ class MangaAllSmokeService : Service() {
     }
 
     private fun acquireWakeLock() {
-        val power = getSystemService(PowerManager::class.java)
+        val power = requireNotNull(getSystemService(PowerManager::class.java))
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:MangaAllSmoke").apply {
             setReferenceCounted(false)
             // Existing capture expires after two hours; allow a bounded export grace period.
@@ -128,6 +136,7 @@ class MangaAllSmokeService : Service() {
             setOngoing(ongoing)
             setAutoCancel(!ongoing)
             setShowWhen(false)
+            setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             val message = when {
                 state.exporting -> stringResource(MR.strings.tsuzuki_smoke_exporting)
@@ -143,6 +152,7 @@ class MangaAllSmokeService : Service() {
                 setProgress(total.coerceAtLeast(1), completed, total == 0 || state.exporting)
                 val cancel = Intent(this@MangaAllSmokeService, MangaAllSmokeService::class.java)
                     .setAction(ACTION_CANCEL)
+                    .setData(Uri.parse("tsuzuki://smoke/cancel/$runToken"))
                     .putExtra(EXTRA_TOKEN, runToken)
                 val pending = PendingIntent.getService(
                     this@MangaAllSmokeService,
