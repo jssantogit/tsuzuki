@@ -50,7 +50,7 @@ class MangaAllSmokeRunner(
 
     fun validate(input: String): List<String> = parseSmokeCorpus(input)
 
-    suspend fun execute(input: String) {
+    suspend fun execute(input: String, checkPageLists: Boolean = false) {
         if (!gate.tryLock()) return
         try {
             withContext(Dispatchers.IO) {
@@ -65,6 +65,7 @@ class MangaAllSmokeRunner(
                     captureExpiresAtMillis = lease.capture.expiresAtMillis,
                     ownsCapture = lease.ownsCapture,
                     remainingTitles = titles,
+                    checkPageLists = checkPageLists,
                 )
                 suspend fun publish(value: MangaAllSmokeReport, current: String? = null) {
                     report = value
@@ -118,14 +119,14 @@ class MangaAllSmokeRunner(
                             operationId = workId,
                         )
                         val work = withTimeoutOrNull(remaining) {
-                            probe.execute(title) { partial -> checkpoint(partial) }
+                            probe.execute(title, checkPageLists) { partial -> checkpoint(partial) }
                         }
                         if (work == null) {
                             outcome = SmokeOutcome.TIMEOUT
                             interruption = "Capture expired during work"
                             break
                         }
-                        val finished = correlated(work.finish()).copy(endedAtMillis = now())
+                        val finished = correlated(work.finish(checkPageLists)).copy(endedAtMillis = now())
                         checkpoint(finished, current = null)
                         val passed = finished.passed
                         if (!passed) outcome = SmokeOutcome.PARTIAL
@@ -333,7 +334,7 @@ class MangaAllSmokeRunner(
             "ratings" -> DiagnosticStage.LOOKUP
             "chapters" -> DiagnosticStage.RECONCILE
             "reader" -> DiagnosticStage.READER
-            "reader_sample" -> DiagnosticStage.READ
+            "reader_sample", "page_lists" -> DiagnosticStage.READ
             else -> return
         }
         marker(
