@@ -26,7 +26,7 @@ object MangaAllReadingIdentity {
     // and physical verification of MangaDex@Home image delivery.
     // A package-wide pages capability alone never establishes readability.
     private val readerReadySources =
-        setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga", "webcomics")
+        setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga", "webcomics", "kagane")
     private val code13Languages = mapOf(
         "mangaball" to MANGAALL_MANGADEX_LANGUAGES,
         "atsumaru" to setOf("en"),
@@ -37,6 +37,7 @@ object MangaAllReadingIdentity {
     // preserving code13's historical "pt-br" facet and immutable package.
     private val code14LanguageOverrides = mapOf(
         "webcomics" to setOf("en", "pt", "es"),
+        "kagane" to setOf("en", "pt-br", "pt", "es"),
     )
     private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
 
@@ -45,7 +46,10 @@ object MangaAllReadingIdentity {
         if (ref.providerId.value != PROVIDER_ID) return null
         val source = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "")
         val localId = ref.externalWorkId.substringAfter(':', missingDelimiterValue = "")
-        return source.takeIf { (it in legacyLanguages || it in code13Languages) && localId.isNotBlank() }
+        return source.takeIf {
+            (it in legacyLanguages || it in code13Languages || it in code14LanguageOverrides) &&
+                localId.isNotBlank()
+        }
     }
 
     /**
@@ -54,14 +58,13 @@ object MangaAllReadingIdentity {
      * is a query capability, never proof of upstream translation availability.
      */
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
-        if (source in code13Languages) {
-            val languages = if (version == 14L) {
-                code14LanguageOverrides[source] ?: code13Languages.getValue(source)
-            } else {
-                code13Languages.getValue(source)
+        if (source in code13Languages || source in code14LanguageOverrides) {
+            val languages = when (version) {
+                null, 13L -> code13Languages[source] ?: return false
+                14L -> code14LanguageOverrides[source] ?: code13Languages[source] ?: return false
+                else -> return false
             }
-            return (version == null || version in setOf(13L, 14L)) &&
-                language?.lowercase() in languages
+            return language?.lowercase() in languages
         }
         if (source !in legacyLanguages) return false
         val languages = when {
@@ -123,6 +126,15 @@ object MangaAllReadingIdentity {
         }
         if (workSource == "webcomics") {
             val id = Regex("[0-9a-f]{24}")
+            if (!id.matches(workLocalId) ||
+                !chapterLocalId.startsWith("$workLocalId:") ||
+                !id.matches(chapterLocalId.removePrefix("$workLocalId:"))
+            ) {
+                return false
+            }
+        }
+        if (workSource == "kagane") {
+            val id = Regex("[A-Za-z0-9_-]{1,64}")
             if (!id.matches(workLocalId) ||
                 !chapterLocalId.startsWith("$workLocalId:") ||
                 !id.matches(chapterLocalId.removePrefix("$workLocalId:"))
