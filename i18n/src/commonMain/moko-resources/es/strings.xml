@@ -917,4 +917,5 @@
     <string name="tsuzuki_smoke_partial">Prueba finalizada con resultados parciales o problemas</string>
     <string name="tsuzuki_smoke_share">Compartir registros de la prueba</string>
     <string name="tsuzuki_smoke_retry_export">Reintentar exportación</string>
+    <string name="tsuzuki_smoke_log_coverage_warning">Los registros pueden estar incompletos. Comparte el informe de todos modos: incluye las limitaciones de la exportación.</string>
 </resources>
