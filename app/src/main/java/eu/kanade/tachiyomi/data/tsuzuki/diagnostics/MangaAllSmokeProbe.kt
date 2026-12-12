@@ -698,10 +698,10 @@ class MangaAllSmokeProbe(
 
 private val SMOKE_PAGE_LANGUAGE_PRIORITY = listOf("pt-br", "en", "es", "pt")
 
-internal fun normalizeSmokePageLanguage(language: String): String = when (language.trim().lowercase()) {
-    "pt-pt" -> "pt"
-    else -> language.trim().lowercase()
-}
+internal fun normalizeSmokePageLanguage(language: String?): String? = language
+    ?.trim()
+    ?.lowercase()
+    ?.let { if (it == "pt-pt") "pt" else it }
 
 /** Cover the four requested languages first, preferring a different source when one is available. */
 internal fun selectSmokePageFacets(facets: List<ReaderCandidateFacet>, limit: Int): List<ReaderCandidateFacet> {
@@ -748,8 +748,8 @@ internal fun smokePageLanguageCoverage(
     availableFacets: List<ReaderCandidateFacet>,
     probedFacets: List<ReaderCandidateFacet>,
 ): SmokePageLanguageCoverage {
-    val availableSet = availableFacets.map { normalizeSmokePageLanguage(it.language) }.toSet()
-    val probedSet = probedFacets.map { normalizeSmokePageLanguage(it.language) }.toSet()
+    val availableSet = availableFacets.mapNotNull { normalizeSmokePageLanguage(it.language) }.toSet()
+    val probedSet = probedFacets.mapNotNull { normalizeSmokePageLanguage(it.language) }.toSet()
     val requested = SMOKE_PAGE_LANGUAGE_PRIORITY
     val available = requested.filter { it in availableSet }
     val probed = requested.filter { it in probedSet }
