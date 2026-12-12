@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -241,96 +242,108 @@ internal class MangaAllTraceSummary(
     val projectionComplete: Boolean
         get() = excludedRows == 0L && malformedRows == 0L
 
-    fun encode(laneSummary: String, report: MangaAllSmokeReport? = null): String = buildJsonObject {
-        put("schemaVersion", 1)
-        put("scope", "retained_runtime_records_only")
-        report?.let { put("runId", it.runId) }
-        put("projectionComplete", projectionComplete)
-        put("runtimeLaneSummary", laneSummary)
-        put("excludedRows", excludedRows)
-        put("malformedRows", malformedRows)
-        put("hostEvidenceWithoutProviderAttribution", hostEvidenceWithoutProvider)
-        put("mangaallHostEvidenceWithoutCorrelation", hostEvidenceWithoutCorrelation)
-        put("invocationsWithHostMarkers", invocations.values.count { it.outcomes.isNotEmpty() })
-        put(
-            "hostInvocationsWithoutRetainedRouterTelemetry",
-            invocations.values.count { it.outcomes.isNotEmpty() && !it.routerObserved },
-        )
-        put("invocations", invocationRows())
-        put("unlinkedTransportOperations", transport.keys.count { rootInvocation(it) == null })
-        put("transportOperations", transportRows())
-        put("facets", facetRows())
-        put("hostEvidence", evidenceRows())
-        report?.let { put("works", workRows(it)) }
-    }.toString()
+    fun encode(laneSummary: String, report: MangaAllSmokeReport? = null): String = buildString {
+        writeTo(this, laneSummary, report)
+    }
 
-    private fun invocationRows() = JsonArray(
-        invocations.map { (key, item) ->
-            buildJsonObject {
-                put("sessionId", key.session)
-                put("operationId", key.operation)
-                item.titleRef?.let { put("canonicalTitleRef", it) }
-                item.parent?.let { put("targetOperationId", it) }
-                item.requestedLanguage?.let { put("hostRequestedLanguage", it) }
-                put("hostOutcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
-                put("routerTelemetryObserved", item.routerObserved)
-                put("conflictingIdentity", item.conflicting)
-            }
-        },
-    )
+    /** Serialize one row at a time; never build a full trace JSON tree and UTF-8 copy in memory. */
+    fun writeTo(output: Appendable, laneSummary: String, report: MangaAllSmokeReport? = null) {
+        val header = buildJsonObject {
+            put("schemaVersion", 1)
+            put("scope", "retained_runtime_records_only")
+            report?.let { put("runId", it.runId) }
+            put("projectionComplete", projectionComplete)
+            put("runtimeLaneSummary", laneSummary)
+            put("excludedRows", excludedRows)
+            put("malformedRows", malformedRows)
+            put("hostEvidenceWithoutProviderAttribution", hostEvidenceWithoutProvider)
+            put("mangaallHostEvidenceWithoutCorrelation", hostEvidenceWithoutCorrelation)
+            put("invocationsWithHostMarkers", invocations.values.count { it.outcomes.isNotEmpty() })
+            put(
+                "hostInvocationsWithoutRetainedRouterTelemetry",
+                invocations.values.count { it.outcomes.isNotEmpty() && !it.routerObserved },
+            )
+            put("unlinkedTransportOperations", transport.keys.count { rootInvocation(it) == null })
+        }
+        output.append(header.toString().dropLast(1))
+        writeRows(output, "invocations", invocationRows())
+        writeRows(output, "transportOperations", transportRows())
+        writeRows(output, "facets", facetRows())
+        writeRows(output, "hostEvidence", evidenceRows())
+        report?.let { writeRows(output, "works", workRows(it).asSequence()) }
+        output.append('}')
+    }
 
-    private fun transportRows() = JsonArray(
-        transport.map { (key, item) ->
-            buildJsonObject {
-                put("sessionId", key.session)
-                put("operationId", key.operation)
-                put("kind", item.kind)
-                item.source?.let { put("source", it) }
-                item.parent?.let { put("parentOperationId", it) }
-                put("conflictingIdentity", item.conflicting)
-                rootInvocation(key)?.let { root ->
-                    put("invocationOperationId", root.operation)
-                    // The requested facet is host scope, not proof of an upstream response language.
-                    invocations[root]?.requestedLanguage?.let { put("hostRequestedLanguage", it) }
-                }
-                put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
-                put("httpStatuses", buildJsonArray { item.statuses.forEach { add(JsonPrimitive(it)) } })
-                put("failures", buildJsonArray { item.failures.forEach { add(JsonPrimitive(it)) } })
-            }
-        },
-    )
+    private fun writeRows(output: Appendable, name: String, rows: Sequence<JsonElement>) {
+        output.append(',').append(JsonPrimitive(name).toString()).append(":[")
+        var first = true
+        for (row in rows) {
+            if (!first) output.append(',')
+            first = false
+            output.append(row.toString())
+        }
+        output.append(']')
+    }
 
-    private fun facetRows() = JsonArray(
-        facets.map { (key, item) ->
-            buildJsonObject {
-                put("sessionId", key.invocation.session)
-                put("operationId", key.invocation.operation)
-                put("stage", key.stage)
-                put("source", key.source)
-                key.language?.let { put("language", it) }
-                put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
-                // Progress counters can be cumulative or repeated. Never sum them as unique inventory.
-                put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
-            }
-        },
-    )
+    private fun invocationRows() = invocations.asSequence().map { (key, item) ->
+        buildJsonObject {
+            put("sessionId", key.session)
+            put("operationId", key.operation)
+            item.titleRef?.let { put("canonicalTitleRef", it) }
+            item.parent?.let { put("targetOperationId", it) }
+            item.requestedLanguage?.let { put("hostRequestedLanguage", it) }
+            put("hostOutcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+            put("routerTelemetryObserved", item.routerObserved)
+            put("conflictingIdentity", item.conflicting)
+        }
+    }
 
-    private fun evidenceRows() = JsonArray(
-        evidence.map { (key, item) ->
-            buildJsonObject {
-                put("canonicalTitleRef", key.titleRef)
-                put("sessionId", key.session)
-                put("operationId", key.operation)
-                put("event", key.name)
-                key.source?.let { put("source", it) }
-                key.language?.let { put("language", it) }
-                key.reason?.let { put("scheduleReason", it) }
-                item.maxDurationMillis?.let { put("maxDurationMillis", it) }
-                put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
-                put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
+    private fun transportRows() = transport.asSequence().map { (key, item) ->
+        buildJsonObject {
+            put("sessionId", key.session)
+            put("operationId", key.operation)
+            put("kind", item.kind)
+            item.source?.let { put("source", it) }
+            item.parent?.let { put("parentOperationId", it) }
+            put("conflictingIdentity", item.conflicting)
+            rootInvocation(key)?.let { root ->
+                put("invocationOperationId", root.operation)
+                // The requested facet is host scope, not proof of an upstream response language.
+                invocations[root]?.requestedLanguage?.let { put("hostRequestedLanguage", it) }
             }
-        },
-    )
+            put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+            put("httpStatuses", buildJsonArray { item.statuses.forEach { add(JsonPrimitive(it)) } })
+            put("failures", buildJsonArray { item.failures.forEach { add(JsonPrimitive(it)) } })
+        }
+    }
+
+    private fun facetRows() = facets.asSequence().map { (key, item) ->
+        buildJsonObject {
+            put("sessionId", key.invocation.session)
+            put("operationId", key.invocation.operation)
+            put("stage", key.stage)
+            put("source", key.source)
+            key.language?.let { put("language", it) }
+            put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+            // Progress counters can be cumulative or repeated. Never sum them as unique inventory.
+            put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
+        }
+    }
+
+    private fun evidenceRows() = evidence.asSequence().map { (key, item) ->
+        buildJsonObject {
+            put("canonicalTitleRef", key.titleRef)
+            put("sessionId", key.session)
+            put("operationId", key.operation)
+            put("event", key.name)
+            key.source?.let { put("source", it) }
+            key.language?.let { put("language", it) }
+            key.reason?.let { put("scheduleReason", it) }
+            item.maxDurationMillis?.let { put("maxDurationMillis", it) }
+            put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+            put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
+        }
+    }
 
     /**
      * Link only by explicit canonical title references. This is title-level evidence:
