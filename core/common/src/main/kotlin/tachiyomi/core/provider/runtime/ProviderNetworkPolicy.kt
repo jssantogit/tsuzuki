@@ -72,9 +72,9 @@ class ProviderNetworkPolicy(
         if (!allowLocalNetwork) {
             if (isObviouslyLocalHost(url.host)) {
                 throw ProviderNetworkPolicyException(
-                "Provider local-network access is not allowed",
-                reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
-            )
+                    "Provider local-network access is not allowed",
+                    reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
+                )
             }
             if (resolveAddress) {
                 resolvePublicAddresses(url.host)
