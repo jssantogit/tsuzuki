@@ -47,34 +47,34 @@ class ProviderNetworkPolicy(
     ): HttpUrl {
         val url = rawUrl.toHttpUrlOrNull()
             ?: throw ProviderNetworkPolicyException(
-                    "Provider URL must be an absolute HTTP(S) URL",
-                    reason = ProviderNetworkPolicyReason.INVALID_URL,
-                )
+                "Provider URL must be an absolute HTTP(S) URL",
+                reason = ProviderNetworkPolicyReason.INVALID_URL,
+            )
         if (url.scheme != "http" && url.scheme != "https") {
             throw ProviderNetworkPolicyException(
-                    "Provider URL scheme is not allowed",
-                    reason = ProviderNetworkPolicyReason.SCHEME,
-                )
+                "Provider URL scheme is not allowed",
+                reason = ProviderNetworkPolicyReason.SCHEME,
+            )
         }
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
             throw ProviderNetworkPolicyException(
-                    "Provider URL credentials are not allowed",
-                    reason = ProviderNetworkPolicyReason.CREDENTIALS,
-                )
+                "Provider URL credentials are not allowed",
+                reason = ProviderNetworkPolicyReason.CREDENTIALS,
+            )
         }
         if (originRules.none { it.matches(url) }) {
             throw ProviderNetworkPolicyException(
-                    "Provider URL origin is not allowed",
-                    reason = ProviderNetworkPolicyReason.ORIGIN,
-                )
+                "Provider URL origin is not allowed",
+                reason = ProviderNetworkPolicyReason.ORIGIN,
+            )
         }
 
         if (!allowLocalNetwork) {
             if (isObviouslyLocalHost(url.host)) {
                 throw ProviderNetworkPolicyException(
-                    "Provider local-network access is not allowed",
-                    reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
-                )
+                "Provider local-network access is not allowed",
+                reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
+            )
             }
             if (resolveAddress) {
                 resolvePublicAddresses(url.host)
@@ -96,15 +96,15 @@ class ProviderNetworkPolicy(
         }
         if (addresses.isEmpty()) {
             throw ProviderNetworkPolicyException(
-                    "Provider host did not resolve to an address",
-                    reason = ProviderNetworkPolicyReason.DNS_EMPTY,
-                )
+                "Provider host did not resolve to an address",
+                reason = ProviderNetworkPolicyReason.DNS_EMPTY,
+            )
         }
         if (!allowLocalNetwork && addresses.any(InetAddress::isProviderLocalAddress)) {
             throw ProviderNetworkPolicyException(
-                    "Provider local-network access is not allowed",
-                    reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
-                )
+                "Provider local-network access is not allowed",
+                reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
+            )
         }
         return addresses
     }
