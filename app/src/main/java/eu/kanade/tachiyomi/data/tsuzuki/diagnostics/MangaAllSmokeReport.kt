@@ -139,6 +139,26 @@ internal fun smokePublishedIdentities(item: CatalogItem): List<String> =
         .toList()
 
 /** A bounded, source-faithful record for investigating exact-title bibliography collisions. */
+internal fun smokeChapterInventoryOutcome(report: String?): String {
+    val finalInventoryEvent = report
+        ?.lineSequence()
+        ?.filter { "|event=" in it && "|stage=CHAPTER_INVENTORY|" in it }
+        ?.lastOrNull()
+        ?: return "UNKNOWN"
+    val outcome = finalInventoryEvent
+        .substringAfter("|outcome=", "")
+        .substringBefore('|')
+        .ifBlank { return "UNKNOWN" }
+    return when (outcome) {
+        "SUCCESS" -> "TECHNICALLY_COMPLETE"
+        "PARTIAL" -> "PARTIAL"
+        "EMPTY" -> "EMPTY"
+        "FAILED", "TIMEOUT", "NETWORK_ERROR", "HTTP_ERROR", "EXTENSION_ERROR",
+        "MALFORMED_RESPONSE", "SOURCE_UNAVAILABLE", "INDETERMINATE" -> "FAILED"
+        else -> "UNKNOWN"
+    }
+}
+
 internal fun smokeBibliographyDetailEvidence(
     searchItem: CatalogItem,
     detailItem: CatalogItem,
@@ -265,6 +285,9 @@ data class SmokeChapterDiagnostics(
     val report: String? = null,
     val byteCount: Int = 0,
     val eventCount: Int = 0,
+    val inventoryOutcome: String = "UNKNOWN",
+    val technicalInventoryComplete: Boolean = false,
+    val editorialCompletenessConfirmed: Boolean = false,
 )
 
 @Serializable
@@ -412,7 +435,16 @@ data class SmokeWorkReport(
 
     private fun missingStages(checkPageLists: Boolean): List<String> {
         val observed = stages.map { it.stage }.toSet()
-        val required = listOf("search", "bibliography", "details", "display_title", "ratings", "chapters", "reader") +
+        val required = listOf(
+            "search",
+            "bibliography",
+            "details",
+            "display_title",
+            "ratings",
+            "chapters",
+            "technical_inventory",
+            "reader",
+        ) +
             if (checkPageLists) listOf("page_lists") else emptyList()
         return required.filterNot { it in observed }
     }
@@ -443,6 +475,7 @@ data class MangaAllSmokeReport(
         "publishers, magazines, demographics, status, genres and tags. Ambiguous exact identities also receive " +
         "bounded metadata detail checks by exact provider ID; this never auto-selects or merges them. " +
         "Per-title chapter-pipeline diagnostics are embedded when the capture slot is free; manual captures are preserved. " +
+        "Technical inventory exhaustion is reported separately from observed chapters and never implies editorial completeness. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
