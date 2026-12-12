@@ -71,6 +71,9 @@ class MangaAllSmokeRunnerTest {
         report.outcome shouldBe SmokeOutcome.CANCELLED
         report.works.single().finished shouldBe false
         report.works.single().passed shouldBe false
+        report.works.single().interruption shouldBe "Cancelled"
+        report.works.single().stagesWithoutTerminalResult.contains("reader") shouldBe true
+        report.works.single().stagesWithoutTerminalResult.contains("search") shouldBe false
         report.works.single().operationId.isNullOrBlank() shouldBe false
         val work = report.works.single()
         (requireNotNull(work.endedAtMillis) >= requireNotNull(work.startedAtMillis)) shouldBe true
@@ -106,6 +109,36 @@ class MangaAllSmokeRunnerTest {
         coVerify(exactly = 0) { fixture.probe.execute(any(), any(), any()) }
         coVerify(exactly = 1) { fixture.exporter.createArchive(any(), fixture.window, null, any()) }
         verify(exactly = 0) { fixture.exporter.shareArchive(any()) }
+    }
+
+    @Test
+    fun `process recovery preserves missing terminal stages and does not invent work exit time`() = runTest {
+        val fixture = fixture()
+        val saved = MangaAllSmokeReport(
+            runId = "00000000-0000-0000-0000-000000000003",
+            startedAtMillis = fixture.lease.startedAtMillis,
+            captureId = fixture.lease.capture.id,
+            captureStartMillis = fixture.lease.startedAtMillis,
+            captureExpiresAtMillis = fixture.lease.capture.expiresAtMillis,
+            checkPageLists = true,
+            works = listOf(
+                SmokeWorkReport(
+                    query = "First",
+                    stages = listOf(SmokeStageResult("search", SmokeOutcome.PASSED, 1)),
+                    startedAtMillis = fixture.lease.startedAtMillis,
+                ),
+            ),
+        )
+        every { fixture.store.read() } returns saved
+        every { fixture.session.finishTest(any()) } returns DiagnosticCaptureLeaseResult(fixture.window, true)
+        fixture.runner.recoverLatest()
+        val work = requireNotNull(fixture.runner.state.value.report).works.single()
+        work.finished shouldBe false
+        work.endedAtMillis shouldBe null
+        work.interruption shouldBe "Previous process interrupted"
+        work.stagesWithoutTerminalResult.contains("search") shouldBe false
+        work.stagesWithoutTerminalResult.contains("page_lists") shouldBe true
+        work.stages.single().outcome shouldBe SmokeOutcome.PASSED
     }
 
     @Test
