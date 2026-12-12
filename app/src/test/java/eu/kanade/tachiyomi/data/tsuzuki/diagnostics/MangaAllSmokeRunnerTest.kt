@@ -26,7 +26,7 @@ class MangaAllSmokeRunnerTest {
     fun `sequential test exports once without sharing and preserves incomplete stages`() = runTest {
         val fixture = fixture()
         val queried = mutableListOf<String>()
-        coEvery { fixture.probe.execute(any(), any()) } coAnswers {
+        coEvery { fixture.probe.execute(any(), any(), any()) } coAnswers {
             val query = firstArg<String>()
             queried += query
             SmokeWorkReport(query, listOf(SmokeStageResult("search", SmokeOutcome.EMPTY, 1)))
@@ -57,8 +57,8 @@ class MangaAllSmokeRunnerTest {
     fun `cancellation exports partial checkpoints and leaves remaining works unexecuted`() = runTest {
         val fixture = fixture()
         val entered = CompletableDeferred<Unit>()
-        coEvery { fixture.probe.execute("First", any()) } coAnswers {
-            val checkpoint = secondArg<suspend (SmokeWorkReport) -> Unit>()
+        coEvery { fixture.probe.execute("First", false, any()) } coAnswers {
+            val checkpoint = thirdArg<suspend (SmokeWorkReport) -> Unit>()
             checkpoint(SmokeWorkReport("First", listOf(SmokeStageResult("search", SmokeOutcome.PASSED, 1))))
             entered.complete(Unit)
             awaitCancellation()
@@ -76,7 +76,7 @@ class MangaAllSmokeRunnerTest {
         (requireNotNull(work.endedAtMillis) >= requireNotNull(work.startedAtMillis)) shouldBe true
         report.remainingTitles shouldBe listOf("Second")
         fixture.runner.state.value.archiveReady shouldBe true
-        coVerify(exactly = 0) { fixture.probe.execute("Second", any()) }
+        coVerify(exactly = 0) { fixture.probe.execute("Second", false, any()) }
         coVerify(exactly = 1) { fixture.exporter.createArchive(any(), fixture.window, null, any()) }
         verify(exactly = 0) { fixture.exporter.shareArchive(any()) }
     }
@@ -103,7 +103,7 @@ class MangaAllSmokeRunnerTest {
         report.outcome shouldBe SmokeOutcome.PARTIAL
         report.remainingTitles shouldBe listOf("First")
         fixture.runner.state.value.archiveReady shouldBe true
-        coVerify(exactly = 0) { fixture.probe.execute(any(), any()) }
+        coVerify(exactly = 0) { fixture.probe.execute(any(), any(), any()) }
         coVerify(exactly = 1) { fixture.exporter.createArchive(any(), fixture.window, null, any()) }
         verify(exactly = 0) { fixture.exporter.shareArchive(any()) }
     }
@@ -111,7 +111,7 @@ class MangaAllSmokeRunnerTest {
     @Test
     fun `partial archive remains shareable but invalid archive is not offered`() = runTest {
         val fixture = fixture()
-        coEvery { fixture.probe.execute(any(), any()) } returns SmokeWorkReport(
+        coEvery { fixture.probe.execute(any(), any(), any()) } returns SmokeWorkReport(
             "First",
             listOf(SmokeStageResult("search", SmokeOutcome.EMPTY, 1)),
         )
@@ -125,6 +125,21 @@ class MangaAllSmokeRunnerTest {
         fixture.runner.state.value.archiveReady shouldBe false
         fixture.runner.state.value.archiveStatus shouldBe SmokeArchiveStatus.INVALID
         verify(exactly = 1) { fixture.store.retainLatestArchive(any()) }
+    }
+
+    @Test
+    fun `opt-in page lists remain explicitly untested when an earlier stage fails`() = runTest {
+        val fixture = fixture()
+        coEvery { fixture.probe.execute("First", true, any()) } returns SmokeWorkReport(
+            "First",
+            listOf(SmokeStageResult("search", SmokeOutcome.EMPTY, 1)),
+        )
+        fixture.runner.execute("First", checkPageLists = true)
+        val report = requireNotNull(fixture.runner.state.value.report)
+        report.checkPageLists shouldBe true
+        report.works.single().stages.single { it.stage == "page_lists" }.outcome shouldBe SmokeOutcome.NOT_RUN
+        report.works.single().passed shouldBe false
+        coVerify(exactly = 1) { fixture.probe.execute("First", true, any()) }
     }
 
     private fun fixture(): Fixture {
