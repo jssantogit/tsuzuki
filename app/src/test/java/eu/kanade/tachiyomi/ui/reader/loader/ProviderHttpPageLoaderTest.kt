@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -355,6 +356,63 @@ class ProviderHttpPageLoaderTest {
                 .filter { it.isFile }
                 .toList()
                 .isEmpty() shouldBe true
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `empty response is not reported as a ready page`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().body("").build())
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(
+                PreparedHttpPage(
+                    url = server.url("/empty.jpg").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                ),
+            ),
+            cacheRoot = tempDir.toFile(),
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            (page.status is Page.State.Error) shouldBe true
+            tempDir.toFile().walkTopDown().none { it.isFile } shouldBe true
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `concurrent requests for one page share the completed file`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().body("image-bytes").build())
+        server.enqueue(MockResponse.Builder().body("unexpected-duplicate").build())
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(
+                PreparedHttpPage(
+                    url = server.url("/same-page.jpg").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                ),
+            ),
+            cacheRoot = tempDir.toFile(),
+        )
+        try {
+            val page = loader.getPages().single()
+            val first = async(Dispatchers.IO) { loader.loadPage(page) }
+            val second = async(Dispatchers.IO) { loader.loadPage(page) }
+            first.await()
+            second.await()
+            server.requestCount shouldBe 1
+            page.status shouldBe Page.State.Ready
+            page.stream!!.invoke().use { it.readBytes().decodeToString() shouldBe "image-bytes" }
         } finally {
             loader.recycle()
             server.close()
