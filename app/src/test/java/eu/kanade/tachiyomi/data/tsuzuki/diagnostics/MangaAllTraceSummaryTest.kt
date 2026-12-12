@@ -53,6 +53,43 @@ class MangaAllTraceSummaryTest {
         report.getValue("facets").jsonArray.size shouldBe 0
     }
 
+    @Test
+    fun `links redirect hops but not orphan or cross-session network events`() {
+        val summary = MangaAllTraceSummary()
+        listOf(
+            http("one", "second-hop", "first-hop", "failed", 403),
+            http("one", "first-hop", "invocation", "succeeded", 302),
+            http("two", "orphan", "invocation", "failed", 403),
+            http("one", "loop", "loop", "failed", 500),
+            host("one", "invocation"),
+        ).forEach(summary::record)
+        val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        report.getValue("unlinkedTransportOperations").jsonPrimitive.content shouldBe "2"
+        val operations = report.getValue("transportOperations").jsonArray.map { it.jsonObject }
+            .associateBy { it.getValue("operationId").jsonPrimitive.content }
+        val hop = operations.getValue("second-hop")
+        hop.getValue("invocationOperationId").jsonPrimitive.content shouldBe "invocation"
+        hop.getValue("hostRequestedLanguage").jsonPrimitive.content shouldBe "pt-br"
+        hop.getValue("httpStatuses").jsonArray.single().jsonPrimitive.content shouldBe "403"
+        operations.getValue("orphan").containsKey("invocationOperationId") shouldBe false
+        operations.getValue("loop").containsKey("invocationOperationId") shouldBe false
+    }
+
+    private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
+        buildJsonObject {
+            put("name", "provider_http_request")
+            put("sessionId", session)
+            put("operationId", id)
+            put("parentOperationId", parent)
+            put("stage", "read")
+            put("outcome", outcome)
+            put("attributes", buildJsonObject {
+                put("provider_id", value("app.tsuzuki.mangaall"))
+                put("mangaall_network_source", value("MANGAFIRE"))
+                put("http_status", value(status.toString()))
+            })
+        }.toString()
+
     private fun host(session: String, id: String) = event(
         "mangaall_router_invocation",
         session,
