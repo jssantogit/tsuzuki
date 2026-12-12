@@ -128,9 +128,66 @@ internal fun smokeReaderEligibility(item: CatalogItem, selection: SmokeCandidate
 
 internal fun smokePublishedIdentities(item: CatalogItem): List<String> =
     item.externalIds.entries
+        .asSequence()
+        .filter { (provider, externalId) ->
+            provider.matches(Regex("[a-zA-Z0-9_.-]{1,64}")) &&
+                externalId.isNotBlank() && externalId.length <= 128
+        }
         .sortedBy { it.key }
+        .take(12)
+        .map { (provider, externalId) -> "${provider}:${externalId}" }
+        .toList()
+
+/** A bounded, source-faithful record for investigating exact-title bibliography collisions. */
+internal fun smokeBibliographyCandidate(
+    query: String,
+    item: CatalogItem,
+    selection: SmokeCandidateSelection,
+    catalogItemRef: String?,
+): SmokeBibliographyCandidate {
+    val sourceTitles = item.titles.entries
+        .asSequence()
+        .filter { (key, value) ->
+            key.isNotBlank() && key.length <= 32 && value.isNotBlank() && value.length <= 256
+        }
+        .sortedBy { it.key }
+        .take(16)
+        .associate { it.key to it.value }
+
+    fun boundedNames(values: List<String>): List<String> = values.asSequence()
+        .filter { it.isNotBlank() && it.length <= 128 }
+        .distinct()
         .take(8)
-        .map { (provider, externalId) -> "${provider}:${externalId}".take(128) }
+        .toList()
+
+    return SmokeBibliographyCandidate(
+        provider = item.provider,
+        displayTitle = item.preferredDisplayTitle().take(256),
+        format = item.format.name,
+        identityConflict = item.hasIdentityConflict,
+        catalogItemRef = catalogItemRef,
+        publishedIdentityCount = item.externalIds.size,
+        providerItemId = item.providerId.takeIf { it.isNotBlank() && it.length <= 128 },
+        sourceTitle = item.title.take(256),
+        sourceTitles = sourceTitles,
+        matchBasis = smokeMatchBasis(query, item),
+        readerEligibility = smokeReaderEligibility(item, selection),
+        authors = boundedNames(item.authors),
+        artists = boundedNames(item.artists),
+        startDate = item.startDate?.take(16),
+        endDate = item.endDate?.take(16),
+        chapterCount = item.chapterCount,
+        volumeCount = item.volumeCount,
+        publishedIdentities = smokePublishedIdentities(item),
+        country = item.country?.take(32),
+        status = item.status.name,
+        publishers = boundedNames(item.publishers),
+        magazines = boundedNames(item.magazines),
+        demographics = boundedNames(item.demographics),
+        genres = boundedNames(item.genres).take(8),
+        tags = boundedNames(item.tags).take(8),
+    )
+}
 
 @Serializable
 enum class SmokeOutcome {
@@ -207,16 +264,23 @@ data class SmokeBibliographyCandidate(
     val identityConflict: Boolean,
     val catalogItemRef: String?,
     val publishedIdentityCount: Int,
+    val providerItemId: String? = null,
+    val sourceTitle: String? = null,
+    val sourceTitles: Map<String, String> = emptyMap(),
     val matchBasis: String = "UNKNOWN",
     val readerEligibility: String = "UNKNOWN",
     val authors: List<String> = emptyList(),
     val artists: List<String> = emptyList(),
     val startDate: String? = null,
+    val endDate: String? = null,
     val chapterCount: Int? = null,
     val volumeCount: Int? = null,
     val publishedIdentities: List<String> = emptyList(),
     val country: String? = null,
     val status: String = "UNKNOWN",
+    val publishers: List<String> = emptyList(),
+    val magazines: List<String> = emptyList(),
+    val demographics: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
 )
@@ -279,7 +343,7 @@ data class SmokeWorkReport(
 
 @Serializable
 data class MangaAllSmokeReport(
-    val schemaVersion: Int = 2,
+    val schemaVersion: Int = 3,
     val runId: String,
     val startedAtMillis: Long,
     val endedAtMillis: Long? = null,
@@ -298,7 +362,8 @@ data class MangaAllSmokeReport(
         "Bibliography selection prefers MANGA/MANHWA/MANHUA/WEBTOON; ONE_SHOT/DOUJIN are fallback-only. " +
         "Within reader formats, direct provider titles outrank title-map aliases; NOVEL and UNKNOWN are not selected. " +
         "This is smoke selection only: it never merges catalog identities or publishes crosswalks. " +
-        "Candidate records include match basis, creator/date evidence, published IDs, country, status, genres and tags. " +
+        "Candidate records include provider IDs, source titles, creator/date evidence, published IDs, country, " +
+        "publishers, magazines, demographics, status, genres and tags. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
