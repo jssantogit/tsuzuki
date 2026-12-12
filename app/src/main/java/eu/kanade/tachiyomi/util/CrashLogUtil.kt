@@ -121,7 +121,9 @@ class CrashLogUtil(
         checkSmokeAuthorization()
         writeDiagnosticArchive(destination, beforePublish = ::checkSmokeAuthorization) { zip ->
             val summaries = linkedMapOf<String, String>()
-            val traceSummary = if (testReport != null) MangaAllTraceSummary() else null
+            // Include the same bounded projection for a manual detailed capture so a real Reader
+            // presentation can be inspected without pretending the automated runner rendered it.
+            val traceSummary = if (testReport != null || window != null) MangaAllTraceSummary() else null
             for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
                 checkSmokeAuthorization()
                 val laneStarted = TimeSource.Monotonic.markNow()
