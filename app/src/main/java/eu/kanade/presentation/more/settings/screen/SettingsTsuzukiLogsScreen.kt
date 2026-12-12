@@ -2,8 +2,10 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -52,6 +55,7 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
         val smokeRunner = remember { graph.mangaAllSmokeRunner }
         val smokeState by smokeRunner.state.collectAsState()
         var corpus by rememberSaveable { mutableStateOf("") }
+        var checkPageLists by rememberSaveable { mutableStateOf(false) }
         var testJob by remember { mutableStateOf<Job?>(null) }
         var recovering by remember { mutableStateOf(true) }
         var manualOperation by remember { mutableStateOf(false) }
@@ -214,6 +218,24 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                                 minLines = 3,
                             )
                         }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Checkbox(
+                                checked = checkPageLists,
+                                onCheckedChange = { checkPageLists = it },
+                                enabled = !busy,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(MR.strings.tsuzuki_smoke_page_lists))
+                                Text(
+                                    stringResource(MR.strings.tsuzuki_smoke_page_lists_summary),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
                         if (smokeState.running) {
                             DefaultSkinSecondaryButton(
                                 text = stringResource(MR.strings.action_cancel),
@@ -232,7 +254,7 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                                     } else {
                                         testJob = scope.launch {
                                             try {
-                                                smokeRunner.execute(corpus)
+                                                smokeRunner.execute(corpus, checkPageLists = checkPageLists)
                                             } catch (error: CancellationException) {
                                                 throw error
                                             } catch (_: Exception) {
