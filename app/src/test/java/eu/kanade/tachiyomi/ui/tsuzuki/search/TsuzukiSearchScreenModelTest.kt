@@ -1276,7 +1276,9 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
-    fun `target smoke ignores unrelated ratings and retains rows when target enrichment times out`() = runTest(dispatcher) {
+    fun `target smoke ignores unrelated ratings and retains rows when target enrichment times out`() = runTest(
+        dispatcher,
+    ) {
         val requested = mutableListOf<String>()
         val target = CatalogItem("kitsu", "target", "Fixture")
         val source = object : SearchProvider {
