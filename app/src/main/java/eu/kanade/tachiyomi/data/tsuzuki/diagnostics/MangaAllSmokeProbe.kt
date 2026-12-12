@@ -1,0 +1,274 @@
+package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
+
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import dev.zacsweers.metro.Inject
+import eu.kanade.tachiyomi.ui.reader.readerProviderSourceName
+import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenModel
+import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreenState
+import eu.kanade.tachiyomi.ui.tsuzuki.search.executeCatalogSearchPresentation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import mihon.app.di.MihonViewModelFactory
+import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
+import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
+import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
+import tachiyomi.domain.tsuzuki.provider.reading.ReaderCandidateFacet
+import tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReading
+import kotlin.time.TimeSource
+
+/** Uses production search, detail ViewModel and Reader resolver without opening a reading session. */
+@Inject
+class MangaAllSmokeProbe(
+    private val searchIntegrations: SearchIntegrations,
+    private val registry: IntegrationRegistry,
+    private val materializeTitle: MaterializeCanonicalTitleFromCatalog,
+    private val viewModelFactory: MihonViewModelFactory,
+    private val resolveReading: ResolveProviderChapterReading,
+    private val recorder: StructuredDiagnosticRecorder,
+) {
+    suspend fun execute(query: String, onProgress: (SmokeWorkReport) -> Unit): SmokeWorkReport =
+        withContext(Dispatchers.Default) {
+            var report = SmokeWorkReport(query, emptyList())
+            fun checkpoint() = onProgress(report)
+            fun finish(
+                stage: String,
+                outcome: SmokeOutcome,
+                started: TimeSource.Monotonic.ValueTimeMark,
+                counts: Map<String, Int> = emptyMap(),
+                reason: String? = null,
+            ) {
+                report = report.copy(
+                    stages = report.stages + SmokeStageResult(
+                        stage, outcome, started.elapsedNow().inWholeMilliseconds, counts, reason,
+                    ),
+                )
+                checkpoint()
+            }
+
+            suspend fun <T : Any> attempt(stage: String, limit: Long, block: suspend () -> T): T? {
+                val started = TimeSource.Monotonic.markNow()
+                return try {
+                    val result = withTimeoutOrNull(limit) { block() }
+                    if (result == null) finish(stage, SmokeOutcome.TIMEOUT, started)
+                    result
+                } catch (error: CancellationException) {
+                    finish(stage, SmokeOutcome.CANCELLED, started)
+                    throw error
+                } catch (error: Exception) {
+                    finish(stage, SmokeOutcome.FAILED, started, reason = error.javaClass.simpleName)
+                    null
+                }
+            }
+
+            checkpoint()
+            val searchStart = TimeSource.Monotonic.markNow()
+            val rows = attempt("search", SEARCH_LIMIT_MS) { search(query) } ?: return@withContext report
+            finish(
+                "search",
+                if (rows.isEmpty()) SmokeOutcome.EMPTY else SmokeOutcome.PASSED,
+                searchStart,
+                mapOf("projected_rows" to rows.size),
+                if (rows.isEmpty()) "No projected results; inspect provider outcomes" else null,
+            )
+            val identityStart = TimeSource.Monotonic.markNow()
+            val exact = exactSmokeMatches(query, rows)
+            val item = exact.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
+            if (item == null) {
+                finish(
+                    "bibliography",
+                    if (exact.isEmpty()) SmokeOutcome.EMPTY else SmokeOutcome.AMBIGUOUS,
+                    identityStart,
+                    mapOf("exact_rows" to exact.size),
+                    "No unambiguous exact title or attested alias",
+                )
+                return@withContext report
+            }
+            val title = attempt("bibliography", LOCAL_LIMIT_MS) { materializeTitle.execute(item) }
+                ?: return@withContext report
+            report = report.copy(
+                searchDisplayTitle = item.preferredDisplayTitle(),
+                searchRatings = item.scores.ifEmpty { listOfNotNull(item.score) }.mapNotNull { score ->
+                    if (score.value.isFinite() && score.maxValue.isFinite() && score.maxValue > 0) {
+                        SmokeRating(score.provider, score.value, score.maxValue, score.voteCount)
+                    } else {
+                        null
+                    }
+                },
+            )
+            finish("bibliography", SmokeOutcome.PASSED, identityStart, mapOf("exact_rows" to 1))
+
+            val detailStart = TimeSource.Monotonic.markNow()
+            val details = attempt("details", DETAILS_LIMIT_MS) { loadDetails(title.id) } ?: return@withContext report
+            val loaded = details as? CanonicalTitleScreenState.Loaded
+            if (loaded == null) {
+                finish("details", SmokeOutcome.FAILED, detailStart, reason = "No loaded detail state")
+                return@withContext report
+            }
+            report = report.copy(
+                detailsDisplayTitle = loaded.title.displayTitle,
+                detailsRatings = loaded.ratings.mapNotNull { score ->
+                    if (score.value.isFinite() && score.maxValue.isFinite() && score.maxValue > 0) {
+                        SmokeRating(score.providerId, score.value, score.maxValue, score.voteCount)
+                    } else {
+                        null
+                    }
+                },
+            )
+            finish(
+                "details",
+                if (loaded.refreshError != null || loaded.isRefreshing) SmokeOutcome.PARTIAL else SmokeOutcome.PASSED,
+                detailStart,
+                mapOf("metadata_sources" to loaded.metadataSources.size, "genres" to loaded.genres.size),
+                loaded.refreshError?.javaClass?.simpleName,
+            )
+            val titleStart = TimeSource.Monotonic.markNow()
+            val sameTitle = normalizeSmokeTitle(report.searchDisplayTitle.orEmpty()) ==
+                normalizeSmokeTitle(report.detailsDisplayTitle.orEmpty())
+            finish(
+                "display_title",
+                if (sameTitle) SmokeOutcome.PASSED else SmokeOutcome.PARTIAL,
+                titleStart,
+                reason = if (sameTitle) null else "Display title changed; inspect identity and aliases",
+            )
+            val ratingsStart = TimeSource.Monotonic.markNow()
+            val sameRatings = report.searchRatings.sortedBy { it.source } == report.detailsRatings.sortedBy { it.source }
+            finish(
+                "ratings",
+                if (sameRatings && loaded.refreshError == null) SmokeOutcome.PASSED else SmokeOutcome.PARTIAL,
+                ratingsStart,
+                mapOf("search" to report.searchRatings.size, "details" to report.detailsRatings.size),
+            )
+
+            val chapterStart = TimeSource.Monotonic.markNow()
+            val observed = loaded.chapters.filterNot { it.inferredFromCount }
+            finish(
+                "chapters",
+                when {
+                    observed.isEmpty() -> SmokeOutcome.EMPTY
+                    loaded.refreshError != null -> SmokeOutcome.PARTIAL
+                    else -> SmokeOutcome.PASSED
+                },
+                chapterStart,
+                mapOf(
+                    "observed" to observed.size,
+                    "inferred" to loaded.chapters.count { it.inferredFromCount },
+                ),
+                "Observed canonical chapters are not proof of complete source inventories",
+            )
+            if (observed.isEmpty()) {
+                finish("reader", SmokeOutcome.NOT_RUN, TimeSource.Monotonic.markNow())
+                return@withContext report
+            }
+
+            // Fixed representative samples: earliest, middle and latest presented real chapter.
+            val samples = listOf(observed.first(), observed[observed.size / 2], observed.last())
+                .distinctBy { it.chapter.id }
+            val readerStart = TimeSource.Monotonic.markNow()
+            var failedSamples = 0
+            for (sample in samples) {
+                val evaluation = attempt("reader_sample", READER_LIMIT_MS) {
+                    resolveReading.optionsWithFunnel(sample.chapter.id)
+                }
+                if (evaluation == null) {
+                    failedSamples++
+                    continue
+                }
+                val eligible = evaluation.options.filter {
+                    it.providerId.value == "app.tsuzuki.mangaall" && readerProviderSourceName(it.contentSourceId) != null
+                }.groupingBy { ReaderCandidateFacet.from(it.bindingRef()) }.eachCount()
+                val facets = evaluation.funnel.reportingFacets().map { (facet, counts) ->
+                    SmokeReaderFacet(
+                        source = facet.source.name,
+                        language = facet.language,
+                        observed = facet in evaluation.funnel.facets,
+                        knownWorks = counts.knownWorks,
+                        eligibleWorks = counts.eligibleWorks,
+                        mappedRows = counts.mappedRows,
+                        matchingUnmapped = counts.matchingUnmapped,
+                        matchingOtherChapter = counts.matchingOtherChapter,
+                        preDedup = counts.preDedup,
+                        options = counts.finalOptions,
+                        labelEligible = eligible[facet] ?: 0,
+                        rejections = counts.rejections.entries.groupBy { it.key.reason.name }
+                            .mapValues { (_, reasons) -> reasons.sumOf { it.value } },
+                    )
+                }
+                report = report.copy(
+                    readerSamples = report.readerSamples + SmokeReaderSample(
+                        sample.chapter.displayNumber,
+                        sample.chapter.volume,
+                        facets,
+                        evaluation.funnel.unattributedMapped,
+                    ),
+                )
+                checkpoint()
+            }
+            val readableSamples = report.readerSamples.count { sample -> sample.facets.any { it.labelEligible > 0 } }
+            finish(
+                "reader",
+                when {
+                    failedSamples > 0 -> SmokeOutcome.PARTIAL
+                    readableSamples == 0 -> SmokeOutcome.EMPTY
+                    readableSamples < samples.size -> SmokeOutcome.PARTIAL
+                    else -> SmokeOutcome.PASSED
+                },
+                readerStart,
+                mapOf("sampled" to report.readerSamples.size, "with_options" to readableSamples),
+                "Resolver eligibility only; pages not requested",
+            )
+            report
+        }
+
+    private suspend fun search(query: String): List<CatalogItem> {
+        registry.awaitReady()
+        val trace = DiagnosticTrace.start(recorder, DiagnosticWorkflow.CATALOG_SEARCH, subsystem = DiagnosticSubsystem.CATALOG)
+        trace.recordCatalogProviderSet(registry.searchProviders().map { it.integrationId.value }, DiagnosticStage.SEARCH)
+        trace.recordCatalogProviderSet(registry.ratingsProviders().map { it.integrationId.value }, DiagnosticStage.LOOKUP)
+        if (registry.searchProviders().isEmpty()) {
+            trace.event(
+                DiagnosticSubsystem.CATALOG,
+                DiagnosticEventName.WORKFLOW_COMPLETED,
+                DiagnosticStage.COMPLETE,
+                DiagnosticOutcome.EMPTY,
+            )
+            return emptyList()
+        }
+        var latest = emptyList<CatalogItem>()
+        executeCatalogSearchPresentation(searchIntegrations, recorder, trace, query) { latest = it }
+        return searchIntegrations.projectDetailRatings(latest)
+    }
+
+    private suspend fun loadDetails(titleId: String): CanonicalTitleScreenState =
+        withContext(Dispatchers.Main.immediate) {
+            val store = ViewModelStore()
+            try {
+                val model = ViewModelProvider.create(store, viewModelFactory)[CanonicalTitleScreenModel::class]
+                val job = model.start(titleId)
+                job.join()
+                check(!job.isCancelled) { "Detail refresh cancelled" }
+                model.state.value
+            } finally {
+                store.clear()
+            }
+        }
+
+    private companion object {
+        const val SEARCH_LIMIT_MS = 120_000L
+        const val DETAILS_LIMIT_MS = 150_000L
+        const val LOCAL_LIMIT_MS = 15_000L
+        const val READER_LIMIT_MS = 15_000L
+    }
+}
