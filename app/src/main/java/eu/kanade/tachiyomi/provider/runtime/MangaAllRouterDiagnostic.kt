@@ -93,7 +93,7 @@ internal fun decodeMangaAllRouterDiagnostic(
             "received" -> DiagnosticOutcome.SUCCEEDED
             "published" -> DiagnosticOutcome.ACCEPTED
             "failed" -> DiagnosticOutcome.FAILED
-            "unsupported_language" -> DiagnosticOutcome.SKIPPED
+            "unsupported_language", "not_reading_ready" -> DiagnosticOutcome.SKIPPED
             else -> error("unknown outcome")
         }
         val language = text("language")?.also { require(it in setOf("en", "pt-br", "pt", "es")) }
@@ -110,6 +110,15 @@ internal fun decodeMangaAllRouterDiagnostic(
             require(it in setOf("CHALLENGE_BLOCKED", "HTTP_ERROR", "INVALID_RESPONSE", "UNCLASSIFIED_ERROR"))
         }
         val status = number("httpStatus", 599)?.also { require(it >= 100) }
+        val skippedReason = when (kind) {
+            "not_reading_ready" -> {
+                require(stage == DiagnosticStage.LOOKUP && source in setOf("kagane", "comick", "comikey"))
+                require(row.keys.all { it in setOf("stage", "source", "language", "outcome") })
+                "NOT_READING_READY"
+            }
+            "unsupported_language" -> "UNSUPPORTED_LANGUAGE"
+            else -> null
+        }
         val pageFailure = text("pageFailureStage")?.let {
             require(source == "mangadex" && stage == DiagnosticStage.READER && outcome == DiagnosticOutcome.FAILED)
             DiagnosticProviderPageFailureStage.valueOf(it)
@@ -139,7 +148,7 @@ internal fun decodeMangaAllRouterDiagnostic(
                 deferred?.let { put("router_deferred_count", DiagnosticAttributeValue.Number(it)) }
                 terminal?.let { put("completed", DiagnosticAttributeValue.Flag(it)) }
                 resumed?.let { put("router_resumed", DiagnosticAttributeValue.Flag(it)) }
-                code?.let { put("provider_error_code", DiagnosticAttributeValue.Text(it)) }
+                (skippedReason ?: code)?.let { put("provider_error_code", DiagnosticAttributeValue.Text(it)) }
                 status?.let { put("http_status", DiagnosticAttributeValue.Number(it)) }
                 pageFailure?.let { put("provider_page_failure_stage", DiagnosticAttributeValue.Code(it)) }
             },
