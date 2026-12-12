@@ -28,6 +28,7 @@ import eu.kanade.tachiyomi.data.library.MetadataUpdateJob
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.DiagnosticCaptureSession
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllSmokeRunner
 import eu.kanade.tachiyomi.data.tsuzuki.integration.BuiltinIntegrationProviderRegistry
 import eu.kanade.tachiyomi.data.tsuzuki.supabase.DefaultSupabaseAccountRepository
 import eu.kanade.tachiyomi.data.tsuzuki.supabase.SupabaseSyncJob
@@ -122,6 +123,7 @@ interface AppGraph : ViewModelGraph {
     val structuredDiagnosticRecorder: StructuredDiagnosticRecorder
     val resolveClearLogo: ResolveClearLogo
     val diagnosticCaptureSession: DiagnosticCaptureSession
+    val mangaAllSmokeRunner: MangaAllSmokeRunner
 
     val downloadManager: DownloadManager
 
