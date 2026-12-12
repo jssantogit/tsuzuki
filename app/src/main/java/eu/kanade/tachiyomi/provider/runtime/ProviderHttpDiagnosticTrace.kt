@@ -91,6 +91,7 @@ internal fun sourceFamilyForMangaAllHost(host: String): DiagnosticMangaAllNetwor
                 value == it || value.endsWith(".$it")
             } -> DiagnosticMangaAllNetworkSource.MANGAFIRE
         value == "mangaball.com" ||
+            value == "mangaball.net" ||
             value.endsWith(".poke-black-and-white.net") ||
             value.endsWith(".red-and-blue.net") -> DiagnosticMangaAllNetworkSource.MANGABALL
         value == "atsu.moe" ||
