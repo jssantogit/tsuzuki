@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LocalStructuredDiagnosticHis
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatCapture
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.LogcatFailure
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.collectForExport
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.writeDiagnosticArchive
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.util.storage.getUriCompat
@@ -36,7 +37,6 @@ import tachiyomi.core.common.util.lang.withUIContext
 import java.io.File
 import java.io.OutputStreamWriter
 import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlin.time.Clock
 
 @Inject
@@ -100,42 +100,40 @@ class CrashLogUtil(
         } catch (_: Exception) {
             LogcatCapture.unavailable(LogcatFailure.START_FAILED)
         }
-        destination.apply {
-            ZipOutputStream(outputStream().buffered()).use { zip ->
-                val summaries = mutableListOf<String>()
-                for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
-                    zip.putNextEntry(ZipEntry(name))
-                    val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
-                    val result = structuredHistory.exportLane(catalog, writer, window)
-                    writer.flush()
-                    zip.closeEntry()
-                    summaries += "$name $result"
-                }
-                val health = diagnosticRecorderHealth.snapshot()
-                val report = CrashLogReportComposer.compose(
-                    debugInfo = debugInfo,
-                    extensionsInfo = extensionsInfo,
-                    exception = exceptionText,
-                    diagnosticSummary = summaries.joinToString("\n") +
-                        "\nWriter health: $health" +
-                        "\nCounts refer to retained records; cap rotation can evict earlier history. " +
-                        "Compare first/last timestamps with capture window.",
-                    structuredHistory = "See runtime.jsonl and catalog.jsonl in this archive.",
-                    logcat = logcat,
-                    runtimeSnapshot = runtimeSnapshot,
-                    captureWindow = captureWindow,
-                    crashContext = crashContext,
-                    persistentCrash = persistentCrash,
-                )
-                if (testReport != null) {
-                    zip.putNextEntry(ZipEntry("smoke-report.json"))
-                    zip.write(testReport.toByteArray(Charsets.UTF_8))
-                    zip.closeEntry()
-                }
-                zip.putNextEntry(ZipEntry("report.txt"))
-                zip.write(report.toByteArray(Charsets.UTF_8))
+        writeDiagnosticArchive(destination) { zip ->
+            val summaries = mutableListOf<String>()
+            for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
+                zip.putNextEntry(ZipEntry(name))
+                val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
+                val result = structuredHistory.exportLane(catalog, writer, window)
+                writer.flush()
+                zip.closeEntry()
+                summaries += "$name $result"
+            }
+            val health = diagnosticRecorderHealth.snapshot()
+            val report = CrashLogReportComposer.compose(
+                debugInfo = debugInfo,
+                extensionsInfo = extensionsInfo,
+                exception = exceptionText,
+                diagnosticSummary = summaries.joinToString("\n") +
+                    "\nWriter health: $health" +
+                    "\nCounts refer to retained records; cap rotation can evict earlier history. " +
+                    "Compare first/last timestamps with capture window.",
+                structuredHistory = "See runtime.jsonl and catalog.jsonl in this archive.",
+                logcat = logcat,
+                runtimeSnapshot = runtimeSnapshot,
+                captureWindow = captureWindow,
+                crashContext = crashContext,
+                persistentCrash = persistentCrash,
+            )
+            if (testReport != null) {
+                zip.putNextEntry(ZipEntry("smoke-report.json"))
+                zip.write(testReport.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
+            zip.putNextEntry(ZipEntry("report.txt"))
+            zip.write(report.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
         }
     }
 
