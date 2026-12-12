@@ -343,7 +343,7 @@ data class SmokeWorkReport(
 
 @Serializable
 data class MangaAllSmokeReport(
-    val schemaVersion: Int = 3,
+    val schemaVersion: Int = 2,
     val runId: String,
     val startedAtMillis: Long,
     val endedAtMillis: Long? = null,
