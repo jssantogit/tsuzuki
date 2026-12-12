@@ -5146,6 +5146,110 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaAll code14 reserves chapter time when a continuation hangs`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val bindings = MemoryBindingRepository()
+        val observed = MemoryWorkSourceAssociationRepository()
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+        val dexId = "mangadex:11111111-2222-4333-8444-555555555555"
+        var lookupPages = 0
+        val collectedWorks = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 14L),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    lookupPages++
+                    if (request.cursor != null) {
+                        kotlinx.coroutines.delay(60_000)
+                        error("Continuation should time out before the chapter budget")
+                    } else {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                items = listOf(
+                                    ProviderWorkCandidate(
+                                        externalWorkId = dexId,
+                                        title = "Dandadan",
+                                        authors = listOf("Arakawa Hiromu"),
+                                        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                                        coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                                        coverageObservedCount = 1,
+                                        coverageMinMilli = 1_000,
+                                        coverageMaxMilli = 1_000,
+                                        coverageHasMore = true,
+                                    ),
+                                    ProviderWorkCandidate("mangadot:317", "Dandadan"),
+                                ),
+                                nextCursor = ProviderCursor("next"),
+                            ),
+                        )
+                    }
+                },
+                chaptersHandler = { request ->
+                    collectedWorks += request.binding.externalWorkId
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation(
+                                    providerChapterId = "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                    rawLabel = "Chapter 1",
+                                    rawNumber = 1.0,
+                                    language = "en",
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = observed,
+            diagnostics = recorder,
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+        lookupPages shouldBe 2
+        result.complete shouldBe false
+        result.bindingCount shouldBe 0
+        result.snapshots shouldBe emptyList()
+        result.partialEvidence.map { it.authority } shouldBe
+            listOf(ChapterEvidenceAuthority.PROVIDER_PROVISIONAL)
+        collectedWorks shouldBe listOf(dexId)
+        observed.getByTitle(canonicalTitle.id).map { it.ref.externalWorkId } shouldBe listOf(dexId)
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        val lookup = recorder.events.single {
+            it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT &&
+                it.outcome != DiagnosticOutcome.STARTED
+        }
+        lookup.outcome shouldBe DiagnosticOutcome.PARTIAL
+        lookup.attributes["candidate_count"] shouldBe DiagnosticAttributeValue.Number(2)
+        lookup.attributes["provider_error_code"] shouldBe DiagnosticAttributeValue.Text("TIMEOUT")
+        (StructuredDiagnosticSanitizer.sanitize(lookup) != null) shouldBe true
+        val chapter = recorder.events.single {
+            it.name == DiagnosticEventName.PROVIDER_READING_CHAPTER_ATTEMPT &&
+                it.outcome == DiagnosticOutcome.SUCCEEDED
+        }
+        chapter.attributes["mangaall_network_source"] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGADEX)
+        (StructuredDiagnosticSanitizer.sanitize(chapter) != null) shouldBe true
+    }
+
+    @Test
     fun `MangaAll never salvages malformed later pages or first-page transport failures`() = runBlocking<Unit> {
         for (failureCode in listOf(ProviderErrorCode.MALFORMED_RESULT, ProviderErrorCode.TIMEOUT)) {
             var requests = 0

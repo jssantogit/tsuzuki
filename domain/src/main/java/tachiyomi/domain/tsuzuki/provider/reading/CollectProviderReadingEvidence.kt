@@ -1049,6 +1049,7 @@ class CollectProviderReadingEvidence private constructor(
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
             target.registration.descriptor.version.code in setOf(12L, 13L, 14L)
+        val boundedDiscovery = fairDiscovery && target.registration.descriptor.version.code == 14L
         val supportedFamilies = supportedCollectionFamilies(target)
         val sourceCollectionLimit = maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size)
         fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
@@ -1060,7 +1061,12 @@ class CollectProviderReadingEvidence private constructor(
             traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
             val lookup = when (
                 val result = traceLookupInterruption(canonicalTitleId, target, queryIndex, title, queryStarted) {
-                    collectLookup(target.registration.descriptor.id, title, target.facetId)
+                    collectLookup(
+                        target.registration.descriptor.id,
+                        title,
+                        target.facetId,
+                        timeoutMillis = MAX_CODE14_LOOKUP_MILLIS.takeIf { boundedDiscovery },
+                    )
                 }
             ) {
                 is ProviderCallResult.Failure -> {
@@ -1089,6 +1095,17 @@ class CollectProviderReadingEvidence private constructor(
                     ) {
                         incompleteLookup = true
                         unresolved = true
+                        val confirmed = collectedWorkSources.values
+                            .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
+                        if (boundedDiscovery && result.error.code == ProviderErrorCode.TIMEOUT && confirmed.isNotEmpty()) {
+                            return ProviderCallResult.Success(
+                                BindingDiscovery(
+                                    unresolved = true,
+                                    workSources = balanceWorkSources(confirmed).take(sourceCollectionLimit),
+                                    nativePreviews = nativePreviews.toMap(),
+                                ),
+                            )
+                        }
                         continue
                     }
                     return result
@@ -1149,7 +1166,10 @@ class CollectProviderReadingEvidence private constructor(
                 )
                 val confirmed = collectedWorkSources.values
                     .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                if (confirmed.isNotEmpty() && coverageFamiliesSatisfied(confirmed)) {
+                // Code14 must keep a chapter-collection window after a stalled
+                // continuation. This exit is provisional; no edition is selected.
+                val lookupBudgetExhausted = boundedDiscovery && lookup.partialErrorCode == ProviderErrorCode.TIMEOUT
+                if (confirmed.isNotEmpty() && (coverageFamiliesSatisfied(confirmed) || lookupBudgetExhausted)) {
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
@@ -2349,8 +2369,32 @@ class CollectProviderReadingEvidence private constructor(
         requestedLanguage: String?,
         maxPages: Int = MAX_LOOKUP_PAGES,
         stopWhen: ((List<ProviderWorkCandidate>) -> Boolean)? = null,
+        timeoutMillis: Long? = null,
     ): ProviderCallResult<LookupSnapshot> {
         val items = mutableListOf<ProviderWorkCandidate>()
+        if (timeoutMillis == null) {
+            return collectLookupPages(providerId, title, requestedLanguage, maxPages, stopWhen, items)
+        }
+        require(providerId.value == "app.tsuzuki.mangaall")
+        return withTimeoutOrNull(timeoutMillis) {
+            collectLookupPages(providerId, title, requestedLanguage, maxPages, stopWhen, items)
+        } ?: if (items.isNotEmpty()) {
+            ProviderCallResult.Success(
+                LookupSnapshot(items.toList(), complete = false, partialErrorCode = ProviderErrorCode.TIMEOUT),
+            )
+        } else {
+            ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, retryable = true))
+        }
+    }
+
+    private suspend fun collectLookupPages(
+        providerId: ProviderId,
+        title: String,
+        requestedLanguage: String?,
+        maxPages: Int,
+        stopWhen: ((List<ProviderWorkCandidate>) -> Boolean)?,
+        items: MutableList<ProviderWorkCandidate>,
+    ): ProviderCallResult<LookupSnapshot> {
         val mangaAll = providerId.value == "app.tsuzuki.mangaall"
         val seenWorks = mutableMapOf<String, ProviderWorkCandidate>()
         val seenCursors = mutableSetOf<String>()
@@ -3275,6 +3319,9 @@ class CollectProviderReadingEvidence private constructor(
         const val MAX_CONCURRENT_PROVIDERS = 4
         const val MAX_CONCURRENT_FACETS_PER_PROVIDER = 2
         const val MAX_PROVIDER_COLLECTION_MILLIS = 20_000L
+        // Leave time for work association and the actual chapter inventory
+        // instead of spending the entire outer deadline on one lookup cursor.
+        const val MAX_CODE14_LOOKUP_MILLIS = 8_000L
 
         // A missing catalog snapshot gets one bounded independent identity
         // fetch before source lookup, not an unbounded provider discovery.
