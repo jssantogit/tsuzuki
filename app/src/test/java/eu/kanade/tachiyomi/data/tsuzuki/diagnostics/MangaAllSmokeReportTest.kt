@@ -161,6 +161,21 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `chapter inventory outcome distinguishes technical exhaustion from partial and unknown`() {
+        smokeChapterInventoryOutcome(
+            "correlationId=session|event=1|stage=CHAPTER_INVENTORY|outcome=PARTIAL",
+        ) shouldBe "PARTIAL"
+        smokeChapterInventoryOutcome(
+            "correlationId=session|event=2|stage=CHAPTER_INVENTORY|outcome=SUCCESS",
+        ) shouldBe "TECHNICALLY_COMPLETE"
+        smokeChapterInventoryOutcome(
+            "correlationId=session|event=3|stage=CHAPTER_INVENTORY|outcome=TIMEOUT",
+        ) shouldBe "FAILED"
+        smokeChapterInventoryOutcome("correlationId=session|event=4|stage=UI|outcome=SUCCESS") shouldBe "UNKNOWN"
+        smokeChapterInventoryOutcome(null) shouldBe "UNKNOWN"
+    }
+
+    @Test
     fun `detail evidence requires exact provider and item identity`() {
         val searchItem = CatalogItem(
             provider = "kitsu",
@@ -226,6 +241,9 @@ class MangaAllSmokeReportTest {
                         report = "diagnostic v2\ncorrelationId=session|event=1",
                         byteCount = "diagnostic v2\ncorrelationId=session|event=1".toByteArray(Charsets.UTF_8).size,
                         eventCount = 1,
+                        inventoryOutcome = "TECHNICALLY_COMPLETE",
+                        technicalInventoryComplete = true,
+                        editorialCompletenessConfirmed = false,
                     ),
                     pageLanguageCoverage = SmokePageLanguageCoverage(
                         requested = listOf("pt-br", "en", "es", "pt"),
