@@ -64,10 +64,10 @@ internal data class SmokeCandidateSelection(
     val exact: List<CatalogItem>,
     val primary: List<CatalogItem>,
     val fallback: List<CatalogItem>,
-) {
-    val eligible: List<CatalogItem>
-        get() = if (primary.isNotEmpty()) primary else fallback
-}
+    val directTitleMatches: List<CatalogItem>,
+    val aliasMatches: List<CatalogItem>,
+    val eligible: List<CatalogItem>,
+)
 
 private val MANGAALL_PRIMARY_READER_FORMATS = setOf(
     CatalogItemFormat.MANGA,
@@ -96,24 +96,31 @@ internal fun selectMangaAllSmokeCandidates(
     } else {
         emptyList()
     }
-    return SmokeCandidateSelection(exact, primary, fallback)
+    val formatCandidates = if (primary.isNotEmpty()) primary else fallback
+    val directTitleMatches = formatCandidates.filter { smokeMatchBasis(query, it) != "TITLE_MAP_ENTRY" }
+    val aliasMatches = formatCandidates.filter { smokeMatchBasis(query, it) == "TITLE_MAP_ENTRY" }
+    val eligible = if (directTitleMatches.isNotEmpty()) directTitleMatches else formatCandidates
+    return SmokeCandidateSelection(exact, primary, fallback, directTitleMatches, aliasMatches, eligible)
 }
 
 internal fun smokeMatchBasis(query: String, item: CatalogItem): String {
     val target = normalizeSmokeTitle(query)
     return when {
         normalizeSmokeTitle(item.title) == target -> "PRIMARY_TITLE"
-        normalizeSmokeTitle(item.preferredDisplayTitle()) == target -> "DISPLAY_TITLE"
         item.titles.values.any { normalizeSmokeTitle(it) == target } -> "TITLE_MAP_ENTRY"
+        normalizeSmokeTitle(item.preferredDisplayTitle()) == target -> "DISPLAY_TITLE"
         else -> "NONE"
     }
 }
 
 internal fun smokeReaderEligibility(item: CatalogItem, selection: SmokeCandidateSelection): String =
     when {
-        item in selection.primary -> "PRIMARY_READER_FORMAT"
-        item in selection.fallback && selection.primary.isEmpty() -> "FALLBACK_READER_FORMAT"
-        item.format in MANGAALL_FALLBACK_READER_FORMATS -> "SUPPRESSED_BY_PRIMARY_FORMAT"
+        item in selection.eligible && item in selection.primary -> "PRIMARY_READER_FORMAT"
+        item in selection.eligible -> "FALLBACK_READER_FORMAT"
+        item in selection.aliasMatches && selection.directTitleMatches.isNotEmpty() ->
+            "SUPPRESSED_BY_DIRECT_TITLE_MATCH"
+        item.format in MANGAALL_FALLBACK_READER_FORMATS && selection.primary.isNotEmpty() ->
+            "SUPPRESSED_BY_PRIMARY_FORMAT"
         item.format == CatalogItemFormat.NOVEL -> "EXCLUDED_NOVEL"
         item.format == CatalogItemFormat.UNKNOWN -> "EXCLUDED_UNKNOWN_FORMAT"
         else -> "EXCLUDED_NON_READER_FORMAT"
@@ -278,7 +285,8 @@ data class MangaAllSmokeReport(
     val checkPageLists: Boolean = false,
     val note: String = "Data projection and Reader eligibility; optional page-list sampling only. " +
         "Bibliography selection prefers MANGA/MANHWA/MANHUA/WEBTOON; ONE_SHOT/DOUJIN are fallback-only. " +
-        "NOVEL and UNKNOWN formats are not selected. Candidate records include match basis and creator/date evidence. " +
+        "Within reader formats, direct provider titles outrank title-map aliases; NOVEL and UNKNOWN are not selected. " +
+        "Candidate records include match basis and creator/date evidence. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
