@@ -29,6 +29,7 @@ data class SmokeRunnerState(
     val running: Boolean = false,
     val exporting: Boolean = false,
     val archiveReady: Boolean = false,
+    val archiveStatus: SmokeArchiveStatus = SmokeArchiveStatus.NOT_CHECKED,
     val currentTitle: String? = null,
     val error: String? = null,
 )
@@ -194,8 +195,15 @@ class MangaAllSmokeRunner(
                     return@withContext
                 }
                 if (saved.endedAtMillis != null && store.archive(saved).isFile) {
-                    mutableState.value = SmokeRunnerState(report = saved, archiveReady = true)
-                    return@withContext
+                    val status = store.inspectArchive(saved)
+                    if (status == SmokeArchiveStatus.RETAINED_EXPORT_OK || status == SmokeArchiveStatus.PARTIAL) {
+                        mutableState.value = SmokeRunnerState(
+                            report = saved,
+                            archiveReady = true,
+                            archiveStatus = status,
+                        )
+                        return@withContext
+                    }
                 }
                 val report = if (saved.endedAtMillis == null) {
                     val lease = saved.captureId?.let { id ->
@@ -253,8 +261,17 @@ class MangaAllSmokeRunner(
                 mutableState.value = SmokeRunnerState(error = "Persistence disabled")
                 return
             }
+            val status = store.inspectArchive(report)
+            if (status != SmokeArchiveStatus.RETAINED_EXPORT_OK && status != SmokeArchiveStatus.PARTIAL) {
+                mutableState.value = SmokeRunnerState(
+                    report = report,
+                    archiveStatus = status,
+                    error = "Archive verification failed",
+                )
+                return
+            }
             store.retainLatestArchive(report)
-            mutableState.value = SmokeRunnerState(report = report, archiveReady = true)
+            mutableState.value = SmokeRunnerState(report = report, archiveReady = true, archiveStatus = status)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
