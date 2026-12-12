@@ -25,6 +25,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.SmokeArchiveStatus
 import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.SmokeOutcome
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
@@ -273,6 +274,13 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                                     ),
                                 )
                             }
+                        }
+                        if (smokeState.archiveStatus == SmokeArchiveStatus.PARTIAL) {
+                            Text(
+                                stringResource(MR.strings.tsuzuki_smoke_log_coverage_warning),
+                                color = colors.secondary,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         if (smokeState.error != null) {
                             Text(
