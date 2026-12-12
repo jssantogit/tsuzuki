@@ -557,6 +557,13 @@ internal class MangaAllTraceSummary(
         val COUNTERS = listOf(
             "candidate_count",
             "router_matched_count",
+            "router_primary_exact_count",
+            "router_alias_exact_count",
+            "router_qualified_match_count",
+            "router_detail_verified_count",
+            "router_detail_failed_count",
+            "router_detail_unverified_count",
+            "router_author_present_count",
             "rejected_count",
             "router_published_count",
             "router_duplicate_count",
