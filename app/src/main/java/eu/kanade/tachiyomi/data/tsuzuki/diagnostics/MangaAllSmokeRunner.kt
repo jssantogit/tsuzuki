@@ -159,7 +159,11 @@ class MangaAllSmokeRunner(
                                 canonicalTitleRef = interruptedWork.canonicalTitleRef,
                             )
                             report = report.copy(
-                                works = report.works.dropLast(1) + interruptedWork.copy(endedAtMillis = now()),
+                                works = report.works.dropLast(1) + interruptedWork.interrupted(
+                                    reason = interruption ?: outcome.name,
+                                    checkPageLists = report.checkPageLists,
+                                    endedAtMillis = now(),
+                                ),
                             )
                         }
                         marker(report, DiagnosticEventName.WORKFLOW_COMPLETED, outcome.toDiagnosticOutcome())
@@ -219,6 +223,9 @@ class MangaAllSmokeRunner(
                         interruption = "Previous process interrupted; recovery window may contain restart events",
                         captureComplete = false,
                         captureEndMillis = capture?.window?.endedAtMillis,
+                        works = saved.works.map { work ->
+                            work.interrupted("Previous process interrupted", saved.checkPageLists)
+                        },
                     )
                 } else {
                     saved
