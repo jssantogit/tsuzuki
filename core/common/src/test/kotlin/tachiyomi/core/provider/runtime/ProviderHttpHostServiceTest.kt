@@ -1,6 +1,7 @@
 package tachiyomi.core.provider.runtime
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -9,6 +10,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Test
 import java.util.concurrent.TimeUnit
 
@@ -176,6 +178,7 @@ class ProviderHttpHostServiceTest {
         try {
             val owner = ProviderResourceOwner("org.example.reader", "invocation-cancel")
             val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
             val http = DefaultProviderHttpHostService(
                 owner = owner,
                 resources = ProviderResourceStore(),
@@ -184,9 +187,10 @@ class ProviderHttpHostServiceTest {
                     allowLocalNetwork = true,
                 ),
                 cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                diagnosticSink = diagnostics::add,
             )
 
-            val pending = async { runCatching { http.getText(server.url("/slow").toString()) } }
+            val pending = async(Dispatchers.IO) { runCatching { http.getText(server.url("/slow").toString()) } }
             server.takeRequest()
 
             http.close()
@@ -194,6 +198,8 @@ class ProviderHttpHostServiceTest {
             withTimeout(2_000) {
                 pending.await().isFailure shouldBe true
             }
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.CANCELLED
+            diagnostics.last().operationId shouldBe diagnostics.first().operationId
         } finally {
             server.close()
         }
@@ -208,6 +214,7 @@ class ProviderHttpHostServiceTest {
         try {
             val owner = ProviderResourceOwner("org.example.reader", "invocation-closed")
             val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
             val http = DefaultProviderHttpHostService(
                 owner = owner,
                 resources = ProviderResourceStore(),
@@ -216,14 +223,68 @@ class ProviderHttpHostServiceTest {
                     allowLocalNetwork = true,
                 ),
                 cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                diagnosticSink = diagnostics::add,
             )
 
             http.close()
 
             runCatching { http.getText(server.url("/after-close").toString()) }.isFailure shouldBe true
             server.requestCount shouldBe 0
+            diagnostics.map { it.phase } shouldBe listOf(
+                ProviderHttpDiagnosticPhase.STARTED,
+                ProviderHttpDiagnosticPhase.FAILED,
+            )
+            diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.CANCELLED
+            diagnostics.last().statusCode shouldBe null
+            diagnostics.last().operationId shouldBe diagnostics.first().operationId
         } finally {
             server.close()
+        }
+    }
+
+    @Test
+    fun `call deadline and socket timeout remain distinct from explicit cancellation`() = runBlocking {
+        for ((invocationTimeout, readTimeout, expected) in listOf(
+            Triple(1_000L, 10_000L, ProviderHttpFailureFamily.HOST_DEADLINE),
+            Triple(10_000L, 200L, ProviderHttpFailureFamily.READ_TIMEOUT),
+        )) {
+            val server = MockWebServer()
+            server.enqueue(
+                MockResponse.Builder()
+                    .body("late")
+                    .bodyDelay(3, TimeUnit.SECONDS)
+                    .build(),
+            )
+            server.start()
+            try {
+                val owner = ProviderResourceOwner("org.example.reader", "invocation-timeout")
+                val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+                val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+                DefaultProviderHttpHostService(
+                    owner = owner,
+                    resources = ProviderResourceStore(),
+                    policy = ProviderNetworkPolicy(
+                        allowedOrigins = setOf(origin),
+                        allowLocalNetwork = true,
+                    ),
+                    cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                    baseClient = OkHttpClient.Builder()
+                        .readTimeout(readTimeout, TimeUnit.MILLISECONDS)
+                        .build(),
+                    invocationTimeoutMs = invocationTimeout,
+                    diagnosticSink = diagnostics::add,
+                ).use { http ->
+                    runCatching { http.getText(server.url("/slow").toString()) }.isFailure shouldBe true
+                }
+                diagnostics.map { it.phase } shouldBe listOf(
+                    ProviderHttpDiagnosticPhase.STARTED,
+                    ProviderHttpDiagnosticPhase.FAILED,
+                )
+                diagnostics.last().failureFamily shouldBe expected
+                diagnostics.last().operationId shouldBe diagnostics.first().operationId
+            } finally {
+                server.close()
+            }
         }
     }
 
