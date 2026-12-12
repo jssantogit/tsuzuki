@@ -212,6 +212,7 @@ class DefaultProviderHttpHostService(
             var response: Response? = null
             var statusCode: Int? = null
             var redirectFailure: ProviderHttpFailureFamily? = null
+            var redirectPolicyReason: ProviderRedirectPolicyReason? = null
             try {
                 applyInvocationDeadline(call)
                 activeCalls += call
@@ -237,7 +238,12 @@ class DefaultProviderHttpHostService(
                     val redirected = currentUrl.resolve(location)
                         ?: throw ProviderHostServiceException("Provider HTTP redirect URL is invalid")
                     redirectFailure = ProviderHttpFailureFamily.REDIRECT_POLICY
-                    val validated = policy.validate(redirected.toString(), resolveAddress = false)
+                    val validated = try {
+                        policy.validate(redirected.toString(), resolveAddress = false)
+                    } catch (error: ProviderNetworkPolicyException) {
+                        redirectPolicyReason = classifyRedirectPolicy(error, currentUrl, redirected)
+                        throw error
+                    }
                     redirectFailure = null
 
                     if (!sameOrigin(currentUrl, validated)) {
@@ -288,6 +294,7 @@ class DefaultProviderHttpHostService(
                     operationId = operationId,
                     failureFamily = redirectFailure ?: classifyFailure(error, call),
                     parentOperationId = previousHop,
+                    redirectPolicyReason = redirectPolicyReason,
                 )
                 when (error) {
                     is ProviderNetworkPolicyException,
@@ -310,6 +317,7 @@ class DefaultProviderHttpHostService(
         operationId: String,
         failureFamily: ProviderHttpFailureFamily? = null,
         parentOperationId: String? = null,
+        redirectPolicyReason: ProviderRedirectPolicyReason? = null,
     ) {
         emitDiagnostic(
             ProviderHttpDiagnostic(
@@ -323,12 +331,31 @@ class DefaultProviderHttpHostService(
                 failureFamily = failureFamily,
                 operationId = operationId,
                 parentOperationId = parentOperationId,
+                redirectPolicyReason = redirectPolicyReason,
             ),
         )
     }
 
     private fun emitDiagnostic(diagnostic: ProviderHttpDiagnostic) {
         runCatching { diagnosticSink(diagnostic) }
+    }
+
+    private fun classifyRedirectPolicy(
+        error: ProviderNetworkPolicyException,
+        current: HttpUrl,
+        target: HttpUrl,
+    ): ProviderRedirectPolicyReason = when (error.reason) {
+        ProviderNetworkPolicyReason.ORIGIN -> when {
+            current.host != target.host -> ProviderRedirectPolicyReason.ORIGIN_HOST_CHANGED
+            current.scheme != target.scheme -> ProviderRedirectPolicyReason.ORIGIN_SCHEME_CHANGED
+            current.port != target.port -> ProviderRedirectPolicyReason.ORIGIN_PORT_CHANGED
+            else -> ProviderRedirectPolicyReason.ORIGIN_NOT_ALLOWED
+        }
+        ProviderNetworkPolicyReason.CREDENTIALS -> ProviderRedirectPolicyReason.CREDENTIALS
+        ProviderNetworkPolicyReason.LOCAL_NETWORK -> ProviderRedirectPolicyReason.LOCAL_NETWORK
+        ProviderNetworkPolicyReason.INVALID_URL -> ProviderRedirectPolicyReason.INVALID_URL
+        ProviderNetworkPolicyReason.SCHEME -> ProviderRedirectPolicyReason.SCHEME
+        else -> ProviderRedirectPolicyReason.UNKNOWN
     }
 
     private fun classifyFailure(
