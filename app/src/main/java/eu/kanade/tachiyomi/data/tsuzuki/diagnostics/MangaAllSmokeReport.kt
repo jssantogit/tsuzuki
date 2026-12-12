@@ -156,17 +156,33 @@ data class SmokeWorkReport(
     val pageProbes: List<SmokePageProbe> = emptyList(),
     val availablePageProbeFacets: Int? = null,
     val plannedPageProbes: Int? = null,
+    val interruption: String? = null,
+    val stagesWithoutTerminalResult: List<String> = emptyList(),
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
 
     fun finish(checkPageLists: Boolean = false): SmokeWorkReport {
+        val missing = missingStages(checkPageLists)
+            .map { SmokeStageResult(it, SmokeOutcome.NOT_RUN, 0, reason = "Previous stage unavailable") }
+        return copy(stages = stages + missing, finished = true)
+    }
+
+    /** Missing terminal checkpoints after process loss are unknown, not evidence of a stage never starting. */
+    fun interrupted(reason: String, checkPageLists: Boolean, endedAtMillis: Long? = null): SmokeWorkReport {
+        if (finished) return this
+        return copy(
+            interruption = reason,
+            stagesWithoutTerminalResult = missingStages(checkPageLists),
+            endedAtMillis = endedAtMillis ?: this.endedAtMillis,
+        )
+    }
+
+    private fun missingStages(checkPageLists: Boolean): List<String> {
         val observed = stages.map { it.stage }.toSet()
         val required = listOf("search", "bibliography", "details", "display_title", "ratings", "chapters", "reader") +
             if (checkPageLists) listOf("page_lists") else emptyList()
-        val missing = required.filterNot { it in observed }
-            .map { SmokeStageResult(it, SmokeOutcome.NOT_RUN, 0, reason = "Previous stage unavailable") }
-        return copy(stages = stages + missing, finished = true)
+        return required.filterNot { it in observed }
     }
 }
 
