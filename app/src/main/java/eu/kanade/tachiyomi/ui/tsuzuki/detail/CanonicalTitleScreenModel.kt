@@ -142,6 +142,12 @@ sealed interface CanonicalTitleScreenState {
     ) : CanonicalTitleScreenState
 }
 
+enum class ChapterDiagnosticsStartOutcome {
+    STARTED,
+    ALREADY_RECORDING,
+    UNAVAILABLE,
+}
+
 @Immutable
 data class CanonicalProviderRating(
     val providerId: String,
@@ -302,11 +308,35 @@ class CanonicalTitleScreenModel(
 
     fun startChapterDiagnostics() {
         val id = canonicalTitleId ?: return
-        try {
+        startChapterDiagnosticsForTitle(id)
+    }
+
+    /**
+     * Starts a smoke-owned capture only when the app-wide in-memory slot is idle.
+     * Background smoke runs must never overwrite a user's manually started report.
+     */
+    fun tryStartChapterDiagnostics(canonicalTitleId: String): ChapterDiagnosticsStartOutcome {
+        if (canonicalTitleId.isBlank()) return ChapterDiagnosticsStartOutcome.UNAVAILABLE
+        val recording = try {
+            diagnostics.isRecordingAny()
+        } catch (_: Exception) {
+            return ChapterDiagnosticsStartOutcome.UNAVAILABLE
+        }
+        if (recording) return ChapterDiagnosticsStartOutcome.ALREADY_RECORDING
+        return if (startChapterDiagnosticsForTitle(canonicalTitleId)) {
+            ChapterDiagnosticsStartOutcome.STARTED
+        } else {
+            ChapterDiagnosticsStartOutcome.UNAVAILABLE
+        }
+    }
+
+    private fun startChapterDiagnosticsForTitle(id: String): Boolean {
+        val sessionId = try {
             diagnostics.start(id)
         } catch (_: Exception) {
-            return
+            return false
         }
+        if (sessionId.isBlank()) return false
         diagnosticTitleId = id
         val loaded = _state.value as? CanonicalTitleScreenState.Loaded
         if (loaded?.title?.id == id) {
@@ -317,6 +347,7 @@ class CanonicalTitleScreenModel(
             )
             updateDiagnosticUiState(id)
         }
+        return true
     }
 
     fun stopChapterDiagnostics() {
