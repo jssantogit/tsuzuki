@@ -133,6 +133,26 @@ class DefaultProviderHttpHostService(
         consume: (Int, ResponseBody?) -> T,
     ): T {
         if (closed.get()) {
+            val started = System.nanoTime()
+            val operationId = UUID.randomUUID().toString()
+            val host = request.url.toHttpUrlOrNull()?.host.orEmpty()
+            emitDiagnostic(
+                ProviderHttpDiagnostic(
+                    phase = ProviderHttpDiagnosticPhase.STARTED,
+                    host = host,
+                    elapsedMs = 0,
+                    timeoutMs = invocationTimeoutMs,
+                    operationId = operationId,
+                ),
+            )
+            emitTerminalDiagnostic(
+                phase = ProviderHttpDiagnosticPhase.FAILED,
+                host = host,
+                startedNanos = started,
+                statusCode = null,
+                operationId = operationId,
+                failureFamily = ProviderHttpFailureFamily.CANCELLED,
+            )
             throw ProviderHostServiceException("Provider HTTP broker is closed")
         }
 
