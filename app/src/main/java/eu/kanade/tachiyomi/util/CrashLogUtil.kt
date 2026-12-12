@@ -23,7 +23,6 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.WebViewUtil
-import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
@@ -58,7 +57,7 @@ class CrashLogUtil(
     suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
         try {
             val window = diagnosticCaptureState.latestWindow()
-            val destination = context.createFileInCacheDir("tsuzuki_logs.zip")
+            val destination = File(context.externalCacheDir ?: context.cacheDir, "tsuzuki_logs.zip")
             val reportFile = createArchive(destination, window, exception = exception)
             shareArchive(reportFile)
         } catch (error: CancellationException) {
@@ -105,7 +104,11 @@ class CrashLogUtil(
             for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
                 zip.putNextEntry(ZipEntry(name))
                 val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
-                val result = structuredHistory.exportLane(catalog, writer, window)
+                val result = if (testReport != null && window == null) {
+                    "export_complete=false reason=test_capture_window_unavailable"
+                } else {
+                    structuredHistory.exportLane(catalog, writer, window)
+                }
                 writer.flush()
                 zip.closeEntry()
                 summaries += "$name $result"
@@ -155,6 +158,7 @@ class CrashLogUtil(
             context.externalCacheDir?.let { File(it, "tsuzuki_logs.zip") },
             context.externalCacheDir?.let { File(it, "mihon_crash_logs.txt") },
             File(context.cacheDir, "tsuzuki_startup_crash.txt"),
+            File(context.cacheDir, "tsuzuki_logs.zip"),
         ).forEach { file ->
             if (file.exists() && !file.delete()) cachedReportsCleared = false
         }
