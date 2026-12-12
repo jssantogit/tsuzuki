@@ -46,7 +46,7 @@ object ProviderWorkSourcePortfolio {
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
-                providerVersionCode == 13L -> {
+                providerVersionCode in setOf(13L, 14L) -> {
                     // Expanded source lanes may supply provisional evidence, never
                     // automatic edition authority. Require the same independent
                     // detail/creator/observed chapter contract as MangaDex.
