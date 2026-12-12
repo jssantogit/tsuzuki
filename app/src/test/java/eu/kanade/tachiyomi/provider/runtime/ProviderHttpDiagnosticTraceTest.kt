@@ -26,6 +26,7 @@ class ProviderHttpDiagnosticTraceTest {
             statusCode = null,
             failureFamily = ProviderHttpFailureFamily.HOST_DEADLINE,
             operationId = "5af72325-6771-4599-8d20-1e72fd79e375",
+            parentOperationId = "35d4ea34-f729-4336-b6ce-d6277ec3ac7c",
         )
         val event = diagnostic.toStructuredDiagnosticEvent(
             providerId = "app.tsuzuki.mangafire",
@@ -35,6 +36,7 @@ class ProviderHttpDiagnosticTraceTest {
         val sanitized = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event))
         sanitized.name shouldBe DiagnosticEventName.PROVIDER_HTTP_REQUEST
         sanitized.operationId shouldBe "5af72325-6771-4599-8d20-1e72fd79e375"
+        sanitized.parentOperationId shouldBe "35d4ea34-f729-4336-b6ce-d6277ec3ac7c"
         sanitized.outcome shouldBe DiagnosticOutcome.FAILED
         sanitized.durationMillis shouldBe 19675
         sanitized.attributes[DiagnosticAttribute.PROVIDER_ID] shouldBe
