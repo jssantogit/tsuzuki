@@ -65,8 +65,10 @@ class DiagnosticArchiveIntegrityTest {
     fun `current six-entry smoke archive is shareable and projection loss is partial`() {
         val current = manifest.copy(schemaVersion = 2, traceSummaryComplete = true)
         inspectSmokeArchive(write(current), report) shouldBe SmokeArchiveStatus.RETAINED_EXPORT_OK
-        inspectSmokeArchive(write(current.copy(traceSummaryComplete = false)), report) shouldBe SmokeArchiveStatus.PARTIAL
-        inspectSmokeArchive(write(current.copy(traceSummaryComplete = null)), report) shouldBe SmokeArchiveStatus.INVALID
+        inspectSmokeArchive(write(current.copy(traceSummaryComplete = false)), report) shouldBe
+            SmokeArchiveStatus.PARTIAL
+        inspectSmokeArchive(write(current.copy(traceSummaryComplete = null)), report) shouldBe
+            SmokeArchiveStatus.INVALID
         inspectSmokeArchive(write(current, omit = "mangaall-trace-summary.json"), report) shouldBe
             SmokeArchiveStatus.INVALID
         inspectSmokeArchive(write(current, trace = ""), report) shouldBe SmokeArchiveStatus.INVALID
