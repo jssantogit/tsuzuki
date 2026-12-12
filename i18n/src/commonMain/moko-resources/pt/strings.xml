@@ -1039,4 +1039,5 @@
     <string name="tsuzuki_smoke_partial">Teste terminado com resultados parciais ou problemas</string>
     <string name="tsuzuki_smoke_share">Partilhar registos do teste</string>
     <string name="tsuzuki_smoke_retry_export">Tentar exportar novamente</string>
+    <string name="tsuzuki_smoke_log_coverage_warning">Os registos podem estar incompletos. Partilhe o relatório mesmo assim: inclui as limitações da exportação.</string>
 </resources>
