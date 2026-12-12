@@ -36,6 +36,8 @@ class InMemoryChapterInventoryDiagnosticsTest {
         diagnostics.isRecording("canonical-title") shouldBe true
         diagnostics.isRecording("another-title") shouldBe false
         diagnostics.isRecordingAny() shouldBe true
+        diagnostics.tryStart("another-title") shouldBe null
+        diagnostics.isRecording("canonical-title") shouldBe true
         diagnostics.record(event(label = "1"))
 
         diagnostics.report().contains("test-session") shouldBe true
