@@ -38,6 +38,15 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `same format duplicate identities remain ambiguous after reader filtering`() {
+        val first = CatalogItem("mal", "1", "The Fable", format = CatalogItemFormat.MANGA)
+        val second = CatalogItem("mal", "2", "The Fable", format = CatalogItemFormat.MANGA)
+        val selection = selectMangaAllSmokeCandidates("The Fable", listOf(first, second))
+
+        selection.eligible shouldBe listOf(first, second)
+    }
+
+    @Test
     fun `one shot and doujin are fallback formats only when no series format matches`() {
         val oneShot = CatalogItem("mal", "1", "Standalone", format = CatalogItemFormat.ONE_SHOT)
         val doujin = CatalogItem("nhentai", "2", "Standalone", format = CatalogItemFormat.DOUJIN)
