@@ -221,6 +221,12 @@ class MangaAllSmokeReportTest {
                 SmokeWorkReport(
                     query = item.title,
                     stages = emptyList(),
+                    chapterDiagnostics = SmokeChapterDiagnostics(
+                        outcome = "CAPTURED",
+                        report = "diagnostic v2\\ncorrelationId=session|event=1",
+                        byteCount = 39,
+                        eventCount = 1,
+                    ),
                     bibliographyCandidates = listOf(candidate),
                 ),
             ),
@@ -235,6 +241,9 @@ class MangaAllSmokeReportTest {
         encoded.contains("\"publishedIdentities\":[\"anilist:107966\"]") shouldBe true
         encoded.contains("\"detailEvidence\"") shouldBe true
         encoded.contains("\"outcome\":\"VERIFIED\"") shouldBe true
+        encoded.contains("\"chapterDiagnostics\"") shouldBe true
+        encoded.contains("\"eventCount\":1") shouldBe true
+        encoded.contains("correlationId=session") shouldBe true
 
         Json.decodeFromString(MangaAllSmokeReport.serializer(), encoded).schemaVersion shouldBe 3
     }
