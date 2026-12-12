@@ -311,7 +311,7 @@ class CollectProviderReadingEvidence private constructor(
             targets.map { target ->
                 val scope = ProviderReadingDiagnosticScope(
                     target.operationId,
-                    diagnostics.canonicalTitleReference(canonicalTitleId),
+                    runCatching { diagnostics.canonicalTitleReference(canonicalTitleId) }.getOrNull(),
                     target.facetId,
                 )
                 async(scope) {
