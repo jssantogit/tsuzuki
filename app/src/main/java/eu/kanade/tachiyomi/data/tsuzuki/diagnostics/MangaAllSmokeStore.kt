@@ -57,6 +57,9 @@ class MangaAllSmokeStore(context: Context, private val preferences: BasePreferen
         return File(archiveDir, "tsuzuki-smoke-$id.zip")
     }
 
+    fun inspectArchive(report: MangaAllSmokeReport): SmokeArchiveStatus =
+        if (allowed()) inspectSmokeArchive(archive(report), report) else SmokeArchiveStatus.INVALID
+
     fun retainLatestArchive(report: MangaAllSmokeReport) {
         val current = archive(report)
         if (!current.isFile) return
