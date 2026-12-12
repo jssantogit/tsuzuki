@@ -83,11 +83,14 @@ class MangaAllTraceSummaryTest {
             put("parentOperationId", parent)
             put("stage", "read")
             put("outcome", outcome)
-            put("attributes", buildJsonObject {
-                put("provider_id", value("app.tsuzuki.mangaall"))
-                put("mangaall_network_source", value("MANGAFIRE"))
-                put("http_status", value(status.toString()))
-            })
+            put(
+                "attributes",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("mangaall_network_source", value("MANGAFIRE"))
+                    put("http_status", value(status.toString()))
+                },
+            )
         }.toString()
 
     private fun host(session: String, id: String) = event(
