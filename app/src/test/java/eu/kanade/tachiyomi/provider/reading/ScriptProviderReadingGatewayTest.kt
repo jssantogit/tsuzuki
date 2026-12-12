@@ -1,8 +1,12 @@
 package eu.kanade.tachiyomi.provider.reading
 
 import eu.kanade.tachiyomi.provider.runtime.ProviderHostInvocationPolicy
+import eu.kanade.tachiyomi.provider.runtime.decodeMangaAllRouterDiagnostic
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -19,8 +23,15 @@ import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderMalformedResultStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
+import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 import tachiyomi.domain.tsuzuki.provider.DefaultProviderRegistry
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilities
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilityRef
@@ -39,6 +50,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderManagedResourceResolver
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDiagnosticScope
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkDetailOutcome
@@ -717,6 +729,47 @@ class ScriptProviderReadingGatewayTest {
             )
     }
 
+    @Test
+    fun `router telemetry links to the correct host title and facet without changing input`() = runBlocking {
+        val id = ProviderId("app.tsuzuki.mangaall")
+        val active = activePackage.copy(parsed = activePackage.parsed.copy(manifest = manifest.copy(id = id.value)))
+        val session = "00000000-0000-0000-0000-000000000001"
+        val target = "00000000-0000-0000-0000-000000000002"
+        val titleRef = "0123456789abcdef"
+        val events = mutableListOf<StructuredDiagnosticEvent>()
+        val recorder = mockk<StructuredDiagnosticRecorder>()
+        every { recorder.sessionId } returns session
+        every { recorder.detailedCaptureActive } returns true
+        every { recorder.record(any()) } answers { events += firstArg<StructuredDiagnosticEvent>() }
+        val gateway = gateway(
+            providerIdOverride = id,
+            packageOverride = active,
+            diagnostics = recorder,
+        ) { request, _, input, _ ->
+            input.contains(target) shouldBe false
+            input.contains(titleRef) shouldBe false
+            val message = """mangaall_router_v1:{"stage":"lookup","source":"mangadex","language":"en","outcome":"started"}"""
+            events += requireNotNull(decodeMangaAllRouterDiagnostic(id.value, request.invocationId, message, session, 1))
+            ProviderRuntimeInvocationResponse.success("""{"items":[],"nextCursor":null}""")
+        }
+
+        val result = withContext(ProviderReadingDiagnosticScope(target, titleRef, "en")) {
+            gateway.lookup(id, ProviderReadingLookupRequest(titles = listOf("Example"), requestedLanguage = "en"))
+        }
+        (result is ProviderCallResult.Success) shouldBe true
+        events.map { it.name } shouldBe listOf(
+            DiagnosticEventName.MANGAALL_ROUTER_INVOCATION,
+            DiagnosticEventName.MANGAALL_ROUTER_PROGRESS,
+            DiagnosticEventName.MANGAALL_ROUTER_INVOCATION,
+        )
+        events.map { it.operationId }.distinct().size shouldBe 1
+        val bridges = events.filter { it.name == DiagnosticEventName.MANGAALL_ROUTER_INVOCATION }
+        bridges.map { it.outcome } shouldBe listOf(DiagnosticOutcome.STARTED, DiagnosticOutcome.SUCCEEDED)
+        bridges.all { it.parentOperationId == target } shouldBe true
+        bridges.all { it.attributes["canonical_title_ref"] == DiagnosticAttributeValue.Text(titleRef) } shouldBe true
+        bridges.forEach { (StructuredDiagnosticSanitizer.sanitize(it) != null) shouldBe true }
+    }
+
     private fun gateway(
         lifecycle: ProviderLifecycleStatus = ProviderLifecycleStatus.ENABLED,
         providerIdOverride: ProviderId = providerId,
@@ -725,6 +778,7 @@ class ScriptProviderReadingGatewayTest {
         managedResources: ProviderManagedResourceResolver = ProviderManagedResourceResolver.DenyAll,
         enabledCapabilities: Set<ProviderCapabilityRef>? = null,
         enabledCapabilitiesProvider: (() -> Set<ProviderCapabilityRef>)? = null,
+        diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
         invoke: suspend (
             ProviderRuntimeInvocationRequest,
             ByteArray,
@@ -770,6 +824,7 @@ class ScriptProviderReadingGatewayTest {
             },
             invocationIdFactory = { "reading-test" },
             managedResources = managedResources,
+            diagnostics = diagnostics,
         )
     }
 }
