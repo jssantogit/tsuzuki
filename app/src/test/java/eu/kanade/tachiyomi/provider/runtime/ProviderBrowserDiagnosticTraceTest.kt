@@ -80,8 +80,10 @@ class ProviderBrowserDiagnosticTraceTest {
             failure = ProviderBrowserFailure.UPSTREAM_CHALLENGE,
             operationId = operation,
             sourceHost = "mangafire.to",
+            parentOperationId = mangaAllInvocationDiagnosticId("reading-test"),
         ).toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
         val sanitized = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+        sanitized.parentOperationId shouldBe mangaAllInvocationDiagnosticId("reading-test")
         sanitized.attributes[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe
             DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGAFIRE)
         sanitized.attributes[DiagnosticAttribute.PROVIDER_BROWSER_FAILURE] shouldBe
