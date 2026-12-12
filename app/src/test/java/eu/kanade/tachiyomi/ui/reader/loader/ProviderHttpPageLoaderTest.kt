@@ -549,7 +549,7 @@ class ProviderHttpPageLoaderTest {
             loader.loadPage(page)
             (page.status is Page.State.Error) shouldBe true
             refreshCalls.get() shouldBe 0
-            server.requestCount shouldBe 1
+            server.takeRequest().path shouldBe "/page?token=expired"
         } finally {
             loader.recycle()
             server.close()
@@ -588,7 +588,8 @@ class ProviderHttpPageLoaderTest {
             loader.loadPage(page)
             (page.status is Page.State.Error) shouldBe true
             refreshCalls.get() shouldBe 1
-            server.requestCount shouldBe 2
+            server.takeRequest().path shouldBe "/page?token=expired"
+            server.takeRequest().path shouldBe "/page?token=renewed"
         } finally {
             loader.recycle()
             server.close()
