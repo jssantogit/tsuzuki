@@ -905,4 +905,16 @@
     <string name="tsuzuki_reader_show_release_options">Mostrar %1$d opciones</string>
     <string name="tsuzuki_reader_hide_release_options">Ocultar %1$d opciones</string>
     <string name="tsuzuki_reader_release_option">Opción %1$d</string>
+    <string name="tsuzuki_smoke_title">Prueba automatizada de MangaALL</string>
+    <string name="tsuzuki_smoke_summary">Introduce hasta 50 títulos separados por comas o saltos de línea. Usa comillas en títulos con comas. La captura detallada comienza automáticamente; la prueba verifica búsqueda, detalles y candidatos de lectura, no la visualización de páginas. Los títulos introducidos forman parte del informe privado.</string>
+    <string name="tsuzuki_smoke_corpus">Títulos de las obras</string>
+    <string name="tsuzuki_smoke_start">Iniciar prueba</string>
+    <string name="tsuzuki_smoke_invalid_corpus">Introduce entre 1 y 50 títulos válidos (hasta 256 caracteres cada uno).</string>
+    <string name="tsuzuki_smoke_failed">Error en la prueba o la exportación. Revisa el informe parcial e inténtalo de nuevo.</string>
+    <string name="tsuzuki_smoke_exporting">Preparando informe…</string>
+    <string name="tsuzuki_smoke_progress">%1$d / %2$d obras verificadas · %3$d aprobadas</string>
+    <string name="tsuzuki_smoke_completed">Prueba completada</string>
+    <string name="tsuzuki_smoke_partial">Prueba finalizada con resultados parciales o problemas</string>
+    <string name="tsuzuki_smoke_share">Compartir registros de la prueba</string>
+    <string name="tsuzuki_smoke_retry_export">Reintentar exportación</string>
 </resources>
