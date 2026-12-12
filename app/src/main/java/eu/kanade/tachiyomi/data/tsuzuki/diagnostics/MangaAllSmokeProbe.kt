@@ -100,13 +100,26 @@ class MangaAllSmokeProbe(
             )
             val identityStart = TimeSource.Monotonic.markNow()
             val exact = exactSmokeMatches(query, rows)
+            report = report.copy(
+                bibliographyCandidates = exact.take(100).map { candidate ->
+                    SmokeBibliographyCandidate(
+                        provider = candidate.provider,
+                        displayTitle = candidate.preferredDisplayTitle().take(256),
+                        format = candidate.format.name,
+                        identityConflict = candidate.hasIdentityConflict,
+                        catalogItemRef = recorder.catalogItemReference(candidate.provider, candidate.providerId),
+                        publishedIdentityCount = candidate.externalIds.size,
+                    )
+                },
+            )
+            checkpoint()
             val item = exact.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
             if (item == null) {
                 finish(
                     "bibliography",
                     if (exact.isEmpty()) SmokeOutcome.EMPTY else SmokeOutcome.AMBIGUOUS,
                     identityStart,
-                    mapOf("exact_rows" to exact.size),
+                    mapOf("exact_rows" to exact.size, "reported_candidates" to report.bibliographyCandidates.size),
                     "No unambiguous exact title or attested alias",
                 )
                 return@withContext report
@@ -115,6 +128,7 @@ class MangaAllSmokeProbe(
                 ?: return@withContext report
             report = report.copy(
                 canonicalTitleRef = recorder.canonicalTitleReference(title.id),
+                canonicalIdentityState = title.identityState.name,
                 catalogItemRef = recorder.catalogItemReference(item.provider, item.providerId),
                 searchDisplayTitle = item.preferredDisplayTitle(),
                 searchAggregate = item.tsuzukiRating?.let { SmokeRating("tsuzuki", it.value, it.maxValue, null) },
