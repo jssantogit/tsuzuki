@@ -40,11 +40,11 @@ class MangaAllSmokeProbe(
     private val resolveReading: ResolveProviderChapterReading,
     private val recorder: StructuredDiagnosticRecorder,
 ) {
-    suspend fun execute(query: String, onProgress: (SmokeWorkReport) -> Unit): SmokeWorkReport =
+    suspend fun execute(query: String, onProgress: suspend (SmokeWorkReport) -> Unit): SmokeWorkReport =
         withContext(Dispatchers.Default) {
             var report = SmokeWorkReport(query, emptyList())
-            fun checkpoint() = onProgress(report)
-            fun finish(
+            suspend fun checkpoint() = onProgress(report)
+            suspend fun finish(
                 stage: String,
                 outcome: SmokeOutcome,
                 started: TimeMark,
@@ -66,7 +66,9 @@ class MangaAllSmokeProbe(
                     if (result == null) finish(stage, SmokeOutcome.TIMEOUT, started)
                     result
                 } catch (error: CancellationException) {
-                    finish(stage, SmokeOutcome.CANCELLED, started)
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        finish(stage, SmokeOutcome.CANCELLED, started)
+                    }
                     throw error
                 } catch (error: Exception) {
                     finish(stage, SmokeOutcome.FAILED, started, reason = error.javaClass.simpleName)
