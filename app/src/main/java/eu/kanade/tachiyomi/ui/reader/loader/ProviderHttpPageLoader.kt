@@ -59,6 +59,7 @@ internal class ProviderHttpPageException(
     cause: Throwable? = null,
     val httpStatus: Int? = null,
     val diagnosticFailure: DiagnosticProviderHttpFailure? = null,
+    val responseContentType: String? = null,
 ) : IOException(message, cause)
 
 internal class ProviderHttpPageLoader(
@@ -70,6 +71,7 @@ internal class ProviderHttpPageLoader(
     private val canonicalTitleId: String? = null,
     private val canonicalChapterId: String? = null,
     private val refreshPages: (suspend () -> List<PreparedHttpPage>)? = null,
+    private val refreshOnAuthorizationFailure: Boolean = false,
 ) : PageLoader() {
 
     private val client = client.newBuilder()
@@ -105,6 +107,9 @@ internal class ProviderHttpPageLoader(
     init {
         require(requests.isNotEmpty()) { "Provider Reader requires at least one page" }
         require(maxImageBytes > 0L) { "Provider Reader image limit must be positive" }
+        require(!refreshOnAuthorizationFailure || refreshPages != null) {
+            "Provider Reader authorization refresh requires a bound page refresh callback"
+        }
     }
 
     override var isLocal: Boolean = false
@@ -122,17 +127,64 @@ internal class ProviderHttpPageLoader(
             ?: throw ProviderHttpPageException("Provider Reader page index is invalid")
         val refresh = refreshPages ?: return@withLock current
         if (!isProviderPageUrlExpiring(current.url, System.currentTimeMillis() / 1000)) return@withLock current
+        refreshPageRequestLocked(index, current, refresh)
+    }
+
+    private suspend fun refreshPageRequest(
+        index: Int,
+        rejected: PreparedHttpPage,
+    ): PreparedHttpPage = manifestMutex.withLock {
+        val refresh = refreshPages
+            ?: throw ProviderHttpPageException("Provider Reader page refresh is unavailable")
+        refreshPageRequestLocked(index, rejected, refresh)
+    }
+
+    private suspend fun refreshPageRequestLocked(
+        index: Int,
+        rejected: PreparedHttpPage,
+        refresh: suspend () -> List<PreparedHttpPage>,
+    ): PreparedHttpPage {
+        val current = currentRequests.getOrNull(index)
+            ?: throw ProviderHttpPageException("Provider Reader page index is invalid")
+        // Another page may already have refreshed the shared chapter token.
+        // Reuse that manifest instead of issuing duplicate challenge requests.
+        if (current != rejected) return current
 
         val renewed = refresh()
         if (renewed.size != requests.size) {
             throw ProviderHttpPageException("Provider Reader page count changed during refresh")
         }
         val replacement = renewed[index]
+        if (replacement == rejected) {
+            throw ProviderHttpPageException("Provider Reader refresh returned the rejected page request")
+        }
         if (isProviderPageUrlExpiring(replacement.url, System.currentTimeMillis() / 1000)) {
             throw ProviderHttpPageException("Provider Reader refreshed page URL is already expiring")
         }
         currentRequests = renewed
-        replacement
+        return replacement
+    }
+
+    private fun shouldRefreshRejectedPage(error: ProviderHttpPageException): Boolean {
+        if (!refreshOnAuthorizationFailure || refreshPages == null) return false
+        if (error.httpStatus !in setOf(401, 403, 507)) return false
+        // Kagane's upstream interceptor treats an HTML 403 as a network block,
+        // not an expired page token. Never retry that response.
+        return error.httpStatus != 403 ||
+            !error.responseContentType.orEmpty().startsWith("text/html", ignoreCase = true)
+    }
+
+    private suspend fun downloadPage(index: Int, target: File) {
+        val request = requestFor(index)
+        try {
+            download(request, target)
+        } catch (error: ProviderHttpPageException) {
+            if (!shouldRefreshRejectedPage(error)) throw error
+            target.delete()
+            val renewed = refreshPageRequest(index, request)
+            // Exactly one retry. A second denial is terminal for this page load.
+            download(renewed, target)
+        }
     }
 
     override suspend fun loadPage(page: ReaderPage) = withContext(Dispatchers.IO) {
@@ -161,8 +213,8 @@ internal class ProviderHttpPageLoader(
         try {
             val staging = File.createTempFile("page-${page.index}-", ".partial", directory)
             try {
-                download(
-                    request = requestFor(page.index),
+                downloadPage(
+                    index = page.index,
                     target = staging,
                 )
                 if (isRecycled) {
@@ -363,6 +415,7 @@ internal class ProviderHttpPageLoader(
                                         "Provider Reader HTTP response was not successful",
                                         httpStatus = value.code,
                                         diagnosticFailure = DiagnosticProviderHttpFailure.HTTP_STATUS,
+                                        responseContentType = value.header("Content-Type"),
                                     )
                                 }
                                 val declaredLength = value.body.contentLength()
@@ -475,6 +528,7 @@ internal class ProviderHttpChapterLoader(
             diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
             canonicalTitleId: String? = null,
             refreshPages: (suspend () -> List<PreparedHttpPage>)? = null,
+            refreshOnAuthorizationFailure: Boolean = false,
         ): ProviderHttpChapterLoader =
             ProviderHttpChapterLoader(
                 ProviderHttpPageLoader(
@@ -485,6 +539,7 @@ internal class ProviderHttpChapterLoader(
                     canonicalTitleId = canonicalTitleId,
                     canonicalChapterId = plan.canonicalChapterId,
                     refreshPages = refreshPages,
+                    refreshOnAuthorizationFailure = refreshOnAuthorizationFailure,
                 ),
             )
     }

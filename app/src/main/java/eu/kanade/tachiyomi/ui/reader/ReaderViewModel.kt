@@ -326,7 +326,7 @@ class ReaderViewModel(
                 diagnostics = structuredDiagnostics,
                 canonicalTitleId = state.value.canonicalTitleId,
                 refreshPages = plan.selectedProviderOption
-                    ?.takeIf { it.contentSourceId == "onisaga" }
+                    ?.takeIf { it.contentSourceId == "onisaga" || it.contentSourceId == "kagane" }
                     ?.let { option ->
                         suspend {
                             val result = resolveProviderChapterReading.preparedContent(option)
@@ -335,6 +335,7 @@ class ReaderViewModel(
                             prepared?.pages ?: throw java.io.IOException("Provider page manifest refresh failed")
                         }
                     },
+                refreshOnAuthorizationFailure = plan.selectedProviderOption?.contentSourceId == "kagane",
             )
         }
 

@@ -476,4 +476,124 @@ class ProviderHttpPageLoaderTest {
 
     private fun MockWebServer.origin(): String =
         url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+
+    @Test
+    fun `refreshes a rejected Kagane page token once and retries the same page`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(
+            MockResponse.Builder()
+                .code(403)
+                .addHeader("Content-Type", "application/json")
+                .build(),
+        )
+        server.enqueue(MockResponse.Builder().body("image-bytes").build())
+        val refreshCalls = AtomicInteger()
+        val initial = PreparedHttpPage(
+            url = server.url("/page?token=expired").toString(),
+            allowedOrigins = setOf(server.origin()),
+            allowLocalNetwork = true,
+        )
+        val renewed = initial.copy(url = server.url("/page?token=renewed").toString())
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(initial),
+            cacheRoot = tempDir.toFile(),
+            refreshPages = {
+                refreshCalls.incrementAndGet()
+                listOf(renewed)
+            },
+            refreshOnAuthorizationFailure = true,
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            page.status shouldBe Page.State.Ready
+            refreshCalls.get() shouldBe 1
+            server.takeRequest().path shouldBe "/page?token=expired"
+            server.takeRequest().path shouldBe "/page?token=renewed"
+            page.stream!!.invoke().use { it.readBytes().decodeToString() } shouldBe "image-bytes"
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `does not refresh Kagane token after an HTML network block`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(
+            MockResponse.Builder()
+                .code(403)
+                .addHeader("Content-Type", "text/html; charset=utf-8")
+                .body("blocked")
+                .build(),
+        )
+        val refreshCalls = AtomicInteger()
+        val initial = PreparedHttpPage(
+            url = server.url("/page?token=expired").toString(),
+            allowedOrigins = setOf(server.origin()),
+            allowLocalNetwork = true,
+        )
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(initial),
+            cacheRoot = tempDir.toFile(),
+            refreshPages = {
+                refreshCalls.incrementAndGet()
+                listOf(initial.copy(url = server.url("/page?token=renewed").toString()))
+            },
+            refreshOnAuthorizationFailure = true,
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            (page.status is Page.State.Error) shouldBe true
+            refreshCalls.get() shouldBe 0
+            server.requestCount shouldBe 1
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `does not loop when Kagane rejects the refreshed page token`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        repeat(2) {
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(403)
+                    .addHeader("Content-Type", "application/json")
+                    .build(),
+            )
+        }
+        val refreshCalls = AtomicInteger()
+        val initial = PreparedHttpPage(
+            url = server.url("/page?token=expired").toString(),
+            allowedOrigins = setOf(server.origin()),
+            allowLocalNetwork = true,
+        )
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(initial),
+            cacheRoot = tempDir.toFile(),
+            refreshPages = {
+                refreshCalls.incrementAndGet()
+                listOf(initial.copy(url = server.url("/page?token=renewed").toString()))
+            },
+            refreshOnAuthorizationFailure = true,
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            (page.status is Page.State.Error) shouldBe true
+            refreshCalls.get() shouldBe 1
+            server.requestCount shouldBe 2
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+
 }
