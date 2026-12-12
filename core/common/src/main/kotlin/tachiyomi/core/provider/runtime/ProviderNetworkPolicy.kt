@@ -10,8 +10,22 @@ fun interface ProviderAddressResolver {
     fun lookup(host: String): List<InetAddress>
 }
 
-class ProviderNetworkPolicyException(message: String, cause: Throwable? = null) :
-    SecurityException(message, cause)
+enum class ProviderNetworkPolicyReason {
+    INVALID_URL,
+    SCHEME,
+    CREDENTIALS,
+    ORIGIN,
+    LOCAL_NETWORK,
+    DNS_RESOLUTION,
+    DNS_EMPTY,
+    UNKNOWN,
+}
+
+class ProviderNetworkPolicyException(
+    message: String,
+    cause: Throwable? = null,
+    val reason: ProviderNetworkPolicyReason = ProviderNetworkPolicyReason.UNKNOWN,
+) : SecurityException(message, cause)
 
 class ProviderNetworkPolicy(
     allowedOrigins: Set<String>,
@@ -32,20 +46,35 @@ class ProviderNetworkPolicy(
         resolveAddress: Boolean = true,
     ): HttpUrl {
         val url = rawUrl.toHttpUrlOrNull()
-            ?: throw ProviderNetworkPolicyException("Provider URL must be an absolute HTTP(S) URL")
+            ?: throw ProviderNetworkPolicyException(
+                    "Provider URL must be an absolute HTTP(S) URL",
+                    reason = ProviderNetworkPolicyReason.INVALID_URL,
+                )
         if (url.scheme != "http" && url.scheme != "https") {
-            throw ProviderNetworkPolicyException("Provider URL scheme is not allowed")
+            throw ProviderNetworkPolicyException(
+                    "Provider URL scheme is not allowed",
+                    reason = ProviderNetworkPolicyReason.SCHEME,
+                )
         }
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
-            throw ProviderNetworkPolicyException("Provider URL credentials are not allowed")
+            throw ProviderNetworkPolicyException(
+                    "Provider URL credentials are not allowed",
+                    reason = ProviderNetworkPolicyReason.CREDENTIALS,
+                )
         }
         if (originRules.none { it.matches(url) }) {
-            throw ProviderNetworkPolicyException("Provider URL origin is not allowed")
+            throw ProviderNetworkPolicyException(
+                    "Provider URL origin is not allowed",
+                    reason = ProviderNetworkPolicyReason.ORIGIN,
+                )
         }
 
         if (!allowLocalNetwork) {
             if (isObviouslyLocalHost(url.host)) {
-                throw ProviderNetworkPolicyException("Provider local-network access is not allowed")
+                throw ProviderNetworkPolicyException(
+                    "Provider local-network access is not allowed",
+                    reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
+                )
             }
             if (resolveAddress) {
                 resolvePublicAddresses(url.host)
@@ -59,13 +88,23 @@ class ProviderNetworkPolicy(
         val addresses = try {
             addressResolver.lookup(host)
         } catch (error: Exception) {
-            throw ProviderNetworkPolicyException("Provider host address resolution failed", error)
+            throw ProviderNetworkPolicyException(
+                "Provider host address resolution failed",
+                error,
+                ProviderNetworkPolicyReason.DNS_RESOLUTION,
+            )
         }
         if (addresses.isEmpty()) {
-            throw ProviderNetworkPolicyException("Provider host did not resolve to an address")
+            throw ProviderNetworkPolicyException(
+                    "Provider host did not resolve to an address",
+                    reason = ProviderNetworkPolicyReason.DNS_EMPTY,
+                )
         }
         if (!allowLocalNetwork && addresses.any(InetAddress::isProviderLocalAddress)) {
-            throw ProviderNetworkPolicyException("Provider local-network access is not allowed")
+            throw ProviderNetworkPolicyException(
+                    "Provider local-network access is not allowed",
+                    reason = ProviderNetworkPolicyReason.LOCAL_NETWORK,
+                )
         }
         return addresses
     }
