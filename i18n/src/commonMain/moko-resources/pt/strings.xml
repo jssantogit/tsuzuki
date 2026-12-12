@@ -1028,7 +1028,7 @@
     <string name="tsuzuki_reader_hide_release_options">Ocultar %1$d opções</string>
     <string name="tsuzuki_reader_release_option">Opção %1$d</string>
     <string name="tsuzuki_smoke_title">Teste automatizado MangaALL</string>
-    <string name="tsuzuki_smoke_summary">Introduza até 50 títulos, separados por vírgulas ou novas linhas. Use aspas em títulos com vírgulas. A captura detalhada inicia automaticamente; o teste verifica pesquisa, detalhes e candidatos de leitura, não a renderização de páginas. Os títulos introduzidos integram o relatório privado.</string>
+    <string name="tsuzuki_smoke_summary">Introduza até 50 títulos, separados por vírgulas ou novas linhas. Use aspas em títulos com vírgulas. A captura detalhada inicia automaticamente; o teste verifica pesquisa, detalhes e candidatos de leitura, não a renderização de páginas. Os títulos introduzidos integram o relatório privado. O teste continua ao sair deste ecrã ou minimizar a aplicação. O progresso e o cancelamento ficam na notificação; forçar a paragem pode interrompê-lo.</string>
     <string name="tsuzuki_smoke_corpus">Nomes das obras</string>
     <string name="tsuzuki_smoke_page_lists">Verificar listas de páginas (opcional)</string>
     <string name="tsuzuki_smoke_page_lists_summary">Testa até quatro combinações de fonte e idioma por obra pelo fluxo autorizado do leitor. Nenhuma imagem é descarregada ou renderizada.</string>
