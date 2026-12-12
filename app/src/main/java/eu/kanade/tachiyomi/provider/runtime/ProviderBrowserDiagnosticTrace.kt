@@ -34,6 +34,7 @@ data class ProviderBrowserDiagnostic(
     val operationId: String,
     val failure: ProviderBrowserFailure? = null,
     val sourceHost: String? = null,
+    val parentOperationId: String? = null,
 )
 
 /** Matches only known, internally authored error messages. Never store the message itself. */
@@ -83,6 +84,7 @@ internal fun ProviderBrowserDiagnostic.toStructuredDiagnosticEvent(
         name = DiagnosticEventName.PROVIDER_BROWSER_REQUEST,
         sessionId = sessionId,
         operationId = operationId,
+        parentOperationId = parentOperationId,
         stage = DiagnosticStage.READ,
         outcome = when (phase) {
             ProviderBrowserDiagnosticPhase.STARTED -> DiagnosticOutcome.STARTED
