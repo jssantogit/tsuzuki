@@ -271,7 +271,33 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                             Text(stringResource(MR.strings.tsuzuki_smoke_exporting))
                         }
                         smokeState.currentTitle?.let { title ->
-                            Text(title, style = MaterialTheme.typography.bodyMedium)
+                            val report = smokeState.report
+                            val work = report?.works?.lastOrNull()
+                            val total = report?.let { it.works.size + it.remainingTitles.size }
+                            Text(
+                                text = if (work?.ordinal != null && total != null) {
+                                    "${work.ordinal}/$total — $title"
+                                } else {
+                                    title
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            work?.activeStage?.let { stage ->
+                                Text(
+                                    text = stringResource(
+                                        when (stage) {
+                                            "search" -> MR.strings.tsuzuki_smoke_stage_search
+                                            "search_enrichment" -> MR.strings.tsuzuki_smoke_stage_enrichment
+                                            "bibliography" -> MR.strings.tsuzuki_smoke_stage_bibliography
+                                            "details" -> MR.strings.tsuzuki_smoke_stage_details
+                                            "reader_sample" -> MR.strings.tsuzuki_smoke_stage_reader
+                                            else -> MR.strings.tsuzuki_smoke_stage_running
+                                        },
+                                    ),
+                                    color = colors.secondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                         }
                         smokeState.report?.let { report ->
                             val passed = report.works.count { it.passed }
