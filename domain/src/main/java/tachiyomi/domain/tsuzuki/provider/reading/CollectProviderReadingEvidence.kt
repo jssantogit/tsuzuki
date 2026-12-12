@@ -1056,6 +1056,13 @@ class CollectProviderReadingEvidence private constructor(
             !fairDiscovery || sources.mapNotNull { MangaAllReadingIdentity.sourceId(it.ref) }
                 .toSet().containsAll(supportedFamilies)
 
+        // Code14 is explicitly bounded: one independently corroborated source with
+        // observed chapters is enough to start provisional collection. Missing or
+        // blocked families remain unresolved for a later refresh; they must not
+        // consume the whole target deadline before any source is scheduled.
+        fun shouldStartProvisionalCollection(sources: List<ProviderWorkSourceAssessment>): Boolean =
+            sources.isNotEmpty() && (boundedDiscovery || coverageFamiliesSatisfied(sources))
+
         for ((queryIndex, title) in titles.withIndex()) {
             val queryStarted = System.nanoTime()
             traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
@@ -1097,10 +1104,7 @@ class CollectProviderReadingEvidence private constructor(
                         unresolved = true
                         val confirmed = collectedWorkSources.values
                             .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                        if (boundedDiscovery &&
-                            result.error.code == ProviderErrorCode.TIMEOUT &&
-                            confirmed.isNotEmpty()
-                        ) {
+                        if (shouldStartProvisionalCollection(confirmed)) {
                             return ProviderCallResult.Success(
                                 BindingDiscovery(
                                     unresolved = true,
@@ -1169,10 +1173,9 @@ class CollectProviderReadingEvidence private constructor(
                 )
                 val confirmed = collectedWorkSources.values
                     .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                // Code14 must keep a chapter-collection window after a stalled
-                // continuation. This exit is provisional; no edition is selected.
-                val lookupBudgetExhausted = boundedDiscovery && lookup.partialErrorCode == ProviderErrorCode.TIMEOUT
-                if (confirmed.isNotEmpty() && (coverageFamiliesSatisfied(confirmed) || lookupBudgetExhausted)) {
+                // Do not wait for every installed source family. A missing or blocked
+                // family is not evidence against a source already verified independently.
+                if (shouldStartProvisionalCollection(confirmed)) {
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
@@ -1369,15 +1372,13 @@ class CollectProviderReadingEvidence private constructor(
                     matches.filter { it.externalWorkId.startsWith("mangadot:") },
                     nativePreviews,
                 ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
-                // A verified work may be represented by several HIDs. Once
-                // even one source independently corroborates its author AND an
-                // observed chapter page, record those chapters provisionally
-                // without selecting an edition. Unknown rivals stay unresolved.
-                // Extra title lookups cannot turn this work-level proof into
-                // editorial authority, and would consume the 20-second budget.
+                // A verified work may be represented by several HIDs. Once a source
+                // independently corroborates its author and an observed chapter page,
+                // code14 collects it provisionally without selecting an edition.
+                // Unknown rivals and missing families stay unresolved for later refreshes.
                 val confirmedSources = collectedWorkSources.values
                     .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                if (confirmedSources.isNotEmpty() && coverageFamiliesSatisfied(confirmedSources)) {
+                if (shouldStartProvisionalCollection(confirmedSources)) {
                     return ProviderCallResult.Success(
                         BindingDiscovery(
                             unresolved = true,
