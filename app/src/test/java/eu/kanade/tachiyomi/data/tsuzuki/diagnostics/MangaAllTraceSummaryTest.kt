@@ -231,6 +231,30 @@ class MangaAllTraceSummaryTest {
             .getValue("retainedInvocationCount").jsonPrimitive.content shouldBe "0"
     }
 
+    @Test
+    fun `actual Reader transfer and visible drawing remain distinct from page-list results`() {
+        val summary = MangaAllTraceSummary()
+        val attributes = buildJsonObject {
+            put("canonical_title_ref", value("opaque-title"))
+            put("canonical_chapter_ref", value("opaque-chapter"))
+            put("page_index", value("0"))
+            put("page_bytes", value("1200"))
+        }
+        summary.record(event("reader_page_load", "one", "transfer", "ready", attributes))
+        val drawn = JsonObject(
+            attributes + ("reader_presentation_phase" to value("visible_draw")),
+        )
+        summary.record(event("reader_page_presentation", "one", "presentation", "succeeded", drawn))
+        val result = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        val rows = result.getValue("readerPresentationEvidence").jsonArray.map { it.jsonObject }
+        rows.size shouldBe 2
+        rows[0].getValue("event").jsonPrimitive.content shouldBe "reader_page_load"
+        rows[0].containsKey("presentationPhase") shouldBe false
+        rows[1].getValue("presentationPhase").jsonPrimitive.content shouldBe "visible_draw"
+        rows[1].getValue("canonicalChapterRef").jsonPrimitive.content shouldBe "opaque-chapter"
+        result.getValue("invocations").jsonArray.size shouldBe 0
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
