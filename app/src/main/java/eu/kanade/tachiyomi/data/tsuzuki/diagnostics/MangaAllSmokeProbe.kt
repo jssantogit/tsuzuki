@@ -299,7 +299,7 @@ class MangaAllSmokeProbe(
                 },
                 readerStart,
                 mapOf("sampled" to report.readerSamples.size, "with_options" to readableSamples),
-                "Resolver eligibility only; pages not requested",
+                "Resolver eligibility only; page lists assessed separately",
             )
             if (checkPageLists) {
                 val pageStart = TimeSource.Monotonic.markNow()
@@ -311,11 +311,20 @@ class MangaAllSmokeProbe(
                 checkpoint()
                 for (facet in selected) {
                     val candidate = pageCandidates.getValue(facet)
-                    report = report.copy(pageProbes = report.pageProbes + probePageList(
-                        candidate,
-                        facet,
-                        report.canonicalTitleRef,
-                    ))
+                    val pending = SmokePageProbe(
+                        chapterNumber = candidate.chapterNumber,
+                        chapterVolume = candidate.chapterVolume,
+                        source = facet.source.name,
+                        language = facet.language,
+                        operationId = UUID.randomUUID().toString(),
+                        outcome = SmokeOutcome.PARTIAL,
+                        elapsedMillis = 0,
+                        reason = "Started; no terminal result recorded",
+                    )
+                    report = report.copy(pageProbes = report.pageProbes + pending)
+                    checkpoint()
+                    val result = probePageList(candidate, pending, report.canonicalTitleRef)
+                    report = report.copy(pageProbes = report.pageProbes.dropLast(1) + result)
                     checkpoint()
                 }
                 val successful = report.pageProbes.count { it.outcome == SmokeOutcome.PASSED }
@@ -347,24 +356,18 @@ class MangaAllSmokeProbe(
 
     private suspend fun probePageList(
         candidate: PageCandidate,
-        facet: ReaderCandidateFacet,
+        pending: SmokePageProbe,
         titleRef: String?,
     ): SmokePageProbe {
-        val operationId = UUID.randomUUID().toString()
         val started = TimeSource.Monotonic.markNow()
-        fun result(outcome: SmokeOutcome, count: Int? = null, reason: String? = null) = SmokePageProbe(
-            chapterNumber = candidate.chapterNumber,
-            chapterVolume = candidate.chapterVolume,
-            source = facet.source.name,
-            language = facet.language,
-            operationId = operationId,
+        fun result(outcome: SmokeOutcome, count: Int? = null, reason: String? = null) = pending.copy(
             outcome = outcome,
             elapsedMillis = started.elapsedNow().inWholeMilliseconds,
             pageCount = count,
             reason = reason,
         )
         return try {
-            val scope = ProviderReadingDiagnosticScope(operationId, titleRef, facet.language)
+            val scope = ProviderReadingDiagnosticScope(pending.operationId, titleRef, pending.language)
             when (val delivery = withTimeoutOrNull(PAGE_LIST_LIMIT_MS) {
                 withContext(scope) { resolveReading.delivery(candidate.option) }
             }) {
