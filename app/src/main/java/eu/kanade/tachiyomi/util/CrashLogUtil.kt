@@ -82,6 +82,10 @@ class CrashLogUtil(
         exception: Throwable? = null,
         testReport: String? = null,
     ): File = withContext(Dispatchers.IO) {
+        fun checkSmokeAuthorization() {
+            check(testReport == null || smokeStore.allowed()) { "Smoke export persistence revoked" }
+        }
+        checkSmokeAuthorization()
         val debugInfo = getDebugInfo()
         val extensionsInfo = getExtensionsInfo()
         val exceptionText = exception?.stackTraceToString()
@@ -107,10 +111,12 @@ class CrashLogUtil(
         } catch (_: Exception) {
             LogcatCapture.unavailable(LogcatFailure.START_FAILED)
         }
-        writeDiagnosticArchive(destination) { zip ->
+        checkSmokeAuthorization()
+        writeDiagnosticArchive(destination, beforePublish = ::checkSmokeAuthorization) { zip ->
             val summaries = linkedMapOf<String, String>()
             val traceSummary = if (testReport != null) MangaAllTraceSummary() else null
             for ((name, catalog) in listOf("runtime.jsonl" to false, "catalog.jsonl" to true)) {
+                checkSmokeAuthorization()
                 zip.putNextEntry(ZipEntry(name))
                 val writer = OutputStreamWriter(zip, Charsets.UTF_8).buffered()
                 val result = if (testReport != null && window == null) {
@@ -156,6 +162,7 @@ class CrashLogUtil(
             zip.write(manifest.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
             if (traceSummary != null) {
+                checkSmokeAuthorization()
                 zip.putNextEntry(ZipEntry("mangaall-trace-summary.json"))
                 val smokeReport = testReport?.let {
                     Json { ignoreUnknownKeys = true }.decodeFromString(MangaAllSmokeReport.serializer(), it)
@@ -166,6 +173,7 @@ class CrashLogUtil(
                 zip.closeEntry()
             }
             if (testReport != null) {
+                checkSmokeAuthorization()
                 zip.putNextEntry(ZipEntry("smoke-report.json"))
                 zip.write(testReport.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
