@@ -1868,7 +1868,7 @@ class CollectProviderReadingEvidence private constructor(
                 candidateCount = lookup.items.size,
                 errorCode = lookup.partialErrorCode,
             )
-            val matches = exactFacetMatches(binding.ref.providerId, title, target.facetId, lookup.items)
+            val matches = exactFacetMatches(target.registration.descriptor.id, title, target.facetId, lookup.items)
             traceLookupCandidates(
                 canonicalTitleId = canonicalTitleId,
                 target = target,
