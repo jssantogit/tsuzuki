@@ -705,7 +705,7 @@ internal suspend fun executeCatalogSearchPresentation(
             searchIntegrations.refreshProjectedRatings(recovered)
         }
         val ordered = prioritizeCatalogSearchResults(normalized, rated)
-        onResults(searchIntegrations.projectDetailRatings(ordered))
+        onResults(ordered)
     }
 
     val baseItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
