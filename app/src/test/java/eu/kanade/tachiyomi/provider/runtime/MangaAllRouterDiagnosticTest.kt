@@ -51,6 +51,26 @@ class MangaAllRouterDiagnosticTest {
     }
 
     @Test
+    fun `catalog only source is explicitly skipped without fabricating a request`() {
+        val event = checkNotNull(
+            decode(
+                """{"stage":"lookup","source":"kagane","language":"pt-br","outcome":"not_reading_ready"}""",
+            ),
+        )
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+        sanitized.outcome shouldBe DiagnosticOutcome.SKIPPED
+        sanitized.attributes[DiagnosticAttribute.PROVIDER_ERROR_CODE] shouldBe
+            DiagnosticAttributeValue.Text("NOT_READING_READY")
+        sanitized.attributes[DiagnosticAttribute.CANDIDATE_COUNT] shouldBe null
+        decode(
+            """{"stage":"lookup","source":"kagane","outcome":"not_reading_ready","httpStatus":200}""",
+        ) shouldBe null
+        decode(
+            """{"stage":"lookup","source":"mangaball","outcome":"not_reading_ready"}""",
+        ) shouldBe null
+    }
+
+    @Test
     fun `new source page delivery survives structured diagnostic sanitization`() {
         val event = checkNotNull(
             decode(
