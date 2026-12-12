@@ -1699,6 +1699,12 @@
     <string name="tsuzuki_smoke_failed">Test or export failed. Check the partial report and try again.</string>
     <string name="tsuzuki_smoke_exporting">Preparing report…</string>
     <string name="tsuzuki_smoke_progress">%1$d / %2$d works inspected · %3$d passed</string>
+    <string name="tsuzuki_smoke_stage_search">Searching bibliographic catalogs…</string>
+    <string name="tsuzuki_smoke_stage_enrichment">Resolving target identity and ratings…</string>
+    <string name="tsuzuki_smoke_stage_bibliography">Materializing bibliographic identity…</string>
+    <string name="tsuzuki_smoke_stage_details">Loading details and chapters…</string>
+    <string name="tsuzuki_smoke_stage_reader">Checking Reader candidates…</string>
+    <string name="tsuzuki_smoke_stage_running">Inspecting work…</string>
     <string name="tsuzuki_smoke_completed">Test completed</string>
     <string name="tsuzuki_smoke_partial">Test finished with partial results or issues</string>
     <string name="tsuzuki_smoke_share">Share test logs</string>
