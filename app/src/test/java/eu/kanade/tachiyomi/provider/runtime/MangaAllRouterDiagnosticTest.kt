@@ -116,7 +116,6 @@ class MangaAllRouterDiagnosticTest {
         for (attribute in listOf(
             DiagnosticAttribute.ROUTER_REJECTED_DETAIL_VERIFIED_COUNT,
             DiagnosticAttribute.ROUTER_REJECTED_DETAIL_FAILED_COUNT,
-            DiagnosticAttribute.ROUTER_REJECTED_DETAIL_UNVERIFIED_COUNT,
             DiagnosticAttribute.ROUTER_REJECTED_ALIAS_PRESENT_COUNT,
             DiagnosticAttribute.ROUTER_REJECTED_PREFIX_UNQUALIFIED_COUNT,
             DiagnosticAttribute.ROUTER_REJECTED_CONTAINS_NOT_PREFIX_COUNT,
@@ -126,8 +125,10 @@ class MangaAllRouterDiagnosticTest {
         )) {
             sanitized.attributes[attribute] shouldBe DiagnosticAttributeValue.Number(1)
         }
+        sanitized.attributes[DiagnosticAttribute.ROUTER_REJECTED_DETAIL_UNVERIFIED_COUNT] shouldBe
+            DiagnosticAttributeValue.Number(3)
         decode(row.replace("\"rejectedDetailFailed\":1", "\"rejectedDetailFailed\":2")) shouldBe null
-        decode(row.replace("\"filtered\":3", "\"filtered\":2")) shouldBe null
+        decode(row.replace("\"filtered\":5", "\"filtered\":4")) shouldBe null
         decode(row.replace("\"rejectedAliasPresent\":1", "\"rejectedAliasPresent\":6")) shouldBe null
         decode(row.replace("\"rejectedNoTokenOverlap\":1", "\"rejectedNoTokenOverlap\":2")) shouldBe null
         decode(row.replace("\"received\"", "\"published\"")) shouldBe null
