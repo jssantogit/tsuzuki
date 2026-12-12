@@ -355,6 +355,33 @@ class MangaAllSmokeProbe(
                 ) + observed.groupingBy { it.confirmation.name.lowercase() }.eachCount(),
                 "Observed canonical chapters are not proof of complete source inventories",
             )
+            val inventory = report.chapterDiagnostics
+            val inventoryOutcome = inventory?.inventoryOutcome ?: "UNKNOWN"
+            val inventoryStageOutcome = when (inventoryOutcome) {
+                "TECHNICALLY_COMPLETE" -> SmokeOutcome.PASSED
+                "PARTIAL" -> SmokeOutcome.PARTIAL
+                "EMPTY" -> SmokeOutcome.EMPTY
+                "FAILED" -> SmokeOutcome.FAILED
+                else -> SmokeOutcome.NOT_RUN
+            }
+            finish(
+                "technical_inventory",
+                inventoryStageOutcome,
+                TimeSource.Monotonic.markNow(),
+                mapOf(
+                    "observed_chapters" to observed.size,
+                    "technical_inventory_complete" to if (inventory?.technicalInventoryComplete == true) 1 else 0,
+                    "editorial_completeness_confirmed" to if (inventory?.editorialCompletenessConfirmed == true) 1 else 0,
+                    "diagnostic_events" to (inventory?.eventCount ?: 0),
+                ),
+                when (inventoryStageOutcome) {
+                    SmokeOutcome.PASSED -> "All tracked sources reached technical pagination exhaustion; editorial completeness is not certified."
+                    SmokeOutcome.PARTIAL -> "At least one tracked source inventory remained partial."
+                    SmokeOutcome.EMPTY -> "The chapter inventory returned no source observations."
+                    SmokeOutcome.FAILED -> "The chapter inventory reported a terminal failure."
+                    else -> "No final chapter inventory outcome was captured; completeness remains unknown."
+                },
+            )
             if (observed.isEmpty()) {
                 finish("reader", SmokeOutcome.NOT_RUN, TimeSource.Monotonic.markNow())
                 return@withContext report
@@ -652,6 +679,7 @@ class MangaAllSmokeProbe(
                     ChapterDiagnosticsStartOutcome.STARTED -> {
                         activeModel?.stopChapterDiagnostics()
                         val rawReport = activeModel?.chapterDiagnosticReport()?.takeIf(String::isNotBlank)
+                        val inventoryOutcome = smokeChapterInventoryOutcome(rawReport)
                         SmokeChapterDiagnostics(
                             outcome = if (rawReport == null) "EMPTY" else "CAPTURED",
                             report = rawReport,
@@ -659,6 +687,9 @@ class MangaAllSmokeProbe(
                             eventCount = rawReport?.lineSequence()?.count {
                                 "|correlationId=" in it && "|event=" in it
                             } ?: 0,
+                            inventoryOutcome = inventoryOutcome,
+                            technicalInventoryComplete = inventoryOutcome == "TECHNICALLY_COMPLETE",
+                            editorialCompletenessConfirmed = false,
                         )
                     }
                     ChapterDiagnosticsStartOutcome.ALREADY_RECORDING ->
