@@ -187,12 +187,12 @@ class MangaAllSmokeReportTest {
         )
 
         val encoded = Json.encodeToString(MangaAllSmokeReport.serializer(), report)
-        encoded.contains("\\"schemaVersion\\":3") shouldBe true
-        encoded.contains("\\"providerItemId\\":\\"54378\\"") shouldBe true
-        encoded.contains("\\"sourceTitle\\":\\"My Wife is a Demon Queen\\"") shouldBe true
-        encoded.contains("\\"authors\\":[\\"Rong Rong\\"]") shouldBe true
-        encoded.contains("\\"artists\\":[\\"DW\\"]") shouldBe true
-        encoded.contains("\\"publishedIdentities\\":[\\"anilist:107966\\"]") shouldBe true
+        encoded.contains("\"schemaVersion\":3") shouldBe true
+        encoded.contains("\"providerItemId\":\"54378\"") shouldBe true
+        encoded.contains("\"sourceTitle\":\"My Wife is a Demon Queen\"") shouldBe true
+        encoded.contains("\"authors\":[\"Rong Rong\"]") shouldBe true
+        encoded.contains("\"artists\":[\"DW\"]") shouldBe true
+        encoded.contains("\"publishedIdentities\":[\"anilist:107966\"]") shouldBe true
 
         Json.decodeFromString(MangaAllSmokeReport.serializer(), encoded).schemaVersion shouldBe 3
     }
