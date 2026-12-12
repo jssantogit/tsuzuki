@@ -139,11 +139,43 @@ internal fun smokePublishedIdentities(item: CatalogItem): List<String> =
         .toList()
 
 /** A bounded, source-faithful record for investigating exact-title bibliography collisions. */
+internal fun smokeBibliographyDetailEvidence(
+    searchItem: CatalogItem,
+    detailItem: CatalogItem,
+): SmokeBibliographyDetailEvidence {
+    if (detailItem.provider != searchItem.provider || detailItem.providerId != searchItem.providerId) {
+        return SmokeBibliographyDetailEvidence(outcome = "IDENTITY_MISMATCH")
+    }
+
+    fun boundedNames(values: List<String>): List<String> = values.asSequence()
+        .filter { it.isNotBlank() && it.length <= 128 }
+        .distinct()
+        .take(8)
+        .toList()
+
+    return SmokeBibliographyDetailEvidence(
+        outcome = "VERIFIED",
+        providerItemId = detailItem.providerId.takeIf { it.isNotBlank() && it.length <= 128 },
+        sourceTitle = detailItem.title.take(256),
+        format = detailItem.format.name,
+        authors = boundedNames(detailItem.authors),
+        artists = boundedNames(detailItem.artists),
+        publishedIdentities = smokePublishedIdentities(detailItem),
+        startDate = detailItem.startDate?.take(16),
+        endDate = detailItem.endDate?.take(16),
+        chapterCount = detailItem.chapterCount,
+        volumeCount = detailItem.volumeCount,
+        country = detailItem.country?.take(32),
+        status = detailItem.status.name,
+    )
+}
+
 internal fun smokeBibliographyCandidate(
     query: String,
     item: CatalogItem,
     selection: SmokeCandidateSelection,
     catalogItemRef: String?,
+    detailEvidence: SmokeBibliographyDetailEvidence? = null,
 ): SmokeBibliographyCandidate {
     val sourceTitles = item.titles.entries
         .asSequence()
@@ -186,6 +218,7 @@ internal fun smokeBibliographyCandidate(
         demographics = boundedNames(item.demographics),
         genres = boundedNames(item.genres).take(8),
         tags = boundedNames(item.tags).take(8),
+        detailEvidence = detailEvidence,
     )
 }
 
@@ -283,6 +316,24 @@ data class SmokeBibliographyCandidate(
     val demographics: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
+    val detailEvidence: SmokeBibliographyDetailEvidence? = null,
+)
+
+@Serializable
+data class SmokeBibliographyDetailEvidence(
+    val outcome: String,
+    val providerItemId: String? = null,
+    val sourceTitle: String? = null,
+    val format: String? = null,
+    val authors: List<String> = emptyList(),
+    val artists: List<String> = emptyList(),
+    val publishedIdentities: List<String> = emptyList(),
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val chapterCount: Int? = null,
+    val volumeCount: Int? = null,
+    val country: String? = null,
+    val status: String? = null,
 )
 
 @Serializable
