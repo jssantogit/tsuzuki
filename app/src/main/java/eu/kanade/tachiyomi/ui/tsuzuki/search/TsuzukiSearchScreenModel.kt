@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProjection
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderResult
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
@@ -688,8 +689,11 @@ internal suspend fun executeCatalogSearchPresentation(
     trace: DiagnosticTrace,
     normalized: String,
     ratingPublicationWindowMillis: Long = 80L,
+    targetFilter: ((CatalogItem) -> Boolean)? = null,
+    enrichmentBudgetMillis: Long? = null,
+    onBaseReady: suspend () -> Unit = {},
     onResults: suspend (List<CatalogItem>) -> Unit,
-) {
+): Boolean {
     suspend fun publishResults(items: List<CatalogItem>) {
         val projection = collapseFastCatalogPresentationWithGroups(items)
         trace.recordCatalogProjection(
@@ -708,13 +712,16 @@ internal suspend fun executeCatalogSearchPresentation(
         onResults(ordered)
     }
 
-    val baseItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
+    val nativeItems = searchIntegrations.executeBaseProgressivelyWithNativeRows(
         query = CatalogQuery(query = normalized, sort = CatalogSort.RELEVANCE),
     ) { partialItems ->
-        if (partialItems.isNotEmpty()) {
-            publishResults(partialItems)
+        val visible = targetFilter?.let(partialItems::filter) ?: partialItems
+        if (visible.isNotEmpty()) {
+            publishResults(visible)
         }
     }
+    val baseItems = targetFilter?.let(nativeItems::filter) ?: nativeItems
+    onBaseReady()
     if (baseItems.isEmpty()) {
         trace.child().event(
             subsystem = DiagnosticSubsystem.CATALOG,
@@ -726,12 +733,12 @@ internal suspend fun executeCatalogSearchPresentation(
             ),
         )
         onResults(emptyList())
-        return
+        return true
     }
 
     // Native details and ratings remain independent. Serialize evidence updates;
     // never mutate the published list and never reorder the native candidate indices.
-    coroutineScope {
+    suspend fun enrich(): Unit = coroutineScope {
         val candidates = baseItems.toMutableList()
         var details = SearchDuplicateEvidence()
         val publicationGate = Mutex()
@@ -812,15 +819,26 @@ internal suspend fun executeCatalogSearchPresentation(
             publish()
         }
         duplicateEvidenceJob.join()
-        trace.child().event(
-            subsystem = DiagnosticSubsystem.CATALOG,
-            name = DiagnosticEventName.WORKFLOW_COMPLETED,
-            stage = DiagnosticStage.COMPLETE,
-            outcome = DiagnosticOutcome.SUCCEEDED,
-            attributes = mapOf(
-                DiagnosticAttribute.ITEM_COUNT to
-                    DiagnosticAttributeValue.Number(enriched.size.toLong()),
-            ),
-        )
     }
+
+    val complete = if (enrichmentBudgetMillis == null) {
+        enrich()
+        true
+    } else {
+        require(enrichmentBudgetMillis > 0)
+        withTimeoutOrNull(enrichmentBudgetMillis) {
+            enrich()
+            true
+        } == true
+    }
+    trace.child().event(
+        subsystem = DiagnosticSubsystem.CATALOG,
+        name = DiagnosticEventName.WORKFLOW_COMPLETED,
+        stage = DiagnosticStage.COMPLETE,
+        outcome = if (complete) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
+        attributes = mapOf(
+            DiagnosticAttribute.ITEM_COUNT to DiagnosticAttributeValue.Number(baseItems.size.toLong()),
+        ),
+    )
+    return complete
 }
