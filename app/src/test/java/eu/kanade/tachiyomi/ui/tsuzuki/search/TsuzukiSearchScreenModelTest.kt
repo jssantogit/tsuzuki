@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,9 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
@@ -1269,6 +1273,64 @@ class TsuzukiSearchScreenModelTest {
         advanceUntilIdle()
 
         model.state.value.shouldBeInstanceOf<SearchState.NeedsIntegration>()
+    }
+
+    @Test
+    fun `target smoke ignores unrelated ratings and retains rows when target enrichment times out`() = runTest(dispatcher) {
+        val requested = mutableListOf<String>()
+        val target = CatalogItem("kitsu", "target", "Fixture")
+        val source = object : SearchProvider {
+            override val integrationId = IntegrationId("kitsu")
+
+            override suspend fun search(query: CatalogQuery) = Result.success(
+                CatalogPage(
+                    listOf(target) + (1..100).map { CatalogItem("kitsu", "other-$it", "Other $it") },
+                    false,
+                ),
+            )
+        }
+        val ratings = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> {
+                requested += item.providerId
+                awaitCancellation()
+            }
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun searchProviders(): List<SearchProvider> = listOf(source)
+            override fun ratingsProviders(): List<RatingsProvider> = listOf(ratings)
+        }
+        val recorder = NoOpStructuredDiagnosticRecorder
+        val integrations = SearchIntegrations(
+            registry = registry,
+            diagnosticRecorder = recorder,
+            ratingEnrichmentCache = RatingEnrichmentCache(backgroundScope),
+        )
+        val trace = DiagnosticTrace.start(
+            recorder = recorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        var latest = emptyList<CatalogItem>()
+        var baseReady = false
+        val complete = executeCatalogSearchPresentation(
+            searchIntegrations = integrations,
+            diagnosticRecorder = recorder,
+            trace = trace,
+            normalized = "Fixture",
+            targetFilter = { it.title == "Fixture" },
+            enrichmentBudgetMillis = 1_000,
+            onBaseReady = { baseReady = true },
+        ) { latest = it }
+
+        baseReady shouldBe true
+        complete shouldBe false
+        requested shouldBe listOf("target")
+        latest.map { it.providerId } shouldBe listOf("target")
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
