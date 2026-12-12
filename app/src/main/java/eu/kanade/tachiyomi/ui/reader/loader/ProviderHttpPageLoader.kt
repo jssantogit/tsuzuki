@@ -172,10 +172,11 @@ internal class ProviderHttpPageLoader(
 
     private fun shouldRefreshRejectedPage(error: ProviderHttpPageException): Boolean {
         if (!refreshOnAuthorizationFailure || refreshPages == null) return false
-        if (error.httpStatus !in setOf(401, 403, 507)) return false
+        val status = error.httpStatus ?: return false
+        if (status !in setOf(401, 403, 507)) return false
         // Kagane's upstream interceptor treats an HTML 403 as a network block,
         // not an expired page token. Never retry that response.
-        return error.httpStatus != 403 ||
+        return status != 403 ||
             !error.responseContentType.orEmpty().startsWith("text/html", ignoreCase = true)
     }
 
