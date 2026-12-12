@@ -1931,6 +1931,7 @@ class CollectProviderReadingEvidence private constructor(
                     preferredFamily,
                     supportedFamilies,
                     maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size),
+                    startFamilyIndex = sourceFamilyRotationIndex(canonicalTitleId, eligible, clock() / 1_000L),
                 )
             } else {
                 balanceWorkSources(eligible)
@@ -2059,7 +2060,8 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderReadingEvidenceCollection {
         val evidence = mutableListOf<ChapterEvidence>()
         val progress = mutableListOf<ProviderProvisionalCursorProgress>()
-        val ordered = balanceWorkSources(sources)
+        val rotation = sourceFamilyRotationIndex(canonicalTitleId, sources, clock() / 1_000L)
+        val ordered = balanceWorkSources(sources, startFamilyIndex = rotation)
         val activeFamilies = supportedCollectionFamilies(target)
         val limit = maxOf(MAX_COVERAGE_CONTENDERS, activeFamilies.size)
         val selected = ordered.take(limit)
