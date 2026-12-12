@@ -1690,7 +1690,7 @@
     <string name="tsuzuki_reader_hide_release_options">Hide %1$d options</string>
     <string name="tsuzuki_reader_release_option">Option %1$d</string>
     <string name="tsuzuki_smoke_title">MangaALL automated test</string>
-    <string name="tsuzuki_smoke_summary">Enter up to 50 titles, separated by commas or new lines. Use quotes around titles containing commas. Detailed capture starts automatically; the test checks search, details and reading candidates, not page rendering. Your input titles are included in the private report.</string>
+    <string name="tsuzuki_smoke_summary">Enter up to 50 titles, separated by commas or new lines. Use quotes around titles containing commas. Detailed capture starts automatically; the test checks search, details and reading candidates, not page rendering. Your input titles are included in the private report. The test continues while you leave this screen or minimize the app. Progress and cancellation are available in the notification; a forced stop may interrupt it.</string>
     <string name="tsuzuki_smoke_corpus">Work titles</string>
     <string name="tsuzuki_smoke_page_lists">Check page lists (optional)</string>
     <string name="tsuzuki_smoke_page_lists_summary">Tests up to four source/language combinations per work through normal authorized Reader delivery. No images are downloaded or rendered.</string>
