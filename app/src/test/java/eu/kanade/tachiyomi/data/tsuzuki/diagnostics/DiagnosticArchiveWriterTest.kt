@@ -33,6 +33,20 @@ class DiagnosticArchiveWriterTest {
     }
 
     @Test
+    fun `revocation immediately before publication removes staging but preserves prior export`() {
+        val destination = File(directory, "smoke.zip").apply { writeText("previous") }
+        assertThrows(IllegalStateException::class.java) {
+            writeDiagnosticArchive(destination, beforePublish = { error("revoked") }) { zip ->
+                zip.putNextEntry(ZipEntry("smoke-report.json"))
+                zip.write("{}".toByteArray())
+                zip.closeEntry()
+            }
+        }
+        assertEquals("previous", destination.readText())
+        assertEquals(listOf("smoke.zip"), directory.list()?.toList())
+    }
+
+    @Test
     fun `failed replacement preserves last successful report`() {
         val destination = File(directory, "smoke.zip").apply { writeText("previous") }
         assertThrows(IllegalStateException::class.java) {
