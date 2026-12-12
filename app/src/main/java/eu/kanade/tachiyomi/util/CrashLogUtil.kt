@@ -140,6 +140,7 @@ class CrashLogUtil(
                 persistentCrash = persistentCrash,
             )
             val integrity = DiagnosticArchiveIntegrity(
+                schemaVersion = if (traceSummary != null) 2 else 1,
                 runId = testReport?.let {
                     Json.parseToJsonElement(it).jsonObject.getValue("runId").jsonPrimitive.content
                 },
@@ -148,6 +149,7 @@ class CrashLogUtil(
                 endMillis = window?.endedAtMillis,
                 lanes = summaries,
                 logcatFailures = logcat.failures.map { it.marker },
+                traceSummaryComplete = traceSummary?.projectionComplete,
             )
             zip.putNextEntry(ZipEntry("archive-integrity.json"))
             val manifest = Json.encodeToString(DiagnosticArchiveIntegrity.serializer(), integrity)
