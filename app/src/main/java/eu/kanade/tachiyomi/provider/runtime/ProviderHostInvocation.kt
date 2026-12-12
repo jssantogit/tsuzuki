@@ -182,7 +182,16 @@ class ProviderHostInvocationFactory(
                         logSink(policy.providerId, diagnostic.toRuntimeLogMessage())
                         // Structured recorder receives the typed, sanitized counterpart only
                         // during an explicitly started diagnostic capture.
-                        runCatching { httpDiagnosticSink(policy.providerId, diagnostic) }
+                        runCatching {
+                            val linked = if (policy.providerId == "app.tsuzuki.mangaall" &&
+                                diagnostic.parentOperationId == null
+                            ) {
+                                diagnostic.copy(parentOperationId = mangaAllInvocationDiagnosticId(policy.invocationId))
+                            } else {
+                                diagnostic
+                            }
+                            httpDiagnosticSink(policy.providerId, linked)
+                        }
                     },
                 )
             }
@@ -214,6 +223,11 @@ class ProviderHostInvocationFactory(
                                         failure = failure,
                                         operationId = operationId,
                                         sourceHost = runCatching { java.net.URI(url).host }.getOrNull(),
+                                        parentOperationId = if (policy.providerId == "app.tsuzuki.mangaall") {
+                                            mangaAllInvocationDiagnosticId(policy.invocationId)
+                                        } else {
+                                            null
+                                        },
                                     ),
                                 )
                             }
