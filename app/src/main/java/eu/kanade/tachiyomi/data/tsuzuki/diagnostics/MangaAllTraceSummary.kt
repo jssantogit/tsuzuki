@@ -36,6 +36,18 @@ internal class MangaAllTraceSummary(
         val maxima = sortedMapOf<String, Long>()
     }
 
+    private class Transport(
+        val kind: String,
+    ) {
+        var parent: String? = null
+        var source: String? = null
+        var conflicting = false
+        val outcomes = sortedMapOf<String, Int>()
+        val statuses = sortedSetOf<Int>()
+        val failures = sortedSetOf<String>()
+    }
+
+    private val transport = linkedMapOf<InvocationKey, Transport>()
     private val invocations = linkedMapOf<InvocationKey, Invocation>()
     private val facets = linkedMapOf<FacetKey, Facet>()
     private var excludedRows = 0L
@@ -58,11 +70,11 @@ internal class MangaAllTraceSummary(
     }
 
     fun record(line: String) {
-        if (!line.contains("mangaall_router_invocation") && !line.contains("mangaall_router_progress")) return
+        if (EVENT_NAMES.none(line::contains)) return
         try {
             val event = Json.parseToJsonElement(line) as? JsonObject ?: error("Invalid event")
             val name = event.text("name")
-            if (name != "mangaall_router_invocation" && name != "mangaall_router_progress") return
+            if (name !in EVENT_NAMES) return
             val attrs = event["attributes"] as? JsonObject ?: error("Missing attributes")
             if (attrs.value("provider_id") != "app.tsuzuki.mangaall") return
             val key = InvocationKey(
@@ -70,6 +82,10 @@ internal class MangaAllTraceSummary(
                 requireNotNull(event.text("operationId")),
             )
             val outcome = requireNotNull(event.text("outcome"))
+            if (name == "provider_http_request" || name == "provider_browser_request") {
+                recordTransport(key, name, event, attrs, outcome)
+                return
+            }
             val invocation = invocations[key] ?: if (invocations.size < limit) {
                 Invocation().also { invocations[key] = it }
             } else {
@@ -106,6 +122,48 @@ internal class MangaAllTraceSummary(
         }
     }
 
+    private fun recordTransport(
+        key: InvocationKey,
+        kind: String,
+        event: JsonObject,
+        attrs: JsonObject,
+        outcome: String,
+    ) {
+        val item = transport[key] ?: if (transport.size < limit) {
+            Transport(kind).also { transport[key] = it }
+        } else {
+            excludedRows++
+            return
+        }
+        val parent = event.text("parentOperationId")
+        val source = attrs.value("mangaall_network_source")
+        if (item.kind != kind ||
+            (parent != null && item.parent != null && parent != item.parent) ||
+            (source != null && item.source != null && source != item.source)
+        ) {
+            item.conflicting = true
+        }
+        item.parent = parent ?: item.parent
+        item.source = source ?: item.source
+        item.outcomes.increment(outcome)
+        attrs.value("http_status")?.toIntOrNull()?.takeIf { it in 100..599 }?.let(item.statuses::add)
+        attrs.value("provider_http_failure")?.let(item.failures::add)
+        attrs.value("provider_browser_failure")?.let(item.failures::add)
+    }
+
+    /** Resolve redirect ancestry only within this process session; missing parents remain unlinked. */
+    private fun rootInvocation(key: InvocationKey): InvocationKey? {
+        var current = key
+        val visited = mutableSetOf<InvocationKey>()
+        repeat(32) {
+            if (!visited.add(current)) return null
+            val item = transport[current] ?: return current.takeIf { it in invocations }
+            if (item.conflicting) return null
+            current = InvocationKey(current.session, item.parent ?: return null)
+        }
+        return null
+    }
+
     fun encode(laneSummary: String): String = buildJsonObject {
         put("schemaVersion", 1)
         put("scope", "retained_runtime_records_only")
@@ -127,6 +185,27 @@ internal class MangaAllTraceSummary(
                     item.requestedLanguage?.let { put("hostRequestedLanguage", it) }
                     put("hostOutcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
                     put("routerTelemetryObserved", item.routerObserved)
+                })
+            }
+        })
+        put("unlinkedTransportOperations", transport.keys.count { rootInvocation(it) == null })
+        put("transportOperations", buildJsonArray {
+            transport.forEach { (key, item) ->
+                add(buildJsonObject {
+                    put("sessionId", key.session)
+                    put("operationId", key.operation)
+                    put("kind", item.kind)
+                    item.source?.let { put("source", it) }
+                    item.parent?.let { put("parentOperationId", it) }
+                    put("conflictingIdentity", item.conflicting)
+                    rootInvocation(key)?.let { root ->
+                        put("invocationOperationId", root.operation)
+                        // The requested facet is host scope, not proof of an upstream response language.
+                        invocations[root]?.requestedLanguage?.let { put("hostRequestedLanguage", it) }
+                    }
+                    put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
+                    put("httpStatuses", buildJsonArray { item.statuses.forEach { add(JsonPrimitive(it)) } })
+                    put("failures", buildJsonArray { item.failures.forEach { add(JsonPrimitive(it)) } })
                 })
             }
         })
@@ -155,6 +234,12 @@ internal class MangaAllTraceSummary(
     }
 
     private companion object {
+        val EVENT_NAMES = setOf(
+            "mangaall_router_invocation",
+            "mangaall_router_progress",
+            "provider_http_request",
+            "provider_browser_request",
+        )
         val COUNTERS = listOf(
             "candidate_count",
             "router_matched_count",
