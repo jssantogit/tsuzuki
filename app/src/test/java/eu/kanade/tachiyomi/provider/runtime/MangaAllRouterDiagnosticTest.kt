@@ -72,7 +72,14 @@ class MangaAllRouterDiagnosticTest {
 
     @Test
     fun `match detail breakdown validates complete partitions and rejects impossible counts`() {
-        val row = """{"stage":"lookup","source":"webcomics","language":"en","outcome":"received","received":4,"matched":3,"filtered":1,"primaryExact":1,"aliasExact":1,"qualifiedMatch":1,"detailVerified":1,"detailFailed":1,"detailUnverified":1,"authorPresent":1}"""
+        val row = """
+            {
+              "stage":"lookup","source":"webcomics","language":"en","outcome":"received",
+              "received":4,"matched":3,"filtered":1,
+              "primaryExact":1,"aliasExact":1,"qualifiedMatch":1,
+              "detailVerified":1,"detailFailed":1,"detailUnverified":1,"authorPresent":1
+            }
+        """.trimIndent()
         val event = checkNotNull(decode(row))
         val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(event))
         for (attribute in listOf(
