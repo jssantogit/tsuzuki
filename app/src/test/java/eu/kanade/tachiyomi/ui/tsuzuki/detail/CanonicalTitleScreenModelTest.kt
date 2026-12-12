@@ -149,6 +149,7 @@ class CanonicalTitleScreenModelTest {
     @Test
     fun `smoke diagnostics refuse to overwrite an active manual capture`() = runTest(dispatcher) {
         val diagnostics = mockk<tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnostics>()
+        every { diagnostics.tryStart("title") } returns null
         every { diagnostics.isRecordingAny() } returns true
         val model = readingModel(diagnostics = diagnostics)
 
