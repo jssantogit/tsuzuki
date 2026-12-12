@@ -5250,6 +5250,128 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaAll code14 collects corroborated sources before exhausting title aliases`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val title = canonicalTitle.copy(displayTitle = "Fullmetal Alchemist")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(title.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = title.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val names = object : TitleNameObservationRepository {
+            override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
+                (1..3).map { index ->
+                    TitleNameObservation(canonicalTitleId, "mal", "alias", "Alternate $index", 42L)
+                }
+
+            override suspend fun upsert(observation: TitleNameObservation) = error("not used")
+        }
+        val integrations = mockk<IntegrationRegistry>(relaxed = true)
+        every {
+            integrations.isGlobalCapabilityActive(IntegrationId("mal"), IntegrationCapability.METADATA_BASIC)
+        } returns true
+
+        val dexA = "mangadex:11111111-2222-4333-8444-555555555555"
+        val dexB = "mangadex:22222222-3333-4444-8555-666666666666"
+        val queries = mutableListOf<String>()
+        val collectedWorks = mutableListOf<String>()
+        val bindings = MemoryBindingRepository()
+        val observed = MemoryWorkSourceAssociationRepository()
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+
+        fun candidate(id: String) = ProviderWorkCandidate(
+            externalWorkId = id,
+            title = title.displayTitle,
+            authors = listOf("Arakawa Hiromu"),
+            language = "en",
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+            coverageMinMilli = 1_000,
+            coverageMaxMilli = 1_000,
+            coverageHasMore = true,
+        )
+
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(title),
+            providerRegistry = registry(provider = mangaAll, versionCode = 14L),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    val query = request.titles.single()
+                    queries += query
+                    if (query == title.displayTitle) {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                items = listOf(candidate(dexA), candidate(dexB)),
+                                nextCursor = null,
+                            ),
+                        )
+                    } else {
+                        // Three individually successful aliases would exceed the
+                        // 20 s target deadline if discovery kept searching after
+                        // already finding a safe provisional source portfolio.
+                        kotlinx.coroutines.delay(7_000)
+                        ProviderCallResult.Success(ProviderPage(emptyList(), nextCursor = null))
+                    }
+                },
+                chaptersHandler = { request ->
+                    val source = request.binding.externalWorkId
+                    collectedWorks += source
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation(
+                                    providerChapterId = if (source == dexA) {
+                                        "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                                    } else {
+                                        "mangadex:bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"
+                                    },
+                                    rawLabel = "Chapter 1",
+                                    rawNumber = 1.0,
+                                    language = "en",
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = observed,
+            titleNameObservationRepository = names,
+            integrationRegistry = integrations,
+            diagnostics = recorder,
+        )
+
+        val result = collector.execute(title.id)
+
+        queries shouldBe listOf(title.displayTitle)
+        collectedWorks.toSet() shouldBe setOf(dexA, dexB)
+        observed.getByTitle(title.id).map { it.ref.externalWorkId }.toSet() shouldBe setOf(dexA, dexB)
+        bindings.getByTitle(title.id) shouldBe emptyList()
+        result.complete shouldBe false
+        result.bindingCount shouldBe 0
+        result.snapshots shouldBe emptyList()
+        result.partialEvidence shouldHaveSize 2
+        result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
+        recorder.events.filter {
+            it.name == DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE &&
+                it.attributes["source_schedule_reason"] ==
+                DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.COLLECTION_STARTED)
+        }.shouldHaveSize(2)
+    }
+
+    @Test
     fun `MangaAll never salvages malformed later pages or first-page transport failures`() = runBlocking<Unit> {
         for (failureCode in listOf(ProviderErrorCode.MALFORMED_RESULT, ProviderErrorCode.TIMEOUT)) {
             var requests = 0
