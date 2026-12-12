@@ -20,6 +20,9 @@ object Notifications {
      */
     const val CHANNEL_COMMON = "common_channel"
     const val ID_DOWNLOAD_IMAGE = 2
+    const val CHANNEL_MANGAALL_SMOKE = "mangaall_smoke_channel"
+    const val ID_MANGAALL_SMOKE = -901
+    const val ID_MANGAALL_SMOKE_COMPLETE = -902
 
     /**
      * Notification channel and ids used by the library updater.
@@ -118,6 +121,10 @@ object Notifications {
             listOf(
                 buildNotificationChannel(CHANNEL_COMMON, IMPORTANCE_LOW) {
                     setName(context.stringResource(MR.strings.channel_common))
+                },
+                buildNotificationChannel(CHANNEL_MANGAALL_SMOKE, IMPORTANCE_LOW) {
+                    setName(context.stringResource(MR.strings.tsuzuki_smoke_title))
+                    setShowBadge(false)
                 },
                 buildNotificationChannel(CHANNEL_LIBRARY_PROGRESS, IMPORTANCE_LOW) {
                     setName(context.stringResource(MR.strings.channel_progress))
