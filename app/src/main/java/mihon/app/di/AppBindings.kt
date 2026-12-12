@@ -541,12 +541,14 @@ object AppBindings {
         packageSource: ActiveProviderScriptPackageSource,
         runtimeClient: ProviderRuntimeClient,
         hostInvocationFactory: ProviderHostInvocationFactory,
+        diagnosticRecorder: StructuredDiagnosticRecorder,
     ): ProviderReadingGateway =
         ScriptProviderReadingGateway(
             registry = registry,
             packageSource = packageSource,
             runtimeClient = runtimeClient,
             managedResources = hostInvocationFactory.managedFiles,
+            diagnostics = diagnosticRecorder,
         )
 
     @Provides
