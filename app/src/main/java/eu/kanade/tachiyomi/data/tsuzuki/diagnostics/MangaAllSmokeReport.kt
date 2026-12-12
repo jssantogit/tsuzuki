@@ -123,6 +123,14 @@ data class SmokeWorkReport(
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
+
+    fun finish(): SmokeWorkReport {
+        val observed = stages.map { it.stage }.toSet()
+        val missing = listOf("search", "bibliography", "details", "display_title", "ratings", "chapters", "reader")
+            .filterNot { it in observed }
+            .map { SmokeStageResult(it, SmokeOutcome.NOT_RUN, 0, reason = "Previous stage unavailable") }
+        return copy(stages = stages + missing, finished = true)
+    }
 }
 
 @Serializable
