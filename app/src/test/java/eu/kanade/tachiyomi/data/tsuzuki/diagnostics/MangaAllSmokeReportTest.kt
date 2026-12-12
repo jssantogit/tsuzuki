@@ -66,7 +66,8 @@ class MangaAllSmokeReportTest {
         val manhuaB = CatalogItem(
             "mangaupdates",
             "3",
-            "Please Take My Brother Away",
+            "Qing Yu Nian",
+            titles = mapOf("en" to "Please Take My Brother Away"),
             format = CatalogItemFormat.MANHUA,
         )
         val selection = selectMangaAllSmokeCandidates(
