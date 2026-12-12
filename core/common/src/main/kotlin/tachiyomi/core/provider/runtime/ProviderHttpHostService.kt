@@ -185,6 +185,7 @@ class DefaultProviderHttpHostService(
         var currentHeaders = request.headers
         var currentBody = request.body
         var redirects = 0
+        var previousHop: String? = null
 
         while (true) {
             val call = client.newCall(
@@ -204,6 +205,7 @@ class DefaultProviderHttpHostService(
                     elapsedMs = 0,
                     timeoutMs = invocationTimeoutMs,
                     operationId = operationId,
+                    parentOperationId = previousHop,
                 ),
             )
 
@@ -258,7 +260,9 @@ class DefaultProviderHttpHostService(
                         startedNanos = startedNanos,
                         statusCode = received.code,
                         operationId = operationId,
+                        parentOperationId = previousHop,
                     )
+                    previousHop = operationId
                     continue
                 }
 
@@ -272,6 +276,7 @@ class DefaultProviderHttpHostService(
                     startedNanos = startedNanos,
                     statusCode = received.code,
                     operationId = operationId,
+                    parentOperationId = previousHop,
                 )
                 return result
             } catch (error: Exception) {
@@ -282,6 +287,7 @@ class DefaultProviderHttpHostService(
                     statusCode = statusCode,
                     operationId = operationId,
                     failureFamily = redirectFailure ?: classifyFailure(error, call),
+                    parentOperationId = previousHop,
                 )
                 when (error) {
                     is ProviderNetworkPolicyException,
@@ -303,6 +309,7 @@ class DefaultProviderHttpHostService(
         statusCode: Int?,
         operationId: String,
         failureFamily: ProviderHttpFailureFamily? = null,
+        parentOperationId: String? = null,
     ) {
         emitDiagnostic(
             ProviderHttpDiagnostic(
@@ -315,6 +322,7 @@ class DefaultProviderHttpHostService(
                 statusCode = statusCode,
                 failureFamily = failureFamily,
                 operationId = operationId,
+                parentOperationId = parentOperationId,
             ),
         )
     }
