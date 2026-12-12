@@ -9,10 +9,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,8 +23,12 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinDialog
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinSecondaryButton
+import eu.kanade.presentation.tsuzuki.components.DefaultSkinTextField
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.tachiyomi.data.tsuzuki.diagnostics.SmokeOutcome
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -42,18 +48,30 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
         val graph = remember { context.appGraph }
         val captureSession = remember { graph.diagnosticCaptureSession }
         val crashLogUtil = remember { graph.crashLogUtil }
+        val smokeRunner = remember { graph.mangaAllSmokeRunner }
+        val smokeState by smokeRunner.state.collectAsState()
+        var corpus by rememberSaveable { mutableStateOf("") }
+        var testJob by remember { mutableStateOf<Job?>(null) }
+        var recovering by remember { mutableStateOf(true) }
+        var manualOperation by remember { mutableStateOf(false) }
+        val busy = smokeState.running || smokeState.exporting || recovering || testJob?.isActive == true || manualOperation
 
         var captureActive by remember {
             mutableStateOf(captureSession.current() != null)
         }
         var showClearConfirmation by remember { mutableStateOf(false) }
 
-        LaunchedEffect(captureActive) {
-            if (captureActive) {
-                while (captureSession.current() != null) {
-                    delay(1_000)
-                }
-                captureActive = false
+        LaunchedEffect(Unit) {
+            while (true) {
+                captureActive = captureSession.current() != null
+                delay(1_000)
+            }
+        }
+        LaunchedEffect(Unit) {
+            try {
+                smokeRunner.recoverLatest()
+            } finally {
+                recovering = false
             }
         }
 
@@ -74,15 +92,21 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                         onClick = {
                             showClearConfirmation = false
                             scope.launch {
-                                val cleared = crashLogUtil.clearLogs()
-                                captureActive = false
-                                context.toast(
-                                    if (cleared) {
-                                        MR.strings.tsuzuki_logs_cleared
-                                    } else {
-                                        MR.strings.tsuzuki_logs_clear_failed
-                                    },
-                                )
+                                manualOperation = true
+                                try {
+                                    val cleared = crashLogUtil.clearLogs()
+                                    smokeRunner.resetAfterClear()
+                                    captureActive = false
+                                    context.toast(
+                                        if (cleared) {
+                                            MR.strings.tsuzuki_logs_cleared
+                                        } else {
+                                            MR.strings.tsuzuki_logs_clear_failed
+                                        },
+                                    )
+                                } finally {
+                                    manualOperation = false
+                                }
                             }
                         },
                     )
@@ -115,6 +139,7 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                                 if (captureActive) MR.strings.tsuzuki_logs_stop else MR.strings.tsuzuki_logs_start,
                             ),
                             modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy,
                             onClick = {
                                 if (captureActive) {
                                     captureSession.stop()
@@ -135,18 +160,153 @@ object SettingsTsuzukiLogsScreen : SearchableSettings {
                         DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_logs_clear),
                             modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy,
                             onClick = { showClearConfirmation = true },
                         )
                         DefaultSkinSecondaryButton(
                             text = stringResource(MR.strings.tsuzuki_logs_share),
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = { scope.launch { crashLogUtil.dumpLogs() } },
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    manualOperation = true
+                                    try {
+                                        crashLogUtil.dumpLogs()
+                                    } finally {
+                                        manualOperation = false
+                                    }
+                                }
+                            },
                         )
                         Text(
                             text = stringResource(MR.strings.tsuzuki_logs_share_privacy),
                             color = colors.secondary,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                    }
+                },
+            ),
+            Preference.PreferenceItem.CustomPreference(
+                title = stringResource(MR.strings.tsuzuki_smoke_title),
+                content = {
+                    val colors = defaultSkinColors()
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_smoke_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = stringResource(MR.strings.tsuzuki_smoke_summary),
+                            color = colors.secondary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (!busy) {
+                            DefaultSkinTextField(
+                                value = corpus,
+                                onValueChange = { corpus = it.take(8_192) },
+                                label = stringResource(MR.strings.tsuzuki_smoke_corpus),
+                                singleLine = false,
+                                minLines = 3,
+                            )
+                        }
+                        if (smokeState.running) {
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.action_cancel),
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = testJob?.isActive == true,
+                                onClick = { testJob?.cancel() },
+                            )
+                        } else {
+                            DefaultSkinPrimaryButton(
+                                text = stringResource(MR.strings.tsuzuki_smoke_start),
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !busy && corpus.isNotBlank(),
+                                onClick = {
+                                    if (runCatching { smokeRunner.validate(corpus) }.isFailure) {
+                                        context.toast(MR.strings.tsuzuki_smoke_invalid_corpus)
+                                    } else {
+                                        testJob = scope.launch {
+                                            try {
+                                                smokeRunner.execute(corpus)
+                                            } catch (error: CancellationException) {
+                                                throw error
+                                            } catch (_: Exception) {
+                                                context.toast(MR.strings.tsuzuki_smoke_failed)
+                                            } finally {
+                                                testJob = null
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (recovering || smokeState.exporting) {
+                            Text(stringResource(MR.strings.tsuzuki_smoke_exporting))
+                        }
+                        smokeState.currentTitle?.let { title ->
+                            Text(title, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        smokeState.report?.let { report ->
+                            val passed = report.works.count { work ->
+                                work.stages.isNotEmpty() && work.stages.all { it.outcome == SmokeOutcome.PASSED }
+                            }
+                            Text(
+                                text = stringResource(
+                                    MR.strings.tsuzuki_smoke_progress,
+                                    report.works.size,
+                                    report.works.size + report.remainingTitles.size,
+                                    passed,
+                                ),
+                                color = colors.secondary,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (report.endedAtMillis != null) {
+                                Text(
+                                    stringResource(
+                                        if (report.outcome == SmokeOutcome.PASSED && report.captureComplete) {
+                                            MR.strings.tsuzuki_smoke_completed
+                                        } else {
+                                            MR.strings.tsuzuki_smoke_partial
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                        if (smokeState.error != null) {
+                            Text(
+                                stringResource(MR.strings.tsuzuki_smoke_failed),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        DefaultSkinSecondaryButton(
+                            text = stringResource(MR.strings.tsuzuki_smoke_share),
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy && smokeState.archiveReady,
+                            onClick = {
+                                runCatching { smokeRunner.shareLatest() }.onFailure {
+                                    context.toast(MR.strings.tsuzuki_smoke_failed)
+                                }
+                            },
+                        )
+                        if (!busy && smokeState.report != null && !smokeState.archiveReady) {
+                            DefaultSkinSecondaryButton(
+                                text = stringResource(MR.strings.tsuzuki_smoke_retry_export),
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    scope.launch {
+                                        recovering = true
+                                        try {
+                                            smokeRunner.recoverLatest()
+                                        } finally {
+                                            recovering = false
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
                 },
             ),
