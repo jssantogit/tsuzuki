@@ -144,7 +144,13 @@ internal fun smokeBibliographyDetailEvidence(
     detailItem: CatalogItem,
 ): SmokeBibliographyDetailEvidence {
     if (detailItem.provider != searchItem.provider || detailItem.providerId != searchItem.providerId) {
-        return SmokeBibliographyDetailEvidence(outcome = "IDENTITY_MISMATCH")
+        return SmokeBibliographyDetailEvidence(
+            outcome = "IDENTITY_MISMATCH",
+            provider = detailItem.provider.take(64),
+            providerItemId = detailItem.providerId.takeIf { it.isNotBlank() && it.length <= 128 },
+            sourceTitle = detailItem.title.take(256),
+            format = detailItem.format.name,
+        )
     }
 
     fun boundedNames(values: List<String>): List<String> = values.asSequence()
@@ -155,6 +161,7 @@ internal fun smokeBibliographyDetailEvidence(
 
     return SmokeBibliographyDetailEvidence(
         outcome = "VERIFIED",
+        provider = detailItem.provider.take(64),
         providerItemId = detailItem.providerId.takeIf { it.isNotBlank() && it.length <= 128 },
         sourceTitle = detailItem.title.take(256),
         format = detailItem.format.name,
@@ -322,6 +329,7 @@ data class SmokeBibliographyCandidate(
 @Serializable
 data class SmokeBibliographyDetailEvidence(
     val outcome: String,
+    val provider: String? = null,
     val providerItemId: String? = null,
     val sourceTitle: String? = null,
     val format: String? = null,
@@ -414,7 +422,8 @@ data class MangaAllSmokeReport(
         "Within reader formats, direct provider titles outrank title-map aliases; NOVEL and UNKNOWN are not selected. " +
         "This is smoke selection only: it never merges catalog identities or publishes crosswalks. " +
         "Candidate records include provider IDs, source titles, creator/date evidence, published IDs, country, " +
-        "publishers, magazines, demographics, status, genres and tags. " +
+        "publishers, magazines, demographics, status, genres and tags. Ambiguous exact identities also receive " +
+        "bounded metadata detail checks by exact provider ID; this never auto-selects or merges them. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
