@@ -57,6 +57,7 @@ object ProviderWorkSourcePortfolio {
                         "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}")
                         "onisaga" -> Regex("[a-z0-9-]{1,100}")
                         "webcomics" -> Regex("[0-9a-f]{24}")
+                        "kagane" -> Regex("[A-Za-z0-9_-]{1,64}")
                         else -> null
                     }
                     pattern?.matches(localId) == true &&

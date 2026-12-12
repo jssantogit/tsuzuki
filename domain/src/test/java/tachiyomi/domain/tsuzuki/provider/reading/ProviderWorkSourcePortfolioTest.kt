@@ -663,6 +663,41 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `code14 Kagane enters provisional portfolio only with exact identity and observed coverage`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        for (facet in listOf("en", "pt-br", "pt", "es")) {
+            val candidate = original.copy(externalWorkId = "kagane:series", language = facet)
+            fun trusted(item: ProviderWorkCandidate, version: Long = 14L, language: String = facet) =
+                ProviderWorkSourcePortfolio.trustedCandidates(provider, language, listOf(item), version)
+            trusted(candidate) shouldBe listOf(candidate)
+            trusted(candidate, 13L) shouldBe emptyList()
+            trusted(candidate, 15L) shouldBe emptyList()
+            trusted(candidate, language = "fr") shouldBe emptyList()
+            trusted(candidate.copy(externalWorkId = "kagane:series:book")) shouldBe emptyList()
+            trusted(candidate.copy(authors = emptyList())) shouldBe emptyList()
+            trusted(candidate.copy(detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED)) shouldBe emptyList()
+            trusted(candidate.copy(coverageObservedCount = 0)) shouldBe emptyList()
+            trusted(candidate.copy(language = if (facet == "pt") "pt-br" else "pt")) shouldBe emptyList()
+            val assessment = ProviderWorkSourcePortfolio.assess(
+                provider,
+                facet,
+                candidate.title,
+                setOf("Tatsuki Fujimoto"),
+                trusted(candidate),
+            ).single()
+            assessment.canCollectProvisionalChapters shouldBe true
+            assessment.canOpenReader shouldBe false
+            ProviderWorkSourcePortfolio.assess(
+                provider,
+                facet,
+                candidate.title,
+                setOf("Unrelated Author"),
+                trusted(candidate),
+            ).single().canCollectProvisionalChapters shouldBe false
+        }
+    }
+
+    @Test
     fun `expanded source creators require exact identity coverage and full independent Hangul credit`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val sources = listOf(
