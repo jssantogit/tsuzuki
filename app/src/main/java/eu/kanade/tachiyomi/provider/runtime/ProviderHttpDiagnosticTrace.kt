@@ -7,6 +7,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpRedirectReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -40,6 +41,13 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
         }
         if (category != null) {
             put("provider_http_failure", DiagnosticAttributeValue.Code(category))
+        }
+        if (category == DiagnosticProviderHttpFailure.REDIRECT_POLICY) {
+            redirectPolicyReason?.let { reason ->
+                val code = runCatching { DiagnosticProviderHttpRedirectReason.valueOf(reason.name) }
+                    .getOrDefault(DiagnosticProviderHttpRedirectReason.UNKNOWN)
+                put("provider_http_redirect_reason", DiagnosticAttributeValue.Code(code))
+            }
         }
     }
     return StructuredDiagnosticEvent(
