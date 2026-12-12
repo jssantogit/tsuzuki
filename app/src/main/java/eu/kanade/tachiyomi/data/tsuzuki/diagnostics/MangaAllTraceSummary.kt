@@ -216,7 +216,7 @@ internal class MangaAllTraceSummary(
         return null
     }
 
-    fun encode(laneSummary: String): String = buildJsonObject {
+    fun encode(laneSummary: String, report: MangaAllSmokeReport? = null): String = buildJsonObject {
         put("schemaVersion", 1)
         put("scope", "retained_runtime_records_only")
         put("runtimeLaneSummary", laneSummary)
@@ -232,6 +232,7 @@ internal class MangaAllTraceSummary(
         put("transportOperations", transportRows())
         put("facets", facetRows())
         put("hostEvidence", evidenceRows())
+        report?.let { put("works", workRows(it)) }
     }.toString()
 
     private fun invocationRows() = JsonArray(
@@ -300,6 +301,61 @@ internal class MangaAllTraceSummary(
             }
         },
     )
+
+    /**
+     * Link only by explicit canonical title references. This is title-level evidence:
+     * unrelated concurrent work on the same title cannot be assigned exclusively to the smoke.
+     */
+    private fun workRows(report: MangaAllSmokeReport): JsonArray {
+        val invocationTitles = invocations.entries.groupBy { it.value.titleRef }
+        val evidenceTitles = evidence.keys.groupBy { it.titleRef }
+        val repeatedTitles = report.works.mapNotNull { it.canonicalTitleRef }.groupingBy { it }.eachCount()
+        return JsonArray(
+            report.works.map { work ->
+                buildJsonObject {
+                    work.ordinal?.let { put("ordinal", it) }
+                    work.operationId?.let { put("workOperationId", it) }
+                    val title = work.canonicalTitleRef
+                    title?.let { put("canonicalTitleRef", it) }
+                    put("association", if (title == null) "NO_TITLE_REFERENCE" else "TITLE_REFERENCE_ONLY")
+                    put("sameTitleInMultipleSmokeWorks", title != null && (repeatedTitles[title] ?: 0) > 1)
+                    if (title != null) {
+                        val linkedInvocations = invocationTitles[title].orEmpty()
+                        val linkedEvidence = evidenceTitles[title].orEmpty()
+                        put("retainedInvocationCount", linkedInvocations.size)
+                        put("retainedHostEvidenceGroupCount", linkedEvidence.size)
+                        put("hostInvocationsWithoutRouterTelemetry", linkedInvocations.count {
+                            it.value.outcomes.isNotEmpty() && !it.value.routerObserved
+                        })
+                    }
+                    put("finished", work.finished)
+                    put("readerSampleCount", work.readerSamples.size)
+                    put("readerFacets", readerFacetRows(work))
+                }
+            },
+        )
+    }
+
+    private fun readerFacetRows(work: SmokeWorkReport): JsonArray {
+        val grouped = work.readerSamples.flatMap { sample ->
+            sample.facets.distinctBy { it.source to it.language }
+        }.groupBy { it.source to it.language }
+        return JsonArray(
+            grouped.map { (key, samples) ->
+                buildJsonObject {
+                    put("source", key.first)
+                    key.second?.let { put("language", it) }
+                    put("reportedSamples", samples.size)
+                    put("samplesWithPersistedEvidence", samples.count { it.observed })
+                    put("samplesWithMappedRows", samples.count { it.mappedRows > 0 })
+                    put("samplesWithEligibleOptions", samples.count { it.labelEligible > 0 })
+                    put("maxEligibleOptions", samples.maxOf { it.labelEligible })
+                    put("maxMatchingUnmapped", samples.maxOf { it.matchingUnmapped })
+                    put("maxMatchingOtherChapter", samples.maxOf { it.matchingOtherChapter })
+                }
+            },
+        )
+    }
 
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.content
 
