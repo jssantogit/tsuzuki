@@ -40,7 +40,9 @@ class MangaAllSmokeRunnerTest {
         val report = requireNotNull(state.report)
         report.outcome shouldBe SmokeOutcome.PARTIAL
         report.works.map { it.finished } shouldBe listOf(true, true)
-        report.works.all { it.stages.single { stage -> stage.stage == "reader" }.outcome == SmokeOutcome.NOT_RUN } shouldBe
+        report.works.all {
+            it.stages.single { stage -> stage.stage == "reader" }.outcome == SmokeOutcome.NOT_RUN
+        } shouldBe
             true
         report.remainingTitles shouldBe emptyList()
         coVerify(exactly = 1) { fixture.exporter.createArchive(any(), fixture.window, null, any()) }
