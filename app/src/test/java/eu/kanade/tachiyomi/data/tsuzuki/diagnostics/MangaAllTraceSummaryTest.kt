@@ -54,6 +54,21 @@ class MangaAllTraceSummaryTest {
     }
 
     @Test
+    fun `parse budget signals partial projection while preserving all raw rows`() {
+        val summary = MangaAllTraceSummary(parseLimit = 1)
+        val rows = listOf(host("session", "one"), host("session", "two"), host("session", "three"))
+        val retained = StringBuilder()
+        val writer = summary.observe(retained)
+        rows.forEach { writer.append(it).append('\n') }
+        retained.toString() shouldBe rows.joinToString("\n", postfix = "\n")
+        summary.projectionComplete shouldBe false
+        val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        report.getValue("parsedRows").jsonPrimitive.content shouldBe "1"
+        report.getValue("projectionBudgetSkippedRows").jsonPrimitive.content shouldBe "2"
+        report.getValue("invocations").jsonArray.size shouldBe 1
+    }
+
+    @Test
     fun `links redirect hops but not orphan or cross-session network events`() {
         val summary = MangaAllTraceSummary()
         listOf(
