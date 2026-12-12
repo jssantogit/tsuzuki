@@ -141,6 +141,9 @@ interface ChapterInventoryDiagnostics {
     /** Whether collection is active for this canonical title. */
     fun isRecording(canonicalTitleId: String): Boolean
 
+    /** Whether any title currently owns the single in-memory capture slot. */
+    fun isRecordingAny(): Boolean = false
+
     /** Records one structured, sanitized event if collection is active. */
     fun record(event: ChapterInventoryDiagnosticEvent)
 
