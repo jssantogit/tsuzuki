@@ -211,6 +211,39 @@ class MangaAllSmokeRunnerTest {
         verify(exactly = 0) { fixture.store.retainLatestArchive(any()) }
     }
 
+    @Test
+    fun `foreground launch reservation prevents duplicate starts and recovery while a test is active`() = runTest {
+        val fixture = fixture()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { fixture.probe.execute(any(), any(), any()) } coAnswers {
+            entered.complete(Unit)
+            release.await()
+            SmokeWorkReport(firstArg<String>(), emptyList())
+        }
+
+        fixture.runner.reserveLaunch() shouldBe true
+        fixture.runner.reserveLaunch() shouldBe false
+        fixture.runner.recoverLatest()
+        verify(exactly = 0) { fixture.store.read() }
+        val job = launch { fixture.runner.execute("First") }
+        entered.await()
+        fixture.runner.state.value.running shouldBe true
+        fixture.runner.recoverLatest()
+        fixture.runner.reserveLaunch() shouldBe false
+        verify(exactly = 0) { fixture.store.read() }
+
+        release.complete(Unit)
+        job.join()
+        fixture.runner.state.value.archiveReady shouldBe true
+        fixture.runner.launchPending.value shouldBe true
+        fixture.runner.releaseLaunch()
+        fixture.runner.launchPending.value shouldBe false
+        fixture.runner.reserveLaunch() shouldBe true
+        fixture.runner.releaseLaunch("ServiceStartFailed")
+        fixture.runner.state.value.error shouldBe "ServiceStartFailed"
+    }
+
     private fun fixture(): Fixture {
         val now = Clock.System.now().toEpochMilliseconds()
         val capture = ActiveDiagnosticCapture(
