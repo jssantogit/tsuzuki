@@ -227,6 +227,12 @@ class MangaAllSmokeReportTest {
                         byteCount = "diagnostic v2\ncorrelationId=session|event=1".toByteArray(Charsets.UTF_8).size,
                         eventCount = 1,
                     ),
+                    pageLanguageCoverage = SmokePageLanguageCoverage(
+                        requested = listOf("pt-br", "en", "es", "pt"),
+                        available = listOf("pt-br", "en", "pt"),
+                        probed = listOf("pt-br", "en", "pt"),
+                        missing = listOf("es"),
+                    ),
                     bibliographyCandidates = listOf(candidate),
                 ),
             ),
@@ -244,6 +250,8 @@ class MangaAllSmokeReportTest {
         encoded.contains("\"chapterDiagnostics\"") shouldBe true
         encoded.contains("\"eventCount\":1") shouldBe true
         encoded.contains("correlationId=session") shouldBe true
+        encoded.contains("\"pageLanguageCoverage\"") shouldBe true
+        encoded.contains("\"missing\":[\"es\"]") shouldBe true
 
         Json.decodeFromString(MangaAllSmokeReport.serializer(), encoded).schemaVersion shouldBe 3
     }
