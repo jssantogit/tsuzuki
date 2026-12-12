@@ -915,6 +915,12 @@
     <string name="tsuzuki_smoke_failed">Error en la prueba o la exportación. Revisa el informe parcial e inténtalo de nuevo.</string>
     <string name="tsuzuki_smoke_exporting">Preparando informe…</string>
     <string name="tsuzuki_smoke_progress">%1$d / %2$d obras verificadas · %3$d aprobadas</string>
+    <string name="tsuzuki_smoke_stage_search">Buscando en catálogos bibliográficos…</string>
+    <string name="tsuzuki_smoke_stage_enrichment">Conciliando identidad y valoraciones de la obra…</string>
+    <string name="tsuzuki_smoke_stage_bibliography">Resolviendo identidad bibliográfica…</string>
+    <string name="tsuzuki_smoke_stage_details">Cargando detalles y capítulos…</string>
+    <string name="tsuzuki_smoke_stage_reader">Comprobando candidatos de lectura…</string>
+    <string name="tsuzuki_smoke_stage_running">Inspeccionando obra…</string>
     <string name="tsuzuki_smoke_completed">Prueba completada</string>
     <string name="tsuzuki_smoke_partial">Prueba finalizada con resultados parciales o problemas</string>
     <string name="tsuzuki_smoke_share">Compartir registros de la prueba</string>
