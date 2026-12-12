@@ -307,19 +307,22 @@ class DefaultProviderHttpHostService(
         error: Exception,
         call: Call,
     ): ProviderHttpFailureFamily {
-        if (call.isCanceled()) return ProviderHttpFailureFamily.CANCELLED
-
         val causes = generateSequence<Throwable>(error) { it.cause }.take(MAX_CAUSE_DEPTH).toList()
         return when {
+            // OkHttp also cancels calls when the call timeout expires.
+            closed.get() -> ProviderHttpFailureFamily.CANCELLED
             error.message == "Provider HTTP invocation deadline exceeded" ->
                 ProviderHttpFailureFamily.HOST_DEADLINE
+            causes.any { it is InterruptedIOException } &&
+                call.isCanceled() && System.nanoTime() >= invocationDeadlineNanos ->
+                ProviderHttpFailureFamily.HOST_DEADLINE
+            causes.any { it is SocketTimeoutException } -> ProviderHttpFailureFamily.READ_TIMEOUT
+            call.isCanceled() -> ProviderHttpFailureFamily.CANCELLED
             causes.any { it is UnknownHostException } -> ProviderHttpFailureFamily.DNS
             causes.any { it is SSLException } -> ProviderHttpFailureFamily.TLS
             causes.any { it is NoRouteToHostException || it is ConnectException } ->
                 ProviderHttpFailureFamily.CONNECT
             error is ProviderNetworkPolicyException -> ProviderHttpFailureFamily.NETWORK_POLICY
-            causes.any { it is SocketTimeoutException } -> ProviderHttpFailureFamily.READ_TIMEOUT
-            causes.any { it is InterruptedIOException } -> ProviderHttpFailureFamily.HOST_DEADLINE
             error.message == "Provider HTTP response was not successful" ->
                 ProviderHttpFailureFamily.HTTP_STATUS
             error.message == "Provider HTTP text response exceeds the size limit" ||
