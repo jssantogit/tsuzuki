@@ -49,6 +49,7 @@ internal object MangaBallResponseProjection {
     fun project(body: String, maxChars: Int): String {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
         if (body.length <= maxChars && fitsEnvelope(body)) return body
+        requireBoundedNesting(body)
         val root = try {
             Json.parseToJsonElement(body) as? JsonObject
         } catch (_: IllegalArgumentException) {
@@ -89,6 +90,30 @@ internal object MangaBallResponseProjection {
         "id", "title_id", "language", "lang", "number", "name", "volume", "group", "created_at",
     )
     private val parentFields = setOf("number_float", "number", "title", "volume", "created_at")
+
+    // Bound the host-side JSON parser as well as the wire size. Quoted braces
+    // and escaped quotes do not count as structural nesting.
+    private fun requireBoundedNesting(body: String) {
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (char in body) {
+            if (quoted) {
+                when {
+                    escaped -> escaped = false
+                    char == '\\' -> escaped = true
+                    char == '"' -> quoted = false
+                }
+            } else {
+                when (char) {
+                    '"' -> quoted = true
+                    '{', '[' -> if (++depth > 64) responseLimit()
+                    '}', ']' -> if (--depth < 0) responseLimit()
+                }
+            }
+        }
+        if (depth != 0 || quoted) responseLimit()
+    }
 
     private fun fitsEnvelope(body: String): Boolean =
         runCatching { ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(200, body)) }.isSuccess
