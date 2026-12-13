@@ -344,6 +344,39 @@ class ProviderReadingBindingRepositoryImplTest {
     }
 
     @Test
+    fun `source selection requires current attestation and preserves saved preference`() = runBlocking<Unit> {
+        val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
+        val selections = MangaAllSourceSelectionRepositoryImpl(database)
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:one")
+        val first = workSource("unused").copy(ref = ref)
+        val alternate = first.copy(ref = ref.copy(externalWorkId = "mangafire:two"))
+        val choice = MangaAllSourceSelection("title", ref, 110L)
+        val next = MangaAllSourceSelection("title", alternate.ref, 150L)
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "mal", "m1", true, 1L,
+        )
+        portfolio.observe(first) shouldBe true
+        portfolio.observe(alternate) shouldBe true
+        selections.select(choice) shouldBe true
+
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "kitsu", "k1", true, 120L,
+        )
+        selections.select(next) shouldBe false
+        selections.get("title", "en") shouldBe choice
+        portfolio.observe(alternate.copy(
+            workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+            observedAt = 130L,
+        )) shouldBe true
+        selections.select(next) shouldBe false
+
+        portfolio.observe(alternate.copy(observedAt = 140L)) shouldBe true
+        selections.select(next) shouldBe true
+        selections.get("title", "en") shouldBe next
+        repository.getByTitle("title") shouldBe emptyList()
+    }
+
+    @Test
     fun `MangaAll legacy automatic binding detects a newer independent anchor`() = runBlocking<Unit> {
         val saved = binding().copy(
             ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:zk12"),
