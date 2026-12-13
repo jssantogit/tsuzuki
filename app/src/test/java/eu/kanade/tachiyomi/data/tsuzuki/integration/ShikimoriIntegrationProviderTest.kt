@@ -67,6 +67,19 @@ class ShikimoriIntegrationProviderTest {
     }
 
     @Test
+    fun `explicit MAL mapping survives exact details but a foreign response is rejected`() = runTest {
+        val native = track(42, "Work", 8.0, "2024").apply { catalog_mal_id = "123" }
+        val foreign = track(99, "Work", 8.0, "2024").apply { catalog_mal_id = "123" }
+        val provider = ShikimoriIntegrationProvider.forTest(
+            FakeShikimoriIntegrationApi(detailsById = mapOf(42 to native, 43 to foreign)),
+        )
+        val item = provider.getDetails("42").getOrThrow()
+        item.providerId shouldBe "42"
+        item.externalIds shouldBe mapOf("mal" to "123")
+        provider.getDetails("43").isFailure shouldBe true
+    }
+
+    @Test
     fun `shikimori rating gate enforces second and minute budgets`() = runTest {
         var now = 0L
         val gate = ShikimoriRequestGate(

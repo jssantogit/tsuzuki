@@ -84,9 +84,11 @@ class ShikimoriIntegrationProvider private constructor(
     }
 
     override suspend fun getDetails(externalId: String): Result<CatalogItem> = capture {
+        val id = externalId.requireShikimoriId()
         val details = requestGate.withPermit {
-            api.getMangaDetailsPublic(externalId.requireShikimoriId())
+            api.getMangaDetailsPublic(id)
         } ?: error("Shikimori title not found: $externalId")
+        check(details.remote_id == id.toLong()) { "SHIKI_DETAIL_IDENTITY_MISMATCH" }
         details.toIntegrationCatalogItem(integrationId.value)
     }
 
