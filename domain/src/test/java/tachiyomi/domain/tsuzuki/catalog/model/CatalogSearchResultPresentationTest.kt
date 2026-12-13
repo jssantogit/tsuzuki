@@ -183,6 +183,23 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `a same ID detail naming a distinct edition cannot certify a new mapping`() {
+        val original = CatalogItem("shikimori", "2", "The Fable", format = CatalogItemFormat.MANGA)
+        val mal = original.copy(provider = "mal", providerId = "1")
+        val wrongDetail = original.copy(
+            title = "The Fable Extras",
+            titles = mapOf("alias" to original.title),
+            externalIds = mapOf("mal" to "1"),
+        )
+        val rows = listOf(original, mal)
+        val details = mapOf((original.provider to original.providerId) to wrongDetail)
+        val reconciled = reconcileNativeCatalogDetailIdentities(rows, details)
+        reconciled.first().hasIdentityConflict shouldBe true
+        reconciled.first().externalIds shouldBe mapOf("shikimori" to "2")
+        applySearchDuplicateEvidenceWithGroups(rows, details, collapse = true).items shouldBe rows
+    }
+
+    @Test
     fun `exact work takes priority without losing identities`() {
         prioritizeCatalogSearchResults("naruto", listOf(eight, sequel, naruto, nine)) shouldBe
             listOf(naruto, eight, sequel, nine)
