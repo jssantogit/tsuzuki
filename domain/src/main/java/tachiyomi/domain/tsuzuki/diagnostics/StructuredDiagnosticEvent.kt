@@ -133,6 +133,7 @@ enum class DiagnosticEventName {
     PROVIDER_READING_CANDIDATE,
     PROVIDER_READING_LOOKUP_COUNTS,
     MANGAALL_ROUTER_PROGRESS,
+    MANGAALL_WEBCOMICS_TITLE_SAMPLE,
     MANGAALL_ROUTER_INVOCATION,
     PROVIDER_READING_SOURCE_ASSOCIATION,
     PROVIDER_HTTP_REQUEST,
@@ -295,6 +296,17 @@ enum class DiagnosticAttribute {
     PERSISTED_UNMAPPED_COUNT,
     PERSISTED_DETACHED_COUNT,
     ROUTER_RESUMED,
+    WEBCOMICS_SAMPLE_KIND,
+    WEBCOMICS_SAMPLE_PAGE,
+    WEBCOMICS_VARIANT_COUNT,
+    WEBCOMICS_QUERY_TITLE,
+    WEBCOMICS_TITLE_VARIANTS,
+    WEBCOMICS_SEARCH_TITLE,
+    WEBCOMICS_DETAIL_TITLE,
+    WEBCOMICS_SEARCH_TITLE_FIELDS,
+    WEBCOMICS_DETAIL_TITLE_FIELDS,
+    WEBCOMICS_SAMPLE_DETAIL_OUTCOME,
+    WEBCOMICS_TITLE_MATCH_REASON,
     SOURCE_SCHEDULE_REASON,
 
     // Source-attested chapter structure for an opt-in selected Reader option.
@@ -887,6 +899,11 @@ object StructuredDiagnosticSanitizer {
         "alertFileCompleted", "alertTorrentFinished", "alertAlertsDropped",
     )
 
+    private val unsafeWebcomicsTitleSample = Regex(
+        """[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]|https?://|(?:cookie|authorization|bearer|token|password|secret|api[_ -]?key)\s*[:=]|[A-Za-z0-9_-]{48,}""",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun sanitize(event: StructuredDiagnosticEvent): SanitizedStructuredDiagnosticEvent? {
         if (event.schemaVersion != StructuredDiagnosticEvent.CURRENT_SCHEMA_VERSION) return null
         if (!event.sessionId.isSafeUuid()) return null
@@ -916,6 +933,12 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttributeValue.Text("app.tsuzuki.mangaall")
                 if (!sourceEvent || !mangaAllContext) return@mapNotNull null
             }
+            if (attribute.name.startsWith("WEBCOMICS_") &&
+                (event.name != DiagnosticEventName.MANGAALL_WEBCOMICS_TITLE_SAMPLE ||
+                    event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
+                    event.attributes["mangaall_network_source"] !=
+                    DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS))
+            ) return@mapNotNull null
             sanitizeAttribute(attribute, value)?.let { attribute to it }
         }.toMap()
 
@@ -1180,6 +1203,34 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.LOOKUP_DECISION -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderLookupDecision }
 
+        DiagnosticAttribute.WEBCOMICS_SAMPLE_KIND -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf { it.value in setOf("query", "candidate") }
+        DiagnosticAttribute.WEBCOMICS_SAMPLE_PAGE -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 1..64 }
+        DiagnosticAttribute.WEBCOMICS_VARIANT_COUNT -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 0..6 }
+        DiagnosticAttribute.WEBCOMICS_QUERY_TITLE,
+        DiagnosticAttribute.WEBCOMICS_SEARCH_TITLE,
+        DiagnosticAttribute.WEBCOMICS_DETAIL_TITLE,
+        DiagnosticAttribute.WEBCOMICS_SEARCH_TITLE_FIELDS,
+        DiagnosticAttribute.WEBCOMICS_DETAIL_TITLE_FIELDS,
+        DiagnosticAttribute.WEBCOMICS_TITLE_VARIANTS,
+        -> (value as? DiagnosticAttributeValue.Text)?.takeIf {
+            val maxLength = if (attribute == DiagnosticAttribute.WEBCOMICS_TITLE_VARIANTS) 384 else 160
+            it.value.isNotBlank() && it.value.length <= maxLength &&
+                !unsafeWebcomicsTitleSample.containsMatchIn(it.value)
+        }
+        DiagnosticAttribute.WEBCOMICS_SAMPLE_DETAIL_OUTCOME -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf {
+                it.value in setOf("NOT_QUERIED", "VERIFIED_WITH_ALIASES", "VERIFIED_NO_ALIASES", "DETAIL_FAILED")
+            }
+        DiagnosticAttribute.WEBCOMICS_TITLE_MATCH_REASON -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf {
+                it.value in setOf(
+                    "matched", "rejectedPrefixUnqualified", "rejectedContainsNotPrefix",
+                    "rejectedTokenOverlapOnly", "rejectedNoUsableTitle", "rejectedNoTokenOverlap",
+                )
+            }
         DiagnosticAttribute.PROVIDER_SOURCE_REJECTION_SUMMARY -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { it.value.length in 1..512 && providerSourceRejectionSummaryPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_P2P_LINE -> (value as? DiagnosticAttributeValue.Text)
@@ -1235,7 +1286,10 @@ object StructuredDiagnosticSanitizer {
                     )
             }
         DiagnosticAttribute.METADATA_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Text)
-            ?.takeIf { it.value in setOf("disabled", "failed", "empty", "owner_mismatch", "crosswalk_conflict") }
+            ?.takeIf { it.value in setOf(
+                    "disabled", "failed", "empty", "owner_mismatch", "crosswalk_conflict",
+                    "reading_staff_disabled", "reading_staff_missing", "reading_staff_timeout",
+                ) }
         DiagnosticAttribute.CONFIDENCE_SCORE -> (value as? DiagnosticAttributeValue.Number)
             ?.takeIf { it.value in 0..100 }
         DiagnosticAttribute.CONFIDENCE_BUCKET -> (value as? DiagnosticAttributeValue.Code)
