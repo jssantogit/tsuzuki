@@ -44,6 +44,15 @@ object MangaAllReadingIdentity {
         "webcomics" to setOf("en", "pt", "es"),
         "kagane" to setOf("en", "pt-br", "pt", "es"),
     )
+
+    // Code16 parks Kagane and OniSaga after repeated upstream access failures.
+    // Keep their historical identity rules, but do not authorize either source
+    // in the new package. Only sources actually dispatched by code16 are listed.
+    private val code16LanguageOverrides = mapOf(
+        "mangaball" to MANGAALL_MANGADEX_LANGUAGES,
+        "atsumaru" to setOf("en"),
+        "webcomics" to setOf("en", "pt", "es"),
+    )
     private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
     private val titleTokenSeparators = Regex("[^\\p{L}\\p{N}\\p{M}]+")
 
@@ -65,7 +74,7 @@ object MangaAllReadingIdentity {
         val source = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "")
         val localId = ref.externalWorkId.substringAfter(':', missingDelimiterValue = "")
         return source.takeIf {
-            (it in legacyLanguages || it in code13Languages || it in code14LanguageOverrides) &&
+            (it in legacyLanguages || it in code13Languages || it in code14LanguageOverrides || it in code16LanguageOverrides) &&
                 localId.isNotBlank()
         }
     }
@@ -76,21 +85,22 @@ object MangaAllReadingIdentity {
      * is a query capability, never proof of upstream translation availability.
      */
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
-        if (source in code13Languages || source in code14LanguageOverrides) {
+        if (source in code13Languages || source in code14LanguageOverrides || source in code16LanguageOverrides) {
             val languages = when (version) {
                 // Persisted structural evidence can originate in either reviewed
                 // generation. Active collection and delivery still require the
                 // exact installed version; this union does not authorize a request.
-                null -> code13Languages[source].orEmpty() + code14LanguageOverrides[source].orEmpty()
+                null -> code13Languages[source].orEmpty() + code14LanguageOverrides[source].orEmpty() + code16LanguageOverrides[source].orEmpty()
                 13L -> code13Languages[source] ?: return false
                 14L, 15L -> code14LanguageOverrides[source] ?: code13Languages[source] ?: return false
+                16L -> code16LanguageOverrides[source] ?: return false
                 else -> return false
             }
             return language?.lowercase() in languages
         }
         if (source !in legacyLanguages) return false
         val languages = when {
-            version == null || version in setOf(12L, 13L, 14L, 15L) -> MANGAALL_MANGADEX_LANGUAGES
+            version == null || version in setOf(12L, 13L, 14L, 15L, 16L) -> MANGAALL_MANGADEX_LANGUAGES
             version == 11L && source == "mangadex" -> MANGAALL_MANGADEX_LANGUAGES
             version in 1L..11L -> legacyLanguages.getValue(source)
             else -> emptySet()
