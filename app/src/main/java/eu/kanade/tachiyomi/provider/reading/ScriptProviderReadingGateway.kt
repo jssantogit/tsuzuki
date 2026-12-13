@@ -222,6 +222,10 @@ class ScriptProviderReadingGateway internal constructor(
                     cursor = request.cursor?.value,
                     coverageEvidenceVersion = request.coverageEvidenceVersion,
                     requestedLanguage = request.requestedLanguage,
+                    titleSamples = providerId.value == MANGAALL_PROVIDER_ID && diagnostics.detailedCaptureActive,
+                    diagnosticTitleVariants = request.diagnosticTitleVariants.takeIf {
+                        providerId.value == MANGAALL_PROVIDER_ID && diagnostics.detailedCaptureActive
+                    }.orEmpty(),
                 ),
             ),
         ) { value, active ->
@@ -870,6 +874,8 @@ class ScriptProviderReadingGateway internal constructor(
         val diagnosticsVersion: Int = 1,
         /** Optional editorial evidence; ignored by Providers lacking this extension. */
         val editorialEvidenceVersion: Int = 1,
+        val titleSamples: Boolean = false,
+        val diagnosticTitleVariants: List<String> = emptyList(),
         val coverageEvidenceVersion: Int? = null,
         val requestedLanguage: String? = null,
     )
