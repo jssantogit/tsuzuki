@@ -237,6 +237,29 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         repository.get("title") shouldBe current
     }
 
+    @Test
+    fun `ambiguous identity set cannot reuse a newer snapshot with the same lossy map`() = runBlocking<Unit> {
+        val kitsu = ExternalIdentity("title", "kitsu", "k1", true, 1L)
+        val mal1 = ExternalIdentity("title", "mal", "m1", true, 2L)
+        val mal2 = ExternalIdentity("title", "mal", "m2", true, 3L)
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "kitsu", "k1", true, 1L,
+        )
+        val old = CanonicalMetadataSnapshot(
+            "title", "cfg", ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")), 200L,
+        )
+        repository.upsertIfIdentitiesCurrent(old, listOf(kitsu)) shouldBe old
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "mal", "m1", true, 2L,
+        )
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "mal", "m2", true, 3L,
+        )
+        val current = old.copy(refreshedAt = 100L)
+        repository.upsertIfIdentitiesCurrent(current, listOf(kitsu, mal1, mal2)) shouldBe current
+        repository.get("title") shouldBe current
+    }
+
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {
         "aarch64", "arm64" -> "aarch64"
         "x86_64", "amd64" -> "x86_64"
