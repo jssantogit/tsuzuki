@@ -338,6 +338,12 @@ data class SmokePageLanguageCoverage(
     val available: List<String>,
     val probed: List<String>,
     val missing: List<String>,
+    // Null denotes historical reports without outcome-aware coverage.
+    val planned: List<String>? = null,
+    val attempted: List<String>? = null,
+    val successful: List<String>? = null,
+    val terminalWithoutSuccess: List<String>? = null,
+    val availableUnattempted: List<String>? = null,
 )
 
 @Serializable
@@ -351,6 +357,7 @@ data class SmokePageProbe(
     val elapsedMillis: Long,
     val pageCount: Int? = null,
     val reason: String? = null,
+    val terminal: Boolean? = null,
 )
 
 @Serializable
