@@ -274,8 +274,12 @@ data class ProviderReadingLookupRequest(
     val coverageEvidenceVersion: Int? = null,
     /** Language of the exact source facet to probe; never inferred from the work. */
     val requestedLanguage: String? = null,
+    /** Consented alternative names for opt-in lookup diagnostics, not identity claims. */
+    val diagnosticTitleVariants: List<String> = emptyList(),
 ) {
     init {
+        require(diagnosticTitleVariants.size <= MAX_TITLES)
+        require(diagnosticTitleVariants.all { it.isNotBlank() && it.length <= MAX_TITLE_CHARS })
         require(requestedLanguage == null || (requestedLanguage.isNotBlank() && requestedLanguage.length <= 32))
         require(coverageEvidenceVersion == null || coverageEvidenceVersion == 1)
         require(titles.isNotEmpty()) { "Provider lookup requires at least one title" }
