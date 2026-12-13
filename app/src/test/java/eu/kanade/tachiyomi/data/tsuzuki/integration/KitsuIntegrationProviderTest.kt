@@ -281,6 +281,48 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
+    fun `kitsu rejects a shared published bridge when another published identity contradicts it`() = runTest {
+        val provider = KitsuIntegrationProvider(
+            KitsuCatalogProvider(FakeKitsuClient(searchResult = Result.success(publishedCrosswalkResponse()))),
+        )
+        val contradictory = CatalogItem(
+            provider = "anilist",
+            providerId = "101176",
+            title = "A Man and His Cat",
+            externalIds = mapOf("mangaupdates" to "999999"),
+        )
+
+        provider.resolveExternalIds(contradictory).getOrThrow() shouldBe emptyMap()
+        provider.ratingFor(contradictory).getOrThrow() shouldBe null
+        provider.resolveExternalIds(
+            contradictory.copy(externalIds = mapOf("anilist" to "94490")),
+        ).getOrThrow() shouldBe emptyMap()
+    }
+
+    @Test
+    fun `kitsu exact details cannot overwrite previously published identities or verify foreign ratings`() = runTest {
+        val response = publishedCrosswalkResponse()
+        val cat = response.data.single { it.id == "40691" }
+        val provider = KitsuIntegrationProvider(
+            KitsuCatalogProvider(
+                FakeKitsuClient(
+                    searchResult = Result.success(response),
+                    detailResult = Result.success(KitsuSingleMangaResponse(data = cat, included = response.included)),
+                ),
+            ),
+        )
+        val contradictory = CatalogItem(
+            provider = "anilist",
+            providerId = "94490",
+            title = "The Fable",
+            externalIds = mapOf("kitsu" to "40691"),
+        )
+        provider.resolveExternalIds(contradictory).getOrThrow() shouldBe emptyMap()
+        provider.ratingFor(contradictory).getOrThrow() shouldBe null
+        provider.ratings("35659").getOrThrow() shouldBe emptyList()
+    }
+
+    @Test
     fun `kitsu refuses crosswalk and rating resolution for identity conflicted items`() = runTest {
         val provider = KitsuIntegrationProvider(
             KitsuCatalogProvider(
