@@ -123,7 +123,10 @@ class CanonicalMetadataSnapshotRepositoryImpl(
         if (snapshot.metadata.externalIds != activeIds) return@transactionWithResult null
 
         val existing = get(snapshot.canonicalTitleId)
-        if (existing != null && existing.configurationFingerprint == snapshot.configurationFingerprint &&
+        val ambiguous = current.groupBy(ExternalIdentity::provider).values.any { rows ->
+            rows.map(ExternalIdentity::externalId).distinct().size > 1
+        }
+        if (!ambiguous && existing != null && existing.configurationFingerprint == snapshot.configurationFingerprint &&
             existing.metadata.externalIds == activeIds && existing.refreshedAt > snapshot.refreshedAt
         ) {
             return@transactionWithResult existing
