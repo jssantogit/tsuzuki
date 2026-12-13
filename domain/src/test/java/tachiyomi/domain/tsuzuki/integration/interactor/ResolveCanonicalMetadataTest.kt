@@ -31,12 +31,12 @@ import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.model.CapabilityPolicy
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
-import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationManifest
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationPolicy
 import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
+import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
@@ -92,7 +92,9 @@ class ResolveCanonicalMetadataTest {
             val kitsu = FakeMetadataProvider(
                 "kitsu",
                 CatalogItem(
-                    "kitsu", "40740", "Verified title",
+                    "kitsu",
+                    "40740",
+                    "Verified title",
                     authors = listOf("Kitsu writer"),
                     externalIds = kitsuMapping,
                 ),
