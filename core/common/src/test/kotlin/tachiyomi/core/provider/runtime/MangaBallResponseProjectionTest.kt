@@ -138,6 +138,8 @@ class MangaBallResponseProjectionTest {
         runCatching { MangaBallResponseProjection.project(body, 100) }.isFailure shouldBe true
         val malformed = """{"ALL_CHAPTERS":[{"translations":null,"other":"${"x".repeat(500)}"}]}"""
         runCatching { MangaBallResponseProjection.project(malformed, 100) }.isFailure shouldBe true
+        val nested = """{"data":[],"unused":""" + "[".repeat(100) + "0" + "]".repeat(100) + "}"
+        runCatching { MangaBallResponseProjection.project(nested, 100) }.isFailure shouldBe true
         val tooLarge = "x".repeat(MangaBallResponseProjection.MAX_UPSTREAM_CHARS + 1)
         runCatching { MangaBallResponseProjection.project(tooLarge, 100) }.isFailure shouldBe true
     }
