@@ -195,44 +195,7 @@ class KitsuCatalogProvider(
         )
     }
 
-    private fun CatalogItemFormat.toKitsuSubtype(): String? = when (this) {
-        CatalogItemFormat.MANGA -> "manga"
-        CatalogItemFormat.NOVEL -> "novel"
-        CatalogItemFormat.ONE_SHOT -> "oneshot"
-        CatalogItemFormat.MANHWA -> "manhwa"
-        CatalogItemFormat.MANHUA -> "manhua"
-        CatalogItemFormat.DOUJIN -> "doujin"
-        CatalogItemFormat.WEBTOON,
-        CatalogItemFormat.UNKNOWN,
-        -> null
-    }
-
-    private inline fun <T, R> Result<T>.mapCatalog(transform: (T) -> R): Result<R> {
-        return fold(
-            onSuccess = { value ->
-                try {
-                    Result.success(transform(value))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (e is CatalogError) {
-                        Result.failure(e)
-                    } else {
-                        Result.failure(CatalogError.SerializationError(e))
-                    }
-                }
-            },
-            onFailure = { error ->
-                if (error is CancellationException) throw error
-                if (error is CatalogError) {
-                    Result.failure(error)
-                } else {
-                    Result.failure(CatalogError.ProviderUnavailable(error.message ?: "Provider error", error))
-                }
-            },
-        )
-    }
-}    private fun verifiedPublishedMappings(
+    private fun verifiedPublishedMappings(
         resource: KitsuMangaResource,
         included: List<KitsuMappingResource>,
     ): Map<String, String> {
