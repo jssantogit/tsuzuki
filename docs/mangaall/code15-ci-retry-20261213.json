@@ -1,0 +1,8 @@
+{
+  "candidate": "7131bd4a5381171623f2f71e5ac59e7769bbc7cd",
+  "provider_candidate": "f728abcb052ec6243f1c994e1826763e70531d94",
+  "provider_ci_run": 49122773873,
+  "provider_artifact_sha256": "5a30a5001392276280f484ca07547fd99d6d4322f494d6e1792177dec6662e97",
+  "previous_host_ci": 49122778064,
+  "scope": "Full Host CI after exact formatter patch and Kitsu integration fixtures; no APK before signed code15"
+}
