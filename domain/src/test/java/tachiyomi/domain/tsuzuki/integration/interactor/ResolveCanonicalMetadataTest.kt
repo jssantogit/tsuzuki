@@ -554,6 +554,11 @@ class ResolveCanonicalMetadataTest {
                 authors = listOf("Foreign writer"),
                 externalIds = mapOf("mal" to "wrong"),
             ),
+            CatalogItem(
+                "kitsu", "k1", "Foreign title",
+                authors = listOf("Foreign writer"),
+                hasIdentityConflict = true,
+            ),
         )
         for ((index, detail) in wrongDetails.withIndex()) {
             val registry = FakeRegistry(listOf(FakeMetadataProvider("kitsu", detail), mal))
@@ -571,8 +576,38 @@ class ResolveCanonicalMetadataTest {
             }
             val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(rejected))
             sanitized.attributes[DiagnosticAttribute.METADATA_REJECTION_REASON] shouldBe
-                DiagnosticAttributeValue.Text(if (index == 2) "crosswalk_conflict" else "owner_mismatch")
+                DiagnosticAttributeValue.Text(if (index >= 2) "crosswalk_conflict" else "owner_mismatch")
         }
+    }
+
+    @Test
+    fun `legacy multiple ids for one provider do not become rating only discovery`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("kitsu", "k1"), identity("mal", "m1"), identity("mal", "m2")),
+        )
+        val kitsu = FakeMetadataProvider(
+            "kitsu",
+            CatalogItem("kitsu", "k1", "Verified title", authors = listOf("Verified writer")),
+        )
+        val ambiguousRatingProvider = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Ambiguous provider must not resolve ratings")
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                error("Ambiguous provider must not be interpreted as missing")
+        }
+        val resolver = ResolveCanonicalMetadata(
+            repository,
+            FakeRegistry(listOf(kitsu), ratingProviders = listOf(ambiguousRatingProvider)),
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        )
+        val metadata = resolver.execute(TITLE_ID).getOrThrow()
+        metadata.externalIds shouldBe mapOf(IntegrationId("kitsu") to "k1")
+        metadata.ratings shouldBe emptyList()
+        resolver.resolveReadingIdentity(TITLE_ID).getOrThrow().authors?.value shouldBe listOf("Verified writer")
     }
 
     @Test
