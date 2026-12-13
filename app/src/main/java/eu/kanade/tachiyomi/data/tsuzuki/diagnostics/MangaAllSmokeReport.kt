@@ -589,7 +589,8 @@ data class MangaAllSmokeReport(
         "Candidate records include provider IDs, source titles, creator/date evidence, published IDs, country, " +
         "publishers, magazines, demographics, status, genres and tags. Ambiguous exact identities also receive " +
         "bounded metadata detail checks by exact provider ID. VERIFIED certifies only provider and item ID, " +
-        "not a cross-provider bibliographic identity; detail evidence preserves source title maps, identity conflicts, " +
+        "not a cross-provider bibliographic identity; detail evidence preserves source title maps, " +
+        "identity conflicts, " +
         "creators, published IDs and publisher metadata. This never auto-selects or merges them. " +
         "Per-title chapter-pipeline diagnostics are embedded when the capture slot is free; " +
         "manual captures are preserved. " +
