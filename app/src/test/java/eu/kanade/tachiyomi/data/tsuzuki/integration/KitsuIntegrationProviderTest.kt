@@ -30,6 +30,7 @@ import tachiyomi.data.tsuzuki.kitsu.dto.KitsuMappingRelationships
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuMappingResource
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuResourceIdentifier
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuSingleMangaResponse
+import tachiyomi.data.tsuzuki.kitsu.dto.KitsuTitles
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -482,7 +483,11 @@ class KitsuIntegrationProviderTest {
             data = KitsuMangaResource(
                 id = "42",
                 type = "manga",
-                attributes = KitsuMangaAttributes(canonicalTitle = "Work", subtype = "manga"),
+                attributes = KitsuMangaAttributes(
+                    canonicalTitle = "Work",
+                    subtype = "manga",
+                    titles = KitsuTitles(en = "Published alternative"),
+                ),
             ),
         )
         val staff = KitsuPublicStaffConnection(
@@ -519,6 +524,8 @@ class KitsuIntegrationProviderTest {
         detailWith(verified.copy(subtype = "NOVEL")).artists shouldBe emptyList()
         detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
             .authors shouldBe emptyList()
+        detailWith(verified.copy(titles = KitsuPublicMangaTitles("Published alternative")))
+            .authors shouldBe listOf("Author")
         detailWith(verified.copy(titles = null)).authors shouldBe emptyList()
         detailWith(verified.copy(titles = KitsuPublicMangaTitles("Another work"))).artists shouldBe emptyList()
         detailWith(null).authors shouldBe emptyList()
