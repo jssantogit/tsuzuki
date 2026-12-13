@@ -332,6 +332,7 @@ enum class DiagnosticAttribute {
     PROVIDER_CANONICAL_CREDIT_BASIS,
     PROVIDER_EDITION_QUALIFICATION,
     PROVIDER_HTTP_FAILURE,
+    PROVIDER_HTTP_OPERATION,
     PROVIDER_HTTP_REDIRECT_REASON,
     MANGAALL_NETWORK_SOURCE,
     PROVIDER_RUNTIME_PHASE,
@@ -943,6 +944,16 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttributeValue.Text("app.tsuzuki.mangaall")
                 if (!sourceEvent || !mangaAllContext) return@mapNotNull null
             }
+            if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION &&
+                (
+                    event.name != DiagnosticEventName.PROVIDER_HTTP_REQUEST ||
+                        event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
+                        event.attributes["mangaall_network_source"] !=
+                        DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGABALL)
+                    )
+            ) {
+                return@mapNotNull null
+            }
             if (attribute.name.startsWith("WEBCOMICS_") &&
                 (
                     event.name != DiagnosticEventName.MANGAALL_WEBCOMICS_TITLE_SAMPLE ||
@@ -1194,6 +1205,13 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
+        DiagnosticAttribute.PROVIDER_HTTP_OPERATION -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value in setOf(
+                DiagnosticRouterHttpOperation.SEARCH,
+                DiagnosticRouterHttpOperation.DETAIL,
+                DiagnosticRouterHttpOperation.INVENTORY,
+                DiagnosticRouterHttpOperation.READER_ACCESS,
+            ) }
         DiagnosticAttribute.PROVIDER_HTTP_REDIRECT_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpRedirectReason }
         DiagnosticAttribute.READER_PRESENTATION_PHASE -> (value as? DiagnosticAttributeValue.Code)
