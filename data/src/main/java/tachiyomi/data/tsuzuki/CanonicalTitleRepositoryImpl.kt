@@ -10,6 +10,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -72,6 +75,37 @@ class CanonicalTitleRepositoryImpl(
             }
             .awaitAsList()
     }
+
+    override suspend fun getExternalIdentitiesByTitles(
+        canonicalTitleIds: Collection<String>,
+    ): Map<String, List<ExternalIdentity>> =
+        canonicalTitleIds.distinct().chunked(900).flatMap { ids ->
+            database.tsuzuki_external_identitiesQueries
+                .getTsuzukiExternalIdentitiesByTitles(ids, ::mapIdentity)
+                .awaitAsList()
+        }.groupBy(ExternalIdentity::canonicalTitleId)
+
+    override fun observeExternalIdentitiesByTitles(
+        canonicalTitleIds: Collection<String>,
+    ): Flow<Map<String, List<ExternalIdentity>>> {
+        val batches = canonicalTitleIds.distinct().chunked(900).map { ids ->
+            database.tsuzuki_external_identitiesQueries
+                .getTsuzukiExternalIdentitiesByTitles(ids, ::mapIdentity)
+                .subscribeToList()
+        }
+        if (batches.isEmpty()) return flowOf(emptyMap())
+        return combine(batches) { rows ->
+            rows.flatMap { it }.groupBy(ExternalIdentity::canonicalTitleId)
+        }.distinctUntilChanged()
+    }
+
+    private fun mapIdentity(
+        titleId: String,
+        provider: String,
+        externalId: String,
+        verified: Boolean,
+        createdAt: Long,
+    ): ExternalIdentity = ExternalIdentity(titleId, provider, externalId, verified, createdAt)
 
     override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? {
         val titleId = database.tsuzuki_external_identitiesQueries
