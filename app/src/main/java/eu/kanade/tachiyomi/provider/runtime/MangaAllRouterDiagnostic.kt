@@ -156,8 +156,10 @@ internal fun decodeMangaAllRouterDiagnostic(
         if (rejectedTitleBreakdown.any { it != null }) {
             require(stage == DiagnosticStage.LOOKUP && kind == "received")
             require(received != null && matched != null && filtered != null && received == matched + filtered)
-            require(rejectedTitleBreakdown.all { it != null } &&
-                rejectedTitleBreakdown.filterNotNull().sum() == filtered)
+            require(
+                rejectedTitleBreakdown.all { it != null } &&
+                    rejectedTitleBreakdown.filterNotNull().sum() == filtered,
+            )
         }
         val published = number("published", 16_000)
         val duplicates = number("duplicates", 16_000)
