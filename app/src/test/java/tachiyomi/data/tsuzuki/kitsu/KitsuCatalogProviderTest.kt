@@ -473,6 +473,31 @@ class KitsuCatalogProviderTest {
     }
 
     @Test
+    fun `Kitsu does not publish mappings from a paginated relationship`() = runTest {
+        suspend fun load(next: String): CatalogItem {
+            val response = json.decodeFromString<KitsuSingleMangaResponse>(
+                """
+                {
+                  "data": {"id":"12","type":"manga","attributes":{"canonicalTitle":"Work"},
+                    "relationships":{"mappings":{"data":[{"id":"a","type":"mappings"}],"links":{"next":$next}}}},
+                  "included":[
+                    {"id":"a","type":"mappings","attributes":{"externalSite":"myanimelist/manga","externalId":"42"},
+                     "relationships":{"item":{"data":{"type":"manga","id":"12"}}}}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            return KitsuCatalogProvider(FakeKitsuClient(detailResult = Result.success(response)))
+                .getDetails("12").getOrThrow()
+        }
+
+        load("null").externalIds shouldBe mapOf("mal" to "42")
+        val partial = load("\"https://kitsu.app/api/edge/manga/12/mappings?page=2\"")
+        partial.externalIds shouldBe emptyMap()
+        partial.title shouldBe "Work"
+    }
+
+    @Test
     fun `Kitsu distinguishes MangaUpdates legacy decimal mappings from current site ids`() = runTest {
         suspend fun mapped(first: String, second: String): Map<String, String> {
             val response = json.decodeFromString<KitsuMangaResponse>(
