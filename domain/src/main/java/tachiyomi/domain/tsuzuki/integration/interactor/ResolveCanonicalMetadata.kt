@@ -367,7 +367,8 @@ class ResolveCanonicalMetadata private constructor(
         val cached = snapshotRepository
             ?.get(canonicalTitleId)
             ?.takeIf {
-                it.configurationFingerprint == configurationFingerprint && snapshotMatchesIdentities(it.metadata, identities)
+                it.configurationFingerprint == configurationFingerprint &&
+                    snapshotMatchesIdentities(it.metadata, identities)
             }
         suspend fun stillCurrent(): Boolean = registry.configurationFingerprint() == configurationFingerprint &&
             currentVerifiedIdentities(canonicalTitleId) == identities
@@ -379,7 +380,9 @@ class ResolveCanonicalMetadata private constructor(
             !hasPendingTransferredRatings(cached.metadata, configurationFingerprint)
         ) {
             if (!stillCurrent()) {
-                return Result.failure(IllegalStateException("Metadata identity or configuration changed during refresh"))
+                return Result.failure(
+                    IllegalStateException("Metadata identity or configuration changed during refresh"),
+                )
             }
             return Result.success(cached.metadata)
         }
@@ -417,7 +420,9 @@ class ResolveCanonicalMetadata private constructor(
             }
             // Recheck after the suspending write before the result reaches Details.
             if (!stillCurrent()) {
-                return Result.failure(IllegalStateException("Metadata identity or configuration changed during refresh"))
+                return Result.failure(
+                    IllegalStateException("Metadata identity or configuration changed during refresh"),
+                )
             }
             val published = committed?.metadata ?: metadata
             if (published.externalIds != activeIds) {
@@ -458,7 +463,9 @@ class ResolveCanonicalMetadata private constructor(
         } && metadata.externalIds == uniqueIdentityMap(identities)
 
     private fun uniqueIdentityMap(identities: List<ExternalIdentity>): Map<IntegrationId, String> =
-        identities.filter(ExternalIdentity::verified).groupBy(ExternalIdentity::provider).mapNotNull { (provider, rows) ->
+        identities.filter(
+            ExternalIdentity::verified,
+        ).groupBy(ExternalIdentity::provider).mapNotNull { (provider, rows) ->
             rows.map(ExternalIdentity::externalId).distinct().singleOrNull()?.let { IntegrationId(provider) to it }
         }.toMap()
 
@@ -544,7 +551,9 @@ class ResolveCanonicalMetadata private constructor(
             if (registry.configurationFingerprint() != configurationFingerprint ||
                 currentVerifiedIdentities(canonicalTitleId) != observedIdentities
             ) {
-                return Result.failure(IllegalStateException("Metadata identity or configuration changed during acquisition"))
+                return Result.failure(
+                    IllegalStateException("Metadata identity or configuration changed during acquisition"),
+                )
             }
             persistTitleNames(canonicalTitleId, candidates)
             persistReportedChapterCounts(canonicalTitleId, candidates)
