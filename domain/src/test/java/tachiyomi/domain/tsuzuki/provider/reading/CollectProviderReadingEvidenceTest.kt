@@ -1195,6 +1195,86 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `changed bibliographic anchor during lookup cannot create a new reading binding`() = runTest {
+        var anchor = ExternalIdentity(canonicalTitle.id, "mal", "original", true, 1L)
+        val repository = object : CanonicalTitleRepository by titleRepository(canonicalTitle) {
+            override suspend fun getExternalIdentities(canonicalTitleId: String) = listOf(anchor)
+        }
+        val bindings = MemoryBindingRepository()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = repository,
+            providerRegistry = registry(),
+            gateway = gateway(
+                lookupHandler = {
+                    anchor = anchor.copy(externalId = "other")
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(ProviderWorkCandidate("work", "Dandadan", language = "en")),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                chaptersHandler = { error("Obsolete lookup must not authorize chapters") },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        result.complete shouldBe false
+        result.evidence shouldBe emptyList()
+        result.partialEvidence shouldBe emptyList()
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+    }
+
+    @Test
+    fun `changed bibliographic anchor during chapter request cannot publish inventory or cursor`() = runTest {
+        var anchor = ExternalIdentity(canonicalTitle.id, "mal", "original", true, 1L)
+        val repository = object : CanonicalTitleRepository by titleRepository(canonicalTitle) {
+            override suspend fun getExternalIdentities(canonicalTitleId: String) = listOf(anchor)
+        }
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = repository,
+            providerRegistry = registry(),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(ProviderWorkCandidate("work", "Dandadan", language = "en")),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                chaptersHandler = {
+                    anchor = anchor.copy(externalId = "other")
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(ProviderChapterObservation("one", "Chapter 1")),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+            ),
+            bindingRepository = MemoryBindingRepository(),
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+        )
+        val publications = mutableListOf<ProviderReadingEvidenceCollection>()
+        val result = collector.executeProgressively(canonicalTitle.id) {
+            publications += it
+            it
+        }
+
+        result.complete shouldBe false
+        result.evidence shouldBe emptyList()
+        result.partialEvidence shouldBe emptyList()
+        result.cursorProgress shouldBe emptyList()
+        publications.all { it.snapshots.isEmpty() && it.partialEvidence.isEmpty() } shouldBe true
+    }
+
+    @Test
     fun `cold metadata cache obtains verified authors before selecting source identity`(): Unit = runBlocking {
         assertMetadataRecovery(null)
     }
