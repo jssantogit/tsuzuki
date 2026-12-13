@@ -671,7 +671,8 @@ class ProviderWorkSourcePortfolioTest {
                 ProviderWorkSourcePortfolio.trustedCandidates(provider, language, listOf(item), version)
             trusted(candidate) shouldBe listOf(candidate)
             trusted(candidate, 13L) shouldBe emptyList()
-            trusted(candidate, 15L) shouldBe emptyList()
+            trusted(candidate, 15L) shouldBe listOf(candidate)
+            trusted(candidate, 16L) shouldBe emptyList()
             trusted(candidate, language = "fr") shouldBe emptyList()
             trusted(candidate.copy(externalWorkId = "kagane:series:book")) shouldBe emptyList()
             trusted(candidate.copy(authors = emptyList())) shouldBe emptyList()
@@ -738,6 +739,9 @@ class ProviderWorkSourcePortfolioTest {
             ProviderWorkSourcePortfolio.trustRejectionReasons(provider, facet, candidate, 14L) shouldBe emptySet()
             ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 14L) shouldBe
                 listOf(candidate)
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 15L) shouldBe
+                listOf(candidate)
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 16L) shouldBe emptyList()
         }
         ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt-br", candidate, 14L) shouldBe
             setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_LANGUAGE)
