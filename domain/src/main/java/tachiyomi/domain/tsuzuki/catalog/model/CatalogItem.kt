@@ -149,7 +149,10 @@ private fun groupHasPublicationConflict(group: List<CatalogItem>): Boolean {
         item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
     }.distinct()
     val fullDates = group.mapNotNull { it.startDate?.takeIf(DISCOVER_FULL_DATE::matches) }.distinct()
-    return formats.size > 1 || years.size > 1 || fullDates.size > 1
+    val distinctEditions = group.indices.any { left ->
+        (left + 1 until group.size).any { right -> hasDistinctPrimaryEdition(group[left], group[right]) }
+    }
+    return formats.size > 1 || years.size > 1 || fullDates.size > 1 || distinctEditions
 }
 
 internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {

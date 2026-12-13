@@ -151,6 +151,38 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `verified search quarantines a crosswalk to an explicitly distinct edition even without dates`() {
+        val original = CatalogItem(
+            "mal", "1", "The Fable",
+            format = CatalogItemFormat.MANGA,
+            chapterCount = 240,
+        )
+        val extras = original.copy(
+            provider = "shikimori",
+            providerId = "2",
+            title = "The Fable Extras",
+            titles = mapOf("alias" to original.title),
+            externalIds = mapOf("mal" to original.providerId),
+            chapterCount = 16,
+        )
+        val result = mergeSearchCatalogItemsByVerifiedIdentity(listOf(original, extras))
+        result.size shouldBe 2
+        result.first().providerId shouldBe original.providerId
+        result.first().hasIdentityConflict shouldBe false
+        result.first().chapterCount shouldBe 240
+        result.last().hasIdentityConflict shouldBe true
+        result.last().externalIds shouldBe mapOf("shikimori" to "2")
+
+        val indirect = listOf(
+            original.copy(externalIds = mapOf("kitsu" to "third")),
+            extras.copy(externalIds = mapOf("kitsu" to "third")),
+        )
+        val indirectResult = mergeSearchCatalogItemsByVerifiedIdentity(indirect)
+        indirectResult.size shouldBe 2
+        indirectResult.all { it.hasIdentityConflict } shouldBe true
+    }
+
+    @Test
     fun `exact work takes priority without losing identities`() {
         prioritizeCatalogSearchResults("naruto", listOf(eight, sequel, naruto, nine)) shouldBe
             listOf(naruto, eight, sequel, nine)

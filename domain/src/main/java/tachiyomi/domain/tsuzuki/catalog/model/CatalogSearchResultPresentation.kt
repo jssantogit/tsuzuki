@@ -172,7 +172,7 @@ private fun sharesSearchName(left: CatalogItem, right: CatalogItem): Boolean =
 
 // Compact equality recognizes punctuation/spacing differences, not fuzzy
 // titles. Keep edition markers authoritative even when an alias is shared.
-private fun hasDistinctPrimaryEdition(
+internal fun hasDistinctPrimaryEdition(
     left: CatalogItem,
     right: CatalogItem,
     leftNames: Set<String> = left.searchNameKeys(),
@@ -668,7 +668,8 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
             nativeRows[provider to id].orEmpty().any { target ->
                 val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
                     target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
-                formatConflict || conflictsSearchPublicationDate(item, target)
+                formatConflict || conflictsSearchPublicationDate(item, target) ||
+                    hasDistinctPrimaryEdition(item, target)
             }
         }
         if (contradicted) item.withQuarantinedIdentity() else item
