@@ -243,13 +243,13 @@ class KitsuCatalogProvider(
             val owners = listOfNotNull(staff.relationships.manga.data, staff.relationships.media.data)
             if (owners.any { it.type != "manga" || it.id != resource.id }) return empty
             val role = staff.attributes.role?.trim()?.lowercase() ?: return empty
-            if (role !in setOf("story", "art", "story & art", "author")) continue
+            if (role !in setOf("story", "art", "story & art", "author", "artist")) continue
             val person = staff.relationships.person.data ?: return empty
             if (person.type != "people" || person.id.isBlank()) return empty
             val name = peopleById[person.id]?.distinct()?.singleOrNull()?.attributes?.name?.trim()
                 ?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return empty
             if (role == "story" || role == "story & art" || role == "author") authors += name
-            if (role == "art" || role == "story & art") artists += name
+            if (role == "art" || role == "artist" || role == "story & art") artists += name
         }
         return authors.toList() to artists.toList()
     }

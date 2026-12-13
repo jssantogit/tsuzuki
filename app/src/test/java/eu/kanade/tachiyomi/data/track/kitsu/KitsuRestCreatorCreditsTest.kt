@@ -30,6 +30,32 @@ class KitsuRestCreatorCreditsTest {
     }
 
     @Test
+    fun `explicit author credit avoids fallback and usable art survives an empty fallback`() {
+        val document = Json.decodeFromString<KitsuRestCreatorDocument>(fixture)
+        val both = requireNotNull(document.toPublicCredits("35"))
+        val author = requireNotNull(
+            Json.decodeFromString<KitsuRestCreatorDocument>(fixture.replace("Story & Art", "Author"))
+                .toPublicCredits("35"),
+        )
+        val artist = requireNotNull(
+            Json.decodeFromString<KitsuRestCreatorDocument>(fixture.replace("Story & Art", "Artist"))
+                .toPublicCredits("35"),
+        )
+        val coverOnly = requireNotNull(
+            Json.decodeFromString<KitsuRestCreatorDocument>(fixture.replace("Story & Art", "Cover Art"))
+                .toPublicCredits("35"),
+        )
+        author.hasStoryCredit() shouldBe true
+        artist.hasStoryCredit() shouldBe false
+        artist.hasUsableCreatorCredit() shouldBe true
+        coverOnly.hasUsableCreatorCredit() shouldBe false
+        selectKitsuPublicCreatorCredits(author, both) shouldBe author
+        selectKitsuPublicCreatorCredits(artist, author) shouldBe author
+        selectKitsuPublicCreatorCredits(artist, coverOnly) shouldBe artist
+        selectKitsuPublicCreatorCredits(artist, null) shouldBe artist
+    }
+
+    @Test
     fun `legacy staff is accepted only when complete and independently linked`() {
         val legacy = fixture.replace("\"staff\"", "\"mangaStaff\"").replace("mediaStaff", "mangaStaff")
         val credits = Json.decodeFromString<KitsuRestCreatorDocument>(legacy).toPublicCredits("35")

@@ -89,6 +89,29 @@ internal fun requireExactKitsuPublicCreatorWork(
     return credits
 }
 
+internal fun KitsuPublicMangaCredits.hasStoryCredit(): Boolean =
+    staff.nodes.any { node ->
+        node.role.trim().lowercase() in setOf("story", "story & art", "author") &&
+            node.person.name.trim().let { it.isNotBlank() && it.length <= 128 }
+    }
+
+internal fun KitsuPublicMangaCredits.hasUsableCreatorCredit(): Boolean =
+    hasStoryCredit() || staff.nodes.any { node ->
+        node.role.trim().lowercase() in setOf("art", "artist") &&
+            node.person.name.trim().let { it.isNotBlank() && it.length <= 128 }
+    }
+
+/** Preserve a usable exact GraphQL result when REST contributes no valid credits. */
+internal fun selectKitsuPublicCreatorCredits(
+    graphql: KitsuPublicMangaCredits?,
+    rest: KitsuPublicMangaCredits?,
+): KitsuPublicMangaCredits? = when {
+    graphql?.hasStoryCredit() == true -> graphql
+    rest?.hasStoryCredit() == true -> rest
+    graphql?.hasUsableCreatorCredit() == true -> graphql
+    else -> rest ?: graphql
+}
+
 internal fun shouldRetryKitsuPublicCreatorFailure(kind: KitsuPublicCreatorFailureKind): Boolean =
     kind == KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
 
@@ -648,19 +671,25 @@ class KitsuApi(
         } catch (_: Exception) {
             null
         }
-        if (graphql?.staff?.nodes?.any { it.role.trim().lowercase() in setOf("story", "art", "story & art") } == true) {
-            return graphql
-        }
-        return withIOContext {
-            val request = Request.Builder()
-                .url("https://kitsu.app/api/edge/manga/$id?include=staff.person")
-                .header("Accept", "application/vnd.api+json")
-                .build()
-            with(json) {
-                val response = client.newCall(request).awaitSuccess().parseAs<KitsuRestCreatorDocument>()
-                response.toPublicCredits(id) ?: graphql
+        if (graphql?.hasStoryCredit() == true) return graphql
+        val rest = try {
+            withIOContext {
+                val request = Request.Builder()
+                    .url("https://kitsu.app/api/edge/manga/$id?include=staff.person")
+                    .header("Accept", "application/vnd.api+json")
+                    .build()
+                with(json) {
+                    val response = client.newCall(request).awaitSuccess().parseAs<KitsuRestCreatorDocument>()
+                    response.toPublicCredits(id)
+                }
             }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Do not lose already acquired native credits on an optional fallback.
+            null
         }
+        return selectKitsuPublicCreatorCredits(graphql, rest)
     }
 
     private suspend fun getGraphqlCreatorCredits(id: String): KitsuPublicMangaCredits? {

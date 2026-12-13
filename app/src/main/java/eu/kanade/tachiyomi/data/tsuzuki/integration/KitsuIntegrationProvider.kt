@@ -133,7 +133,7 @@ class KitsuIntegrationProvider private constructor(
             .distinct()
         item.copy(
             authors = names("story", "story & art", "author").ifEmpty { item.authors },
-            artists = item.artists.ifEmpty { names("art", "story & art") },
+            artists = item.artists.ifEmpty { names("art", "artist", "story & art") },
         )
     }
 
