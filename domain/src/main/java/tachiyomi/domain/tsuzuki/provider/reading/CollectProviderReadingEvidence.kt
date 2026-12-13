@@ -208,6 +208,15 @@ class CollectProviderReadingEvidence private constructor(
         val canonicalTitle = canonicalTitleRepository.getById(canonicalTitleId)
             ?: return ProviderReadingEvidenceCollection(complete = false)
         val targets = readingTargets()
+        // Own reading-provider IDs are not independent bibliographic anchors.
+        suspend fun bibliographicIdentities() = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
+            .filter { it.verified && !it.provider.startsWith("app.tsuzuki.mangaall") }.toSet()
+        val initialIdentities = bibliographicIdentities()
+        val initialConfiguration = integrationRegistry?.configurationFingerprint()
+        val identityGuard = ProviderCollectionIdentityGuard(canonicalTitleId) {
+            bibliographicIdentities() == initialIdentities &&
+                integrationRegistry?.configurationFingerprint() == initialConfiguration
+        }
         // Bootstrap a missing canonical metadata snapshot once via ICE's
         // verified external IDs. The resolver pins active integration config,
         // deduplicates concurrent fetches and never authorizes title-only HIDs.
@@ -304,6 +313,10 @@ class CollectProviderReadingEvidence private constructor(
             integrationRegistry,
             maxVariants = MANGAALL_QUERY_VARIANTS,
         )
+        if (!identityGuard.isCurrent()) {
+            trace(canonicalTitleId, null, DiagnosticStage.SUMMARY, DiagnosticOutcome.REJECTED, completed = false)
+            return ProviderReadingEvidenceCollection(complete = false)
+        }
         val results = coroutineScope {
             val gate = Semaphore(MAX_CONCURRENT_PROVIDERS)
             val providerGates = targets.map { it.registration.descriptor.id }.distinct()
@@ -314,7 +327,7 @@ class CollectProviderReadingEvidence private constructor(
                     runCatching { diagnostics.canonicalTitleReference(canonicalTitleId) }.getOrNull(),
                     target.facetId,
                 )
-                async(scope) {
+                async(scope + identityGuard) {
                     val collected = withTargetPermit(
                         canonicalTitleId,
                         target,
@@ -327,6 +340,9 @@ class CollectProviderReadingEvidence private constructor(
                             gate,
                             DiagnosticSourceScheduleReason.GLOBAL_PERMIT_WAIT,
                         ) {
+                            if (!providerCollectionIdentityCurrent(canonicalTitleId)) {
+                                return@withTargetPermit ProviderReadingEvidenceCollection(complete = false)
+                            }
                             val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
                                 queryTitles
                             } else {
@@ -384,7 +400,7 @@ class CollectProviderReadingEvidence private constructor(
                             val registrationUnchanged = providerRegistry.registration(
                                 target.registration.descriptor.id,
                             ) == target.registration
-                            val stillEnabled = registrationUnchanged &&
+                            val stillEnabled = providerCollectionIdentityCurrent(canonicalTitleId) && registrationUnchanged &&
                                 (
                                     preferredBinding?.let { binding ->
                                         !blocksCollection(binding) &&
@@ -434,7 +450,7 @@ class CollectProviderReadingEvidence private constructor(
                             // internal source being available. Give supplementation its
                             // own bounded lane after the primary deadline has finished.
                             val selected = preferredBinding
-                            if (registrationUnchanged && targetCreators != null && selected != null &&
+                            if (stillEnabled && targetCreators != null && selected != null &&
                                 !blocksCollection(selected)
                             ) {
                                 collectSupplementarySources(
@@ -453,9 +469,14 @@ class CollectProviderReadingEvidence private constructor(
                     }
                     // Release network permits before potentially slow local reconciliation.
                     val publicationStart = System.nanoTime()
-                    traceTargetPublication(canonicalTitleId, target, collected, DiagnosticOutcome.STARTED)
+                    val publishable = if (providerCollectionIdentityCurrent(canonicalTitleId)) {
+                        collected
+                    } else {
+                        ProviderReadingEvidenceCollection(complete = false)
+                    }
+                    traceTargetPublication(canonicalTitleId, target, publishable, DiagnosticOutcome.STARTED)
                     try {
-                        onTargetCollected(collected).also { published ->
+                        onTargetCollected(publishable).also { published ->
                             traceTargetPublication(
                                 canonicalTitleId,
                                 target,
@@ -464,6 +485,11 @@ class CollectProviderReadingEvidence private constructor(
                                 publicationStart,
                             )
                         }
+                    } catch (_: ProviderCollectionIdentityChanged) {
+                        traceTargetPublication(
+                            canonicalTitleId, target, publishable, DiagnosticOutcome.REJECTED, publicationStart,
+                        )
+                        ProviderReadingEvidenceCollection(complete = false)
                     } catch (error: CancellationException) {
                         traceTargetPublication(
                             canonicalTitleId,
@@ -566,6 +592,10 @@ class CollectProviderReadingEvidence private constructor(
                 !gateway.supportsNativeChapterCoverage(advance.ref, advance.providerVersionCode)
             ) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
+                continue
+            }
+            if (!providerCollectionIdentityCurrent(advance.canonicalTitleId)) {
+                report(DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED, DiagnosticOutcome.REJECTED)
                 continue
             }
             report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_REQUESTED, DiagnosticOutcome.STARTED)
@@ -1017,6 +1047,7 @@ class CollectProviderReadingEvidence private constructor(
             ) {
                 return false
             }
+            if (!providerCollectionIdentityCurrent(binding.canonicalTitleId)) return false
             if (repository.observe(
                     ProviderWorkSourceAssociation(
                         binding.canonicalTitleId,
@@ -1425,7 +1456,7 @@ class CollectProviderReadingEvidence private constructor(
                 trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
                 return ProviderCallResult.Success(BindingDiscovery(unresolved = true))
             }
-            if (!bindingRepository.insertIfAbsent(binding)) {
+            if (!providerCollectionIdentityCurrent(canonicalTitleId) || !bindingRepository.insertIfAbsent(binding)) {
                 // A user-confirmed edition or another discovery won the same slot.
                 // Never create a second Provider identity or fetch chapters using this stale result.
                 trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
@@ -1673,6 +1704,7 @@ class CollectProviderReadingEvidence private constructor(
             )
             for (assessment in assessed) {
                 if (!assessedRefs.add(assessment.ref)) continue
+                if (!providerCollectionIdentityCurrent(canonicalTitleId)) return
                 try {
                     val recorded = repository.observe(
                         ProviderWorkSourceAssociation(
@@ -2057,6 +2089,7 @@ class CollectProviderReadingEvidence private constructor(
         canonicalTitleId: String,
         ref: ProviderBindingRef,
     ): Boolean {
+        if (!providerCollectionIdentityCurrent(canonicalTitleId)) return false
         val association = workSourceAssociationRepository?.get(ref) ?: return false
         return association.canonicalTitleId == canonicalTitleId &&
             association.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&
