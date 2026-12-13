@@ -417,6 +417,50 @@ data class SmokeBibliographyDetailEvidence(
     val tags: List<String> = emptyList(),
 )
 
+/** Independent evidence axes; a usable page list does not certify inventory exhaustion. */
+@Serializable
+data class SmokeWorkAssessment(
+    val chapterAcquisition: SmokeOutcome? = null,
+    val observedChapters: Int? = null,
+    val technicalInventory: SmokeOutcome? = null,
+    val editorialCompletenessConfirmed: Boolean? = null,
+    val readerEligibility: SmokeOutcome? = null,
+    val eligibleReaderSamples: Int? = null,
+    val pageListsRequested: Boolean,
+    val pageListOutcome: SmokeOutcome? = null,
+    val successfulPageLists: Int? = null,
+)
+
+internal fun smokeWorkAssessment(work: SmokeWorkReport, checkPageLists: Boolean): SmokeWorkAssessment {
+    fun stage(name: String) = work.stages.lastOrNull { it.stage == name }
+    val chapters = stage("chapters")
+    val reader = stage("reader")
+    val pageLists = stage("page_lists")
+    val hasReaderEvidence = work.readerSamples.isNotEmpty() || reader?.counts?.containsKey("with_options") == true
+    val hasPageEvidence = work.pageProbes.isNotEmpty() || pageLists?.counts?.containsKey("nonempty_page_lists") == true
+    return SmokeWorkAssessment(
+        chapterAcquisition = chapters?.outcome,
+        observedChapters = chapters?.counts?.get("observed"),
+        technicalInventory = stage("technical_inventory")?.outcome,
+        editorialCompletenessConfirmed = work.chapterDiagnostics?.editorialCompletenessConfirmed,
+        readerEligibility = reader?.outcome,
+        eligibleReaderSamples = if (hasReaderEvidence) {
+            work.readerSamples.count { sample -> sample.facets.any { it.labelEligible > 0 } }
+                .takeIf { work.readerSamples.isNotEmpty() } ?: reader?.counts?.get("with_options")
+        } else {
+            null
+        },
+        pageListsRequested = checkPageLists,
+        pageListOutcome = pageLists?.outcome.takeIf { checkPageLists },
+        successfulPageLists = if (checkPageLists && hasPageEvidence) {
+            work.pageProbes.count { it.terminal == true && it.outcome == SmokeOutcome.PASSED && (it.pageCount ?: 0) > 0 }
+                .takeIf { work.pageProbes.isNotEmpty() } ?: pageLists?.counts?.get("nonempty_page_lists")
+        } else {
+            null
+        },
+    )
+}
+
 @Serializable
 data class SmokeWorkReport(
     val query: String,
@@ -447,6 +491,7 @@ data class SmokeWorkReport(
     val stagesWithoutTerminalResult: List<String> = emptyList(),
     val searchEnrichmentComplete: Boolean? = null,
     val activeStage: String? = null,
+    val assessment: SmokeWorkAssessment? = null,
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
@@ -510,6 +555,8 @@ data class MangaAllSmokeReport(
         "bounded metadata detail checks by exact provider ID. VERIFIED certifies only provider and item ID, not a cross-provider bibliographic identity; detail evidence preserves source title maps, identity conflicts, creators, published IDs and publisher metadata. This never auto-selects or merges them. " +
         "Per-title chapter-pipeline diagnostics are embedded when the capture slot is free; manual captures are preserved. " +
         "Technical inventory exhaustion is reported separately from observed chapters and never implies editorial completeness. " +
+        "Independent assessment axes distinguish acquisition, inventory, Reader eligibility and page-list results; " +
+        "language coverage separates available, planned, attempted, terminal and successful probes. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
         "Facet observed means persisted evidence, not proof of a fresh query. Logcat includes ordinary app logs. " +
         "Work intervals alone do not establish event ownership; use explicit references where available.",
