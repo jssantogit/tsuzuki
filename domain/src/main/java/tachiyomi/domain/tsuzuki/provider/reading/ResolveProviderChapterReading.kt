@@ -290,10 +290,7 @@ class ResolveProviderChapterReading(
             .filter { it.workVerification.blocksReadingSource() }
             .map { it.ref.evidenceProducerId() }
             .toSet()
-        val staleBibliographicProducers = associations.asSequence()
-            .filter { it.requiresBibliographicRevalidation }
-            .map { it.ref.evidenceProducerId() }
-            .toSet()
+        val associationsByRef = associations.associateBy { it.ref }
         val attestedVariantProducers = associations.asSequence()
             // Source-attested negative edition evidence does not need author
             // corroboration: it cannot prove an alternate HID, only disqualify
@@ -308,7 +305,7 @@ class ResolveProviderChapterReading(
             .filter { binding ->
                 binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                     (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
-                        binding.ref.evidenceProducerId() !in staleBibliographicProducers)
+                        !binding.needsBibliographicRevalidation(associationsByRef[binding.ref]))
             }
             .filter { binding ->
                 registrations[binding.ref.providerId]?.isEligibleForReading(binding.ref.facetId) == true
@@ -611,10 +608,7 @@ class ResolveProviderChapterReading(
             .filter { it.workVerification.blocksReadingSource() }
             .map { it.ref.evidenceProducerId() }
             .toSet()
-        val staleBibliographicProducers = associations.asSequence()
-            .filter { it.requiresBibliographicRevalidation }
-            .map { it.ref.evidenceProducerId() }
-            .toSet()
+        val associationsByRef = associations.associateBy { it.ref }
         val attestedVariantProducers = associations.asSequence()
             // Source-attested negative edition evidence does not need author
             // corroboration: it cannot prove an alternate HID, only disqualify
@@ -629,7 +623,7 @@ class ResolveProviderChapterReading(
                 .filter { binding ->
                     binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                         (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
-                        binding.ref.evidenceProducerId() !in staleBibliographicProducers)
+                        !binding.needsBibliographicRevalidation(associationsByRef[binding.ref]))
                 }
                 .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref.facetId) == true }
                 .forEach { add(it.ref.evidenceProducerId()) }
