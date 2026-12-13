@@ -108,9 +108,13 @@ class KitsuIntegrationProvider private constructor(
             // evidence is returned when the public staff query fails.
             null
         } ?: return@captureResult item
+        val creditTitle = credits.titles?.preferred?.trim()?.takeIf(String::isNotBlank)
+        val exactPublishedTitle = creditTitle != null && (listOf(item.title) + item.titles.values).any {
+            it.trim().equals(creditTitle, ignoreCase = true)
+        }
         if (credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
             item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
-            credits.titles?.preferred?.trim()?.equals(item.title.trim(), ignoreCase = true) != true ||
+            !exactPublishedTitle ||
             credits.staff.nodes.size > 32
         ) {
             return@captureResult item
