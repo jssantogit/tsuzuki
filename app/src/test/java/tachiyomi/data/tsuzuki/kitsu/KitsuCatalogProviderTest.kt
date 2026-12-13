@@ -422,6 +422,32 @@ class KitsuCatalogProviderTest {
     }
 
     @Test
+    fun `Kitsu retains published localized titles and uses them when canonical title is absent`() = runTest {
+        val response = json.decodeFromString<KitsuSingleMangaResponse>(
+            """
+            {"data":{"id":"12","type":"manga","attributes":{"subtype":"manhua","titles":{
+              "zh_cn":"中文标题","zh_tw":"中文標題","ko_kr":"한국어 제목",
+              "en_us":"English Title","pt_br":"Título brasileiro","es_es":"Título español",
+              "en_gb":" ","pt_pt":null
+            }}}}
+            """.trimIndent(),
+        )
+        val provider = KitsuCatalogProvider(FakeKitsuClient(detailResult = Result.success(response)))
+        val item = provider.getDetails("12").getOrThrow()
+
+        item.title shouldBe "English Title"
+        item.titles shouldBe mapOf(
+            "en_us" to "English Title",
+            "ko_kr" to "한국어 제목",
+            "zh_cn" to "中文标题",
+            "zh_tw" to "中文標題",
+            "pt_br" to "Título brasileiro",
+            "es_es" to "Título español",
+        )
+        item.externalIds shouldBe emptyMap()
+    }
+
+    @Test
     fun `error propagation handles CatalogError subtypes and wraps general exceptions`() = runTest {
         val notFoundClient = FakeKitsuClient(detailResult = Result.failure(CatalogError.ItemNotFound("9999")))
         val provider1 = KitsuCatalogProvider(notFoundClient)
