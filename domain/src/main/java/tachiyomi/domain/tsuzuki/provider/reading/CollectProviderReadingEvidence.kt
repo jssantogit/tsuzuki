@@ -489,7 +489,11 @@ class CollectProviderReadingEvidence private constructor(
                         }
                     } catch (_: ProviderCollectionIdentityChanged) {
                         traceTargetPublication(
-                            canonicalTitleId, target, publishable, DiagnosticOutcome.REJECTED, publicationStart,
+                            canonicalTitleId,
+                            target,
+                            publishable,
+                            DiagnosticOutcome.REJECTED,
+                            publicationStart,
                         )
                         ProviderReadingEvidenceCollection(complete = false)
                     } catch (error: CancellationException) {
@@ -3501,6 +3505,7 @@ class CollectProviderReadingEvidence private constructor(
         const val MAX_CONCURRENT_PROVIDERS = 4
         const val MAX_CONCURRENT_FACETS_PER_PROVIDER = 2
         const val MAX_PROVIDER_COLLECTION_MILLIS = 20_000L
+
         // Leave time for work association and the actual chapter inventory
         // instead of spending the entire outer deadline on one lookup cursor.
         const val MAX_CODE14_LOOKUP_MILLIS = 8_000L
