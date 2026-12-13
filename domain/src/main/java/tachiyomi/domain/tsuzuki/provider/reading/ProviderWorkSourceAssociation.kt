@@ -16,6 +16,8 @@ data class ProviderWorkSourceAssociation(
     val workVerification: ProviderWorkVerification,
     val editionQualification: ProviderSourceEditionQualification,
     val observedAt: Long,
+    /** Previously corroborated against a different bibliographic identity. */
+    val requiresBibliographicRevalidation: Boolean = false,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
