@@ -128,13 +128,18 @@ class KitsuHttpClient(
         val url = baseUrl.newBuilder()
             .addPathSegment("manga")
             .addPathSegment(kitsuId)
-            .addQueryParameter("include", "mappings,mangaStaff.person")
+            .addQueryParameter("include", "mappings,staff.person")
             .build()
         val enriched = executeRequest<KitsuSingleMangaResponse>(url)
-        // Older deployments may reject the nested include. Preserve the normal
-        // detail route; do not retry rate limits or transport failures.
+        // Only retry a rejected include contract, never a rate limit, refusal
+        // or transport failure. Older deployments may expose mangaStaff instead.
         val error = enriched.exceptionOrNull()
         if (error !is CatalogError.HttpError || error.statusCode !in setOf(400, 422)) return enriched
+        val legacy = executeRequest<KitsuSingleMangaResponse>(
+            url.newBuilder().setQueryParameter("include", "mappings,mangaStaff.person").build(),
+        )
+        val legacyError = legacy.exceptionOrNull()
+        if (legacyError !is CatalogError.HttpError || legacyError.statusCode !in setOf(400, 422)) return legacy
         return executeRequest(url.newBuilder().setQueryParameter("include", "mappings").build())
     }
 
