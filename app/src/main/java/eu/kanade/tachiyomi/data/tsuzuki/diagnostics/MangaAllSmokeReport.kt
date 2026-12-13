@@ -52,6 +52,16 @@ internal fun exactSmokeMatches(query: String, items: List<CatalogItem>): List<Ca
     return items.filter(smokeTargetFilter(query)).distinctBy { it.provider to it.providerId }
 }
 
+/**
+ * A shorter retrieval hint for long titles when exact-query acquisition is empty.
+ * The original title remains the only match target, including in fallback search.
+ */
+internal fun smokeFallbackRetrievalQuery(query: String): String? {
+    val words = query.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+    if (words.size < 5) return null
+    return words.takeLast(3).joinToString(" ").takeIf { it.length in 8..128 }
+}
+
 internal fun smokeTargetFilter(query: String): (CatalogItem) -> Boolean {
     val target = normalizeSmokeTitle(query)
     return { item ->
@@ -536,6 +546,8 @@ data class SmokeWorkReport(
     val startedAtMillis: Long? = null,
     val endedAtMillis: Long? = null,
     val searchWorkflowId: String? = null,
+    val searchRetrievalQueries: List<String> = emptyList(),
+    val searchWorkflowIds: List<String> = emptyList(),
     val canonicalTitleRef: String? = null,
     val catalogItemRef: String? = null,
     val canonicalIdentityState: String? = null,
