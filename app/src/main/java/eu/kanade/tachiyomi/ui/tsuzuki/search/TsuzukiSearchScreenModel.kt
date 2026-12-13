@@ -848,8 +848,10 @@ internal suspend fun executeCatalogSearchPresentation(
             }
             if (refreshRows.isNotEmpty()) {
                 val targetIndices = refreshRows.map { it.first }
+                val targetIndexSet = targetIndices.toHashSet()
                 val refreshed = searchIntegrations.enrichRatingsProgressively(
-                    refreshRows.map { it.second },
+                    items = refreshRows.map { it.second },
+                    additionalCandidates = detailEnriched.filterIndexed { index, _ -> index !in targetIndexSet },
                 ) { index, item ->
                     val targetIndex = targetIndices[index]
                     publicationGate.withLock {

@@ -310,6 +310,38 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `selective rating refresh retains local peers and ambiguity without enriching them`() = runTest {
+        val target = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            authors = listOf("Fixture Author"),
+        )
+        val peer = target.copy(
+            provider = "mal",
+            providerId = "13",
+            score = CatalogScore("mal", 8.5, 10.0),
+        )
+        val search = SearchIntegrations(registry(ratingProviders = listOf(FakeRatingsProvider("mal", emptyMap()))))
+        val emittedIndices = mutableListOf<Int>()
+        val matched = search.enrichRatingsProgressively(listOf(target), listOf(peer)) { index, _ ->
+            emittedIndices += index
+        }.single()
+
+        matched.scores.single().value shouldBe 8.5
+        matched.scores.single().identityEvidence shouldBe RatingIdentityEvidence.CORROBORATED_RATING_ONLY
+        matched.externalIds["mal"] shouldBe null
+        emittedIndices.distinct() shouldBe listOf(0)
+
+        val ambiguous = search.enrichRatingsProgressively(
+            items = listOf(target),
+            additionalCandidates = listOf(peer, peer.copy(providerId = "14", score = null)),
+        ) { _, _ -> }.single()
+        ambiguous.scores shouldBe emptyList()
+        ambiguous.externalIds["mal"] shouldBe null
+    }
+
+    @Test
     fun `catalog work is enriched with enabled provider ratings even without another catalog row`() = runTest {
         val search = SearchIntegrations(
             registry(

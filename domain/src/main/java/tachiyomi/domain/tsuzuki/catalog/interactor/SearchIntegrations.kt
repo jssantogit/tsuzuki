@@ -589,6 +589,16 @@ class SearchIntegrations(
     suspend fun enrichRatingsProgressively(
         items: List<CatalogItem>,
         onItem: suspend (index: Int, item: CatalogItem) -> Unit,
+    ): List<CatalogItem> = enrichRatingsProgressively(items, emptyList(), onItem)
+
+    /**
+     * Additional native rows participate in local rating comparison only.
+     * They are not scheduled for network enrichment or emitted to the caller.
+     */
+    suspend fun enrichRatingsProgressively(
+        items: List<CatalogItem>,
+        additionalCandidates: List<CatalogItem>,
+        onItem: suspend (index: Int, item: CatalogItem) -> Unit,
     ): List<CatalogItem> = coroutineScope {
         val providers = registry.ratingsProviders()
         val trace = DiagnosticTrace.start(
@@ -636,7 +646,11 @@ class SearchIntegrations(
             }
         }
 
-        val candidatesByProvider = preparedItems.groupBy(CatalogItem::provider)
+        val preparedPeers = additionalCandidates.map { item ->
+            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
+        }
+        val candidatesByProvider = (preparedItems + preparedPeers).groupBy(CatalogItem::provider)
         val enrichedItems = preparedItems.toMutableList()
         try {
             preparedItems.indices
