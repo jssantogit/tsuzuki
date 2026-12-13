@@ -649,10 +649,12 @@ class ResolveProviderChapterReadingTest {
                 )
                 ProviderCallResult.Success(
                     ProviderReadingDelivery.PageList(
-                        pages = listOf(ProviderPageRequest(
-                            url = "https://cdn.example/page.jpg",
-                            allowedOrigins = setOf("https://cdn.example"),
-                        )),
+                        pages = listOf(
+                            ProviderPageRequest(
+                                url = "https://cdn.example/page.jpg",
+                                allowedOrigins = setOf("https://cdn.example"),
+                            ),
+                        ),
                     ),
                 )
             },
