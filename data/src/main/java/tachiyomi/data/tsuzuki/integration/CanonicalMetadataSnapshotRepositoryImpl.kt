@@ -118,7 +118,9 @@ class CanonicalMetadataSnapshotRepositoryImpl(
         if (current.toSet() != expectedVerifiedIdentities.toSet()) return@transactionWithResult null
 
         val activeIds = current.groupBy(ExternalIdentity::provider).mapNotNull { (provider, identities) ->
-            identities.map(ExternalIdentity::externalId).distinct().singleOrNull()?.let { IntegrationId(provider) to it }
+            identities.map(ExternalIdentity::externalId).distinct().singleOrNull()?.let {
+                IntegrationId(provider) to it
+            }
         }.toMap()
         if (snapshot.metadata.externalIds != activeIds) return@transactionWithResult null
 
