@@ -34,6 +34,13 @@ enum class ProviderRedirectPolicyReason {
     UNKNOWN,
 }
 
+enum class ProviderMangaBallHttpOperation {
+    SEARCH,
+    DETAIL,
+    INVENTORY,
+    READER_ACCESS,
+}
+
 data class ProviderHttpDiagnostic(
     val phase: ProviderHttpDiagnosticPhase,
     val host: String,
@@ -46,4 +53,5 @@ data class ProviderHttpDiagnostic(
     /** Previous allowed redirect hop, if any. */
     val parentOperationId: String? = null,
     val redirectPolicyReason: ProviderRedirectPolicyReason? = null,
+    val mangaBallOperation: ProviderMangaBallHttpOperation? = null,
 )
