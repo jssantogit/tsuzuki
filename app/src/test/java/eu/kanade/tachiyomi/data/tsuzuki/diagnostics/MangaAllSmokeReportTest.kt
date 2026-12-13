@@ -84,6 +84,16 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `exact detail response does not certify contradictory bibliography`() {
+        val clean = SmokeBibliographyDetailEvidence(outcome = "VERIFIED", identityConflict = false)
+        val conflict = clean.copy(identityConflict = true)
+        smokeBibliographyDetailStageOutcome(listOf(clean), 0) shouldBe SmokeOutcome.PASSED
+        smokeBibliographyDetailStageOutcome(listOf(clean, conflict), 0) shouldBe SmokeOutcome.PARTIAL
+        smokeBibliographyDetailStageOutcome(listOf(clean.copy(identityConflict = null)), 0) shouldBe SmokeOutcome.PARTIAL
+        smokeBibliographyDetailStageOutcome(listOf(clean), 1) shouldBe SmokeOutcome.PARTIAL
+    }
+
+    @Test
     fun `same format duplicate identities remain ambiguous after reader filtering`() {
         val first = CatalogItem("mal", "1", "The Fable", format = CatalogItemFormat.MANGA)
         val second = CatalogItem("mal", "2", "The Fable", format = CatalogItemFormat.MANGA)
