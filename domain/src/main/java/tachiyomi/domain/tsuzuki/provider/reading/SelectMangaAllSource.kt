@@ -71,7 +71,7 @@ class SelectMangaAllSource(
         if (association?.canonicalTitleId != canonicalTitleId) {
             return MangaAllSourceSelectionResult.NOT_ASSOCIATED
         }
-        if (association.workVerification.blocksReadingSource()) {
+        if (association.workVerification.blocksReadingSource() || association.requiresBibliographicRevalidation) {
             return MangaAllSourceSelectionResult.BLOCKED
         }
         val language = ref.facetId!!.lowercase()
