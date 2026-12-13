@@ -27,6 +27,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGr
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
+import tachiyomi.domain.tsuzuki.catalog.model.reconcileNativeCatalogDetailIdentities
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
@@ -121,8 +122,12 @@ class SearchIntegrations(
         consolidateEnrichedResults(enrichRatings(executeBaseNative(query)))
 
     /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
-    fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> =
-        refreshProjectedRatings(mergeSearchCatalogItemsByVerifiedIdentity(items))
+    fun consolidateEnrichedResults(
+        items: List<CatalogItem>,
+        nativeDetails: Map<Pair<String, String>, CatalogItem> = emptyMap(),
+    ): List<CatalogItem> = refreshProjectedRatings(
+        mergeSearchCatalogItemsByVerifiedIdentity(reconcileNativeCatalogDetailIdentities(items, nativeDetails)),
+    )
 
     /**
      * Refresh rating provenance after a projection has already decided which cards to display.
