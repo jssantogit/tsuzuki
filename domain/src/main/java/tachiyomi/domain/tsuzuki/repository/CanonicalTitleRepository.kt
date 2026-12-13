@@ -1,6 +1,7 @@
 package tachiyomi.domain.tsuzuki.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
@@ -15,6 +16,12 @@ interface CanonicalTitleRepository {
     fun getAllAsFlow(): Flow<List<CanonicalTitle>> = flowOf(emptyList())
     suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle?
     suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> = emptyList()
+    suspend fun getExternalIdentitiesByTitles(canonicalTitleIds: Collection<String>): Map<String, List<ExternalIdentity>> =
+        canonicalTitleIds.distinct().associateWith { getExternalIdentities(it) }
+
+    fun observeExternalIdentitiesByTitles(canonicalTitleIds: Collection<String>): Flow<Map<String, List<ExternalIdentity>>> =
+        flow { emit(getExternalIdentitiesByTitles(canonicalTitleIds)) }
+
     suspend fun getOrCreateByExternalIdentity(
         title: CanonicalTitle,
         identity: ExternalIdentity,
