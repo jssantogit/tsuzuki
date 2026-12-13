@@ -99,7 +99,11 @@ class ResolveCanonicalMetadataCachingTest {
         val snapshots = FakeSnapshotRepository()
         val titles = FakeCanonicalTitleRepository()
         val resolver = resolver(
-            provider, snapshots, clock = { 1000L }, scope = backgroundScope, titleRepository = titles,
+            provider,
+            snapshots,
+            clock = { 1000L },
+            scope = backgroundScope,
+            titleRepository = titles,
         )
         resolver.execute(TITLE_ID).getOrThrow().externalIds shouldBe mapOf(IntegrationId("kitsu") to "k1")
         resolver.cached(TITLE_ID)?.title?.value shouldBe "Live"
@@ -119,7 +123,11 @@ class ResolveCanonicalMetadataCachingTest {
         val snapshots = FakeSnapshotRepository()
         val titles = FakeCanonicalTitleRepository()
         val resolver = resolver(
-            provider, snapshots, clock = { 1000L }, scope = backgroundScope, titleRepository = titles,
+            provider,
+            snapshots,
+            clock = { 1000L },
+            scope = backgroundScope,
+            titleRepository = titles,
         )
         val old = async { resolver.execute(TITLE_ID) }
         runCurrent()
@@ -140,7 +148,10 @@ class ResolveCanonicalMetadataCachingTest {
         val provider = CountingMetadataProvider(gate)
         val titles = FakeCanonicalTitleRepository()
         val resolver = resolver(
-            provider, FakeSnapshotRepository(), clock = { 1000L }, scope = backgroundScope,
+            provider,
+            FakeSnapshotRepository(),
+            clock = { 1000L },
+            scope = backgroundScope,
             titleRepository = titles,
         )
         val previous = async { resolver.execute(TITLE_ID) }
@@ -218,7 +229,11 @@ class ResolveCanonicalMetadataCachingTest {
             ),
         )
         val resolver = resolver(
-            provider, snapshots, clock = { 1000L }, scope = backgroundScope, titleRepository = titles,
+            provider,
+            snapshots,
+            clock = { 1000L },
+            scope = backgroundScope,
+            titleRepository = titles,
         )
         val observed = mutableListOf<Map<String, ResolvedMetadata>>()
         backgroundScope.launch { resolver.observeCached(listOf(TITLE_ID)).collect { observed += it } }
@@ -254,7 +269,11 @@ class ResolveCanonicalMetadataCachingTest {
             ),
         )
         val resolver = resolver(
-            provider, snapshots, clock = { 1001L }, scope = backgroundScope, titleRepository = titles,
+            provider,
+            snapshots,
+            clock = { 1001L },
+            scope = backgroundScope,
+            titleRepository = titles,
         )
         val observed = mutableListOf<Map<String, ResolvedMetadata>>()
         backgroundScope.launch { resolver.observeCached(listOf(TITLE_ID)).collect { observed += it } }
@@ -680,10 +699,14 @@ class ResolveCanonicalMetadataCachingTest {
         var identityCreatedAt = 1L
         var linkedIds: Map<String, String>
             get() = links.value.toMap()
-            set(value) { links.value = value.toList() }
+            set(value) {
+                links.value = value.toList()
+            }
         var linkedRows: List<Pair<String, String>>
             get() = links.value
-            set(value) { links.value = value }
+            set(value) {
+                links.value = value
+            }
 
         override fun observeExternalIdentitiesByTitles(
             canonicalTitleIds: Collection<String>,
