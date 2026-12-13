@@ -46,7 +46,7 @@ object ProviderWorkSourcePortfolio {
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
-                providerVersionCode in setOf(13L, 14L, 15L) ->
+                providerVersionCode in setOf(13L, 14L, 15L, 16L) ->
                     trustRejectionReasons(providerId, facetId, candidate, providerVersionCode).isEmpty()
                 else -> false
             }
@@ -65,7 +65,7 @@ object ProviderWorkSourcePortfolio {
         candidate: ProviderWorkCandidate,
         providerVersionCode: Long,
     ): Set<ProviderWorkSourceTrustRejectionReason> {
-        if (providerId.value != MANGAALL_PROVIDER_ID || providerVersionCode !in setOf(13L, 14L, 15L)) {
+        if (providerId.value != MANGAALL_PROVIDER_ID || providerVersionCode !in setOf(13L, 14L, 15L, 16L)) {
             return emptySet()
         }
         val source = candidate.externalWorkId.substringBefore(':')
@@ -73,9 +73,17 @@ object ProviderWorkSourcePortfolio {
         val pattern = when (source) {
             "mangaball" -> Regex("[A-Za-z0-9_-]{1,128}")
             "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}")
-            "onisaga" -> Regex("[a-z0-9-]{1,100}")
+            "onisaga" -> if (providerVersionCode in setOf(13L, 14L, 15L)) {
+                Regex("[a-z0-9-]{1,100}")
+            } else {
+                return setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+            }
             "webcomics" -> Regex("[0-9a-f]{24}")
-            "kagane" -> Regex("[A-Za-z0-9_-]{1,64}")
+            "kagane" -> if (providerVersionCode in setOf(13L, 14L, 15L)) {
+                Regex("[A-Za-z0-9_-]{1,64}")
+            } else {
+                return setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+            }
             else -> return setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
         }
         val reasons = linkedSetOf<ProviderWorkSourceTrustRejectionReason>()
