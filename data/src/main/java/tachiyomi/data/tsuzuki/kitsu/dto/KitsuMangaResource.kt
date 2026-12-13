@@ -1,6 +1,7 @@
 package tachiyomi.data.tsuzuki.kitsu.dto
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class KitsuMangaResource(
@@ -20,4 +21,5 @@ data class KitsuMangaRelationships(
 @Serializable
 data class KitsuResourceIdentifierCollection(
     val data: List<KitsuResourceIdentifier> = emptyList(),
+    val links: JsonObject? = null,
 )
