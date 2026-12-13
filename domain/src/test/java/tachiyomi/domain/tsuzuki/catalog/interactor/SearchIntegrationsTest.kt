@@ -138,6 +138,14 @@ class SearchIntegrationsTest {
         recorder.events.filter { it.name == DiagnosticEventName.CATALOG_DETAIL_RESULT }
             .map { it.outcome } shouldBe listOf(DiagnosticOutcome.SUCCEEDED, DiagnosticOutcome.REJECTED)
 
+        foreignDetail = false
+        nativeTitles[sparse.providerId] = "Unrelated work"
+        search.fetchSearchDuplicateEvidence(listOf(sparse), trace = trace)
+        val rejectedDetail = recorder.events.last { it.name == DiagnosticEventName.CATALOG_DETAIL_RESULT }
+        rejectedDetail.outcome shouldBe DiagnosticOutcome.REJECTED
+        rejectedDetail.attributes["identity_verified"] shouldBe DiagnosticAttributeValue.Flag(false)
+        nativeTitles[sparse.providerId] = sparse.title
+
         detailCalls = 0
         val sparseRows = listOf("Steel Garden", "Blue Summer", "Moonlit Road", "Winter Orchard", "Amber Rain")
             .mapIndexed { index, title ->

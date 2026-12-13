@@ -149,7 +149,7 @@ class SearchIntegrations(
      * Resolve only ambiguous search groups using the original provider's native ID.
      * Missing bibliographic facts are filled for presentation, never crosswalked by title.
      * Duplicate-evidence requests are independent of rating capability; sparse rating detail is separately
- * opt-in and bounded. All requests preserve cancellation.
+     * opt-in and bounded. All requests preserve cancellation.
      */
     suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> =
         applySearchDuplicateEvidence(items, fetchSearchDuplicateEvidence(items).details, collapse = false)
@@ -243,9 +243,7 @@ class SearchIntegrations(
                     if (error is CancellationException) throw error
                     val response = result?.getOrNull()
                     val identityVerified = response != null &&
-                        response.provider == item.provider &&
-                        response.providerId == item.providerId &&
-                        !response.hasIdentityConflict
+                        mergeVerifiedNativeRatingMetadata(item, response) != null
                     if (trace != null && diagnosticRecorder.detailedCaptureActive) {
                         val attributes = buildMap {
                             put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(item.provider))
@@ -288,7 +286,7 @@ class SearchIntegrations(
             val aliasCandidates = unresolved.flatten().distinct().map { items[it] }.mapNotNull { item ->
                 val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null
                 val detail = details[item.provider to item.providerId] ?: item
-                if (detail.provider != item.provider || detail.providerId != item.providerId) return@mapNotNull null
+                if (mergeVerifiedNativeRatingMetadata(item, detail) == null) return@mapNotNull null
                 if (detail.authors.isEmpty() && detail.artists.isEmpty()) return@mapNotNull null
                 detail to provider
             }.distinctBy { (item, _) -> item.provider to item.providerId }.take(4)
