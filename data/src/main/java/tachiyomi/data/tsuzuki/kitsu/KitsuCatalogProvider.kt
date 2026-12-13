@@ -213,14 +213,26 @@ class KitsuCatalogProvider(
             if (sameItem == false || (mapping.id !in linked && sameItem != true)) {
                 return@mapNotNull null
             }
-            val id = mapping.attributes.externalId
-            if (!id.matches(Regex("[1-9][0-9]*"))) return@mapNotNull null
-            provider to id
+            provider to mapping.attributes.externalId
         }
         return identities
             .groupBy({ it.first }, { it.second })
-            .mapNotNull { (provider, ids) ->
-                ids.distinct().singleOrNull()?.let { provider to it }
+            .mapNotNull { (provider, rawIds) ->
+                if (provider == "mangaupdates") {
+                    // Kitsu mixes legacy decimal IDs and current base-36 site IDs.
+                    // A digits-only mapping does not establish which namespace it
+                    // belongs to. Do not promote it to a native API identity.
+                    val normalized = rawIds.map { raw ->
+                        raw.takeIf {
+                            it.matches(Regex("[a-zA-Z0-9]{2,12}")) && it.any(Char::isLetter)
+                        }?.lowercase()?.toLongOrNull(36)?.takeIf { it > 0L }?.toString()
+                    }
+                    if (normalized.any { it == null }) return@mapNotNull null
+                    normalized.filterNotNull().distinct().singleOrNull()?.let { provider to it }
+                } else {
+                    rawIds.filter { it.matches(Regex("[1-9][0-9]*")) }
+                        .distinct().singleOrNull()?.let { provider to it }
+                }
             }
             .toMap()
     }
