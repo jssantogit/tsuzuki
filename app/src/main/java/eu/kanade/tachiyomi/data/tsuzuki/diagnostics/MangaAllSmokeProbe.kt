@@ -463,6 +463,11 @@ class MangaAllSmokeProbe(
                 report = report.copy(
                     availablePageProbeFacets = pageCandidates.size,
                     plannedPageProbes = selected.size,
+                    pageLanguageCoverage = smokePageLanguageCoverage(
+                        pageCandidates.keys.toList(),
+                        selected,
+                        emptyList(),
+                    ),
                 )
                 checkpoint()
                 for (facet in selected) {
@@ -476,17 +481,35 @@ class MangaAllSmokeProbe(
                         outcome = SmokeOutcome.PARTIAL,
                         elapsedMillis = 0,
                         reason = "Started; no terminal result recorded",
+                        terminal = false,
                     )
-                    report = report.copy(pageProbes = report.pageProbes + pending)
+                    val startedProbes = report.pageProbes + pending
+                    report = report.copy(
+                        pageProbes = startedProbes,
+                        pageLanguageCoverage = smokePageLanguageCoverage(
+                            pageCandidates.keys.toList(),
+                            selected,
+                            startedProbes,
+                        ),
+                    )
                     checkpoint()
                     val result = probePageList(candidate, pending, report.canonicalTitleRef)
-                    report = report.copy(pageProbes = report.pageProbes.dropLast(1) + result)
+                    val completedProbes = report.pageProbes.dropLast(1) + result
+                    report = report.copy(
+                        pageProbes = completedProbes,
+                        pageLanguageCoverage = smokePageLanguageCoverage(
+                            pageCandidates.keys.toList(),
+                            selected,
+                            completedProbes,
+                        ),
+                    )
                     checkpoint()
                 }
                 val successful = report.pageProbes.count { it.outcome == SmokeOutcome.PASSED }
                 val pageCoverage = smokePageLanguageCoverage(
                     availableFacets = pageCandidates.keys.toList(),
                     probedFacets = selected,
+                    pageProbes = report.pageProbes,
                 )
                 report = report.copy(pageLanguageCoverage = pageCoverage)
                 checkpoint()
@@ -507,6 +530,11 @@ class MangaAllSmokeProbe(
                         "available_languages" to pageCoverage.available.size,
                         "probed_languages" to pageCoverage.probed.size,
                         "missing_languages" to pageCoverage.missing.size,
+                        "planned_languages" to pageCoverage.planned.orEmpty().size,
+                        "attempted_languages" to pageCoverage.attempted.orEmpty().size,
+                        "successful_languages" to pageCoverage.successful.orEmpty().size,
+                        "terminal_without_success_languages" to pageCoverage.terminalWithoutSuccess.orEmpty().size,
+                        "available_unattempted_languages" to pageCoverage.availableUnattempted.orEmpty().size,
                     ),
                     "Bounded authorized page-list sample only; no image download or render",
                 )
@@ -531,6 +559,7 @@ class MangaAllSmokeProbe(
             elapsedMillis = started.elapsedNow().inWholeMilliseconds,
             pageCount = count,
             reason = reason,
+            terminal = true,
         )
         return try {
             val scope = ProviderReadingDiagnosticScope(pending.operationId, titleRef, pending.language)
@@ -780,16 +809,30 @@ internal fun selectSmokePageFacets(facets: List<ReaderCandidateFacet>, limit: In
 internal fun smokePageLanguageCoverage(
     availableFacets: List<ReaderCandidateFacet>,
     probedFacets: List<ReaderCandidateFacet>,
+    pageProbes: List<SmokePageProbe>? = null,
 ): SmokePageLanguageCoverage {
     val availableSet = availableFacets.mapNotNull { normalizeSmokePageLanguage(it.language) }.toSet()
     val probedSet = probedFacets.mapNotNull { normalizeSmokePageLanguage(it.language) }.toSet()
     val requested = SMOKE_PAGE_LANGUAGE_PRIORITY
     val available = requested.filter { it in availableSet }
-    val probed = requested.filter { it in probedSet }
+    val planned = requested.filter { it in probedSet }
+    val attemptedSet = pageProbes?.mapNotNull { normalizeSmokePageLanguage(it.language) }?.toSet()
+    val terminalSet = pageProbes?.filter { it.terminal == true }
+        ?.mapNotNull { normalizeSmokePageLanguage(it.language) }?.toSet()
+    val successfulSet = pageProbes?.filter {
+        it.terminal == true && it.outcome == SmokeOutcome.PASSED && (it.pageCount ?: 0) > 0
+    }?.mapNotNull { normalizeSmokePageLanguage(it.language) }?.toSet()
     return SmokePageLanguageCoverage(
         requested = requested,
         available = available,
-        probed = probed,
+        probed = terminalSet?.let { completed -> requested.filter { it in completed } } ?: planned,
         missing = requested.filterNot { it in availableSet },
+        planned = pageProbes?.let { planned },
+        attempted = attemptedSet?.let { attempted -> requested.filter { it in attempted } },
+        successful = successfulSet?.let { successful -> requested.filter { it in successful } },
+        terminalWithoutSuccess = terminalSet?.let { completed ->
+            requested.filter { it in completed && it !in successfulSet.orEmpty() }
+        },
+        availableUnattempted = attemptedSet?.let { attempted -> available.filterNot { it in attempted } },
     )
 }
