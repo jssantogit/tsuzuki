@@ -168,6 +168,7 @@ class SearchIntegrations(
     suspend fun fetchSearchDuplicateEvidence(
         items: List<CatalogItem>,
         onDetailsReady: suspend (SearchDuplicateEvidence) -> Unit = {},
+        trace: DiagnosticTrace? = null,
     ): SearchDuplicateEvidence =
         coroutineScope {
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
@@ -223,20 +224,55 @@ class SearchIntegrations(
             val gate = Semaphore(3)
             val details = candidates.map { item ->
                 async {
-                    val details = gate.withPermit {
+                    val startedAtNanos = System.nanoTime()
+                    var thrown: Throwable? = null
+                    val result: Result<CatalogItem>? = gate.withPermit {
                         withTimeoutOrNull(8_000L) {
                             try {
-                                providers.getValue(
-                                    item.provider,
-                                ).getDetails(item.providerId).getOrNullPreservingCancellation()
+                                providers.getValue(item.provider).getDetails(item.providerId)
                             } catch (error: CancellationException) {
                                 throw error
-                            } catch (_: Throwable) {
+                            } catch (error: Throwable) {
+                                thrown = error
                                 null
                             }
                         }
                     }
-                    details?.let { (item.provider to item.providerId) to it }
+                    val error = thrown ?: result?.exceptionOrNull()
+                    if (error is CancellationException) throw error
+                    val response = result?.getOrNull()
+                    val identityVerified = response != null &&
+                        response.provider == item.provider &&
+                        response.providerId == item.providerId &&
+                        !response.hasIdentityConflict
+                    if (trace != null && diagnosticRecorder.detailedCaptureActive) {
+                        val attributes = buildMap {
+                            put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(item.provider))
+                            put(DiagnosticAttribute.IDENTITY_VERIFIED, DiagnosticAttributeValue.Flag(identityVerified))
+                            response?.let {
+                                put(DiagnosticAttribute.CREATOR_COUNT, DiagnosticAttributeValue.Number(it.authors.size.toLong()))
+                                put(DiagnosticAttribute.ARTIST_COUNT, DiagnosticAttributeValue.Number(it.artists.size.toLong()))
+                            }
+                            diagnosticRecorder.catalogItemReference(item.provider, item.providerId)?.let { reference ->
+                                put(DiagnosticAttribute.CATALOG_ITEM_REF, DiagnosticAttributeValue.Text(reference))
+                            }
+                        }
+                        trace.child().event(
+                            subsystem = DiagnosticSubsystem.CATALOG,
+                            name = DiagnosticEventName.CATALOG_DETAIL_RESULT,
+                            stage = DiagnosticStage.MATCH,
+                            outcome = when {
+                                result == null && thrown == null -> DiagnosticOutcome.TIMEOUT
+                                error != null -> error.toCatalogDiagnosticOutcome()
+                                response == null -> DiagnosticOutcome.EMPTY
+                                !identityVerified -> DiagnosticOutcome.REJECTED
+                                else -> DiagnosticOutcome.SUCCEEDED
+                            },
+                            durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                            attributes = attributes,
+                        )
+                    }
+                    response?.let { (item.provider to item.providerId) to it }
                 }
             }.awaitAll().filterNotNull().toMap()
             val unresolved = unresolvedGroups.filter { indices ->

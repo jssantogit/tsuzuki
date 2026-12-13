@@ -18,9 +18,14 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
@@ -99,14 +104,28 @@ class SearchIntegrationsTest {
             }
         }
         val ratings = FakeRatingsProvider("mal", emptyMap())
+        val recorder = RecordingStructuredDiagnosticRecorder()
         val search = SearchIntegrations(
             registry(metadataProviders = listOf(metadata), ratingProviders = listOf(ratings)),
+            diagnosticRecorder = recorder,
+        )
+        val trace = DiagnosticTrace.start(
+            recorder = recorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
         )
 
-        val evidence = search.fetchSearchDuplicateEvidence(listOf(sparse))
+        val evidence = search.fetchSearchDuplicateEvidence(listOf(sparse), trace = trace)
 
         detailCalls shouldBe 1
         evidence.details.keys shouldBe setOf(sparse.provider to sparse.providerId)
+        val detailEvent = recorder.events.single { it.name == DiagnosticEventName.CATALOG_DETAIL_RESULT }
+        detailEvent.outcome shouldBe DiagnosticOutcome.SUCCEEDED
+        detailEvent.stage shouldBe DiagnosticStage.MATCH
+        detailEvent.attributes["identity_verified"] shouldBe DiagnosticAttributeValue.Flag(true)
+        detailEvent.attributes["creator_count"] shouldBe DiagnosticAttributeValue.Number(1)
+        detailEvent.attributes["artist_count"] shouldBe DiagnosticAttributeValue.Number(0)
+        detailEvent.attributes["catalog_item_ref"] shouldBe DiagnosticAttributeValue.Text("a".repeat(32))
 
         detailCalls = 0
         val sparseRows = listOf("Steel Garden", "Blue Summer", "Moonlit Road", "Winter Orchard", "Amber Rain")

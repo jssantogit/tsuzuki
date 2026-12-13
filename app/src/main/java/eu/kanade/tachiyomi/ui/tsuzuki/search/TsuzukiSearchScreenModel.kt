@@ -807,12 +807,16 @@ internal suspend fun executeCatalogSearchPresentation(
         val duplicateEvidenceJob = launch {
             // Visual suppression cannot remove a native candidate from evidence acquisition.
             // The domain interactor independently bounds native details and creator alias calls.
-            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems) { partial ->
-                publicationGate.withLock {
-                    details = partial
-                    ratingSignals.trySend(Unit)
-                }
-            }
+            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(
+                items = baseItems,
+                onDetailsReady = { partial ->
+                    publicationGate.withLock {
+                        details = partial
+                        ratingSignals.trySend(Unit)
+                    }
+                },
+                trace = trace,
+            )
             publicationGate.withLock {
                 details = fetched
                 publish()
