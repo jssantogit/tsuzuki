@@ -16,6 +16,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingVerification
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingBinding
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingBindingRepository
+import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
 
 @Inject
 @SingleIn(AppScope::class)
@@ -51,7 +52,8 @@ class ProviderReadingBindingRepositoryImpl(
             .getTsuzukiProviderBindingsByTitle(canonicalTitleId, ::mapBinding)
             .asFlow().map { Unit }
 
-    override suspend fun insertIfAbsent(binding: ProviderReadingBinding): Boolean {
+    override suspend fun insertIfAbsent(binding: ProviderReadingBinding): Boolean = database.transactionWithResult {
+        requireProviderCollectionIdentityCurrent(binding.canonicalTitleId)
         database.tsuzuki_provider_bindingsQueries.insertTsuzukiProviderBindingIfAbsent(
             id = binding.id,
             canonicalTitleId = binding.canonicalTitleId,
@@ -65,11 +67,13 @@ class ProviderReadingBindingRepositoryImpl(
         )
         // The insert is one SQLite statement. A competing edition cannot be added to
         // the same canonical-title / Provider / facet slot between its check and write.
-        return get(
+        val inserted = get(
             binding.canonicalTitleId,
             binding.ref.providerId,
             binding.ref.facetId,
         )?.id == binding.id
+        requireProviderCollectionIdentityCurrent(binding.canonicalTitleId)
+        inserted
     }
 
     override suspend fun upsert(binding: ProviderReadingBinding) {
