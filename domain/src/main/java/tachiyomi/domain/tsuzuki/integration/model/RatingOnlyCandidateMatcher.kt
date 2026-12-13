@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.integration.model
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsSearchPublicationDate
+import tachiyomi.domain.tsuzuki.catalog.model.creatorComparisonKeys
 import tachiyomi.domain.tsuzuki.catalog.model.hasDistinctPrimaryEdition
 
 /**
@@ -21,9 +22,7 @@ fun matchRatingOnlyCandidate(
     if (sourceTitles.isEmpty()) return null
 
     val sourceYear = item.startDate.ratingMatchYear()
-    val sourceCreators = (item.authors + item.artists)
-        .mapNotNull(String::ratingMatchText)
-        .toSet()
+    val sourceCreators = item.ratingMatchCreators()
 
     return candidates
         .asSequence()
@@ -73,7 +72,7 @@ private fun CatalogItem.ratingMatchTitles(): Set<String> = buildSet {
 }
 
 private fun CatalogItem.ratingMatchCreators(): Set<String> =
-    (authors + artists).mapNotNullTo(mutableSetOf(), String::ratingMatchText)
+    (authors + artists).flatMap(::creatorComparisonKeys).toSet()
 
 private fun String?.ratingMatchYear(): Int? =
     this

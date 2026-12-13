@@ -61,6 +61,15 @@ class RatingOnlyCandidateMatcherTest {
     }
 
     @Test
+    fun `complete romanized credit can corroborate an exact title without creating a mapping`() {
+        val item = CatalogItem("mal", "113835", "Blades of the Guardians", authors = listOf("Xianzhe Xu"))
+        val peer = item.copy(provider = "mangaupdates", providerId = "49248866774", authors = listOf("Xu Xian Zhe"))
+        matchRatingOnlyCandidate(item, listOf(peer)) shouldBe peer
+        matchRatingOnlyCandidate(item, listOf(peer.copy(authors = listOf("Xu Xian")))) shouldBe null
+        matchRatingOnlyCandidate(item, listOf(peer.copy(title = "Unrelated"))) shouldBe null
+    }
+
+    @Test
     fun `positive corroboration cannot override explicit bibliographic contradictions`() {
         val item = CatalogItem(
             provider = "kitsu",

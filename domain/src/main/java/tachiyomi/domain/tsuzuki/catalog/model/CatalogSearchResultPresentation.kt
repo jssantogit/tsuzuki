@@ -355,8 +355,29 @@ internal fun searchDuplicateCandidateGroups(items: List<CatalogItem>): List<List
 private fun searchCreatorKey(value: String): String =
     searchTitleKey(value).split(' ').filter(String::isNotBlank).sorted().joinToString(" ")
 
+/**
+ * Compare complete romanized credits across spacing and surname order variants.
+ * No phonetic matching, partial name, initials, or invented transliteration.
+ * Compact keys are comparison-only and never alter the displayed credits.
+ */
+internal fun creatorComparisonKeys(value: String): Set<String> = buildSet {
+    val normalized = searchTitleKey(value)
+    val exact = searchCreatorKey(value)
+    if (exact.isNotBlank()) add(exact)
+    val latin = Normalizer.normalize(normalized, Normalizer.Form.NFD).replace(LATIN_TITLE_MARKS, "")
+    val words = latin.split(' ').filter(String::isNotBlank)
+    if (words.size !in 1..4 || words.any { word -> word.length < 2 || word.any { it !in 'a'..'z' } }) {
+        return@buildSet
+    }
+    if (words.sumOf(String::length) < 6) return@buildSet
+    words.indices.forEach { offset ->
+        val rotated = words.drop(offset) + words.take(offset)
+        add("compact:" + rotated.joinToString(""))
+    }
+}
+
 private fun CatalogItem.searchCreators(): Set<String> =
-    (authors + artists).map(::searchCreatorKey).filter(String::isNotBlank).toSet()
+    (authors + artists).flatMap(::creatorComparisonKeys).toSet()
 
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.hasIdentityConflict || right.hasIdentityConflict) return true
@@ -631,10 +652,10 @@ private fun acceptsNativeSearchEvidence(
         return false
     }
 
-    val originalCreators = (item.authors + item.artists).map(::searchCreatorKey).filter(String::isNotBlank)
-    val responseCreators = (response.authors + response.artists).map(::searchCreatorKey).filter(String::isNotBlank)
+    val originalCreators = item.searchCreators()
+    val responseCreators = response.searchCreators()
     return originalCreators.isEmpty() || responseCreators.isEmpty() ||
-        originalCreators.intersect(responseCreators.toSet()).isNotEmpty()
+        originalCreators.intersect(responseCreators).isNotEmpty()
 }
 
 /**

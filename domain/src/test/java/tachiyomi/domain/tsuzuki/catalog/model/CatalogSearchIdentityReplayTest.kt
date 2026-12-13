@@ -64,6 +64,35 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `complete romanized creator variants corroborate published title and year without minting IDs`() {
+        val mal = CatalogItem(
+            "mal",
+            "113835",
+            "Biao Ren",
+            titles = mapOf("en" to "Blades of the Guardians"),
+            format = CatalogItemFormat.MANHUA,
+            startDate = "2015-07-01",
+            authors = listOf("Xianzhe Xu"),
+        )
+        val updates = mal.copy(
+            provider = "mangaupdates",
+            providerId = "49248866774",
+            title = "Blades of the Guardians",
+            startDate = "2015",
+            authors = listOf("Xu Xian Zhe"),
+        )
+        collapseCorroboratedSearchDuplicates(listOf(mal, updates)) shouldBe listOf(mal)
+        mergeCatalogItemsByVerifiedIdentity(listOf(mal, updates)).size shouldBe 2
+        val korean = mal.copy(title = "Fixture work", titles = emptyMap(), authors = listOf("Roeun Yeo"))
+        val koreanPeer = korean.copy(provider = "mangaupdates", authors = listOf("yeoroeun"))
+        collapseCorroboratedSearchDuplicates(listOf(korean, koreanPeer)) shouldBe listOf(korean)
+        listOf("Xu", "Xu X. Z.", "Xu Xian", "Xu Xian Li").forEach { unrelated ->
+            val wrong = updates.copy(authors = listOf(unrelated))
+            collapseCorroboratedSearchDuplicates(listOf(mal, wrong)).size shouldBe 2
+        }
+    }
+
+    @Test
     fun `adjacent Kitsu dates require an explicit MAL mapping and corroborated chapter extent`() {
         val mal = CatalogItem(
             "mal",
