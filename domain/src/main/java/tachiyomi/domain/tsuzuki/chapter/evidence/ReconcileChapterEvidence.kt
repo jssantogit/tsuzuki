@@ -186,7 +186,18 @@ class ReconcileChapterEvidence internal constructor(
                         it.evidence.producerKind == ProducerKind.PROVIDER &&
                             it.evidence.producerId == producerId
                     }
-                if (sourceRows.any { it.evidence.observedAt > snapshotObservedAt }) return@withTransaction null
+                if (sourceRows.any { persisted ->
+                        val observation = persisted.evidence
+                        observation.observedAt > snapshotObservedAt ||
+                            (observation.observedAt == snapshotObservedAt &&
+                                observation.externalChapterKey !in retainedKeySet)
+                    }
+                ) {
+                    // Equal timestamps do not order two different inventories. A
+                    // complete claim must also account for every already stored row
+                    // of this generation, including a previously accepted prefix.
+                    return@withTransaction null
+                }
                 val byKey = sourceRows.associateBy { it.evidence.externalChapterKey }
                 if (evidence.any { incoming ->
                         val prior = byKey[incoming.externalChapterKey]?.evidence

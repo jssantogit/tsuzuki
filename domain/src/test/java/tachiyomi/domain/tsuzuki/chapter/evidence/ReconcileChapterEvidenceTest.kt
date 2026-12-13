@@ -620,6 +620,17 @@ class ReconcileChapterEvidenceTest {
         fixture.evidenceRepository.getByCanonicalTitleId("title") shouldBe before
         fixture.evidenceRepository.providerInventoryWatermarks("title")[first.producerId] shouldBe 10L
 
+        // An empty terminal response cannot erase the known prefix at the
+        // same fetch timestamp or advance the complete-inventory watermark.
+        fixture.reconciler.executeProviderSnapshotAndReport(
+            "title",
+            first.producerId,
+            20L,
+            emptyList(),
+        ) shouldBe null
+        fixture.evidenceRepository.getByCanonicalTitleId("title") shouldBe before
+        fixture.evidenceRepository.providerInventoryWatermarks("title")[first.producerId] shouldBe 10L
+
         fixture.reconciler.executeProviderSnapshotAndReport(
             "title",
             first.producerId,
