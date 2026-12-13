@@ -268,6 +268,16 @@ class KitsuIntegrationProviderTest {
                 title = "My Wife is a Demon Queen",
             ),
         ).getOrThrow() shouldBe emptyMap()
+
+        val rating = provider.ratingFor(
+            CatalogItem(
+                provider = "anilist",
+                providerId = "101176",
+                title = "A Man and His Cat",
+            ),
+        ).getOrThrow()
+        rating?.externalId shouldBe "40691"
+        rating?.verifiedIdentity shouldBe true
     }
 
     @Test
