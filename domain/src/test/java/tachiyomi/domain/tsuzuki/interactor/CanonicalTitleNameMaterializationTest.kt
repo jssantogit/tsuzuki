@@ -146,6 +146,9 @@ class CanonicalTitleNameMaterializationTest {
             return canonicalTitleId?.let(titles::get)
         }
 
+        override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> =
+            identities.filter { it.canonicalTitleId == canonicalTitleId }
+
         override suspend fun getOrCreateByExternalIdentity(
             title: CanonicalTitle,
             identity: ExternalIdentity,
