@@ -1206,12 +1206,14 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
         DiagnosticAttribute.PROVIDER_HTTP_OPERATION -> (value as? DiagnosticAttributeValue.Code)
-            ?.takeIf { it.value in setOf(
-                DiagnosticRouterHttpOperation.SEARCH,
-                DiagnosticRouterHttpOperation.DETAIL,
-                DiagnosticRouterHttpOperation.INVENTORY,
-                DiagnosticRouterHttpOperation.READER_ACCESS,
-            ) }
+            ?.takeIf {
+                it.value in setOf(
+                    DiagnosticRouterHttpOperation.SEARCH,
+                    DiagnosticRouterHttpOperation.DETAIL,
+                    DiagnosticRouterHttpOperation.INVENTORY,
+                    DiagnosticRouterHttpOperation.READER_ACCESS,
+                )
+            }
         DiagnosticAttribute.PROVIDER_HTTP_REDIRECT_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpRedirectReason }
         DiagnosticAttribute.READER_PRESENTATION_PHASE -> (value as? DiagnosticAttributeValue.Code)
