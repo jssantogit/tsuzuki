@@ -197,7 +197,7 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
-    fun \`kitsu preserves all published catalog mappings and rejects contradictory owner links\`() = runTest {
+    fun `kitsu preserves all published catalog mappings and rejects contradictory owner links`() = runTest {
         val provider = KitsuIntegrationProvider(
             KitsuCatalogProvider(
                 FakeKitsuClient(
@@ -228,7 +228,7 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
-    fun \`kitsu resolves AniList and MangaUpdates identities only through published mappings\`() = runTest {
+    fun `kitsu resolves AniList and MangaUpdates identities only through published mappings`() = runTest {
         val provider = KitsuIntegrationProvider(
             KitsuCatalogProvider(
                 FakeKitsuClient(
@@ -281,7 +281,7 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
-    fun \`kitsu refuses crosswalk and rating resolution for identity conflicted items\`() = runTest {
+    fun `kitsu refuses crosswalk and rating resolution for identity conflicted items`() = runTest {
         val provider = KitsuIntegrationProvider(
             KitsuCatalogProvider(
                 FakeKitsuClient(
@@ -301,7 +301,7 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
-    fun \`kitsu omits ambiguous published mappings for the same provider\`() = runTest {
+    fun `kitsu omits ambiguous published mappings for the same provider`() = runTest {
         val response = Json { ignoreUnknownKeys = true }.decodeFromString<KitsuMangaResponse>(
             """
             {
