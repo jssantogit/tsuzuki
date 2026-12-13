@@ -404,8 +404,9 @@ class MangaAllSmokeProbe(
                     "diagnostic_events" to (inventory?.eventCount ?: 0),
                 ),
                 when (inventoryStageOutcome) {
-                    SmokeOutcome.PASSED -> "Tracked refresh completed under its collection policy; " +
-                        "editorial completeness is not certified."
+                    SmokeOutcome.PASSED ->
+                        "Tracked refresh completed under its collection policy; " +
+                            "editorial completeness is not certified."
                     SmokeOutcome.PARTIAL -> "At least one tracked collection remained partial."
                     SmokeOutcome.EMPTY -> "The completed refresh supplied no new evidence; cached chapters may remain."
                     SmokeOutcome.FAILED -> "The chapter refresh reported a terminal failure."
