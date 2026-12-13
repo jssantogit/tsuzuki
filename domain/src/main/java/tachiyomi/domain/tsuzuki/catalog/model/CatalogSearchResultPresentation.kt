@@ -128,8 +128,8 @@ fun collapseCorroboratedSearchDuplicatesWithGroups(items: List<CatalogItem>): Ca
 }
 
 /**
- * Keep the original all-compatible, directly anchored rule. A date-conflicting outsider may not
- * veto an independently corroborated subgroup, but an unresolved (merely sparse) outsider
+ * Keep the original all-compatible, directly anchored rule. A bibliographically distinct outsider
+ * may not veto an independently corroborated subgroup, but an unresolved (merely sparse) outsider
  * or a competing corroborated association still makes that subgroup ambiguous.
  */
 private fun corroboratedSearchDuplicateClusters(
@@ -153,7 +153,7 @@ private fun corroboratedSearchDuplicateClusters(
         all.filter { peer -> anchor == peer || corroborates(anchor, peer) }
     }.distinct().filter { cluster ->
         cluster.size > 1 && compatible(cluster) && all.filterNot(cluster::contains).all { outsider ->
-            cluster.any { member -> conflictsSearchPublicationDate(candidates[member], candidates[outsider]) } &&
+            cluster.any { member -> distinctSearchEditionEvidence(candidates[member], candidates[outsider]) } &&
                 cluster.none { member -> corroborates(member, outsider) }
         }
     }
@@ -162,6 +162,9 @@ private fun corroboratedSearchDuplicateClusters(
         possible.none { other -> other != cluster && other.any(cluster::contains) }
     }
 }
+
+private fun distinctSearchEditionEvidence(left: CatalogItem, right: CatalogItem): Boolean =
+    conflictsSearchPublicationDate(left, right) || hasDistinctPrimaryEdition(left, right)
 
 private fun CatalogItem.searchYear(): Int? =
     startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
@@ -440,9 +443,15 @@ internal fun applySearchDuplicateEvidenceWithGroups(
         val invalid = candidates.indices.any { index ->
             val item = candidates[index]
             val response = responses[index] ?: return@any false
+            // Native claims must agree inside the possible work, not with a
+            // separately identified edition that happens to share a title.
+            // A sparse or ambiguous outsider remains a competing candidate.
             val peers = candidates.filterIndexed { other, _ -> other != index } +
                 responses.filterIndexed { other, _ -> other != index }.filterNotNull()
-            !acceptsNativeSearchEvidence(item, response, peers)
+            val comparablePeers = peers.filterNot { peer ->
+                distinctSearchEditionEvidence(item, peer) && distinctSearchEditionEvidence(response, peer)
+            }
+            !acceptsNativeSearchEvidence(item, response, comparablePeers)
         }
         if (invalid) return@forEach
         val attested = candidates.mapIndexed { index, item ->

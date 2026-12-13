@@ -64,6 +64,39 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `native details corroborate the principal edition without absorbing a same title extras record`() {
+        val main = CatalogItem(
+            "mal",
+            "87844",
+            "The Fable",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-11-01",
+            chapterCount = 240,
+        )
+        val peer = main.copy(provider = "shikimori")
+        val extras = main.copy(
+            providerId = "161696",
+            titles = mapOf("alias" to "The Fable Omakes"),
+            startDate = "2018-03-06",
+            chapterCount = 16,
+        )
+        val rows = listOf(main, peer, extras)
+        val detail = peer.copy(externalIds = mapOf("mal" to "87844"))
+        val details = mapOf((peer.provider to peer.providerId) to detail)
+        val projected = applySearchDuplicateEvidenceWithGroups(rows, details, collapse = true)
+        projected.items.map(CatalogItem::providerId) shouldBe listOf("87844", "161696")
+        projected.groups.single().suppressed.map(CatalogItem::provider) shouldBe listOf("shikimori")
+        projected.items.first().externalIds shouldBe emptyMap()
+
+        val sparseRival = extras.copy(startDate = null, chapterCount = null, titles = emptyMap())
+        applySearchDuplicateEvidenceWithGroups(
+            listOf(main, peer, sparseRival),
+            details,
+            collapse = true,
+        ).items.size shouldBe 3
+    }
+
+    @Test
     fun `one contradicted crosswalk cannot poison an independently anchored native pair`() {
         val mal = CatalogItem(
             "mal",
