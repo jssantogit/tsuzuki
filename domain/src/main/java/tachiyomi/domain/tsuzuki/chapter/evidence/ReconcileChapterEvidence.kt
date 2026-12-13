@@ -195,8 +195,10 @@ class ReconcileChapterEvidence internal constructor(
                 if (sourceRows.any { persisted ->
                         val observation = persisted.evidence
                         observation.observedAt > snapshotObservedAt ||
-                            (observation.observedAt == snapshotObservedAt &&
-                                observation.externalChapterKey !in retainedKeySet)
+                            (
+                                observation.observedAt == snapshotObservedAt &&
+                                    observation.externalChapterKey !in retainedKeySet
+                                )
                     }
                 ) {
                     // Equal timestamps do not order two different inventories. A

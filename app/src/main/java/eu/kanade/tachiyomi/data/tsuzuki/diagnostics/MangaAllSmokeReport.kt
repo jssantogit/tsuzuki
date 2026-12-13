@@ -147,7 +147,9 @@ internal fun selectVerifiedSmokeDetailMerge(
 ): CatalogItem? {
     if (eligible.size < 2 || eligible.any(CatalogItem::hasIdentityConflict)) return null
     val merged = consolidated.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict) ?: return null
-    if (merged.provider != native.provider || merged.providerId != native.providerId || merged.format != native.format) {
+    if (merged.provider != native.provider || merged.providerId != native.providerId ||
+        merged.format != native.format
+    ) {
         return null
     }
     val identities = merged.externalIds + (merged.provider to merged.providerId)

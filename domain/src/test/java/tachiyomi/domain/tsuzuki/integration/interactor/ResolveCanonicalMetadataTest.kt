@@ -140,7 +140,9 @@ class ResolveCanonicalMetadataTest {
         val recorder = RecordingDiagnosticRecorder(detailedCaptureActive = true)
         resolve(mapping, muTitle = "Other title", recorder = recorder)
         val rejected = recorder.events.single { it.outcome == DiagnosticOutcome.REJECTED }
-        StructuredDiagnosticSanitizer.sanitize(rejected)?.attributes?.get(DiagnosticAttribute.METADATA_REJECTION_REASON) shouldBe
+        StructuredDiagnosticSanitizer.sanitize(
+            rejected,
+        )?.attributes?.get(DiagnosticAttribute.METADATA_REJECTION_REASON) shouldBe
             DiagnosticAttributeValue.Text("reading_legacy_crosswalk_conflict")
         val accepted = recorder.events.single {
             it.name == DiagnosticEventName.METADATA_PROVIDER_RESULT && it.outcome == DiagnosticOutcome.SUCCEEDED

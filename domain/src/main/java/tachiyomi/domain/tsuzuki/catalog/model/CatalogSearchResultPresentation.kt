@@ -139,7 +139,6 @@ private fun corroboratedSearchDuplicateClusters(
     fun corroborates(left: Int, right: Int): Boolean =
         corroboratesSearchDuplicate(candidates[left], candidates[right], allowPublishedIdentity)
 
-
     fun compatible(indices: List<Int>): Boolean = indices.all { left ->
         indices.all { right -> left == right || !contradictsSearchDuplicate(candidates[left], candidates[right]) }
     }
@@ -501,8 +500,8 @@ internal fun mergeVerifiedNativeRatingMetadata(
     return item.copy(
         authors = item.authors.ifEmpty { response.authors.filter(String::isNotBlank) },
         artists = item.artists.ifEmpty { response.artists.filter(String::isNotBlank) },
-        startDate = item.startDate?.takeIf { it.length > 4 } ?:
-            response.startDate?.takeIf(String::isNotBlank) ?: item.startDate,
+        startDate = item.startDate?.takeIf { it.length > 4 }
+            ?: response.startDate?.takeIf(String::isNotBlank) ?: item.startDate,
     )
 }
 
@@ -517,7 +516,9 @@ private fun acceptsNativeSearchEvidence(
         item.format != CatalogItemFormat.UNKNOWN &&
         response.format != CatalogItemFormat.UNKNOWN &&
         response.format != item.format
-    ) return false
+    ) {
+        return false
+    }
     if (hasDistinctPrimaryEdition(item, response) || !sharesSearchName(item, response)) return false
     val originalDate = item.startDate
     val responseDate = response.startDate

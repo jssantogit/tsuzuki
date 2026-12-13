@@ -68,19 +68,21 @@ internal object MangaBallResponseProjection {
             if (group is JsonObject) fields["group"] = JsonObject(group.filterKeys { it == "name" })
             return JsonObject(fields)
         }
-        val projected = JsonArray(rows.map { value ->
-            if (!grouped) {
-                translation(value)
-            } else {
-                val row = value as? JsonObject ?: responseLimit()
-                val children = row["translations"] as? JsonArray ?: responseLimit()
-                if (children.size > 64) responseLimit()
-                JsonObject(
-                    row.filterKeys { it in parentFields } +
-                        ("translations" to JsonArray(children.map(::translation))),
-                )
-            }
-        })
+        val projected = JsonArray(
+            rows.map { value ->
+                if (!grouped) {
+                    translation(value)
+                } else {
+                    val row = value as? JsonObject ?: responseLimit()
+                    val children = row["translations"] as? JsonArray ?: responseLimit()
+                    if (children.size > 64) responseLimit()
+                    JsonObject(
+                        row.filterKeys { it in parentFields } +
+                            ("translations" to JsonArray(children.map(::translation))),
+                    )
+                }
+            },
+        )
         val result = JsonObject(root.filterKeys { it == "code" } + (key to projected)).toString()
         if (result.length > maxChars || !fitsEnvelope(result)) responseLimit()
         return result

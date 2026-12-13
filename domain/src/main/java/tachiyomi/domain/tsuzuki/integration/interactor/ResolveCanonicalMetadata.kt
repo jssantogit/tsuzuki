@@ -378,8 +378,10 @@ class ResolveCanonicalMetadata private constructor(
             } else {
                 candidates.filter { peer ->
                     peer.providerId.value != "mangaupdates" &&
-                        (peer.item.externalIds["mangaupdates"] == mu.externalId ||
-                            muCandidate.item.externalIds[peer.providerId.value] == peer.externalId)
+                        (
+                            peer.item.externalIds["mangaupdates"] == mu.externalId ||
+                                muCandidate.item.externalIds[peer.providerId.value] == peer.externalId
+                            )
                 }
             }
             val corroborated = muCandidate != null && linkedPeers.isNotEmpty() && linkedPeers.all { peer ->

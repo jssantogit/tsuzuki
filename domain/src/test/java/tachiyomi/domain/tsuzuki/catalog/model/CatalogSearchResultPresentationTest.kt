@@ -131,7 +131,9 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `shared title and published mapping cannot hide an explicitly separate extras edition`() {
         val original = CatalogItem(
-            "mal", "1", "The Fable",
+            "mal",
+            "1",
+            "The Fable",
             format = CatalogItemFormat.MANGA,
             authors = listOf("Creator"),
             startDate = "2014",
@@ -153,7 +155,9 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `verified search quarantines a crosswalk to an explicitly distinct edition even without dates`() {
         val original = CatalogItem(
-            "mal", "1", "The Fable",
+            "mal",
+            "1",
+            "The Fable",
             format = CatalogItemFormat.MANGA,
             chapterCount = 240,
         )

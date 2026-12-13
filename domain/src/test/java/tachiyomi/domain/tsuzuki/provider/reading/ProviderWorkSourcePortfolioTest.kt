@@ -757,7 +757,8 @@ class ProviderWorkSourcePortfolioTest {
         )
         ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt-br", webcomicsPtBr, 16L) shouldBe
             setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_LANGUAGE)
-        ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt-br", listOf(webcomicsPtBr), 16L) shouldBe emptyList()
+        ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt-br", listOf(webcomicsPtBr), 16L) shouldBe
+            emptyList()
     }
 
     @Test

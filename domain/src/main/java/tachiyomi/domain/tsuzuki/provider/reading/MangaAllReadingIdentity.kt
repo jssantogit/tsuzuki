@@ -74,7 +74,10 @@ object MangaAllReadingIdentity {
         val source = ref.externalWorkId.substringBefore(':', missingDelimiterValue = "")
         val localId = ref.externalWorkId.substringAfter(':', missingDelimiterValue = "")
         return source.takeIf {
-            (it in legacyLanguages || it in code13Languages || it in code14LanguageOverrides || it in code16LanguageOverrides) &&
+            (
+                it in legacyLanguages || it in code13Languages || it in code14LanguageOverrides ||
+                    it in code16LanguageOverrides
+                ) &&
                 localId.isNotBlank()
         }
     }
@@ -90,7 +93,8 @@ object MangaAllReadingIdentity {
                 // Persisted structural evidence can originate in either reviewed
                 // generation. Active collection and delivery still require the
                 // exact installed version; this union does not authorize a request.
-                null -> code13Languages[source].orEmpty() + code14LanguageOverrides[source].orEmpty() + code16LanguageOverrides[source].orEmpty()
+                null -> code13Languages[source].orEmpty() + code14LanguageOverrides[source].orEmpty() +
+                    code16LanguageOverrides[source].orEmpty()
                 13L -> code13Languages[source] ?: return false
                 14L, 15L -> code14LanguageOverrides[source] ?: code13Languages[source] ?: return false
                 16L -> code16LanguageOverrides[source] ?: return false

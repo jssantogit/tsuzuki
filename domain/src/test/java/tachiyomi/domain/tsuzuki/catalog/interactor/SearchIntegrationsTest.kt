@@ -26,11 +26,9 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
-import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
-import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
-import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
@@ -52,7 +50,9 @@ class SearchIntegrationsTest {
     @Test
     fun `metadata rich Shikimori peers still acquire explicit MAL mappings within the detail budget`() = runTest {
         val mal = CatalogItem(
-            "mal", "42", "Work",
+            "mal",
+            "42",
+            "Work",
             format = CatalogItemFormat.MANGA,
             authors = listOf("Creator"),
             startDate = "2024",
@@ -1238,12 +1238,12 @@ class SearchIntegrationsTest {
         val bgm = provider(bangumi, listOf("Oda Eiichirou"))
         val search = SearchIntegrations(registry(metadataProviders = listOf(mu, bgm)))
         val intermediate = mutableListOf<SearchDuplicateEvidence>()
-        val evidence = search.fetchSearchDuplicateEvidence(rows) { partial ->
+        val evidence = search.fetchSearchDuplicateEvidence(rows, onDetailsReady = { partial ->
             intermediate += partial
             partial.creatorAliases shouldBe emptyMap()
             partial.details.keys shouldBe
                 setOf(updates.provider to updates.providerId, bangumi.provider to bangumi.providerId)
-        }
+        })
         intermediate.size shouldBe 1
         search.projectSearchResults(rows, evidence) shouldBe listOf(kitsu)
 
