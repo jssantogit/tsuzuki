@@ -513,7 +513,11 @@ private fun acceptsNativeSearchEvidence(
 ): Boolean {
     if (item.provider != response.provider || item.providerId != response.providerId) return false
     if (item.hasIdentityConflict || response.hasIdentityConflict) return false
-    if (response.format != CatalogItemFormat.UNKNOWN && response.format != item.format) return false
+    if (
+        item.format != CatalogItemFormat.UNKNOWN &&
+        response.format != CatalogItemFormat.UNKNOWN &&
+        response.format != item.format
+    ) return false
     if (hasDistinctPrimaryEdition(item, response) || !sharesSearchName(item, response)) return false
     val originalDate = item.startDate
     val responseDate = response.startDate

@@ -131,6 +131,14 @@ class SearchIntegrationsTest {
         enriched.startDate shouldBe "2024-04-01"
         enriched.externalIds shouldBe emptyMap()
 
+        val unknownFormatItem = item.copy(format = CatalogItemFormat.UNKNOWN)
+        val enrichedUnknownFormat = search.enrichSearchRatingMetadata(
+            listOf(unknownFormatItem),
+            mapOf((item.provider to item.providerId) to detail),
+        ).single()
+        enrichedUnknownFormat.authors shouldBe listOf("Fixture Author")
+        enrichedUnknownFormat.format shouldBe CatalogItemFormat.UNKNOWN
+
         val foreign = detail.copy(providerId = "other")
         search.enrichSearchRatingMetadata(
             listOf(item),
