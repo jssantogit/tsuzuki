@@ -317,17 +317,40 @@ class ResolveCanonicalMetadata private constructor(
         val providers = registry.metadataProviders(IntegrationCapability.METADATA_STAFF)
             .associateBy { it.integrationId.value }
         val verifiedIds = groups.mapValues { (_, rows) -> rows.map(ExternalIdentity::externalId).toSet() }
+        val trace = DiagnosticTrace.start(
+            recorder = diagnosticRecorder,
+            workflow = DiagnosticWorkflow.METADATA_RESOLUTION,
+            canonicalTitleId = canonicalTitleId,
+            subsystem = DiagnosticSubsystem.METADATA,
+        )
         val candidates = coroutineScope {
             identities.mapNotNull { identity ->
-                val provider = providers[identity.provider] ?: return@mapNotNull null
+                val provider = providers[identity.provider]
+                if (provider == null) {
+                    recordMetadataRejection(trace, identity.provider, "reading_staff_disabled")
+                    return@mapNotNull null
+                }
                 async {
                     try {
-                        withTimeoutOrNull(READING_IDENTITY_PROVIDER_TIMEOUT_MILLIS) {
-                            provider.fetch(identity, verifiedIds)
+                        val completed = withTimeoutOrNull(READING_IDENTITY_PROVIDER_TIMEOUT_MILLIS) {
+                            val candidate = provider.fetch(identity, verifiedIds) { reason ->
+                                recordMetadataRejection(trace, identity.provider, reason)
+                            }
+                            if (candidate != null &&
+                                candidate.item.authors.isEmpty() && candidate.item.artists.isEmpty()
+                            ) {
+                                recordMetadataRejection(trace, identity.provider, "reading_staff_missing")
+                            }
+                            listOfNotNull(candidate)
                         }
+                        if (completed == null) {
+                            recordMetadataRejection(trace, identity.provider, "reading_staff_timeout")
+                        }
+                        completed?.singleOrNull()
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
+                        recordMetadataRejection(trace, identity.provider, "failed")
                         null
                     }
                 }
@@ -943,7 +966,8 @@ class ResolveCanonicalMetadata private constructor(
             stage = DiagnosticStage.READ,
             outcome = when (reason) {
                 "failed" -> DiagnosticOutcome.FAILED
-                "disabled", "empty" -> DiagnosticOutcome.EMPTY
+                "disabled", "empty", "reading_staff_disabled", "reading_staff_missing" -> DiagnosticOutcome.EMPTY
+                "reading_staff_timeout" -> DiagnosticOutcome.TIMEOUT
                 else -> DiagnosticOutcome.REJECTED
             },
             attributes = mapOf(
