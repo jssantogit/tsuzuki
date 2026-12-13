@@ -261,14 +261,31 @@ class DefaultIntegrationRegistryTest {
     fun `staff metadata is exposed only by manifests that declare it`() = runTest {
         val kitsu = FakeMetadataProvider("kitsu")
         val mal = FakeMetadataProvider("mal")
+        val shikimori = FakeMetadataProvider("shikimori")
+        val hikka = FakeMetadataProvider("hikka")
+        val settings = MutableStateFlow(
+            fakeSettings("kitsu" to true, "mal" to true, "shikimori" to true, "hikka" to true),
+        )
         val registry = registry(
             scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
-            settings = MutableStateFlow(fakeSettings("kitsu" to true, "mal" to true)),
-            metadataProviders = setOf(kitsu, mal),
+            settings = settings,
+            metadataProviders = setOf(kitsu, mal, shikimori, hikka),
         )
 
         registry.metadataProviders(IntegrationCapability.METADATA_STAFF)
-            .map { it.integrationId.value } shouldContainExactly listOf("mal")
+            .map { it.integrationId.value }.toSet() shouldBe setOf("kitsu", "mal", "shikimori")
+
+        settings.value = settings.value.map {
+            if (it.integrationId == IntegrationId("kitsu")) {
+                it.copy(configJson = """{"metadata_staff":false}""")
+            } else {
+                it
+            }
+        }
+        registry.metadataProviders(IntegrationCapability.METADATA_STAFF)
+            .map { it.integrationId.value }.toSet() shouldBe setOf("mal", "shikimori")
+        registry.metadataProviders().map { it.integrationId.value }.toSet() shouldBe
+            setOf("kitsu", "mal", "shikimori", "hikka")
     }
 
     @Test
