@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import java.security.MessageDigest
@@ -49,7 +50,10 @@ class DefaultStructuredDiagnosticRecorder(
     override fun catalogIdentityReference(providerId: String, externalId: String): String? =
         if (providerId.isBlank()) null else pseudonymousReference("catalog-identity:$providerId", externalId)
 
-    override fun record(event: StructuredDiagnosticEvent) = pipeline.record(event)
+    override fun record(event: StructuredDiagnosticEvent) {
+        if (event.name == DiagnosticEventName.MANGAALL_WEBCOMICS_TITLE_SAMPLE && !detailedCaptureActive) return
+        pipeline.record(event)
+    }
 
     private fun pseudonymousReference(kind: String, identifier: String): String? {
         if (identifier.isBlank()) return null
