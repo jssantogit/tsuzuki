@@ -270,5 +270,4 @@ class MangaAllReadingIdentityTest {
         MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Special Cafe Fixture") shouldBe false
         MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Fixture Cafe") shouldBe false
     }
-
 }
