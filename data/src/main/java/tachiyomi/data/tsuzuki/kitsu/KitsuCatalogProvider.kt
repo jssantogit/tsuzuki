@@ -114,6 +114,7 @@ class KitsuCatalogProvider(
 
     override suspend fun getDetails(providerId: String): Result<CatalogItem> {
         return client.getMangaById(providerId).mapCatalog { response ->
+            check(response.data.id == providerId) { "Kitsu returned a different manga ID" }
             mapResourceToItem(response.data, response.included)
         }
     }
@@ -172,6 +173,7 @@ class KitsuCatalogProvider(
             it.original ?: it.large ?: it.small
         }
 
+        val credits = publishedCreatorCredits(resource, included)
         return CatalogItem(
             provider = providerId,
             providerId = resource.id,
@@ -184,6 +186,8 @@ class KitsuCatalogProvider(
             format = mappedFormat,
             score = score,
             externalIds = verifiedPublishedMappings(resource, included),
+            authors = credits.first,
+            artists = credits.second,
             genres = emptyList(),
             tags = emptyList(),
             popularity = attr.userCount?.toLong(),
@@ -193,6 +197,33 @@ class KitsuCatalogProvider(
             chapterCount = attr.chapterCount,
             volumeCount = attr.volumeCount,
         )
+    }
+
+    private fun publishedCreatorCredits(
+        resource: KitsuMangaResource,
+        included: List<KitsuMappingResource>,
+    ): Pair<List<String>, List<String>> {
+        val empty = emptyList<String>() to emptyList<String>()
+        val linked = resource.relationships.mangaStaff.data
+        if (linked.isEmpty() || linked.size > 32 || linked.any { it.type != "mangaStaff" }) return empty
+        val staffById = included.filter { it.type == "mangaStaff" }.groupBy { it.id }
+        val peopleById = included.filter { it.type == "people" }.groupBy { it.id }
+        val authors = linkedSetOf<String>()
+        val artists = linkedSetOf<String>()
+        for (staffId in linked.map { it.id }.distinct()) {
+            val staff = staffById[staffId]?.distinct()?.singleOrNull() ?: return empty
+            val manga = staff.relationships.manga.data
+            if (manga != null && (manga.type != "manga" || manga.id != resource.id)) return empty
+            val role = staff.attributes.role?.trim()?.lowercase() ?: return empty
+            if (role !in setOf("story", "art", "story & art")) continue
+            val person = staff.relationships.person.data ?: return empty
+            if (person.type != "people" || person.id.isBlank()) return empty
+            val name = peopleById[person.id]?.distinct()?.singleOrNull()?.attributes?.name?.trim()
+                ?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return empty
+            if (role == "story" || role == "story & art") authors += name
+            if (role == "art" || role == "story & art") artists += name
+        }
+        return authors.toList() to artists.toList()
     }
 
     private fun verifiedPublishedMappings(
