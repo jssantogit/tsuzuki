@@ -78,10 +78,12 @@ class DefaultProviderHttpHostService(
             execute(
                 request = request,
                 requireSuccessful = false,
-            ) { statusCode, body, finalUrl ->
+            ) { statusCode, body, finalRequest ->
                 val original = request.url.toHttpUrlOrNull()
+                val finalUrl = finalRequest.url
                 val mangaBallInventory = statusCode == 200 &&
                     original == finalUrl &&
+                    finalRequest.method == ProviderHttpMethod.POST.name &&
                     MangaBallResponseProjection.applies(owner.providerId, request.method, finalUrl)
                 val text = if (mangaBallInventory) {
                     body?.readBoundedText(MangaBallResponseProjection.MAX_UPSTREAM_CHARS)?.let {
@@ -141,7 +143,7 @@ class DefaultProviderHttpHostService(
     private fun <T> execute(
         request: ProviderHttpRequest,
         requireSuccessful: Boolean,
-        consume: (Int, ResponseBody?, HttpUrl) -> T,
+        consume: (Int, ResponseBody?, Request) -> T,
     ): T {
         if (closed.get()) {
             val started = System.nanoTime()
@@ -286,7 +288,7 @@ class DefaultProviderHttpHostService(
                 if (requireSuccessful && !received.isSuccessful) {
                     throw ProviderHostServiceException("Provider HTTP response was not successful")
                 }
-                val result = consume(received.code, received.body, received.request.url)
+                val result = consume(received.code, received.body, received.request)
                 emitTerminalDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.SUCCEEDED,
                     host = received.request.url.host,
