@@ -1295,7 +1295,26 @@ class CollectProviderReadingEvidenceTest {
         )
     }
 
-    private suspend fun assertMetadataRecovery(cached: ResolvedMetadata?) {
+    @Test
+    fun `cached MangaUpdates staff is revalidated when a historical Kitsu crosswalk coexists`(): Unit = runBlocking {
+        val mu = IntegrationId("mangaupdates")
+        val kitsu = IntegrationId("kitsu")
+        assertMetadataRecovery(
+            cached = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Other Writer"), mu, externalId = "145982"),
+                externalIds = mapOf(mu to "145982", kitsu to "40740"),
+            ),
+            identities = listOf(
+                ExternalIdentity(canonicalTitle.id, mu.value, "145982", true, 1L),
+                ExternalIdentity(canonicalTitle.id, kitsu.value, "40740", true, 1L),
+            ),
+        )
+    }
+
+    private suspend fun assertMetadataRecovery(
+        cached: ResolvedMetadata?,
+        identities: List<ExternalIdentity> = emptyList(),
+    ) {
         val metadataId = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
         coEvery { metadata.get(canonicalTitle.id) } returns null
@@ -1314,7 +1333,7 @@ class CollectProviderReadingEvidenceTest {
         val bindings = MemoryBindingRepository()
         val recorder = CapturingProviderDiagnostics(captureActive = true)
         val collector = CollectProviderReadingEvidence(
-            canonicalTitleRepository = titleRepository(canonicalTitle),
+            canonicalTitleRepository = titleRepository(canonicalTitle, identities),
             providerRegistry = registry(),
             gateway = gateway(
                 lookupHandler = {
@@ -5706,7 +5725,12 @@ class CollectProviderReadingEvidenceTest {
         ): ProviderCallResult<ProviderReadingDelivery> = error("not used")
     }
 
-    private fun titleRepository(title: CanonicalTitle) = object : CanonicalTitleRepository {
+    private fun titleRepository(
+        title: CanonicalTitle,
+        identities: List<ExternalIdentity> = emptyList(),
+    ) = object : CanonicalTitleRepository {
+        override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> =
+            identities.filter { it.canonicalTitleId == canonicalTitleId }
         override suspend fun getById(id: String): CanonicalTitle? = title.takeIf { it.id == id }
         override fun getByIdAsFlow(id: String): Flow<CanonicalTitle?> = flowOf(title.takeIf { it.id == id })
         override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? = null
