@@ -64,6 +64,42 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `fresh native details recover an entire quarantined identity only after exact replay`() {
+        val mal = CatalogItem(
+            "mal",
+            "107931",
+            "Blue Period",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Tsubasa Yamaguchi"),
+            startDate = "2017-06-24",
+        )
+        val shikimori = mal.copy(provider = "shikimori", externalIds = mapOf("mal" to "107931"))
+        val kitsu = mal.copy(provider = "kitsu", providerId = "49863", externalIds = mapOf("mal" to "107931"))
+        val native = listOf(mal, shikimori, kitsu)
+        val quarantined = native.map { it.withQuarantinedIdentity() }
+        val details = native.associateBy { it.provider to it.providerId }
+
+        val recovered = recoverVerifiedCatalogIdentity(quarantined, details)
+        recovered?.hasIdentityConflict shouldBe false
+        recovered?.externalIds shouldBe mapOf("mal" to "107931", "shikimori" to "107931", "kitsu" to "49863")
+        quarantined.all(CatalogItem::hasIdentityConflict) shouldBe true
+
+        val key = kitsu.provider to kitsu.providerId
+        recoverVerifiedCatalogIdentity(quarantined, details - key) shouldBe null
+        listOf(
+            kitsu.copy(providerId = "wrong"),
+            kitsu.copy(title = "Unrelated"),
+            kitsu.copy(externalIds = mapOf("mal" to "999")),
+            kitsu.copy(startDate = "2020-01-01"),
+            kitsu.copy(hasIdentityConflict = true),
+            kitsu.copy(authors = listOf("Unrelated creator")),
+        ).forEach { rejected ->
+            recoverVerifiedCatalogIdentity(quarantined, details + (key to rejected)) shouldBe null
+        }
+        recoverVerifiedCatalogIdentity(quarantined.take(1), details) shouldBe null
+    }
+
+    @Test
     fun `discover normalizes repeated snapshots that differ only in rating`() {
         val first = original.copy(externalIds = emptyMap())
         val second = peer.copy(externalIds = emptyMap())

@@ -697,6 +697,50 @@ internal fun reconcileNativeCatalogDetailIdentities(
 }
 
 /**
+ * Revalidate a complete ambiguous candidate set using independent native details.
+ * A prior quarantine is not proof that the native record is wrong. Discard its
+ * old cross-provider claims, validate its native record, and replay the entire
+ * set. Only a single clean verified identity covering all candidates can recover.
+ * Never recover from a visual group, partial details or a still-conflicting set.
+ */
+fun recoverVerifiedCatalogIdentity(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+): CatalogItem? {
+    if (items.size < 2 || items.none(CatalogItem::hasIdentityConflict)) return null
+    if (items.distinctBy { it.provider to it.providerId }.size != items.size) return null
+    val refreshed = items.map { item ->
+        val detail = details[item.provider to item.providerId] ?: return null
+        val baseline = if (item.hasIdentityConflict) {
+            item.withQuarantinedIdentity().copy(hasIdentityConflict = false)
+        } else {
+            item
+        }
+        if (!acceptsNativeSearchEvidence(baseline, detail, emptyList())) return null
+        baseline.copy(
+            externalIds = baseline.externalIds + detail.externalIds,
+            authors = baseline.authors.ifEmpty { detail.authors },
+            artists = baseline.artists.ifEmpty { detail.artists },
+            startDate = baseline.startDate?.takeIf { it.length > 4 } ?: detail.startDate ?: baseline.startDate,
+            chapterCount = baseline.chapterCount ?: detail.chapterCount?.takeIf { it > 0 },
+            volumeCount = baseline.volumeCount ?: detail.volumeCount?.takeIf { it > 0 },
+            titles = detail.titles + baseline.titles,
+        )
+    }
+    val merged = mergeSearchCatalogItemsByVerifiedIdentity(refreshed)
+        .singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict) ?: return null
+    val identities = merged.externalIds + (merged.provider to merged.providerId)
+    if (refreshed.any { item ->
+            identities[item.provider] != item.providerId ||
+                item.externalIds.any { (provider, id) -> identities[provider] != id }
+        }
+    ) {
+        return null
+    }
+    return merged
+}
+
+/**
  * Search must not turn a contradicted crosswalk into a shared alias, score or work.
  * Reject the specific source claim when its published target is present and its
  * known format or publication date contradicts that target. Other independently

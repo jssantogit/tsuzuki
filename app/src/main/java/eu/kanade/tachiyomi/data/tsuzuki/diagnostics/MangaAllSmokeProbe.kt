@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.recoverVerifiedCatalogIdentity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
@@ -233,6 +234,14 @@ class MangaAllSmokeProbe(
                             },
                         )
                         if (stageOutcome == SmokeOutcome.PASSED && eligible.size > 1) {
+                            val recovered = recoverVerifiedCatalogIdentity(eligible, nativeDetails)
+                            if (recovered != null) {
+                                selected = searchIntegrations.refreshProjectedRatings(listOf(recovered)).single()
+                                verifiedDetailMerge = true
+                                corroborated = true
+                            }
+                        }
+                        if (stageOutcome == SmokeOutcome.PASSED && eligible.size > 1 && selected == null) {
                             val projection = searchIntegrations.projectSearchResultsWithGroups(
                                 detailCandidates,
                                 SearchDuplicateEvidence(details = nativeDetails),
