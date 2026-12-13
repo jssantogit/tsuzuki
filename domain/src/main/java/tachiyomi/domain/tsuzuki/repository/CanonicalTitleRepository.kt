@@ -16,10 +16,14 @@ interface CanonicalTitleRepository {
     fun getAllAsFlow(): Flow<List<CanonicalTitle>> = flowOf(emptyList())
     suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle?
     suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> = emptyList()
-    suspend fun getExternalIdentitiesByTitles(canonicalTitleIds: Collection<String>): Map<String, List<ExternalIdentity>> =
+    suspend fun getExternalIdentitiesByTitles(
+        canonicalTitleIds: Collection<String>,
+    ): Map<String, List<ExternalIdentity>> =
         canonicalTitleIds.distinct().associateWith { getExternalIdentities(it) }
 
-    fun observeExternalIdentitiesByTitles(canonicalTitleIds: Collection<String>): Flow<Map<String, List<ExternalIdentity>>> =
+    fun observeExternalIdentitiesByTitles(
+        canonicalTitleIds: Collection<String>,
+    ): Flow<Map<String, List<ExternalIdentity>>> =
         flow { emit(getExternalIdentitiesByTitles(canonicalTitleIds)) }
 
     suspend fun getOrCreateByExternalIdentity(
