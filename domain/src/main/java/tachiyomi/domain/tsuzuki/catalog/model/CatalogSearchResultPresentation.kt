@@ -499,9 +499,10 @@ internal fun mergeVerifiedNativeRatingMetadata(
 ): CatalogItem? {
     if (!acceptsNativeSearchEvidence(item, response, emptyList())) return null
     return item.copy(
-        authors = item.authors.ifEmpty { response.authors },
-        artists = item.artists.ifEmpty { response.artists },
-        startDate = item.startDate?.takeIf { it.length > 4 } ?: response.startDate ?: item.startDate,
+        authors = item.authors.ifEmpty { response.authors.filter(String::isNotBlank) },
+        artists = item.artists.ifEmpty { response.artists.filter(String::isNotBlank) },
+        startDate = item.startDate?.takeIf { it.length > 4 } ?:
+            response.startDate?.takeIf(String::isNotBlank) ?: item.startDate,
     )
 }
 
