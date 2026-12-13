@@ -1,9 +1,14 @@
 package tachiyomi.core.provider.runtime
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
 
 class MangaBallResponseProjectionTest {
@@ -63,7 +68,9 @@ class MangaBallResponseProjectionTest {
 
     @Test
     fun `flat response retains order and malformed identity for adapter validation`() {
-        val original = """{"code":200,"data":[{"id":"a","number":"1","language":"en","other":"${"x".repeat(500)}"},null]}"""
+        val original = """
+            {"code":200,"data":[{"id":"a","number":"1","language":"en","other":"${"x".repeat(500)}"},null]}
+        """.trimIndent()
         val result = MangaBallResponseProjection.project(original, 160)
         val root = Json.parseToJsonElement(result) as JsonObject
         root["data"] shouldBe Json.parseToJsonElement("""[{"id":"a","number":"1","language":"en"},null]""")
@@ -73,6 +80,51 @@ class MangaBallResponseProjectionTest {
     fun `small response remains byte for byte intact`() {
         val body = """{ "code":200, "data":[], "other":"unchanged" }"""
         MangaBallResponseProjection.project(body, 1024) shouldBe body
+    }
+
+    @Test
+    fun `broker projects successful exact inventory only and preserves ordinary response limit`() = runBlocking {
+        val origin = "https://mangaball.net"
+        val route = "$origin/api/v1/chapter/chapter-listing-by-title-id"
+        val body = """
+            {"code":200,"data":[{"id":"chapter","language":"en","unused":"${"x".repeat(500)}"}]}
+        """.trimIndent()
+        val request = ProviderHttpRequest(ProviderHttpMethod.POST, route, body = """{"title_id":"work"}""")
+        for ((provider, status, eligible) in listOf(
+            Triple("app.tsuzuki.mangaall", 200, true),
+            Triple("org.example.other", 200, false),
+            Triple("app.tsuzuki.mangaall", 403, false),
+        )) {
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(status)
+                    .message("fixture")
+                    .body(body.toResponseBody())
+                    .build()
+            }.build()
+            DefaultProviderHttpHostService(
+                owner = ProviderResourceOwner(provider, "inventory"),
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(allowedOrigins = setOf(origin), allowLocalNetwork = false),
+                cookieJar = ProviderHttpSessionStore().cookieJar(provider),
+                baseClient = client,
+                maxTextChars = 160,
+                diagnosticSink = diagnostics::add,
+            ).use { http ->
+                val response = runCatching { http.request(request) }
+                if (eligible) {
+                    val expected = """{"code":200,"data":[{"id":"chapter","language":"en"}]}"""
+                    response.getOrThrow() shouldBe ProviderHttpResponse(200, expected)
+                    diagnostics.last().phase shouldBe ProviderHttpDiagnosticPhase.SUCCEEDED
+                } else {
+                    response.isFailure shouldBe true
+                    diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.RESPONSE_LIMIT
+                }
+            }
+        }
     }
 
     @Test
