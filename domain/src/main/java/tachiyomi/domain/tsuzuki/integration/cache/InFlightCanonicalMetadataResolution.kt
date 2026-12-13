@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 
 @SingleIn(AppScope::class)
 class InFlightCanonicalMetadataResolution private constructor(
@@ -20,7 +21,7 @@ class InFlightCanonicalMetadataResolution private constructor(
     private data class Key(
         val canonicalTitleId: String,
         val configurationFingerprint: String,
-        val identityKey: List<Pair<String, String>>,
+        val identityKey: List<ExternalIdentity>,
     )
 
     private val mutex = Mutex()
@@ -40,7 +41,7 @@ class InFlightCanonicalMetadataResolution private constructor(
     suspend fun execute(
         canonicalTitleId: String,
         configurationFingerprint: String,
-        identityKey: List<Pair<String, String>>,
+        identityKey: List<ExternalIdentity>,
         block: suspend () -> Result<ResolvedMetadata>,
     ): Result<ResolvedMetadata> {
         val key = Key(canonicalTitleId, configurationFingerprint, identityKey.toList())
