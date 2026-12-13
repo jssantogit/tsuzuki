@@ -509,8 +509,8 @@ class ProviderHttpPageLoaderTest {
             loader.loadPage(page)
             page.status shouldBe Page.State.Ready
             refreshCalls.get() shouldBe 1
-            server.takeRequest().path shouldBe "/page?token=expired"
-            server.takeRequest().path shouldBe "/page?token=renewed"
+            server.takeRequest().target shouldBe "/page?token=expired"
+            server.takeRequest().target shouldBe "/page?token=renewed"
             page.stream!!.invoke().use { it.readBytes().decodeToString() } shouldBe "image-bytes"
         } finally {
             loader.recycle()
@@ -549,7 +549,7 @@ class ProviderHttpPageLoaderTest {
             loader.loadPage(page)
             (page.status is Page.State.Error) shouldBe true
             refreshCalls.get() shouldBe 0
-            server.takeRequest().path shouldBe "/page?token=expired"
+            server.takeRequest().target shouldBe "/page?token=expired"
         } finally {
             loader.recycle()
             server.close()
@@ -588,15 +588,13 @@ class ProviderHttpPageLoaderTest {
             loader.loadPage(page)
             (page.status is Page.State.Error) shouldBe true
             refreshCalls.get() shouldBe 1
-            server.takeRequest().path shouldBe "/page?token=expired"
-            server.takeRequest().path shouldBe "/page?token=renewed"
+            server.takeRequest().target shouldBe "/page?token=expired"
+            server.takeRequest().target shouldBe "/page?token=renewed"
         } finally {
             loader.recycle()
             server.close()
         }
     }
-
-
 
     @Test
     fun `does not refresh OniSaga access refusal as a Kagane page token`() = runTest {
@@ -627,12 +625,10 @@ class ProviderHttpPageLoaderTest {
             loader.loadPage(page)
             (page.status is Page.State.Error) shouldBe true
             refreshCalls.get() shouldBe 0
-            server.takeRequest().path shouldBe "/page?e=9999999999"
+            server.takeRequest().target shouldBe "/page?e=9999999999"
         } finally {
             loader.recycle()
             server.close()
         }
     }
-
-
 }
