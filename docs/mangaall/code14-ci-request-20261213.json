@@ -4,8 +4,10 @@
   "provider_ci_head": "7ddcd27ba04657545954f001825d0fa91054cc6e",
   "scope": "full Host CI v2.1; exact package integration gate separately pending; no publication or device smoke",
   "retry": {
-    "failed_run": 49096681265,
-    "corrected_revision": "5ce102bb625d4e2cb6dea96c77f8186f9375a160",
-    "scope": "Fix App test compiler errors and remaining formatter diagnostics; Domain/Data/Release passed previous CI"
+    "failed_run": 49097889703,
+    "corrected_revision": "a246ee6f17e9aa3c59aaccdcb2401eb174e903f7",
+    "scope": "Formatter-only fixes; all functional Host jobs and Provider CI passed",
+    "provider_green_run": 49097884566,
+    "provider_green_head": "25d6c20f585c162d6aebf088d63936f885e139de"
   }
 }
