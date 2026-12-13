@@ -322,6 +322,27 @@ data class SmokeReaderFacet(
     val options: Int,
     val labelEligible: Int,
     val rejections: Map<String, Int>,
+    val observedRows: Int? = null,
+)
+
+@Serializable
+data class SmokeWorkInventoryFacet(
+    val source: String,
+    val language: String?,
+    val knownWorks: Int,
+    val persistedRows: Int,
+    val unmappedRows: Int,
+    val mappedMissingChapter: Int,
+    val mappedNotPresented: Int,
+    val mappedPresented: Int,
+)
+
+@Serializable
+data class SmokeWorkInventory(
+    val outcome: String,
+    val facets: List<SmokeWorkInventoryFacet> = emptyList(),
+    val unattributedProviderRows: Int? = null,
+    val persistedCanonicalChapters: Int? = null,
 )
 
 @Serializable
@@ -492,6 +513,7 @@ data class SmokeWorkReport(
     val searchEnrichmentComplete: Boolean? = null,
     val activeStage: String? = null,
     val assessment: SmokeWorkAssessment? = null,
+    val workInventory: SmokeWorkInventory? = null,
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
