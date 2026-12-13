@@ -1,18 +1,22 @@
 package tachiyomi.domain.tsuzuki.integration.model
 
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsSearchPublicationDate
+import tachiyomi.domain.tsuzuki.catalog.model.hasDistinctPrimaryEdition
 
 /**
  * Resolves an ephemeral rating-only candidate without promoting it to canonical identity.
  *
  * Title equality alone is deliberately insufficient. A candidate must share an exact normalized
  * title/alias and also be corroborated by either publication year or creator identity. Ambiguous
- * matches fail closed.
+ * matches and known bibliographic contradictions fail closed.
  */
 fun matchRatingOnlyCandidate(
     item: CatalogItem,
     candidates: List<CatalogItem>,
 ): CatalogItem? {
+    val sourceClaims = item.ratingIdentityClaims() ?: return null
     val sourceTitles = item.ratingMatchTitles()
     if (sourceTitles.isEmpty()) return null
 
@@ -24,19 +28,43 @@ fun matchRatingOnlyCandidate(
     return candidates
         .asSequence()
         .filter { candidate ->
+            val candidateClaims = candidate.ratingIdentityClaims() ?: return@filter false
+            if (sourceClaims.any { (namespace, id) -> candidateClaims[namespace]?.let { it != id } == true }) {
+                return@filter false
+            }
+            if (item.format != CatalogItemFormat.UNKNOWN &&
+                candidate.format != CatalogItemFormat.UNKNOWN &&
+                item.format != candidate.format
+            ) {
+                return@filter false
+            }
+            if (hasDistinctPrimaryEdition(item, candidate) || conflictsSearchPublicationDate(item, candidate)) {
+                return@filter false
+            }
             val candidateTitles = candidate.ratingMatchTitles()
             if (sourceTitles.intersect(candidateTitles).isEmpty()) return@filter false
 
             val yearMatches = sourceYear != null &&
                 sourceYear == candidate.startDate.ratingMatchYear()
+            val candidateCreators = candidate.ratingMatchCreators()
             val creatorMatches = sourceCreators.isNotEmpty() &&
-                candidate.ratingMatchCreators().any(sourceCreators::contains)
+                candidateCreators.any(sourceCreators::contains)
+            if (sourceCreators.isNotEmpty() && candidateCreators.isNotEmpty() && !creatorMatches) {
+                return@filter false
+            }
 
             yearMatches || creatorMatches
         }
         .distinctBy { candidate -> candidate.provider to candidate.providerId }
         .toList()
         .singleOrNull()
+}
+
+private fun CatalogItem.ratingIdentityClaims(): Map<String, String>? {
+    if (hasIdentityConflict || provider.isBlank() || providerId.isBlank()) return null
+    if (externalIds[provider]?.let { it != providerId } == true) return null
+    return externalIds.filter { (namespace, id) -> namespace.isNotBlank() && id.isNotBlank() } +
+        (provider to providerId)
 }
 
 private fun CatalogItem.ratingMatchTitles(): Set<String> = buildSet {

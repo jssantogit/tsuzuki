@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.integration.model
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 
 class RatingOnlyCandidateMatcherTest {
     // Final full-stack checkpoint for multi-provider rating enrichment.
@@ -56,6 +57,44 @@ class RatingOnlyCandidateMatcherTest {
             authors = listOf("Takehiko Inoue"),
         )
 
+        matchRatingOnlyCandidate(item, listOf(candidate)) shouldBe candidate
+    }
+
+    @Test
+    fun `positive corroboration cannot override explicit bibliographic contradictions`() {
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "1",
+            title = "The Fable",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-11-01",
+            authors = listOf("Fixture Author"),
+            externalIds = mapOf("mal" to "12"),
+        )
+        val candidate = item.copy(provider = "mal", providerId = "12", externalIds = emptyMap())
+
+        matchRatingOnlyCandidate(item, listOf(candidate)) shouldBe candidate
+        val incompatible = listOf(
+            candidate.copy(providerId = "99"),
+            candidate.copy(externalIds = mapOf("kitsu" to "99")),
+            candidate.copy(externalIds = mapOf("mal" to "99")),
+            candidate.copy(hasIdentityConflict = true),
+            candidate.copy(format = CatalogItemFormat.MANHWA),
+            candidate.copy(startDate = "2022"),
+            candidate.copy(startDate = "2014-12-01"),
+            candidate.copy(authors = listOf("Different Creator")),
+            candidate.copy(title = "The Fable Extras", titles = mapOf("en" to "The Fable")),
+        )
+        incompatible.forEach { rejected ->
+            matchRatingOnlyCandidate(item, listOf(rejected)) shouldBe null
+        }
+        matchRatingOnlyCandidate(item.copy(hasIdentityConflict = true), listOf(candidate)) shouldBe null
+    }
+
+    @Test
+    fun `unknown format and missing creator do not veto corroborated year`() {
+        val item = CatalogItem("kitsu", "1", "Work", startDate = "2024", authors = listOf("Author"))
+        val candidate = CatalogItem("mal", "12", "Work", format = CatalogItemFormat.MANGA, startDate = "2024")
         matchRatingOnlyCandidate(item, listOf(candidate)) shouldBe candidate
     }
 
