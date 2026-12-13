@@ -159,6 +159,22 @@ data class ProviderReadingOptionRejection(
     val identityReason: ProviderReadingIdentityRejectionReason? = null,
 )
 
+/** Count-only persisted inventory audit, independent of the existence of a Reader chapter. */
+data class ReaderWorkInventoryFacet(
+    var knownWorks: Int = 0,
+    var persistedRows: Int = 0,
+    var unmappedRows: Int = 0,
+    var mappedMissingChapter: Int = 0,
+    var mappedNotPresented: Int = 0,
+    var mappedPresented: Int = 0,
+)
+
+data class ReaderWorkInventoryAudit(
+    val facets: Map<ReaderCandidateFacet, ReaderWorkInventoryFacet>,
+    val unattributedProviderRows: Int,
+    val persistedCanonicalChapters: Int,
+)
+
 @Inject
 class ResolveProviderChapterReading(
     private val canonicalChapterRepository: CanonicalChapterRepository,
@@ -193,6 +209,54 @@ class ResolveProviderChapterReading(
         val funnel = ReaderCandidateFunnel()
         val options = evaluateOptions(canonicalChapterId, funnel = funnel)
         return ReaderCandidateEvaluation(options, funnel)
+    }
+
+    /**
+     * Diagnose the boundary before Reader selection, even if Details presents no chapters.
+     * These are independent read-only observations, not an atomic inventory or an authorization.
+     */
+    suspend fun auditMangaAllWorkInventory(
+        canonicalTitleId: String,
+        presentedChapterIds: Set<String>,
+    ): ReaderWorkInventoryAudit {
+        val knownRefs = buildMap {
+            bindingRepository.getByTitle(canonicalTitleId).forEach { put(it.ref.evidenceProducerId(), it.ref) }
+            workSourceAssociationRepository.getByTitle(canonicalTitleId).forEach {
+                putIfAbsent(it.ref.evidenceProducerId(), it.ref)
+            }
+        }
+        val canonicalIds = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
+            .mapTo(hashSetOf()) { it.id }
+        val facets = linkedMapOf<ReaderCandidateFacet, ReaderWorkInventoryFacet>()
+        knownRefs.values.filter { it.providerId.value == "app.tsuzuki.mangaall" }.forEach { ref ->
+            facets.getOrPut(ReaderCandidateFacet.from(ref)) { ReaderWorkInventoryFacet() }.knownWorks++
+        }
+        var unattributed = 0
+        evidenceRepository.getByCanonicalTitleId(canonicalTitleId).forEach { persisted ->
+            val evidence = persisted.evidence
+            if (evidence.producerKind != ProducerKind.PROVIDER ||
+                evidence.authority != ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+            ) {
+                return@forEach
+            }
+            val ref = knownRefs[evidence.producerId]
+            if (ref == null) {
+                // The producer cannot safely be attributed to MangaALL or another Provider.
+                unattributed++
+                return@forEach
+            }
+            if (ref.providerId.value != "app.tsuzuki.mangaall") return@forEach
+            val row = facets.getOrPut(ReaderCandidateFacet.from(ref)) { ReaderWorkInventoryFacet() }
+            row.persistedRows++
+            val mapped = persisted.mappedCanonicalChapterId
+            when {
+                mapped == null -> row.unmappedRows++
+                mapped !in canonicalIds -> row.mappedMissingChapter++
+                mapped !in presentedChapterIds -> row.mappedNotPresented++
+                else -> row.mappedPresented++
+            }
+        }
+        return ReaderWorkInventoryAudit(facets, unattributed, canonicalIds.size)
     }
 
     /** Uses exactly the same decision pipeline as Reader, without opening pages. */
