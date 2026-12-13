@@ -468,6 +468,38 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
+    fun `complete provider inventory reuses its evidence snapshot during reconciliation`() = runTest {
+        val fixture = fixture()
+        val evidence = ChapterEvidence(
+            id = "provider-first",
+            canonicalTitleId = "title",
+            producerKind = ProducerKind.PROVIDER,
+            producerId = "provider-binding:test",
+            externalChapterKey = "chapter-1",
+            rawLabel = "Chapter 1",
+            rawNumber = 1.0,
+            volume = null,
+            title = null,
+            observedAt = 10L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+        )
+
+        fixture.reconciler.executeProviderSnapshot(
+            canonicalTitleId = "title",
+            producerId = evidence.producerId,
+            snapshotObservedAt = 10L,
+            evidence = listOf(evidence),
+        )
+
+        // One snapshot validates the generation; one fresh snapshot follows the
+        // reconciliation writes for safe detachment. The reconciliation itself
+        // must reuse the first snapshot rather than querying the same rows again.
+        fixture.evidenceRepository.titleSnapshotCount shouldBe 2
+        fixture.evidenceRepository.externalKeyLookupCount shouldBe 0
+    }
+
+    @Test
     fun `obsolete empty provider snapshot cannot detach existing chapter support`() = runTest {
         val fixture = fixture()
         val evidence = ChapterEvidence(

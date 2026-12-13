@@ -181,11 +181,11 @@ class ReconcileChapterEvidence internal constructor(
                 // A newer additive page is also evidence of a newer generation, even
                 // before that generation has committed its complete inventory watermark.
                 // Apply this check to fresh and resumed complete snapshots alike.
-                val sourceRows = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
-                    .filter {
-                        it.evidence.producerKind == ProducerKind.PROVIDER &&
-                            it.evidence.producerId == producerId
-                    }
+                val evidenceSnapshot = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
+                val sourceRows = evidenceSnapshot.filter {
+                    it.evidence.producerKind == ProducerKind.PROVIDER &&
+                        it.evidence.producerId == producerId
+                }
                 if (sourceRows.any { persisted ->
                         val observation = persisted.evidence
                         observation.observedAt > snapshotObservedAt ||
@@ -225,7 +225,11 @@ class ReconcileChapterEvidence internal constructor(
                     prefix
                 }
                 val writes = if (evidence.isNotEmpty()) {
-                    reconcileUncontended(canonicalTitleId, evidence)
+                    reconcileUncontended(
+                        canonicalTitleId = canonicalTitleId,
+                        evidence = evidence,
+                        initialEvidenceSnapshot = evidenceSnapshot,
+                    )
                 } else {
                     emptyList()
                 }
@@ -354,9 +358,10 @@ class ReconcileChapterEvidence internal constructor(
     private suspend fun reconcileUncontended(
         canonicalTitleId: String,
         evidence: List<ChapterEvidence>,
+        initialEvidenceSnapshot: List<PersistedChapterEvidence>? = null,
     ): List<PersistedChapterEvidence> {
         var chapterSnapshot = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
-        var evidenceSnapshot = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
+        var evidenceSnapshot = initialEvidenceSnapshot ?: evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
         if (
             consolidateExactLegacyDuplicates(
                 canonicalTitleId = canonicalTitleId,
