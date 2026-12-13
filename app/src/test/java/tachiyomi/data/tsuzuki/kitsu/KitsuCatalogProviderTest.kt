@@ -499,6 +499,34 @@ class KitsuCatalogProviderTest {
     }
 
     @Test
+    fun `Kitsu does not infer a unique mapping from missing or malformed linked resources`() = runTest {
+        suspend fun load(secondMapping: String): CatalogItem {
+            val response = json.decodeFromString<KitsuSingleMangaResponse>(
+                """
+                {
+                  "data":{"id":"12","type":"manga","attributes":{"canonicalTitle":"Work"},
+                    "relationships":{"mappings":{"data":[{"id":"a","type":"mappings"},{"id":"b","type":"mappings"}]}}},
+                  "included":[{"id":"a","type":"mappings",
+                    "attributes":{"externalSite":"myanimelist/manga","externalId":"42"}}$secondMapping]
+                }
+                """.trimIndent(),
+            )
+            return KitsuCatalogProvider(FakeKitsuClient(detailResult = Result.success(response)))
+                .getDetails("12").getOrThrow()
+        }
+
+        fun mapping(id: String) = """,{"id":"b","type":"mappings",
+            "attributes":{"externalSite":"myanimelist/manga","externalId":"$id"}}"""
+
+        load(mapping("42")).externalIds shouldBe mapOf("mal" to "42")
+        load(mapping("43")).externalIds shouldBe emptyMap()
+        load(mapping("invalid")).externalIds shouldBe emptyMap()
+        load("").externalIds shouldBe emptyMap()
+        load("").title shouldBe "Work"
+        load(mapping("42") + mapping("43")).externalIds shouldBe emptyMap()
+    }
+
+    @Test
     fun `Kitsu does not publish mappings from a paginated relationship`() = runTest {
         suspend fun load(next: String): CatalogItem {
             val response = json.decodeFromString<KitsuSingleMangaResponse>(
