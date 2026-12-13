@@ -172,7 +172,11 @@ class MangaAllSmokeProbe(
                         "fallback_format_rows" to selection.fallback.size,
                         "direct_title_rows" to selection.directTitleMatches.size,
                         "title_map_alias_rows" to selection.aliasMatches.size,
-                        "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) selection.aliasMatches.size else 0,
+                        "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) {
+                            selection.aliasMatches.size
+                        } else {
+                            0
+                        },
                         "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                         "identity_conflict_rows" to eligible.count(CatalogItem::hasIdentityConflict),
                         "reported_candidates" to report.bibliographyCandidates.size,
@@ -226,8 +230,11 @@ class MangaAllSmokeProbe(
                                 "missing_metadata_provider" to noProvider,
                                 "skipped" to detailSkipped,
                             ),
-                            if (stageOutcome == SmokeOutcome.PASSED) null
-                            else "Candidate details were incomplete, contradictory or failed exact identity verification",
+                            if (stageOutcome == SmokeOutcome.PASSED) {
+                                null
+                            } else {
+                                "Candidate details were incomplete, contradictory or failed exact identity verification"
+                            },
                         )
                     }
                 }
@@ -242,8 +249,12 @@ class MangaAllSmokeProbe(
                 catalogItemRef = recorder.catalogItemReference(item.provider, item.providerId),
                 searchPresentationRowPresent = presentation != null,
                 searchDisplayTitle = presentation?.preferredDisplayTitle(),
-                searchAggregate = presentation?.tsuzukiRating?.let { SmokeRating("tsuzuki", it.value, it.maxValue, null) },
-                searchRatings = presentation?.let { it.scores.ifEmpty { listOfNotNull(it.score) } }.orEmpty().mapNotNull { score ->
+                searchAggregate = presentation?.tsuzukiRating?.let {
+                    SmokeRating("tsuzuki", it.value, it.maxValue, null)
+                },
+                searchRatings = presentation?.let {
+                    it.scores.ifEmpty { listOfNotNull(it.score) }
+                }.orEmpty().mapNotNull { score ->
                     if (score.value.isFinite() && score.maxValue.isFinite() && score.maxValue > 0) {
                         SmokeRating(score.provider, score.value, score.maxValue, score.voteCount)
                     } else {
@@ -262,11 +273,16 @@ class MangaAllSmokeProbe(
                     "fallback_format_rows" to selection.fallback.size,
                     "direct_title_rows" to selection.directTitleMatches.size,
                     "title_map_alias_rows" to selection.aliasMatches.size,
-                    "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) selection.aliasMatches.size else 0,
+                    "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) {
+                        selection.aliasMatches.size
+                    } else {
+                        0
+                    },
                     "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                 ),
                 if (exact.size > 1) {
-                    "Selected the unique reader-eligible identity by format/title evidence; suppressed alternatives remain in diagnostics"
+                    "Selected the unique reader-eligible identity by format/title evidence; " +
+                        "suppressed alternatives remain in diagnostics"
                 } else {
                     null
                 },
@@ -333,8 +349,8 @@ class MangaAllSmokeProbe(
             finish(
                 "ratings",
                 when {
-                    presentation == null || !searchResult.enrichmentComplete || !sameRatings || loaded.refreshError != null ->
-                        SmokeOutcome.PARTIAL
+                    presentation == null || !searchResult.enrichmentComplete || !sameRatings ||
+                        loaded.refreshError != null -> SmokeOutcome.PARTIAL
                     report.searchRatings.isEmpty() && report.detailsRatings.isEmpty() -> SmokeOutcome.EMPTY
                     else -> SmokeOutcome.PASSED
                 },
@@ -380,11 +396,16 @@ class MangaAllSmokeProbe(
                 mapOf(
                     "observed_chapters" to observed.size,
                     "technical_inventory_complete" to if (inventory?.technicalInventoryComplete == true) 1 else 0,
-                    "editorial_completeness_confirmed" to if (inventory?.editorialCompletenessConfirmed == true) 1 else 0,
+                    "editorial_completeness_confirmed" to if (inventory?.editorialCompletenessConfirmed == true) {
+                        1
+                    } else {
+                        0
+                    },
                     "diagnostic_events" to (inventory?.eventCount ?: 0),
                 ),
                 when (inventoryStageOutcome) {
-                    SmokeOutcome.PASSED -> "Tracked refresh completed under its collection policy; editorial completeness is not certified."
+                    SmokeOutcome.PASSED -> "Tracked refresh completed under its collection policy; " +
+                        "editorial completeness is not certified."
                     SmokeOutcome.PARTIAL -> "At least one tracked collection remained partial."
                     SmokeOutcome.EMPTY -> "The completed refresh supplied no new evidence; cached chapters may remain."
                     SmokeOutcome.FAILED -> "The chapter refresh reported a terminal failure."
