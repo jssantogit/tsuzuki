@@ -320,10 +320,12 @@ class MangaAllSmokeProbe(
                     "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                 ),
                 when {
-                    corroborated -> "Selected a native record from one corroborated bibliography group; " +
-                        "no inferred external identities were materialized"
-                    exact.size > 1 -> "Selected the unique reader-eligible identity by format/title evidence; " +
-                        "suppressed alternatives remain in diagnostics"
+                    corroborated ->
+                        "Selected a native record from one corroborated bibliography group; " +
+                            "no inferred external identities were materialized"
+                    exact.size > 1 ->
+                        "Selected the unique reader-eligible identity by format/title evidence; " +
+                            "suppressed alternatives remain in diagnostics"
                     else -> null
                 },
             )
