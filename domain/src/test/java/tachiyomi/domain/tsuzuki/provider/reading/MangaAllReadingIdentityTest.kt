@@ -183,12 +183,14 @@ class MangaAllReadingIdentityTest {
     }
 
     @Test
-    fun `code14 preserves the reviewed source and language matrix without admitting unknown generations`() {
+    fun `code14 and code15 preserve the reviewed source and language matrix without admitting unknown generations`() {
         for (source in listOf("mangadex", "mangadot", "mangafire", "mangaball", "atsumaru", "onisaga")) {
             for (language in listOf("en", "pt-br", "pt", "es", "fr")) {
                 MangaAllReadingIdentity.supportsSourceLanguage(source, language, 14L) shouldBe
                     MangaAllReadingIdentity.supportsSourceLanguage(source, language, 13L)
-                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 15L) shouldBe false
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 15L) shouldBe
+                    MangaAllReadingIdentity.supportsSourceLanguage(source, language, 14L)
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 16L) shouldBe false
             }
         }
         for (language in listOf("en", "pt-br", "pt", "es", "fr")) {
@@ -196,7 +198,9 @@ class MangaAllReadingIdentityTest {
                 (language in setOf("en", "pt-br", "es"))
             MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 14L) shouldBe
                 (language in setOf("en", "pt", "es"))
-            MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 15L) shouldBe false
+            MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 15L) shouldBe
+                MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 14L)
+            MangaAllReadingIdentity.supportsSourceLanguage("webcomics", language, 16L) shouldBe false
         }
         MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt", null) shouldBe true
         MangaAllReadingIdentity.supportsSourceLanguage("webcomics", "pt-br", null) shouldBe true
@@ -207,7 +211,9 @@ class MangaAllReadingIdentityTest {
             MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 13L) shouldBe false
             MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 14L) shouldBe
                 (language in setOf("en", "pt-br", "pt", "es"))
-            MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 15L) shouldBe false
+            MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 15L) shouldBe
+                MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 14L)
+            MangaAllReadingIdentity.supportsSourceLanguage("kagane", language, 16L) shouldBe false
         }
         val ref = ProviderBindingRef(mangaAllId, "pt-br", "mangaball:work")
         MangaAllReadingIdentity.accepts(ref, "mangaball:chapter", "pt-br", 14L) shouldBe true
