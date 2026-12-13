@@ -270,6 +270,33 @@ class ProviderReadingBindingRepositoryImplTest {
     }
 
     @Test
+    fun `preferred binding cannot take a HID already associated to another canonical work`() = runBlocking<Unit> {
+        database.tsuzuki_titlesQueries.insertTsuzukiTitle(
+            id = "different-title",
+            displayTitle = "Unrelated",
+            identityState = "SOURCE_ONLY",
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
+        val source = workSource("work-42")
+        portfolio.observe(source) shouldBe true
+
+        val rival = binding().copy(canonicalTitleId = "different-title")
+        repository.insertIfAbsent(rival) shouldBe false
+        runCatching { repository.upsert(rival) }.exceptionOrNull()
+            ?.let { it is IllegalArgumentException } shouldBe true
+        repository.getByTitle("different-title") shouldBe emptyList()
+        portfolio.get(source.ref) shouldBe source
+
+        val legitimate = binding()
+        repository.insertIfAbsent(legitimate) shouldBe true
+        repository.upsert(legitimate.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
+        repository.getByTitle("title") shouldBe
+            listOf(legitimate.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
+    }
+
+    @Test
     fun `MangaAll selections require source association and never rewrite preferred binding`() = runBlocking<Unit> {
         val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
         val selections = MangaAllSourceSelectionRepositoryImpl(database)
