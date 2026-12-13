@@ -176,7 +176,7 @@ class MangaAllSmokeProbe(
                     ),
                     reason,
                 )
-                if (eligible.size > 1) {
+                if (eligible.size > 1 || eligible.any(CatalogItem::hasIdentityConflict)) {
                     val detailStart = TimeSource.Monotonic.markNow()
                     val validDetailCandidates = eligible
                         .filter { it.providerId.isNotBlank() && it.providerId.length <= 128 }
@@ -206,12 +206,8 @@ class MangaAllSmokeProbe(
                         val timedOut = values.count { it.outcome == "TIMEOUT" }
                         val failed = values.count { it.outcome == "FAILED" }
                         val noProvider = values.count { it.outcome == "NO_METADATA_PROVIDER" }
-                        val stageOutcome = when {
-                            values.isEmpty() && detailSkipped == 0 -> SmokeOutcome.EMPTY
-                            values.isEmpty() || verified == 0 -> SmokeOutcome.PARTIAL
-                            verified == values.size && detailSkipped == 0 -> SmokeOutcome.PASSED
-                            else -> SmokeOutcome.PARTIAL
-                        }
+                        val conflicting = values.count { it.identityConflict == true }
+                        val stageOutcome = smokeBibliographyDetailStageOutcome(values, detailSkipped)
                         finish(
                             "bibliography_details",
                             stageOutcome,
@@ -221,13 +217,14 @@ class MangaAllSmokeProbe(
                                 "requested" to values.size,
                                 "verified" to verified,
                                 "identity_mismatches" to mismatched,
+                                "conflicting_detail_rows" to conflicting,
                                 "timed_out" to timedOut,
                                 "failed" to failed,
                                 "missing_metadata_provider" to noProvider,
                                 "skipped" to detailSkipped,
                             ),
                             if (stageOutcome == SmokeOutcome.PASSED) null
-                            else "Ambiguous candidate details were incomplete or failed exact identity verification",
+                            else "Candidate details were incomplete, contradictory or failed exact identity verification",
                         )
                     }
                 }
@@ -653,7 +650,8 @@ class MangaAllSmokeProbe(
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                null
+                record(SmokeBibliographyDetailEvidence(outcome = "FAILED"))
+                continue
             }
             if (result == null) {
                 record(SmokeBibliographyDetailEvidence(outcome = "TIMEOUT"))
