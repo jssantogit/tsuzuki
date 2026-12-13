@@ -1050,6 +1050,7 @@ class ResolveCanonicalMetadata private constructor(
         val existingProviderIds = exactRatings.map { it.providerId.value }.toSet()
         val knownIds = identities.groupBy(ExternalIdentity::provider)
             .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).distinct().singleOrNull() }
+        val conflictingPublishedIds = publishedRatingMappings(candidates).filterValues { it.size > 1 }.keys
         val seed = buildRatingSeed(candidates, identities.filter { knownIds[it.provider] != null })
 
         val supplemental = registry.ratingsProviders()
@@ -1062,6 +1063,7 @@ class ResolveCanonicalMetadata private constructor(
                     val owner = provider.integrationId.value
                     val knownId = knownIds[owner]
                     if (owner in knownIds && knownId == null) return@async null
+                    if (knownId == null && owner in conflictingPublishedIds) return@async null
                     // A verified native ID is enough for a direct rating lookup even
                     // if no metadata provider is enabled or its detail request failed.
                     val transferred = if (knownIds.values.none { it == null }) {
@@ -1160,6 +1162,14 @@ class ResolveCanonicalMetadata private constructor(
         ratingDetails?.let { add(it.providerId) }
     }
 
+    // Unknown crosswalks remain claims, not verified identities. Never let
+    // provider iteration order choose between contradictory published IDs.
+    private fun publishedRatingMappings(candidates: List<Candidate>): Map<String, Set<String>> =
+        candidates.flatMap { it.item.externalIds.entries }
+            .filter { it.key.isNotBlank() && it.value.isNotBlank() }
+            .groupBy({ it.key }, { it.value })
+            .mapValues { (_, ids) -> ids.toSet() }
+
     private fun buildRatingSeed(
         candidates: List<Candidate>,
         identities: List<ExternalIdentity>,
@@ -1184,8 +1194,8 @@ class ResolveCanonicalMetadata private constructor(
             }
         }
         val externalIds = buildMap {
-            ordered.forEach { candidate ->
-                putAll(candidate.item.externalIds)
+            publishedRatingMappings(ordered).forEach { (provider, ids) ->
+                ids.singleOrNull()?.let { put(provider, it) }
             }
             identities.forEach { identity ->
                 put(identity.provider, identity.externalId)
