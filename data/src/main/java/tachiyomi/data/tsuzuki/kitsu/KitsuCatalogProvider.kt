@@ -130,6 +130,15 @@ class KitsuCatalogProvider(
             ?: attr.titles?.en?.takeIf { it.isNotBlank() }
             ?: attr.titles?.enJp?.takeIf { it.isNotBlank() }
             ?: attr.titles?.jaJp?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.enUs?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.enGb?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.koKr?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.zhCn?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.zhTw?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.ptBr?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.ptPt?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.esEs?.takeIf { it.isNotBlank() }
+            ?: attr.titles?.esLa?.takeIf { it.isNotBlank() }
             ?: "Unknown"
 
         val titlesMap = buildMap {
@@ -138,6 +147,14 @@ class KitsuCatalogProvider(
             attr.titles?.enJp?.takeIf { it.isNotBlank() }?.let { put("en_jp", it) }
             attr.titles?.jaJp?.takeIf { it.isNotBlank() }?.let { put("ja_jp", it) }
             attr.titles?.enUs?.takeIf { it.isNotBlank() }?.let { put("en_us", it) }
+            attr.titles?.enGb?.takeIf { it.isNotBlank() }?.let { put("en_gb", it) }
+            attr.titles?.koKr?.takeIf { it.isNotBlank() }?.let { put("ko_kr", it) }
+            attr.titles?.zhCn?.takeIf { it.isNotBlank() }?.let { put("zh_cn", it) }
+            attr.titles?.zhTw?.takeIf { it.isNotBlank() }?.let { put("zh_tw", it) }
+            attr.titles?.ptBr?.takeIf { it.isNotBlank() }?.let { put("pt_br", it) }
+            attr.titles?.ptPt?.takeIf { it.isNotBlank() }?.let { put("pt_pt", it) }
+            attr.titles?.esEs?.takeIf { it.isNotBlank() }?.let { put("es_es", it) }
+            attr.titles?.esLa?.takeIf { it.isNotBlank() }?.let { put("es_la", it) }
         }
 
         val mappedStatus = when (attr.status?.lowercase()) {
