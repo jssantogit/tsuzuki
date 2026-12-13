@@ -244,6 +244,16 @@ class ProviderReadingBindingRepositoryImplTest {
             catalogIdentityFingerprint = "legacy-research-only",
         )
         portfolio.get(source.ref)?.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
+
+        portfolio.observe(source.copy(
+            workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+            observedAt = 110L,
+        )) shouldBe true
+        portfolio.get(source.ref)?.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
+
+        val renewed = source.copy(observedAt = 120L)
+        portfolio.observe(renewed) shouldBe true
+        portfolio.get(source.ref) shouldBe renewed
     }
 
     @Test
