@@ -98,43 +98,36 @@ class BaseCatalogSearchCache private constructor(
         key: Key,
         fetch: suspend () -> LoadResult,
     ): List<CatalogItem> {
-        var owner = false
         val flight = mutex.withLock {
             cachedLocked(key)?.let { return it }
             inFlight[key]?.also { it.waiters++ }
-                ?: InFlight(CompletableDeferred()).also {
-                    inFlight[key] = it
-                    owner = true
-                }
-        }
-
-        if (owner) {
-            val job = scope.launch(start = CoroutineStart.LAZY) {
-                val result = try {
-                    Result.success(fetch())
-                } catch (error: Throwable) {
-                    Result.failure(error)
-                }
-                mutex.withLock {
-                    if (inFlight[key] === flight) {
-                        inFlight.remove(key)
-                        result.getOrNull()
-                            ?.takeIf(LoadResult::cacheable)
-                            ?.let { loaded -> putLocked(key, loaded.items) }
-                        flight.deferred.complete(result)
+                ?: InFlight(CompletableDeferred()).also { created ->
+                    inFlight[key] = created
+                    // Associate the worker before releasing the flight registration lock.
+                    created.job = scope.launch(start = CoroutineStart.LAZY) {
+                        val result = try {
+                            Result.success(fetch())
+                        } catch (error: Throwable) {
+                            Result.failure(error)
+                        }
+                        mutex.withLock {
+                            if (inFlight[key] === created) {
+                                inFlight.remove(key)
+                                result.getOrNull()
+                                    ?.takeIf(LoadResult::cacheable)
+                                    ?.let { loaded -> putLocked(key, loaded.items) }
+                                created.deferred.complete(result)
+                            }
+                        }
+                    }.also { job ->
+                        job.invokeOnCompletion { cause ->
+                            if (cause != null) created.deferred.complete(Result.failure(cause))
+                        }
                     }
                 }
-            }
-            val shouldStart = mutex.withLock {
-                if (inFlight[key] === flight) {
-                    flight.job = job
-                    true
-                } else {
-                    false
-                }
-            }
-            if (shouldStart) job.start() else job.cancel()
         }
+        // Any waiter may start the same lazy job; start is idempotent.
+        flight.job?.start()
 
         return try {
             flight.deferred.await().getOrThrow().items
@@ -142,11 +135,11 @@ class BaseCatalogSearchCache private constructor(
             withContext(NonCancellable) {
                 var orphaned: Job? = null
                 mutex.withLock {
-                    if (inFlight[key] === flight && !flight.deferred.isCompleted) {
+                    if (inFlight[key] === flight) {
                         flight.waiters--
-                        if (flight.waiters <= 0) {
+                        if (flight.deferred.isCompleted || flight.waiters <= 0) {
                             inFlight.remove(key)
-                            orphaned = flight.job
+                            if (!flight.deferred.isCompleted) orphaned = flight.job
                         }
                     }
                 }
@@ -160,8 +153,8 @@ class BaseCatalogSearchCache private constructor(
             entries.clear()
             val error = IllegalStateException("Base catalog search cache cleared")
             inFlight.values.forEach { flight ->
-                flight.job?.cancel()
                 flight.deferred.complete(Result.failure(error))
+                flight.job?.cancel()
             }
             inFlight.clear()
         }

@@ -130,7 +130,6 @@ class RatingEnrichmentCache private constructor(
         }
 
         val key = key(item, provider, configurationFingerprint)
-        var owner = false
         val flight = mutex.withLock {
             identityEntries[key]
                 ?.takeIf { it.expiresAt > clock() }
@@ -140,43 +139,37 @@ class RatingEnrichmentCache private constructor(
             identityInFlight[key]?.also { it.waiters++ }
                 ?: InFlight<Map<String, String>>(
                     deferred = CompletableDeferred(),
-                ).also {
-                    identityInFlight[key] = it
-                    owner = true
-                }
-        }
-
-        if (owner) {
-            val job = scope.launch(start = CoroutineStart.LAZY) {
-                val result = try {
-                    provider.resolveExternalIds(item)
-                } catch (error: Throwable) {
-                    Result.failure(error)
-                }
-                mutex.withLock {
-                    if (identityInFlight[key] === flight) {
-                        identityInFlight.remove(key)
-                        result.getOrNull()?.let { value ->
-                            identityEntries[key] = Entry(
-                                value = value,
-                                expiresAt = clock() + ttlFor(value.isNotEmpty()),
-                            )
-                            trimToLimit(identityEntries)
+                ).also { created ->
+                    identityInFlight[key] = created
+                    // Associate the worker before releasing the flight registration lock.
+                    created.job = scope.launch(start = CoroutineStart.LAZY) {
+                        val result = try {
+                            provider.resolveExternalIds(item)
+                        } catch (error: Throwable) {
+                            Result.failure(error)
                         }
-                        flight.deferred.complete(result)
+                        mutex.withLock {
+                            if (identityInFlight[key] === created) {
+                                identityInFlight.remove(key)
+                                result.getOrNull()?.let { value ->
+                                    identityEntries[key] = Entry(
+                                        value = value,
+                                        expiresAt = clock() + ttlFor(value.isNotEmpty()),
+                                    )
+                                    trimToLimit(identityEntries)
+                                }
+                                created.deferred.complete(result)
+                            }
+                        }
+                    }.also { job ->
+                        job.invokeOnCompletion { cause ->
+                            if (cause != null) created.deferred.complete(Result.failure(cause))
+                        }
                     }
                 }
-            }
-            val shouldStart = mutex.withLock {
-                if (identityInFlight[key] === flight) {
-                    flight.job = job
-                    true
-                } else {
-                    false
-                }
-            }
-            if (shouldStart) job.start() else job.cancel()
         }
+        // Any waiter may start the same lazy job; start is idempotent.
+        flight.job?.start()
 
         return awaitFlight(key, flight, identityInFlight)
     }
@@ -195,7 +188,6 @@ class RatingEnrichmentCache private constructor(
             item
         }
         val key = key(keyItem, provider, configurationFingerprint)
-        var owner = false
         val flight = mutex.withLock {
             ratingEntries[key]
                 ?.takeIf { it.expiresAt > clock() }
@@ -205,49 +197,43 @@ class RatingEnrichmentCache private constructor(
             ratingInFlight[key]?.also { it.waiters++ }
                 ?: InFlight<CatalogRatingMatch?>(
                     deferred = CompletableDeferred(),
-                ).also {
-                    ratingInFlight[key] = it
-                    owner = true
-                }
-        }
-
-        if (owner) {
-            val job = scope.launch(start = CoroutineStart.LAZY) {
-                val result = try {
-                    provider.ratingFor(item)
-                } catch (error: Throwable) {
-                    Result.failure(error)
-                }
-                mutex.withLock {
-                    if (ratingInFlight[key] === flight) {
-                        ratingInFlight.remove(key)
-                        val value = result.getOrNull()
-                        val cacheable = value == null || (
-                            value.rating.providerId == provider.integrationId.value &&
-                                value.externalId.isNotBlank() &&
-                                (exactId == null || (value.verifiedIdentity && value.externalId == exactId))
-                            )
-                        if (result.isSuccess && cacheable) {
-                            ratingEntries[key] = Entry(
-                                value = value,
-                                expiresAt = clock() + ttlFor(value != null),
-                            )
-                            trimToLimit(ratingEntries)
+                ).also { created ->
+                    ratingInFlight[key] = created
+                    // Associate the worker before releasing the flight registration lock.
+                    created.job = scope.launch(start = CoroutineStart.LAZY) {
+                        val result = try {
+                            provider.ratingFor(item)
+                        } catch (error: Throwable) {
+                            Result.failure(error)
                         }
-                        flight.deferred.complete(result)
+                        mutex.withLock {
+                            if (ratingInFlight[key] === created) {
+                                ratingInFlight.remove(key)
+                                val value = result.getOrNull()
+                                val cacheable = value == null || (
+                                    value.rating.providerId == provider.integrationId.value &&
+                                        value.externalId.isNotBlank() &&
+                                        (exactId == null || (value.verifiedIdentity && value.externalId == exactId))
+                                    )
+                                if (result.isSuccess && cacheable) {
+                                    ratingEntries[key] = Entry(
+                                        value = value,
+                                        expiresAt = clock() + ttlFor(value != null),
+                                    )
+                                    trimToLimit(ratingEntries)
+                                }
+                                created.deferred.complete(result)
+                            }
+                        }
+                    }.also { job ->
+                        job.invokeOnCompletion { cause ->
+                            if (cause != null) created.deferred.complete(Result.failure(cause))
+                        }
                     }
                 }
-            }
-            val shouldStart = mutex.withLock {
-                if (ratingInFlight[key] === flight) {
-                    flight.job = job
-                    true
-                } else {
-                    false
-                }
-            }
-            if (shouldStart) job.start() else job.cancel()
         }
+        // Any waiter may start the same lazy job; start is idempotent.
+        flight.job?.start()
 
         return awaitFlight(key, flight, ratingInFlight)
     }
@@ -339,12 +325,12 @@ class RatingEnrichmentCache private constructor(
             ratingEntries.clear()
             val error = IllegalStateException("Rating enrichment cache cleared")
             identityInFlight.values.forEach { flight ->
-                flight.job?.cancel()
                 flight.deferred.complete(Result.failure(error))
+                flight.job?.cancel()
             }
             ratingInFlight.values.forEach { flight ->
-                flight.job?.cancel()
                 flight.deferred.complete(Result.failure(error))
+                flight.job?.cancel()
             }
             identityInFlight.clear()
             ratingInFlight.clear()
@@ -362,11 +348,11 @@ class RatingEnrichmentCache private constructor(
             withContext(NonCancellable) {
                 var orphanedJob: Job? = null
                 mutex.withLock {
-                    if (flights[key] === flight && !flight.deferred.isCompleted) {
+                    if (flights[key] === flight) {
                         flight.waiters--
-                        if (flight.waiters <= 0) {
+                        if (flight.deferred.isCompleted || flight.waiters <= 0) {
                             flights.remove(key)
-                            orphanedJob = flight.job
+                            if (!flight.deferred.isCompleted) orphanedJob = flight.job
                         }
                     }
                 }

@@ -3,10 +3,13 @@ package tachiyomi.domain.tsuzuki.catalog.cache
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -121,6 +124,28 @@ class RatingEnrichmentCacheTest {
         provider.ratingGate = null
         cache.ratingFor(identified, provider, "cfg").getOrThrow()?.rating?.value shouldBe 8.4
         provider.ratingCalls shouldBe 2
+    }
+
+    @Test
+    fun `cancelled worker scope completes rating and identity waiters without hanging`() = runTest {
+        val worker = Job().apply { cancel() }
+        val cache = RatingEnrichmentCache(
+            scope = CoroutineScope(backgroundScope.coroutineContext + worker),
+            clock = { 0L },
+            positiveTtlMillis = 1_000L,
+            negativeTtlMillis = 100L,
+            maxEntries = 16,
+        )
+        val provider = CountingRatingsProvider()
+
+        repeat(2) {
+            val rating = withTimeout(1_000L) { cache.ratingFor(item(emptyMap()), provider, "cfg") }
+            val identity = withTimeout(1_000L) { cache.resolveExternalIds(item(emptyMap()), provider, "cfg") }
+            (rating.exceptionOrNull() is CancellationException) shouldBe true
+            (identity.exceptionOrNull() is CancellationException) shouldBe true
+        }
+        provider.ratingCalls shouldBe 0
+        provider.resolveCalls shouldBe 0
     }
 
     @Test
