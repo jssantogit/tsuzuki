@@ -102,17 +102,34 @@ class MangaAllSmokeProbe(
             checkpoint()
             val searchStart = TimeSource.Monotonic.markNow()
             val searchResult = attempt("search", SEARCH_LIMIT_MS) {
-                search(
-                    query = query,
-                    onTrace = { workflowId ->
-                        report = report.copy(searchWorkflowId = workflowId)
-                        checkpoint()
-                    },
-                    onBaseReady = {
-                        report = report.copy(activeStage = "search_enrichment")
-                        checkpoint()
-                    },
-                )
+                suspend fun retrieve(retrievalQuery: String): SmokeSearchResult {
+                    report = report.copy(searchRetrievalQueries = report.searchRetrievalQueries + retrievalQuery)
+                    checkpoint()
+                    return search(
+                        query = retrievalQuery,
+                        expectedTitle = query,
+                        onTrace = { workflowId ->
+                            report = report.copy(
+                                searchWorkflowId = workflowId,
+                                searchWorkflowIds = report.searchWorkflowIds + workflowId,
+                            )
+                            checkpoint()
+                        },
+                        onBaseReady = {
+                            report = report.copy(activeStage = "search_enrichment")
+                            checkpoint()
+                        },
+                    )
+                }
+                val primary = retrieve(query)
+                val fallback = smokeFallbackRetrievalQuery(query)
+                if (primary.enrichmentComplete && primary.rows.isEmpty() &&
+                    primary.identityRows.isEmpty() && fallback != null
+                ) {
+                    retrieve(fallback)
+                } else {
+                    primary
+                }
             } ?: return@withContext report
             val rows = searchResult.rows
             report = report.copy(searchEnrichmentComplete = searchResult.enrichmentComplete)
@@ -730,6 +747,7 @@ class MangaAllSmokeProbe(
 
     private suspend fun search(
         query: String,
+        expectedTitle: String,
         onTrace: suspend (String) -> Unit,
         onBaseReady: suspend () -> Unit,
     ): SmokeSearchResult {
@@ -765,7 +783,7 @@ class MangaAllSmokeProbe(
                 recorder,
                 trace,
                 query,
-                targetFilter = smokeTargetFilter(query),
+                targetFilter = smokeTargetFilter(expectedTitle),
                 enrichmentBudgetMillis = SEARCH_ENRICHMENT_LIMIT_MS,
                 onBaseReady = onBaseReady,
                 onIdentityRows = { identities = it },
