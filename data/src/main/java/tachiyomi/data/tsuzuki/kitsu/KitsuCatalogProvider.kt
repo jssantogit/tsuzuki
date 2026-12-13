@@ -230,7 +230,9 @@ class KitsuCatalogProvider(
         if (linked.isEmpty() || linked.size > 32 ||
             legacy.any { it.type !in setOf("mangaStaff", "manga-staff") } ||
             modern.any { it.type !in setOf("mediaStaff", "mangaStaff", "manga-staff") }
-        ) return empty
+        ) {
+            return empty
+        }
         val staffById = included.filter { it.type in setOf("mangaStaff", "manga-staff", "mediaStaff") }
             .groupBy { it.type to it.id }
         val peopleById = included.filter { it.type == "people" }.groupBy { it.id }
