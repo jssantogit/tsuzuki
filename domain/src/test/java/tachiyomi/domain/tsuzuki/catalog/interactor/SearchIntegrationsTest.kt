@@ -283,6 +283,33 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `local rating lookup keeps provider candidates and their native identity separate`() = runTest {
+        val target = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Fixture",
+            authors = listOf("Fixture Author"),
+            startDate = "2024",
+            externalIds = mapOf("mal" to "13"),
+        )
+        val matching = target.copy(
+            provider = "mal",
+            providerId = "13",
+            externalIds = emptyMap(),
+            score = CatalogScore("mal", 8.5, 10.0),
+        )
+        val unrelated = matching.copy(provider = "shikimori", score = CatalogScore("shikimori", 9.9, 10.0))
+        val search = SearchIntegrations(registry(ratingProviders = listOf(FakeRatingsProvider("mal", emptyMap()))))
+
+        val results = search.enrichRatings(listOf(unrelated, target, matching))
+
+        results[1].scores.single().provider shouldBe "mal"
+        results[1].scores.single().value shouldBe 8.5
+        results[1].scores.single().identityEvidence shouldBe RatingIdentityEvidence.VERIFIED
+        results[1].externalIds["mal"] shouldBe "13"
+    }
+
+    @Test
     fun `catalog work is enriched with enabled provider ratings even without another catalog row`() = runTest {
         val search = SearchIntegrations(
             registry(

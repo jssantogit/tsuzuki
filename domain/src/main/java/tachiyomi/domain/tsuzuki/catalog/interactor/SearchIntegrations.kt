@@ -636,6 +636,7 @@ class SearchIntegrations(
             }
         }
 
+        val candidatesByProvider = preparedItems.groupBy(CatalogItem::provider)
         val enrichedItems = preparedItems.toMutableList()
         try {
             preparedItems.indices
@@ -651,7 +652,7 @@ class SearchIntegrations(
                         val enriched = itemEnrichmentGate.withPermit {
                             enrichRatingItem(
                                 item = preparedItems[index],
-                                candidates = preparedItems,
+                                candidatesByProvider = candidatesByProvider,
                                 providers = providers,
                                 activeProviderIds = activeProviderIds,
                                 configurationFingerprint = configurationFingerprint,
@@ -697,7 +698,7 @@ class SearchIntegrations(
 
     private suspend fun enrichRatingItem(
         item: CatalogItem,
-        candidates: List<CatalogItem>,
+        candidatesByProvider: Map<String, List<CatalogItem>>,
         providers: List<tachiyomi.domain.tsuzuki.integration.RatingsProvider>,
         activeProviderIds: Set<String>,
         configurationFingerprint: String,
@@ -798,7 +799,7 @@ class SearchIntegrations(
                     val localMatch = localRatingMatch(
                         item = identifiedItem,
                         providerId = provider.integrationId.value,
-                        candidates = candidates,
+                        providerCandidates = candidatesByProvider[provider.integrationId.value].orEmpty(),
                     )
                     if (localMatch != null) {
                         if (diagnosticRecorder.detailedCaptureActive) {
@@ -1093,11 +1094,8 @@ class SearchIntegrations(
     private fun localRatingMatch(
         item: CatalogItem,
         providerId: String,
-        candidates: List<CatalogItem>,
+        providerCandidates: List<CatalogItem>,
     ): CatalogRatingMatch? {
-        val providerCandidates = candidates.filter { candidate ->
-            candidate.provider == providerId
-        }
         val candidate = matchRatingOnlyCandidate(item, providerCandidates) ?: return null
         if (candidate.hasIdentityConflict) return null
         val knownId = if (item.provider == providerId) item.providerId else item.externalIds[providerId]
