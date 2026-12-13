@@ -183,7 +183,7 @@ class KitsuCatalogProvider(
             status = mappedStatus,
             format = mappedFormat,
             score = score,
-            externalIds = verifiedMalMapping(resource, included),
+            externalIds = verifiedPublishedMappings(resource, included),
             genres = emptyList(),
             tags = emptyList(),
             popularity = attr.userCount?.toLong(),
@@ -215,6 +215,80 @@ class KitsuCatalogProvider(
         }.map { it.attributes.externalId }.distinct()
         val id = ids.singleOrNull()?.takeIf { it.matches(Regex("[1-9][0-9]*")) }
         return id?.let { mapOf("mal" to it) }.orEmpty()
+    }
+
+    private fun CatalogItemFormat.toKitsuSubtype(): String? = when (this) {
+        CatalogItemFormat.MANGA -> "manga"
+        CatalogItemFormat.NOVEL -> "novel"
+        CatalogItemFormat.ONE_SHOT -> "oneshot"
+        CatalogItemFormat.MANHWA -> "manhwa"
+        CatalogItemFormat.MANHUA -> "manhua"
+        CatalogItemFormat.DOUJIN -> "doujin"
+        CatalogItemFormat.WEBTOON,
+        CatalogItemFormat.UNKNOWN,
+        -> null
+    }
+
+    private inline fun <T, R> Result<T>.mapCatalog(transform: (T) -> R): Result<R> {
+        return fold(
+            onSuccess = { value ->
+                try {
+                    Result.success(transform(value))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e is CatalogError) {
+                        Result.failure(e)
+                    } else {
+                        Result.failure(CatalogError.SerializationError(e))
+                    }
+                }
+            },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                if (error is CatalogError) {
+                    Result.failure(error)
+                } else {
+                    Result.failure(CatalogError.ProviderUnavailable(error.message ?: "Provider error", error))
+                }
+            },
+        )
+    }
+}    private fun verifiedPublishedMappings(
+        resource: KitsuMangaResource,
+        included: List<KitsuMappingResource>,
+    ): Map<String, String> {
+        val linked = resource.relationships.mappings.data
+            .filter { it.type == "mappings" }
+            .map { it.id }
+            .toSet()
+        val identities = included.mapNotNull { mapping ->
+            if (mapping.type != "mappings") return@mapNotNull null
+            val provider = mapping.attributes.externalSite.toCatalogProviderKey() ?: return@mapNotNull null
+            val item = mapping.relationships.item.data
+            val sameItem = item?.let { it.type == "manga" && it.id == resource.id }
+            // A contradictory explicit item backlink is never proof even if
+            // the manga's relationship list mentions this mapping.
+            if (sameItem == false || (mapping.id !in linked && sameItem != true)) {
+                return@mapNotNull null
+            }
+            val id = mapping.attributes.externalId
+            if (!id.matches(Regex("[1-9][0-9]*"))) return@mapNotNull null
+            provider to id
+        }
+        return identities
+            .groupBy({ it.first }, { it.second })
+            .mapNotNull { (provider, ids) ->
+                ids.distinct().singleOrNull()?.let { provider to it }
+            }
+            .toMap()
+    }
+
+    private fun String.toCatalogProviderKey(): String? = when (trim().lowercase()) {
+        "myanimelist/manga" -> "mal"
+        "anilist/manga" -> "anilist"
+        "mangaupdates" -> "mangaupdates"
+        else -> null
     }
 
     private fun CatalogItemFormat.toKitsuSubtype(): String? = when (this) {
