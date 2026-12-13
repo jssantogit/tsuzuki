@@ -47,12 +47,26 @@ class KitsuRestCreatorCreditsTest {
         )
         author.hasStoryCredit() shouldBe true
         artist.hasStoryCredit() shouldBe false
+        artist.hasArtistCredit() shouldBe true
         artist.hasUsableCreatorCredit() shouldBe true
         coverOnly.hasUsableCreatorCredit() shouldBe false
-        selectKitsuPublicCreatorCredits(author, both) shouldBe author
-        selectKitsuPublicCreatorCredits(artist, author) shouldBe author
+        val authorAndArtist = requireNotNull(selectKitsuPublicCreatorCredits(author, both))
+        authorAndArtist.hasStoryCredit() shouldBe true
+        authorAndArtist.hasArtistCredit() shouldBe true
+        val mergedRoles = requireNotNull(selectKitsuPublicCreatorCredits(artist, author))
+        mergedRoles.hasStoryCredit() shouldBe true
+        mergedRoles.hasArtistCredit() shouldBe true
         selectKitsuPublicCreatorCredits(artist, coverOnly) shouldBe artist
         selectKitsuPublicCreatorCredits(artist, null) shouldBe artist
+        val conflictingAuthor = author.copy(
+            staff = author.staff.copy(
+                nodes = listOf(KitsuMangaStaff("Story", KitsuMangaStaffPerson("Different Writer"))),
+            ),
+        )
+        val conflictResult = requireNotNull(selectKitsuPublicCreatorCredits(conflictingAuthor, both))
+        conflictResult.staff.nodes.map { it.person.name } shouldBe listOf("Different Writer")
+        val differentWork = both.copy(titles = KitsuPublicMangaTitles("Another manga"))
+        selectKitsuPublicCreatorCredits(author, differentWork) shouldBe author
     }
 
     @Test

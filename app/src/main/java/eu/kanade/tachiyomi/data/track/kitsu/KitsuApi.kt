@@ -95,21 +95,70 @@ internal fun KitsuPublicMangaCredits.hasStoryCredit(): Boolean =
             node.person.name.trim().let { it.isNotBlank() && it.length <= 128 }
     }
 
-internal fun KitsuPublicMangaCredits.hasUsableCreatorCredit(): Boolean =
-    hasStoryCredit() || staff.nodes.any { node ->
-        node.role.trim().lowercase() in setOf("art", "artist") &&
+internal fun KitsuPublicMangaCredits.hasArtistCredit(): Boolean =
+    staff.nodes.any { node ->
+        node.role.trim().lowercase() in setOf("art", "artist", "story & art") &&
             node.person.name.trim().let { it.isNotBlank() && it.length <= 128 }
     }
 
-/** Preserve a usable exact GraphQL result when REST contributes no valid credits. */
-internal fun selectKitsuPublicCreatorCredits(
+internal fun KitsuPublicMangaCredits.hasUsableCreatorCredit(): Boolean =
+    hasStoryCredit() || hasArtistCredit()
+
+private fun KitsuPublicMangaCredits.namesFor(roles: Set<String>): Set<String> =
+    staff.nodes.filter { it.role.trim().lowercase() in roles }
+        .map { it.person.name.trim().lowercase() }
+        .filter { it.isNotBlank() && it.length <= 128 }
+        .toSet()
+
+private fun preferredKitsuCreatorResult(
     graphql: KitsuPublicMangaCredits?,
     rest: KitsuPublicMangaCredits?,
 ): KitsuPublicMangaCredits? = when {
-    graphql?.hasStoryCredit() == true -> graphql
-    rest?.hasStoryCredit() == true -> rest
-    graphql?.hasUsableCreatorCredit() == true -> graphql
-    else -> rest ?: graphql
+    graphql == null -> rest
+    rest == null -> graphql
+    graphql.hasStoryCredit() && graphql.hasArtistCredit() -> graphql
+    rest.hasStoryCredit() && rest.hasArtistCredit() -> rest
+    graphql.hasStoryCredit() -> graphql
+    rest.hasStoryCredit() -> rest
+    graphql.hasUsableCreatorCredit() -> graphql
+    else -> rest
+}
+
+/**
+ * Combine role coverage only when both public endpoints identify the same exact
+ * Kitsu manga and publish the same story/artist names wherever they overlap.
+ * Conflicting credits are never blended; a single complete source is preferred.
+ */
+internal fun selectKitsuPublicCreatorCredits(
+    graphql: KitsuPublicMangaCredits?,
+    rest: KitsuPublicMangaCredits?,
+): KitsuPublicMangaCredits? {
+    if (graphql == null || rest == null) return preferredKitsuCreatorResult(graphql, rest)
+    val sameWork = graphql.id == rest.id &&
+        graphql.subtype.equals(rest.subtype, ignoreCase = true) &&
+        !graphql.staff.pageInfo.hasNextPage && !rest.staff.pageInfo.hasNextPage &&
+        graphql.titles?.preferred?.trim()?.equals(rest.titles?.preferred?.trim(), ignoreCase = true) == true
+    if (!sameWork) return preferredKitsuCreatorResult(graphql, rest)
+
+    val storyRoles = setOf("story", "story & art", "author")
+    val artistRoles = setOf("art", "artist", "story & art")
+    val graphStory = graphql.namesFor(storyRoles)
+    val restStory = rest.namesFor(storyRoles)
+    val graphArtist = graphql.namesFor(artistRoles)
+    val restArtist = rest.namesFor(artistRoles)
+    val conflict = (graphStory.isNotEmpty() && restStory.isNotEmpty() && graphStory != restStory) ||
+        (graphArtist.isNotEmpty() && restArtist.isNotEmpty() && graphArtist != restArtist)
+    if (conflict) return preferredKitsuCreatorResult(graphql, rest)
+
+    val combined = (graphql.staff.nodes + rest.staff.nodes).distinctBy { node ->
+        node.role.trim().lowercase() to node.person.name.trim().lowercase()
+    }
+    return graphql.copy(
+        staff = graphql.staff.copy(
+            nodes = combined,
+            pageInfo = KitsuPublicStaffPageInfo(hasNextPage = false),
+        ),
+    )
 }
 
 internal fun shouldRetryKitsuPublicCreatorFailure(kind: KitsuPublicCreatorFailureKind): Boolean =
@@ -671,7 +720,7 @@ class KitsuApi(
         } catch (_: Exception) {
             null
         }
-        if (graphql?.hasStoryCredit() == true) return graphql
+        if (graphql?.hasStoryCredit() == true && graphql.hasArtistCredit()) return graphql
         val rest = try {
             withIOContext {
                 val request = Request.Builder()
