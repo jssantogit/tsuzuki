@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticEvent
+import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticOutcome
+import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticStage
 
 class MangaAllSmokeReportTest {
     @Test
@@ -162,16 +165,24 @@ class MangaAllSmokeReportTest {
 
     @Test
     fun `chapter inventory outcome distinguishes technical exhaustion from partial and unknown`() {
-        smokeChapterInventoryOutcome(
-            "correlationId=session|event=1|stage=CHAPTER_INVENTORY|outcome=PARTIAL",
-        ) shouldBe "PARTIAL"
-        smokeChapterInventoryOutcome(
-            "correlationId=session|event=2|stage=CHAPTER_INVENTORY|outcome=SUCCESS",
-        ) shouldBe "TECHNICALLY_COMPLETE"
-        smokeChapterInventoryOutcome(
-            "correlationId=session|event=3|stage=CHAPTER_INVENTORY|outcome=TIMEOUT",
-        ) shouldBe "FAILED"
-        smokeChapterInventoryOutcome("correlationId=session|event=4|stage=UI|outcome=SUCCESS") shouldBe "UNKNOWN"
+        val diagnostics = InMemoryChapterInventoryDiagnostics(sessionIdFactory = { "session" })
+        diagnostics.start("title")
+        fun record(stage: ChapterInventoryDiagnosticStage, outcome: ChapterInventoryDiagnosticOutcome) {
+            diagnostics.record(ChapterInventoryDiagnosticEvent(stage = stage, outcome = outcome))
+        }
+        record(ChapterInventoryDiagnosticStage.CHAPTER_INVENTORY, ChapterInventoryDiagnosticOutcome.SUCCESS)
+        smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "UNKNOWN"
+        record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.PARTIAL)
+        record(ChapterInventoryDiagnosticStage.CHAPTER_INVENTORY, ChapterInventoryDiagnosticOutcome.SUCCESS)
+        smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "PARTIAL"
+        record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.SUCCESS)
+        smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "TECHNICALLY_COMPLETE"
+        record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.EMPTY)
+        smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "EMPTY"
+        record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.TIMEOUT)
+        smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "TIMEOUT"
+        record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.HTTP_ERROR)
+        smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "FAILED"
         smokeChapterInventoryOutcome(null) shouldBe "UNKNOWN"
     }
 

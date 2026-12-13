@@ -367,7 +367,12 @@ class RefreshChapterEvidenceTest {
             result = Result.failure(SocketTimeoutException("sensitive network detail")),
         )
         timeoutRefresh.execute("canonical-title").isSuccess shouldBe true
-        diagnostics.events.single().outcome shouldBe ChapterInventoryDiagnosticOutcome.TIMEOUT
+        diagnostics.events.single {
+            it.stage == ChapterInventoryDiagnosticStage.CHAPTER_PROBE
+        }.outcome shouldBe ChapterInventoryDiagnosticOutcome.TIMEOUT
+        diagnostics.events.single {
+            it.stage == ChapterInventoryDiagnosticStage.REFRESH_RESULT
+        }.outcome shouldBe ChapterInventoryDiagnosticOutcome.PARTIAL
 
         diagnostics.clear()
         diagnostics.start("canonical-title")
@@ -378,7 +383,12 @@ class RefreshChapterEvidenceTest {
             result = Result.success(emptyList()),
         )
         emptyRefresh.execute("canonical-title").isSuccess shouldBe true
-        diagnostics.events.single().outcome shouldBe ChapterInventoryDiagnosticOutcome.EMPTY
+        diagnostics.events.single {
+            it.stage == ChapterInventoryDiagnosticStage.CHAPTER_PROBE
+        }.outcome shouldBe ChapterInventoryDiagnosticOutcome.EMPTY
+        diagnostics.events.single {
+            it.stage == ChapterInventoryDiagnosticStage.REFRESH_RESULT
+        }.outcome shouldBe ChapterInventoryDiagnosticOutcome.EMPTY
 
         diagnostics.clear()
         diagnostics.start("canonical-title")
@@ -389,7 +399,7 @@ class RefreshChapterEvidenceTest {
             result = Result.success(emptyList()),
         )
         noBindingRefresh.execute("canonical-title").isSuccess shouldBe true
-        val noBindingEvent = diagnostics.events.single()
+        val noBindingEvent = diagnostics.events.single { it.stage == ChapterInventoryDiagnosticStage.CHAPTER_PROBE }
         noBindingEvent.outcome shouldBe ChapterInventoryDiagnosticOutcome.NO_BINDING
         noBindingEvent.reasons[ChapterInventoryDiagnosticReason.NO_BINDING] shouldBe 1
         diagnostics.report().contains("sensitive network detail") shouldBe false
@@ -409,7 +419,7 @@ class RefreshChapterEvidenceTest {
         )
         refresh.execute("canonical-title").isSuccess shouldBe true
 
-        val event = diagnostics.events.single()
+        val event = diagnostics.events.single { it.stage == ChapterInventoryDiagnosticStage.CHAPTER_PROBE }
         event.outcome shouldBe ChapterInventoryDiagnosticOutcome.NO_BINDING
         event.reasons[ChapterInventoryDiagnosticReason.NO_BINDING] shouldBe 1
     }
@@ -428,7 +438,7 @@ class RefreshChapterEvidenceTest {
         )
 
         refresh.execute("canonical-title").isSuccess shouldBe true
-        val event = diagnostics.events.single()
+        val event = diagnostics.events.single { it.stage == ChapterInventoryDiagnosticStage.CHAPTER_PROBE }
         event.outcome shouldBe ChapterInventoryDiagnosticOutcome.PARTIAL
         event.reasons[ChapterInventoryDiagnosticReason.BINDING_CONFIRMATION_REQUIRED] shouldBe 1
     }

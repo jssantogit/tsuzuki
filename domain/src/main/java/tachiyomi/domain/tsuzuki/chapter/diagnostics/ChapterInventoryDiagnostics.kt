@@ -16,6 +16,7 @@ enum class ChapterInventoryDiagnosticStage {
     CONTENT_PROVIDER,
     SELECTOR,
     CHAPTER_INVENTORY,
+    REFRESH_RESULT,
     CHAPTER_PROBE,
     INVENTORY,
     PROBE,

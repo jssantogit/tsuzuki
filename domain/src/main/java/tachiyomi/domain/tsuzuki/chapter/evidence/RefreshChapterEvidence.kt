@@ -636,6 +636,15 @@ class RefreshChapterEvidence private constructor(
                 )
             }
 
+            recordInventoryResult(
+                canonicalTitleId = canonicalTitleId,
+                outcome = when {
+                    !allSourcesComplete -> ChapterInventoryDiagnosticOutcome.PARTIAL
+                    reconciledObservationCount == 0 -> ChapterInventoryDiagnosticOutcome.EMPTY
+                    else -> ChapterInventoryDiagnosticOutcome.SUCCESS
+                },
+                accepted = reconciledObservationCount,
+            )
             trace.event(
                 subsystem = DiagnosticSubsystem.CHAPTER,
                 name = DiagnosticEventName.CHAPTER_EVIDENCE_RECONCILED,
@@ -661,7 +670,7 @@ class RefreshChapterEvidence private constructor(
             Result.success(Unit)
         } catch (error: CancellationException) {
             if (error is kotlinx.coroutines.TimeoutCancellationException) {
-                recordRefreshOutcome(
+                recordInventoryResult(
                     canonicalTitleId = canonicalTitleId,
                     outcome = ChapterInventoryDiagnosticOutcome.TIMEOUT,
                     reason = ChapterInventoryDiagnosticReason.TIMEOUT_FAILURE,
@@ -685,7 +694,7 @@ class RefreshChapterEvidence private constructor(
             )
             throw error
         } catch (error: Throwable) {
-            recordRefreshOutcome(
+            recordInventoryResult(
                 canonicalTitleId = canonicalTitleId,
                 outcome = error.toDiagnosticOutcome(),
                 reason = ChapterInventoryDiagnosticFailures.classify(error).second,
@@ -1214,6 +1223,24 @@ class RefreshChapterEvidence private constructor(
                 complete = complete && other.complete,
             )
         }
+    }
+
+    /** Only the aggregate refresh may attest completion; individual source probes cannot. */
+    private fun recordInventoryResult(
+        canonicalTitleId: String,
+        outcome: ChapterInventoryDiagnosticOutcome,
+        accepted: Int? = null,
+        reason: ChapterInventoryDiagnosticReason? = null,
+    ) {
+        diagnostics.recordIfEnabled(
+            canonicalTitleId,
+            ChapterInventoryDiagnosticEvent(
+                stage = ChapterInventoryDiagnosticStage.REFRESH_RESULT,
+                outcome = outcome,
+                accepted = accepted,
+                reasons = reason?.let { mapOf(it to 1) }.orEmpty(),
+            ),
+        )
     }
 
     private fun recordRefreshOutcome(

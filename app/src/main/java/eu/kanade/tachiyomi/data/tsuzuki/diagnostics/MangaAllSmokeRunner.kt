@@ -384,6 +384,7 @@ class MangaAllSmokeRunner(
             "display_title" -> DiagnosticStage.RENDER
             "ratings" -> DiagnosticStage.LOOKUP
             "chapters" -> DiagnosticStage.RECONCILE
+            "technical_inventory" -> DiagnosticStage.COMPLETE
             "reader" -> DiagnosticStage.READER
             "reader_sample", "page_lists" -> DiagnosticStage.READ
             else -> return

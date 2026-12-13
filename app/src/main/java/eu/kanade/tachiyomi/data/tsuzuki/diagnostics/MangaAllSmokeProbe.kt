@@ -362,6 +362,7 @@ class MangaAllSmokeProbe(
                 "PARTIAL" -> SmokeOutcome.PARTIAL
                 "EMPTY" -> SmokeOutcome.EMPTY
                 "FAILED" -> SmokeOutcome.FAILED
+                "TIMEOUT" -> SmokeOutcome.TIMEOUT
                 else -> SmokeOutcome.NOT_RUN
             }
             finish(
@@ -375,10 +376,11 @@ class MangaAllSmokeProbe(
                     "diagnostic_events" to (inventory?.eventCount ?: 0),
                 ),
                 when (inventoryStageOutcome) {
-                    SmokeOutcome.PASSED -> "All tracked sources reached technical pagination exhaustion; editorial completeness is not certified."
-                    SmokeOutcome.PARTIAL -> "At least one tracked source inventory remained partial."
-                    SmokeOutcome.EMPTY -> "The chapter inventory returned no source observations."
-                    SmokeOutcome.FAILED -> "The chapter inventory reported a terminal failure."
+                    SmokeOutcome.PASSED -> "Tracked refresh completed under its collection policy; editorial completeness is not certified."
+                    SmokeOutcome.PARTIAL -> "At least one tracked collection remained partial."
+                    SmokeOutcome.EMPTY -> "The completed refresh supplied no new evidence; cached chapters may remain."
+                    SmokeOutcome.FAILED -> "The chapter refresh reported a terminal failure."
+                    SmokeOutcome.TIMEOUT -> "The chapter refresh exceeded its time budget."
                     else -> "No final chapter inventory outcome was captured; completeness remains unknown."
                 },
             )

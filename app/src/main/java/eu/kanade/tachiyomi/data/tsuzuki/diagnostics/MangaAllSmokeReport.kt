@@ -138,27 +138,25 @@ internal fun smokePublishedIdentities(item: CatalogItem): List<String> =
         .map { (provider, externalId) -> "${provider}:${externalId}" }
         .toList()
 
-/** A bounded, source-faithful record for investigating exact-title bibliography collisions. */
+/** Read the aggregate terminal event in the actual v2 recorder format, never a per-source success. */
 internal fun smokeChapterInventoryOutcome(report: String?): String {
     val finalInventoryEvent = report
         ?.lineSequence()
-        ?.filter { "|event=" in it && "|stage=CHAPTER_INVENTORY|" in it }
-        ?.lastOrNull()
+        ?.lastOrNull { it.startsWith("REFRESH_RESULT|outcome=") && "|event=" in it }
         ?: return "UNKNOWN"
-    val outcome = finalInventoryEvent
-        .substringAfter("|outcome=", "")
-        .substringBefore('|')
-        .ifBlank { return "UNKNOWN" }
+    val outcome = finalInventoryEvent.substringAfter("|outcome=").substringBefore('|')
     return when (outcome) {
         "SUCCESS" -> "TECHNICALLY_COMPLETE"
         "PARTIAL" -> "PARTIAL"
         "EMPTY" -> "EMPTY"
-        "FAILED", "TIMEOUT", "NETWORK_ERROR", "HTTP_ERROR", "EXTENSION_ERROR",
-        "MALFORMED_RESPONSE", "SOURCE_UNAVAILABLE", "INDETERMINATE" -> "FAILED"
+        "TIMEOUT" -> "TIMEOUT"
+        "FAILED", "NETWORK_ERROR", "HTTP_ERROR", "EXTENSION_ERROR",
+        "MALFORMED_RESPONSE", "SOURCE_UNAVAILABLE", "INDETERMINATE", "CAPTCHA_REQUIRED" -> "FAILED"
         else -> "UNKNOWN"
     }
 }
 
+/** A bounded, source-faithful record for investigating exact-title bibliography collisions. */
 internal fun smokeBibliographyDetailEvidence(
     searchItem: CatalogItem,
     detailItem: CatalogItem,
