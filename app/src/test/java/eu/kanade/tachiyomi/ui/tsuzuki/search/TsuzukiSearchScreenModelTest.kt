@@ -853,10 +853,11 @@ class TsuzukiSearchScreenModelTest {
         }
 
     @Test
-    fun `exact names stay grouped without redundant details and after late contradictions`() = runTest(
+    fun `exact names stay grouped while bounded native details and conflicting mappings arrive`() = runTest(
         dispatcher,
     ) {
         val releaseRatings = CompletableDeferred<Unit>()
+        val releaseDetails = CompletableDeferred<Unit>()
         var detailCalls = 0
         val original = CatalogItem(
             "kitsu",
@@ -883,6 +884,7 @@ class TsuzukiSearchScreenModelTest {
 
             override suspend fun getDetails(externalId: String): Result<CatalogItem> {
                 detailCalls++
+                releaseDetails.await()
                 return Result.success(
                     sparse.copy(
                         authors = listOf("Kishimoto Masashi"),
@@ -934,15 +936,21 @@ class TsuzukiSearchScreenModelTest {
         before.map(CatalogItem::providerId) shouldBe listOf("35")
         before.single().externalIds["mal"] shouldBe null
 
-        detailCalls shouldBe 0
+        detailCalls shouldBe 1
+        releaseDetails.complete(Unit)
         releaseRatings.complete(Unit)
         advanceUntilIdle()
         operation.isCompleted shouldBe true
-        detailCalls shouldBe 0
+        detailCalls shouldBe 1
         val after = model.state.value.shouldBeInstanceOf<SearchState.Results>().items
-        after.map(CatalogItem::providerId) shouldBe listOf("35")
-        after.single().externalIds["mal"] shouldBe "99"
-        after.single().externalIds["mangaupdates"] shouldBe null
+        val visible = after.single()
+        // Visual grouping may select either native row, but must not union the conflicting MAL IDs.
+        val expected = mapOf("kitsu" to ("35" to "99"), "mangaupdates" to ("17360452316" to "11"))
+        val (nativeId, malId) = expected.getValue(visible.provider)
+        visible.providerId shouldBe nativeId
+        visible.externalIds["mal"] shouldBe malId
+        val otherProvider = if (visible.provider == "kitsu") "mangaupdates" else "kitsu"
+        visible.externalIds[otherProvider] shouldBe null
     }
 
     @Test

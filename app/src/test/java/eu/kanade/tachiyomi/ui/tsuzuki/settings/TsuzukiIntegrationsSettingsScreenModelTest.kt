@@ -206,7 +206,10 @@ class TsuzukiIntegrationsSettingsScreenModelTest {
         (IntegrationCapability.METADATA_STAFF in mal.capabilities) shouldBe true
         (IntegrationCapability.METADATA_STAFF in mal.configurableCapabilities) shouldBe true
         (IntegrationCapability.METADATA_STAFF in mangaUpdates.configurableCapabilities) shouldBe true
-        (IntegrationCapability.METADATA_STAFF in kitsu.capabilities) shouldBe false
+        (IntegrationCapability.METADATA_STAFF in kitsu.capabilities) shouldBe true
+        (IntegrationCapability.METADATA_STAFF in kitsu.configurableCapabilities) shouldBe true
+        val hikka = items.single { it.id.value == "hikka" }
+        (IntegrationCapability.METADATA_STAFF in hikka.capabilities) shouldBe false
     }
 
     @Test
@@ -222,18 +225,15 @@ class TsuzukiIntegrationsSettingsScreenModelTest {
             val item = items.single { it.id.value == integrationId }
 
             item.supportsTracking shouldBe true
-            item.configurableCapabilities shouldBe setOf(
-                IntegrationCapability.SEARCH,
-                IntegrationCapability.METADATA_BASIC,
-                IntegrationCapability.METADATA_ARTWORK,
-                IntegrationCapability.RATINGS,
-            )
-            item.capabilities shouldContainExactly listOf(
-                IntegrationCapability.SEARCH,
-                IntegrationCapability.METADATA_BASIC,
-                IntegrationCapability.METADATA_ARTWORK,
-                IntegrationCapability.RATINGS,
-            )
+            val expected = buildList {
+                add(IntegrationCapability.SEARCH)
+                add(IntegrationCapability.METADATA_BASIC)
+                add(IntegrationCapability.METADATA_ARTWORK)
+                if (integrationId == "shikimori") add(IntegrationCapability.METADATA_STAFF)
+                add(IntegrationCapability.RATINGS)
+            }
+            item.configurableCapabilities shouldBe expected.toSet()
+            item.capabilities shouldContainExactly expected
             item.restrictedCapabilities shouldBe emptyMap()
         }
     }
