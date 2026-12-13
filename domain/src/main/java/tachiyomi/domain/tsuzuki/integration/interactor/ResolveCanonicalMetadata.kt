@@ -373,21 +373,31 @@ class ResolveCanonicalMetadata private constructor(
             val muCandidate = candidates.singleOrNull { it.providerId.value == "mangaupdates" }
             // A current mapping must connect two independently fetched records,
             // not just point at another historical identity in the database.
-            val corroborated = muCandidate != null && candidates.any { peer ->
-                if (peer.providerId.value == "mangaupdates") return@any false
-                val linked = peer.item.externalIds["mangaupdates"] == mu.externalId ||
-                    muCandidate.item.externalIds[peer.providerId.value] == peer.externalId
+            val linkedPeers = if (muCandidate == null) {
+                emptyList()
+            } else {
+                candidates.filter { peer ->
+                    peer.providerId.value != "mangaupdates" &&
+                        (peer.item.externalIds["mangaupdates"] == mu.externalId ||
+                            muCandidate.item.externalIds[peer.providerId.value] == peer.externalId)
+                }
+            }
+            val corroborated = muCandidate != null && linkedPeers.isNotEmpty() && linkedPeers.all { peer ->
                 val compatibleFormat = peer.item.format == CatalogItemFormat.UNKNOWN ||
                     muCandidate.item.format == CatalogItemFormat.UNKNOWN ||
                     peer.item.format == muCandidate.item.format
-                linked && compatibleFormat &&
+                compatibleFormat &&
                     sharesCorroboratableSearchName(peer.item, muCandidate.item) &&
                     !conflictsSearchPublicationDate(peer.item, muCandidate.item)
             }
             if (corroborated) {
                 candidates
             } else {
-                recordMetadataRejection(trace, "mangaupdates", "reading_legacy_crosswalk_unconfirmed")
+                recordMetadataRejection(
+                    trace,
+                    "mangaupdates",
+                    if (linkedPeers.isEmpty()) "reading_legacy_crosswalk_unconfirmed" else "reading_legacy_crosswalk_conflict",
+                )
                 candidates.filterNot { it.providerId.value == "mangaupdates" }
             }
         } else {
@@ -397,14 +407,35 @@ class ResolveCanonicalMetadata private constructor(
         if (!stillCurrent()) {
             return Result.failure(IllegalStateException("Reading identity changed"))
         }
+        val authors = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
+            it.authors.takeIf { authors -> authors.isNotEmpty() }
+        }
+        val artists = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
+            it.artists.takeIf { artists -> artists.isNotEmpty() }
+        }
+        if (diagnosticRecorder.detailedCaptureActive) {
+            listOfNotNull(authors?.providerId, artists?.providerId).distinct().forEach { provider ->
+                trace.child().event(
+                    subsystem = DiagnosticSubsystem.METADATA,
+                    name = DiagnosticEventName.METADATA_PROVIDER_RESULT,
+                    stage = DiagnosticStage.MATCH,
+                    outcome = DiagnosticOutcome.SUCCEEDED,
+                    attributes = mapOf(
+                        DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text(provider.value),
+                        DiagnosticAttribute.CREATOR_COUNT to DiagnosticAttributeValue.Number(
+                            authors?.takeIf { it.providerId == provider }?.value.orEmpty().size.toLong(),
+                        ),
+                        DiagnosticAttribute.ARTIST_COUNT to DiagnosticAttributeValue.Number(
+                            artists?.takeIf { it.providerId == provider }?.value.orEmpty().size.toLong(),
+                        ),
+                    ),
+                )
+            }
+        }
         return Result.success(
             ResolvedMetadata(
-                authors = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
-                    it.authors.takeIf { authors -> authors.isNotEmpty() }
-                },
-                artists = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
-                    it.artists.takeIf { artists -> artists.isNotEmpty() }
-                },
+                authors = authors,
+                artists = artists,
                 externalIds = identities.associate { IntegrationId(it.provider) to it.externalId },
             ),
         )

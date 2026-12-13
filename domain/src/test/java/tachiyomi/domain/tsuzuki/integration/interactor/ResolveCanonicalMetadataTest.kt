@@ -91,6 +91,7 @@ class ResolveCanonicalMetadataTest {
             muTitle: String = "Verified title",
             muDate: String = "2024",
             reverseMapping: Map<String, String> = emptyMap(),
+            recorder: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
         ): ResolvedMetadata {
             val repository = FakeCanonicalTitleRepository(
                 identities = listOf(identity("kitsu", "40740"), identity("mangaupdates", "145982")),
@@ -121,7 +122,7 @@ class ResolveCanonicalMetadataTest {
                 repository,
                 FakeRegistry(if (includeKitsu) listOf(kitsu, mu) else listOf(mu)),
                 mockk(relaxed = true),
-                NoOpStructuredDiagnosticRecorder,
+                recorder,
             ).resolveReadingIdentity(TITLE_ID).getOrThrow()
         }
 
@@ -135,6 +136,19 @@ class ResolveCanonicalMetadataTest {
         val reverse = mapOf("kitsu" to "40740")
         resolve(emptyMap(), reverseMapping = reverse).authors?.value shouldBe listOf("MU writer")
         resolve(emptyMap(), includeKitsu = false, reverseMapping = reverse).authors shouldBe null
+
+        val recorder = RecordingDiagnosticRecorder(detailedCaptureActive = true)
+        resolve(mapping, muTitle = "Other title", recorder = recorder)
+        val rejected = recorder.events.single { it.outcome == DiagnosticOutcome.REJECTED }
+        StructuredDiagnosticSanitizer.sanitize(rejected)?.attributes?.get(DiagnosticAttribute.METADATA_REJECTION_REASON) shouldBe
+            DiagnosticAttributeValue.Text("reading_legacy_crosswalk_conflict")
+        val accepted = recorder.events.single {
+            it.name == DiagnosticEventName.METADATA_PROVIDER_RESULT && it.outcome == DiagnosticOutcome.SUCCEEDED
+        }
+        val attributes = checkNotNull(StructuredDiagnosticSanitizer.sanitize(accepted)).attributes
+        attributes[DiagnosticAttribute.PROVIDER_ID] shouldBe DiagnosticAttributeValue.Text("kitsu")
+        attributes[DiagnosticAttribute.CREATOR_COUNT] shouldBe DiagnosticAttributeValue.Number(1)
+        attributes[DiagnosticAttribute.ARTIST_COUNT] shouldBe DiagnosticAttributeValue.Number(0)
     }
 
     @Test
