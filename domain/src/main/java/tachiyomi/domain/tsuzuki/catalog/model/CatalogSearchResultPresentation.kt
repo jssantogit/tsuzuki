@@ -132,23 +132,30 @@ fun collapseCorroboratedSearchDuplicatesWithGroups(items: List<CatalogItem>): Ca
  * veto an independently corroborated subgroup, but an unresolved (merely sparse) outsider
  * or a competing corroborated association still makes that subgroup ambiguous.
  */
-private fun corroboratedSearchDuplicateClusters(candidates: List<CatalogItem>): List<List<Int>> {
+private fun corroboratedSearchDuplicateClusters(
+    candidates: List<CatalogItem>,
+    allowPublishedIdentity: Boolean = false,
+): List<List<Int>> {
+    fun corroborates(left: Int, right: Int): Boolean =
+        corroboratesSearchDuplicate(candidates[left], candidates[right], allowPublishedIdentity)
+
+
     fun compatible(indices: List<Int>): Boolean = indices.all { left ->
         indices.all { right -> left == right || !contradictsSearchDuplicate(candidates[left], candidates[right]) }
     }
     fun anchored(indices: List<Int>): Boolean = indices.any { anchor ->
-        indices.all { peer -> anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer]) }
+        indices.all { peer -> anchor == peer || corroborates(anchor, peer) }
     }
     val all = candidates.indices.toList()
     if (all.size < 2) return emptyList()
     if (compatible(all)) return if (anchored(all)) listOf(all) else emptyList()
 
     val possible = all.map { anchor ->
-        all.filter { peer -> anchor == peer || corroboratesSearchDuplicate(candidates[anchor], candidates[peer]) }
+        all.filter { peer -> anchor == peer || corroborates(anchor, peer) }
     }.distinct().filter { cluster ->
         cluster.size > 1 && compatible(cluster) && all.filterNot(cluster::contains).all { outsider ->
             cluster.any { member -> conflictsSearchPublicationDate(candidates[member], candidates[outsider]) } &&
-                cluster.none { member -> corroboratesSearchDuplicate(candidates[member], candidates[outsider]) }
+                cluster.none { member -> corroborates(member, outsider) }
         }
     }
     // Multiple overlapping clusters are not a deterministic identity decision.
@@ -202,7 +209,8 @@ private val SEARCH_TITLE_STOP_WORDS = setOf(
 
 private val DISTINCTIVE_SEARCH_SUFFIX_MARKERS = setOf(
     "0", "1", "2", "3", "4", "5", "another", "arc", "before", "black", "blue", "chapter", "code",
-    "diary", "episode", "film", "gaiden", "gold", "ii", "iii", "iv", "movie", "novel", "part",
+    "bonus", "diary", "episode", "extra", "extras", "film", "gaiden", "gold", "ii", "iii", "iv", "movie",
+    "novel", "omake", "part",
     "re", "red", "season", "side", "smash", "special", "spin", "spinoff", "story", "super",
     "v", "vigilantes", "volume", "white", "after", "z", "gt", "kai", "shippuden", "brotherhood",
     "next", "generation", "zero", "final", "reboot", "remake",
@@ -357,8 +365,19 @@ private fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogItem
     return leftDate != null && rightDate != null && leftDate != rightDate
 }
 
-private fun corroboratesSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+private fun corroboratesSearchDuplicate(
+    left: CatalogItem,
+    right: CatalogItem,
+    allowPublishedIdentity: Boolean = false,
+): Boolean {
     if (contradictsSearchDuplicate(left, right) || !sharesCorroboratableSearchName(left, right)) return false
+    if (allowPublishedIdentity &&
+        left.externalIds[left.provider]?.let { it != left.providerId } != true &&
+        right.externalIds[right.provider]?.let { it != right.providerId } != true &&
+        left.identityKeys().intersect(right.identityKeys()).isNotEmpty()
+    ) {
+        return true
+    }
     val sharedCreator = left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
     val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
     val fullDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
@@ -422,8 +441,14 @@ internal fun applySearchDuplicateEvidenceWithGroups(
         }
         indices.forEachIndexed { offset, index -> projected[index] = attested[offset] }
         if (collapse) {
-            val matching = searchCandidatesWithVerifiedCreatorAliases(attested, creatorAliases)
-            corroboratedSearchDuplicateClusters(matching).forEach { cluster ->
+            // Exact native detail mappings are comparison evidence only. Do not copy
+            // newly observed IDs onto the representative of a presentation group.
+            val comparisonItems = attested.mapIndexed { index, item ->
+                val response = responses[index] ?: return@mapIndexed item
+                item.copy(externalIds = item.externalIds + response.externalIds)
+            }
+            val matching = searchCandidatesWithVerifiedCreatorAliases(comparisonItems, creatorAliases)
+            corroboratedSearchDuplicateClusters(matching, allowPublishedIdentity = true).forEach { cluster ->
                 val suppressedIndices = cluster.drop(1).map(indices::get)
                 suppressed.addAll(suppressedIndices)
                 groups += CatalogPresentationGroup(

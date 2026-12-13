@@ -109,6 +109,48 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `verified native detail mapping corroborates sparse records without copying IDs`() {
+        val mal = CatalogItem("mal", "107931", "Blue Period", format = CatalogItemFormat.MANGA)
+        val shikimori = mal.copy(provider = "shikimori")
+        val items = listOf(mal, shikimori)
+        val key = shikimori.provider to shikimori.providerId
+        val mapped = shikimori.copy(externalIds = mapOf("mal" to mal.providerId))
+
+        applySearchDuplicateEvidenceWithGroups(items, emptyMap(), collapse = true).items shouldBe items
+        val projection = applySearchDuplicateEvidenceWithGroups(items, mapOf(key to mapped), collapse = true)
+        projection.items shouldBe listOf(mal)
+        projection.groups.single().suppressed shouldBe listOf(shikimori)
+        projection.groups.single().suppressedEvidenceRetained shouldBe emptySet()
+
+        val wrong = mapped.copy(externalIds = mapOf("mal" to "999"))
+        applySearchDuplicateEvidenceWithGroups(items, mapOf(key to wrong), collapse = true).items shouldBe items
+        val foreign = mapped.copy(providerId = "other")
+        applySearchDuplicateEvidenceWithGroups(items, mapOf(key to foreign), collapse = true).items shouldBe items
+    }
+
+    @Test
+    fun `shared title and published mapping cannot hide an explicitly separate extras edition`() {
+        val original = CatalogItem(
+            "mal", "1", "The Fable",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            startDate = "2014",
+            chapterCount = 240,
+        )
+        val extras = original.copy(
+            provider = "shikimori",
+            providerId = "2",
+            title = "The Fable Extras",
+            titles = mapOf("en" to original.title),
+            externalIds = mapOf("mal" to original.providerId),
+            chapterCount = 16,
+        )
+        val rows = listOf(original, extras)
+
+        applySearchDuplicateEvidenceWithGroups(rows, emptyMap(), collapse = true).items shouldBe rows
+    }
+
+    @Test
     fun `exact work takes priority without losing identities`() {
         prioritizeCatalogSearchResults("naruto", listOf(eight, sequel, naruto, nine)) shouldBe
             listOf(naruto, eight, sequel, nine)
