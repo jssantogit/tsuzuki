@@ -602,12 +602,6 @@ data class CatalogPresentationProjection(
 )
 
 /**
- * Search must not turn a contradicted crosswalk into a shared alias, score or work.
- * Reject the specific source claim when its published target is present and its
- * known format or publication date contradicts that target. Other independently
- * compatible rows can still consolidate. Keep the rejected native row selectable.
- */
-/**
  * Adopt only source-published mappings returned for the exact native record.
  * This runs before verified identity consolidation, independently of visual duplicate evidence.
  * Never adopt a crosswalk from title/creator similarity or from a different detail record.
@@ -636,6 +630,12 @@ internal fun reconcileNativeCatalogDetailIdentities(
     item.copy(externalIds = item.externalIds + published)
 }
 
+/**
+ * Search must not turn a contradicted crosswalk into a shared alias, score or work.
+ * Reject the specific source claim when its published target is present and its
+ * known format or publication date contradicts that target. Other independently
+ * compatible rows can still consolidate. Keep the rejected native row selectable.
+ */
 internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
     val nativeRows = items.groupBy { it.provider to it.providerId }
     val checked = items.map { item ->
