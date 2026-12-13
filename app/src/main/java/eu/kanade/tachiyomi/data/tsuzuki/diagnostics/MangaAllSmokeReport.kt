@@ -484,7 +484,9 @@ internal fun smokeWorkAssessment(work: SmokeWorkReport, checkPageLists: Boolean)
         pageListsRequested = checkPageLists,
         pageListOutcome = pageLists?.outcome.takeIf { checkPageLists },
         successfulPageLists = if (checkPageLists && hasPageEvidence) {
-            work.pageProbes.count { it.terminal == true && it.outcome == SmokeOutcome.PASSED && (it.pageCount ?: 0) > 0 }
+            work.pageProbes.count {
+                it.terminal == true && it.outcome == SmokeOutcome.PASSED && (it.pageCount ?: 0) > 0
+            }
                 .takeIf { work.pageProbes.isNotEmpty() } ?: pageLists?.counts?.get("nonempty_page_lists")
         } else {
             null
@@ -581,13 +583,18 @@ data class MangaAllSmokeReport(
     val checkPageLists: Boolean = false,
     val note: String = "Data projection and Reader eligibility; optional page-list sampling only. " +
         "Bibliography selection prefers MANGA/MANHWA/MANHUA/WEBTOON; ONE_SHOT/DOUJIN are fallback-only. " +
-        "Within reader formats, direct provider titles outrank title-map aliases; NOVEL and UNKNOWN are not selected. " +
+        "Within reader formats, direct provider titles outrank title-map aliases; " +
+        "NOVEL and UNKNOWN are not selected. " +
         "This is smoke selection only: it never merges catalog identities or publishes crosswalks. " +
         "Candidate records include provider IDs, source titles, creator/date evidence, published IDs, country, " +
         "publishers, magazines, demographics, status, genres and tags. Ambiguous exact identities also receive " +
-        "bounded metadata detail checks by exact provider ID. VERIFIED certifies only provider and item ID, not a cross-provider bibliographic identity; detail evidence preserves source title maps, identity conflicts, creators, published IDs and publisher metadata. This never auto-selects or merges them. " +
-        "Per-title chapter-pipeline diagnostics are embedded when the capture slot is free; manual captures are preserved. " +
-        "Technical inventory exhaustion is reported separately from observed chapters and never implies editorial completeness. " +
+        "bounded metadata detail checks by exact provider ID. VERIFIED certifies only provider and item ID, " +
+        "not a cross-provider bibliographic identity; detail evidence preserves source title maps, identity conflicts, " +
+        "creators, published IDs and publisher metadata. This never auto-selects or merges them. " +
+        "Per-title chapter-pipeline diagnostics are embedded when the capture slot is free; " +
+        "manual captures are preserved. " +
+        "Technical inventory exhaustion is reported separately from observed chapters " +
+        "and never implies editorial completeness. " +
         "Independent assessment axes distinguish acquisition, inventory, Reader eligibility and page-list results; " +
         "language coverage separates available, planned, attempted, terminal and successful probes. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
