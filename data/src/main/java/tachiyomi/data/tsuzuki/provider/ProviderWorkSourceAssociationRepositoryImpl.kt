@@ -107,7 +107,11 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         }
         if (!stale || association.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT) return association
         return association.copy(
-            workVerification = ProviderWorkVerification.TITLE_UNVERIFIED,
+            workVerification = if (association.workVerification == ProviderWorkVerification.TITLE_UNVERIFIED) {
+                ProviderWorkVerification.TITLE_UNVERIFIED
+            } else {
+                ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED
+            },
             requiresBibliographicRevalidation = true,
         )
     }
@@ -123,16 +127,16 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         catalogIdentityFingerprint: String?,
     ): AssociationRow = AssociationRow(
         association = ProviderWorkSourceAssociation(
-        canonicalTitleId = canonicalTitleId,
-        ref = ProviderBindingRef(
-            providerId = ProviderId(providerId),
-            facetId = facetId.ifBlank { null },
-            externalWorkId = externalWorkId,
-        ),
-        workVerification = ProviderWorkVerification.entries.firstOrNull { it.name == workVerification }
-            ?: ProviderWorkVerification.TITLE_UNVERIFIED,
-        editionQualification = ProviderSourceEditionQualification.valueOf(editionQualification),
-        observedAt = observedAt,
+            canonicalTitleId = canonicalTitleId,
+            ref = ProviderBindingRef(
+                providerId = ProviderId(providerId),
+                facetId = facetId.ifBlank { null },
+                externalWorkId = externalWorkId,
+            ),
+            workVerification = ProviderWorkVerification.entries.firstOrNull { it.name == workVerification }
+                ?: ProviderWorkVerification.TITLE_UNVERIFIED,
+            editionQualification = ProviderSourceEditionQualification.valueOf(editionQualification),
+            observedAt = observedAt,
         ),
         fingerprint = catalogIdentityFingerprint,
     )
