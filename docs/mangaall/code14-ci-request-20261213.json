@@ -4,8 +4,8 @@
   "provider_ci_head": "7ddcd27ba04657545954f001825d0fa91054cc6e",
   "scope": "full Host CI v2.1; exact package integration gate separately pending; no publication or device smoke",
   "retry": {
-    "failed_run": 49095729068,
-    "corrected_revision": "7abb3c290f5122f2df8425d895b33d13fc7dae8e",
-    "scope": "Kitsu duplicate tail, canonical identity fake, Japanese title marks, CI formatter patch and lint"
+    "failed_run": 49096681265,
+    "corrected_revision": "5ce102bb625d4e2cb6dea96c77f8186f9375a160",
+    "scope": "Fix App test compiler errors and remaining formatter diagnostics; Domain/Data/Release passed previous CI"
   }
 }
