@@ -37,4 +37,42 @@ class MangaAllSmokePageSelectionTest {
             missing = listOf("pt-br", "es"),
         )
     }
+
+    @Test
+    fun `distinguishes selected attempted completed and successful languages`() {
+        val ptBr = ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGADOT, "pt-br")
+        val en = ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGADEX, "en")
+        val es = ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGAFIRE, "es")
+        val pt = ReaderCandidateFacet(DiagnosticMangaAllNetworkSource.MANGABALL, "pt-PT")
+        fun probe(facet: ReaderCandidateFacet, outcome: SmokeOutcome, terminal: Boolean, count: Int? = null) =
+            SmokePageProbe(
+                chapterNumber = "1",
+                chapterVolume = null,
+                source = facet.source.name,
+                language = facet.language,
+                operationId = facet.source.name,
+                outcome = outcome,
+                elapsedMillis = 0,
+                pageCount = count,
+                terminal = terminal,
+            )
+
+        val coverage = smokePageLanguageCoverage(
+            availableFacets = listOf(ptBr, en, es, pt),
+            probedFacets = listOf(ptBr, en, es),
+            pageProbes = listOf(
+                probe(ptBr, SmokeOutcome.PASSED, true, 12),
+                probe(en, SmokeOutcome.EMPTY, true, 0),
+                probe(es, SmokeOutcome.PARTIAL, false),
+            ),
+        )
+        coverage.available shouldBe listOf("pt-br", "en", "es", "pt")
+        coverage.planned shouldBe listOf("pt-br", "en", "es")
+        coverage.attempted shouldBe listOf("pt-br", "en", "es")
+        coverage.probed shouldBe listOf("pt-br", "en")
+        coverage.successful shouldBe listOf("pt-br")
+        coverage.terminalWithoutSuccess shouldBe listOf("en")
+        coverage.availableUnattempted shouldBe listOf("pt")
+        coverage.missing shouldBe emptyList()
+    }
 }
