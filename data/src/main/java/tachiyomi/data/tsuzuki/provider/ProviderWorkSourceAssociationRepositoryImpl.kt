@@ -105,7 +105,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         } else {
             fingerprint != this@ProviderWorkSourceAssociationRepositoryImpl.fingerprint(anchors)
         }
-        if (!stale || association.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED) return association
+        if (!stale || association.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT) return association
         return association.copy(
             workVerification = ProviderWorkVerification.TITLE_UNVERIFIED,
             requiresBibliographicRevalidation = true,
