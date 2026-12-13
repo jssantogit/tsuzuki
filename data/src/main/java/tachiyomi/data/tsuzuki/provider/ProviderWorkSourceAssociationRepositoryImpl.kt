@@ -127,7 +127,6 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         ),
         fingerprint = catalogIdentityFingerprint,
     )
-
 }
 
 private const val FINGERPRINT_PREFIX = "catalog-v1:"
