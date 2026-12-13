@@ -560,7 +560,7 @@ class ResolveCanonicalMetadata private constructor(
 
             val ratings = resolveRatings(
                 candidates = candidates,
-                identities = identities,
+                identities = observedIdentities,
                 trace = trace,
                 configurationFingerprint = configurationFingerprint,
                 onTransportFailure = { transportFailures.add(it) },
@@ -1041,9 +1041,9 @@ class ResolveCanonicalMetadata private constructor(
             )
         }
         val existingProviderIds = exactRatings.map { it.providerId.value }.toSet()
-        val seed = buildRatingSeed(candidates, identities)
         val knownIds = identities.groupBy(ExternalIdentity::provider)
             .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).distinct().singleOrNull() }
+        val seed = buildRatingSeed(candidates, identities.filter { knownIds[it.provider] != null })
 
         val supplemental = registry.ratingsProviders()
             .filter { provider ->
