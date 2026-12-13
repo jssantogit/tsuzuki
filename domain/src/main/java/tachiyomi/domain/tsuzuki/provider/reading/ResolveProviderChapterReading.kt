@@ -820,6 +820,13 @@ class ResolveProviderChapterReading(
                 providerChapterId = current.providerChapterId,
             ),
         )
+        if (result is ProviderCallResult.Success &&
+            options(current.canonicalChapterId).none {
+                it.copy(scanlationGroup = null) == current.copy(scanlationGroup = null)
+            }
+        ) {
+            return unavailable()
+        }
         // A bare numeric 'Ch. 0' can be an incorrectly numbered full-volume
         // bundle at the source. The 2026 physical smoke observed 182, 186 and
         // 191 pages on different works. Preserve valid chapter zeros and
