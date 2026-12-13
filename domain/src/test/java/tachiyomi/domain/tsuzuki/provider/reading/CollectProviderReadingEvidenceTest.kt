@@ -5250,6 +5250,81 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `MangaAll code14 retains a native preview when a later HID exhausts discovery`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val candidates = listOf("317", "318").map { id ->
+            ProviderWorkCandidate(
+                externalWorkId = "mangadot:$id",
+                title = "Dandadan",
+                url = "https://mangadot.net/manga/$id",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            )
+        }
+        val bindings = MemoryBindingRepository()
+        val associations = MemoryWorkSourceAssociationRepository()
+        val reads = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 14L),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    if (request.cursor != null) {
+                        kotlinx.coroutines.delay(60_000)
+                        error("Continuation must be bounded")
+                    }
+                    ProviderCallResult.Success(ProviderPage(candidates, ProviderCursor("next")))
+                },
+                chaptersHandler = { request ->
+                    reads += request.binding.externalWorkId
+                    if (request.binding.externalWorkId == "mangadot:318") {
+                        kotlinx.coroutines.delay(60_000)
+                        error("Later native preview must be bounded")
+                    }
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = "en"),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeCoverage = { _, version -> version == 14L },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = associations,
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        reads shouldBe listOf("mangadot:317", "mangadot:318")
+        val ref = ProviderBindingRef(mangaAll, "en", "mangadot:317")
+        result.partialEvidence.single().producerId shouldBe ref.evidenceProducerId()
+        result.partialEvidence.single().authority shouldBe ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+        associations.getByTitle(canonicalTitle.id).map { it.ref } shouldBe listOf(ref)
+        result.snapshots shouldBe emptyList()
+        result.bindingCount shouldBe 0
+        result.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+    }
+
+    @Test
     fun `MangaAll code14 collects corroborated sources before exhausting title aliases`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val title = canonicalTitle.copy(displayTitle = "Fullmetal Alchemist")
