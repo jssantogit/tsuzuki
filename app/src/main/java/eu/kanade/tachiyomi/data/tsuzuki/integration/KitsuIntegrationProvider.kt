@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.KitsuUserListEntry
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuManga
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
@@ -97,13 +98,15 @@ class KitsuIntegrationProvider private constructor(
         val item = delegate.getDetails(externalId).getOrThrow()
         // Exact JSON:API details may already supply linked story credits. Do
         // not put those usable results behind a second, slower network route.
-        if (item.authors.isNotEmpty()) return@captureResult item
-        val api = publicCreatorApi ?: return@captureResult item
-        if (item.provider != integrationId.value || item.providerId != externalId) {
+        if (item.provider != integrationId.value || item.providerId != externalId || item.hasIdentityConflict) {
             return@captureResult item
         }
+        if (item.authors.isNotEmpty()) return@captureResult item
+        val api = publicCreatorApi ?: return@captureResult item
         val credits = try {
-            api.getPublicCreatorCredits(externalId)
+            withTimeoutOrNull(PUBLIC_CREATOR_FALLBACK_TIMEOUT_MILLIS) {
+                api.getPublicCreatorCredits(externalId)
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -335,6 +338,7 @@ class KitsuIntegrationProvider private constructor(
 
     companion object {
         private const val KITSU_SCORE_MAX = 100.0
+        private const val PUBLIC_CREATOR_FALLBACK_TIMEOUT_MILLIS = 2_500L
         private const val RATING_IDENTITY_SEARCH_LIMIT = 10
         private val KITSU_PUBLISHED_ID_PROVIDERS = setOf("mal", "anilist", "mangaupdates")
         private const val KITSU_STATUS_SELECTION_GROUP = "kitsu:status"

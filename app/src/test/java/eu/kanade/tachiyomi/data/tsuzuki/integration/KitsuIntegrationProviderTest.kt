@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffData
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
 import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaTitles
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
@@ -522,7 +523,10 @@ class KitsuIntegrationProviderTest {
             pageInfo = KitsuPublicStaffPageInfo(false),
         )
         val verified = KitsuPublicMangaCredits("42", "MANGA", staff, KitsuPublicMangaTitles("Work"))
-        suspend fun detailWith(credits: KitsuPublicMangaCredits?): CatalogItem {
+        suspend fun detailWith(
+            credits: KitsuPublicMangaCredits?,
+            delayMillis: Long = 0,
+        ): CatalogItem {
             val provider = KitsuIntegrationProvider.forTest(
                 delegate = KitsuCatalogProvider(
                     FakeKitsuClient(
@@ -535,6 +539,7 @@ class KitsuIntegrationProviderTest {
                 },
                 publicCreatorApi = KitsuPublicCreatorApi { id ->
                     id shouldBe "42"
+                    delay(delayMillis)
                     credits
                 },
             )
@@ -554,6 +559,12 @@ class KitsuIntegrationProviderTest {
         detailWith(verified.copy(titles = null)).authors shouldBe emptyList()
         detailWith(verified.copy(titles = KitsuPublicMangaTitles("Another work"))).artists shouldBe emptyList()
         detailWith(null).authors shouldBe emptyList()
+        val timedOut = detailWith(verified, delayMillis = 60_000)
+        timedOut.providerId shouldBe "42"
+        timedOut.title shouldBe "Work"
+        timedOut.format shouldBe CatalogItemFormat.MANGA
+        timedOut.authors shouldBe emptyList()
+        timedOut.artists shouldBe emptyList()
     }
 
     @Test
