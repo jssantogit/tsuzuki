@@ -251,8 +251,14 @@ class SearchIntegrations(
                             put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(item.provider))
                             put(DiagnosticAttribute.IDENTITY_VERIFIED, DiagnosticAttributeValue.Flag(identityVerified))
                             response?.let {
-                                put(DiagnosticAttribute.CREATOR_COUNT, DiagnosticAttributeValue.Number(it.authors.size.toLong()))
-                                put(DiagnosticAttribute.ARTIST_COUNT, DiagnosticAttributeValue.Number(it.artists.size.toLong()))
+                                put(
+                                    DiagnosticAttribute.CREATOR_COUNT,
+                                    DiagnosticAttributeValue.Number(it.authors.size.toLong()),
+                                )
+                                put(
+                                    DiagnosticAttribute.ARTIST_COUNT,
+                                    DiagnosticAttributeValue.Number(it.artists.size.toLong()),
+                                )
                             }
                             diagnosticRecorder.catalogItemReference(item.provider, item.providerId)?.let { reference ->
                                 put(DiagnosticAttribute.CATALOG_ITEM_REF, DiagnosticAttributeValue.Text(reference))
