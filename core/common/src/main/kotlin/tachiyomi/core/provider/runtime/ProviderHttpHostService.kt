@@ -211,6 +211,7 @@ class DefaultProviderHttpHostService(
             )
             val startedNanos = System.nanoTime()
             val operationId = UUID.randomUUID().toString()
+            val mangaBallOperation = MangaBallResponseProjection.operation(owner.providerId, currentMethod, currentUrl)
             emitDiagnostic(
                 ProviderHttpDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.STARTED,
@@ -219,6 +220,7 @@ class DefaultProviderHttpHostService(
                     timeoutMs = invocationTimeoutMs,
                     operationId = operationId,
                     parentOperationId = previousHop,
+                    mangaBallOperation = mangaBallOperation,
                 ),
             )
 
@@ -280,6 +282,7 @@ class DefaultProviderHttpHostService(
                         statusCode = received.code,
                         operationId = operationId,
                         parentOperationId = previousHop,
+                        mangaBallOperation = mangaBallOperation,
                     )
                     previousHop = operationId
                     continue
@@ -296,6 +299,7 @@ class DefaultProviderHttpHostService(
                     statusCode = received.code,
                     operationId = operationId,
                     parentOperationId = previousHop,
+                    mangaBallOperation = mangaBallOperation,
                 )
                 return result
             } catch (error: Exception) {
@@ -308,6 +312,7 @@ class DefaultProviderHttpHostService(
                     failureFamily = redirectFailure ?: classifyFailure(error, call),
                     parentOperationId = previousHop,
                     redirectPolicyReason = redirectPolicyReason,
+                    mangaBallOperation = mangaBallOperation,
                 )
                 when (error) {
                     is ProviderNetworkPolicyException,
@@ -331,6 +336,7 @@ class DefaultProviderHttpHostService(
         failureFamily: ProviderHttpFailureFamily? = null,
         parentOperationId: String? = null,
         redirectPolicyReason: ProviderRedirectPolicyReason? = null,
+        mangaBallOperation: ProviderMangaBallHttpOperation? = null,
     ) {
         emitDiagnostic(
             ProviderHttpDiagnostic(
@@ -345,6 +351,7 @@ class DefaultProviderHttpHostService(
                 operationId = operationId,
                 parentOperationId = parentOperationId,
                 redirectPolicyReason = redirectPolicyReason,
+                mangaBallOperation = mangaBallOperation,
             ),
         )
     }
