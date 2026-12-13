@@ -53,3 +53,9 @@ SELECT *
 FROM tsuzuki_external_identities
 WHERE canonical_title_id = :canonicalTitleId
 ORDER BY provider ASC, external_id ASC;
+
+getTsuzukiExternalIdentitiesByTitles:
+SELECT *
+FROM tsuzuki_external_identities
+WHERE canonical_title_id IN :canonicalTitleIds
+ORDER BY canonical_title_id ASC, provider ASC, external_id ASC;
