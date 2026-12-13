@@ -732,6 +732,35 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `code16 portfolio admits only active expanded sources and rejects parked providers`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val active = listOf(
+            "mangaball:work" to "pt-br",
+            "atsumaru:work" to "en",
+            "webcomics:" + "a".repeat(24) to "pt",
+        )
+        for ((id, facet) in active) {
+            val candidate = original.copy(externalWorkId = id, language = facet)
+            ProviderWorkSourcePortfolio.trustRejectionReasons(provider, facet, candidate, 16L) shouldBe emptySet()
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 16L) shouldBe
+                listOf(candidate)
+        }
+        for ((id, facet) in listOf("kagane:series" to "pt-br", "onisaga:fixture" to "en")) {
+            val candidate = original.copy(externalWorkId = id, language = facet)
+            ProviderWorkSourcePortfolio.trustRejectionReasons(provider, facet, candidate, 16L) shouldBe
+                setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 16L) shouldBe emptyList()
+        }
+        val webcomicsPtBr = original.copy(
+            externalWorkId = "webcomics:" + "a".repeat(24),
+            language = "pt-br",
+        )
+        ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt-br", webcomicsPtBr, 16L) shouldBe
+            setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_LANGUAGE)
+        ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt-br", listOf(webcomicsPtBr), 16L) shouldBe emptyList()
+    }
+
+    @Test
     fun `code14 Webcomics exposes exact trust rejection reasons without relaxing admission`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val candidate = original.copy(externalWorkId = "webcomics:" + "a".repeat(24), language = null)
@@ -741,7 +770,9 @@ class ProviderWorkSourcePortfolioTest {
                 listOf(candidate)
             ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 15L) shouldBe
                 listOf(candidate)
-            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 16L) shouldBe emptyList()
+            ProviderWorkSourcePortfolio.trustRejectionReasons(provider, facet, candidate, 16L) shouldBe emptySet()
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(candidate), 16L) shouldBe
+                listOf(candidate)
         }
         ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt-br", candidate, 14L) shouldBe
             setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_LANGUAGE)
