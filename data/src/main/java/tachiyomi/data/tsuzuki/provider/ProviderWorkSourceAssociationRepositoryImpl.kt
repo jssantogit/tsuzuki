@@ -10,9 +10,8 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import tachiyomi.domain.tsuzuki.model.ExternalIdentity
-import java.security.MessageDigest
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderSourceEditionQualification
@@ -20,6 +19,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourceAssociation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourceAssociationRepository
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkVerification
 import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
+import java.security.MessageDigest
 
 @Inject
 @SingleIn(AppScope::class)
