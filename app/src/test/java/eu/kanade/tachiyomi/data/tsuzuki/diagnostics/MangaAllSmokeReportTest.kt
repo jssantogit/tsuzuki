@@ -309,7 +309,7 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
-    fun \`schema three detail evidence remains readable with new evidence defaults\`() {
+    fun `schema three detail evidence remains readable with new evidence defaults`() {
         val legacy = """
             {
               "outcome": "VERIFIED",
