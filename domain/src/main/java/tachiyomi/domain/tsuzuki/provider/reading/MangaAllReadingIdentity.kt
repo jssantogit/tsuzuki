@@ -1,5 +1,6 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import tachiyomi.domain.tsuzuki.identity.foldLatinIdentityDiacritics
 import java.text.Normalizer
 import java.util.Locale
 
@@ -36,6 +37,7 @@ object MangaAllReadingIdentity {
         "onisaga" to MANGAALL_MANGADEX_LANGUAGES,
         "webcomics" to setOf("en", "pt-br", "es"),
     )
+
     // Code14 follows the upstream Webcomics locale declaration ("pt"), while
     // preserving code13's historical "pt-br" facet and immutable package.
     private val code14LanguageOverrides = mapOf(
@@ -43,8 +45,7 @@ object MangaAllReadingIdentity {
         "kagane" to setOf("en", "pt-br", "pt", "es"),
     )
     private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
-    private val titleTokenSeparators = Regex("[^\\p{L}\\p{N}]+")
-    private val combiningMarks = Regex("\\p{M}+")
+    private val titleTokenSeparators = Regex("[^\\p{L}\\p{N}\\p{M}]+")
 
     /** Exact token identity matching the MangaAll JS router (diacritics and punctuation folded). */
     fun matchesExactTitle(left: String, right: String): Boolean {
@@ -53,9 +54,8 @@ object MangaAllReadingIdentity {
     }
 
     private fun titleTokens(value: String): List<String> =
-        Normalizer.normalize(value, Normalizer.Form.NFKD)
+        Normalizer.normalize(foldLatinIdentityDiacritics(value), Normalizer.Form.NFC)
             .lowercase(Locale.ROOT)
-            .replace(combiningMarks, "")
             .split(titleTokenSeparators)
             .filter(String::isNotBlank)
 
