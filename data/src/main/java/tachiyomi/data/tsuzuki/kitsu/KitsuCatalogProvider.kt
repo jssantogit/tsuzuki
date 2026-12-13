@@ -195,28 +195,6 @@ class KitsuCatalogProvider(
         )
     }
 
-    private fun verifiedMalMapping(
-        resource: KitsuMangaResource,
-        included: List<KitsuMappingResource>,
-    ): Map<String, String> {
-        val linked = resource.relationships.mappings.data
-            .filter { it.type == "mappings" }
-            .map { it.id }
-            .toSet()
-        val ids = included.filter { mapping ->
-            if (mapping.type != "mappings" || mapping.attributes.externalSite != "myanimelist/manga") {
-                return@filter false
-            }
-            val item = mapping.relationships.item.data
-            val sameItem = item?.let { it.type == "manga" && it.id == resource.id }
-            // A contradictory explicit item backlink is never proof even if
-            // the manga's relationship list mentions this mapping.
-            sameItem != false && (mapping.id in linked || sameItem == true)
-        }.map { it.attributes.externalId }.distinct()
-        val id = ids.singleOrNull()?.takeIf { it.matches(Regex("[1-9][0-9]*")) }
-        return id?.let { mapOf("mal" to it) }.orEmpty()
-    }
-
     private fun CatalogItemFormat.toKitsuSubtype(): String? = when (this) {
         CatalogItemFormat.MANGA -> "manga"
         CatalogItemFormat.NOVEL -> "novel"
