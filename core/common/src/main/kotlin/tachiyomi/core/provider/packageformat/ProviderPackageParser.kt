@@ -1,5 +1,6 @@
 package tachiyomi.core.provider.packageformat
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -62,6 +63,15 @@ data class ProviderManifestSetting(
 )
 
 @Serializable
+enum class ProviderManifestPublication {
+    @SerialName("release")
+    RELEASE,
+
+    @SerialName("development")
+    DEVELOPMENT,
+}
+
+@Serializable
 data class ProviderScriptManifest(
     val manifestVersion: Int,
     val id: String,
@@ -73,6 +83,7 @@ data class ProviderScriptManifest(
     val permissions: ProviderManifestPermissions = ProviderManifestPermissions(),
     val contentLanguages: Set<String> = emptySet(),
     val settings: List<ProviderManifestSetting> = emptyList(),
+    val publication: ProviderManifestPublication = ProviderManifestPublication.RELEASE,
 )
 
 data class ProviderPackageLimits(

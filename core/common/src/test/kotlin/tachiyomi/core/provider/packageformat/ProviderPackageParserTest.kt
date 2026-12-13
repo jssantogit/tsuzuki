@@ -42,6 +42,32 @@ class ProviderPackageParserTest {
     }
 
     @Test
+    fun `recognizes only explicit release and development publication channels`() {
+        val development = manifest().replace(
+            "\"manifestVersion\": 1,",
+            "\"manifestVersion\": 1,\n          \"publication\": \"development\",",
+        )
+        parser.parse(
+            tsz(
+                "manifest.json" to development,
+                "main.js" to "export default {}",
+            ),
+        ).manifest.publication shouldBe ProviderManifestPublication.DEVELOPMENT
+
+        parser.parse(
+            tsz(
+                "manifest.json" to manifest(),
+                "main.js" to "export default {}",
+            ),
+        ).manifest.publication shouldBe ProviderManifestPublication.RELEASE
+
+        val unsupported = development.replace("\"development\"", "\"preview\"")
+        shouldThrow<ProviderPackageException> {
+            parser.parse(tsz("manifest.json" to unsupported, "main.js" to "export default {}"))
+        }
+    }
+
+    @Test
     fun `accepts explicit local http origins when local network permission is declared`() {
         val parsed = parser.parse(
             tsz(
