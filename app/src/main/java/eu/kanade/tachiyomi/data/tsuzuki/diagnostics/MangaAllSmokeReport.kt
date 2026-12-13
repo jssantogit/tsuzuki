@@ -387,13 +387,13 @@ data class SmokeBibliographyCandidate(
 data class SmokeBibliographyDetailEvidence(
     val outcome: String,
     /** VERIFIED certifies the exact source provider and item ID only, not a cross-provider work identity. */
-    val verificationScope: String = "PROVIDER_AND_ITEM_ID",
+    val verificationScope: String? = null,
     val provider: String? = null,
     val providerItemId: String? = null,
     val sourceTitle: String? = null,
     val sourceTitles: Map<String, String> = emptyMap(),
     val format: String? = null,
-    val identityConflict: Boolean = false,
+    val identityConflict: Boolean? = null,
     val authors: List<String> = emptyList(),
     val artists: List<String> = emptyList(),
     val publishedIdentities: List<String> = emptyList(),
