@@ -75,6 +75,39 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `single sparse search row acquires native details when ratings need corroboration`() = runTest {
+        val sparse = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Cheolsu",
+            format = CatalogItemFormat.MANGA,
+        )
+        var detailCalls = 0
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                detailCalls++
+                externalId shouldBe sparse.providerId
+                return Result.success(sparse.copy(authors = listOf("Fixture Author"), startDate = "2024"))
+            }
+        }
+        val ratings = FakeRatingsProvider("mal", emptyMap())
+        val search = SearchIntegrations(
+            registry(metadataProviders = listOf(metadata), ratingProviders = listOf(ratings)),
+        )
+
+        val evidence = search.fetchSearchDuplicateEvidence(listOf(sparse))
+
+        detailCalls shouldBe 1
+        evidence.details.keys shouldBe setOf(sparse.provider to sparse.providerId)
+
+        detailCalls = 0
+        val withoutRatings = SearchIntegrations(registry(metadataProviders = listOf(metadata)))
+        withoutRatings.fetchSearchDuplicateEvidence(listOf(sparse))
+        detailCalls shouldBe 0
+    }
+
+    @Test
     fun `equal titles from unrelated providers remain distinct candidates`() = runTest {
         val search = SearchIntegrations(
             registry(

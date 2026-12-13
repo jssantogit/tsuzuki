@@ -181,7 +181,26 @@ class SearchIntegrations(
                         (item.chapterCount == null && item.volumeCount == null)
                     )
             }
-            val candidates = (mappingCandidates + sparseCandidates)
+            // A lone sparse result has no duplicate group to trigger native detail
+            // acquisition. Without creators or a publication year, rating-only matching
+            // cannot safely corroborate it; acquire bounded native details when ratings
+            // are active so the later rating pass can use the newly verified facts.
+            val ratingProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
+            val ratingCandidates = if (ratingProviderIds.isEmpty()) {
+                emptyList()
+            } else {
+                items.filter { item ->
+                    item.provider in providers &&
+                        !item.hasIdentityConflict &&
+                        item.title.isNotBlank() &&
+                        (item.authors + item.artists).none(String::isNotBlank) &&
+                        item.startDate.isNullOrBlank() &&
+                        ratingProviderIds.any { providerId ->
+                            providerId != item.provider && item.externalIds[providerId].isNullOrBlank()
+                        }
+                }
+            }
+            val candidates = (mappingCandidates + sparseCandidates + ratingCandidates)
                 .distinctBy { it.provider to it.providerId }.take(8)
             val gate = Semaphore(3)
             val details = candidates.map { item ->
