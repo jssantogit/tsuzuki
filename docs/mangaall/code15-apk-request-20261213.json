@@ -1,0 +1,12 @@
+{
+  "hostValidatedCommit": "f868c15c6bd45a394ad0b8b6f3a75a19fc45ed13",
+  "hostCiRun": 49125101321,
+  "providerPublicationCommit": "1613af1",
+  "providerPublicationRun": 49129640494,
+  "providerSequence": 40,
+  "providerVersionCode": 15,
+  "providerVersionName": "0.7.2",
+  "providerSha256": "5a30a5001392276280f484ca07547fd99d6d4322f494d6e1792177dec6662e97",
+  "signedIndexVerified": true,
+  "purpose": "Generate signed ARM64 physical smoke APK after verified official provider publication; documentation-only trigger, no source changes."
+}
