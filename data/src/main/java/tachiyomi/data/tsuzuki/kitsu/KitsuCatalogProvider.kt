@@ -204,23 +204,28 @@ class KitsuCatalogProvider(
         included: List<KitsuMappingResource>,
     ): Pair<List<String>, List<String>> {
         val empty = emptyList<String>() to emptyList<String>()
-        val linked = resource.relationships.mangaStaff.data
-        if (linked.isEmpty() || linked.size > 32 || linked.any { it.type != "mangaStaff" }) return empty
-        val staffById = included.filter { it.type == "mangaStaff" }.groupBy { it.id }
+        val legacy = resource.relationships.mangaStaff.data
+        val modern = resource.relationships.staff.data
+        val linked = legacy + modern
+        if (linked.isEmpty() || linked.size > 32 ||
+            legacy.any { it.type != "mangaStaff" } || modern.any { it.type != "mediaStaff" }
+        ) return empty
+        val staffById = included.filter { it.type in setOf("mangaStaff", "mediaStaff") }
+            .groupBy { it.type to it.id }
         val peopleById = included.filter { it.type == "people" }.groupBy { it.id }
         val authors = linkedSetOf<String>()
         val artists = linkedSetOf<String>()
-        for (staffId in linked.map { it.id }.distinct()) {
-            val staff = staffById[staffId]?.distinct()?.singleOrNull() ?: return empty
-            val manga = staff.relationships.manga.data
-            if (manga != null && (manga.type != "manga" || manga.id != resource.id)) return empty
+        for (staffId in linked.distinct()) {
+            val staff = staffById[staffId.type to staffId.id]?.distinct()?.singleOrNull() ?: return empty
+            val owners = listOfNotNull(staff.relationships.manga.data, staff.relationships.media.data)
+            if (owners.any { it.type != "manga" || it.id != resource.id }) return empty
             val role = staff.attributes.role?.trim()?.lowercase() ?: return empty
-            if (role !in setOf("story", "art", "story & art")) continue
+            if (role !in setOf("story", "art", "story & art", "author")) continue
             val person = staff.relationships.person.data ?: return empty
             if (person.type != "people" || person.id.isBlank()) return empty
             val name = peopleById[person.id]?.distinct()?.singleOrNull()?.attributes?.name?.trim()
                 ?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return empty
-            if (role == "story" || role == "story & art") authors += name
+            if (role == "story" || role == "story & art" || role == "author") authors += name
             if (role == "art" || role == "story & art") artists += name
         }
         return authors.toList() to artists.toList()
