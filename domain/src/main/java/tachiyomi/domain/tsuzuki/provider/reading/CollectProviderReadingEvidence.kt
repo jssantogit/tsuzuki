@@ -1103,383 +1103,385 @@ class CollectProviderReadingEvidence private constructor(
         // Keep the discovery lane shorter than the outer 20 s target budget.
         // This leaves a guaranteed window for provisional chapter collection.
         suspend fun runDiscovery(): ProviderCallResult<BindingDiscovery> {
-        for ((queryIndex, title) in titles.withIndex()) {
-            val queryStarted = System.nanoTime()
-            traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
-            val lookup = when (
-                val result = traceLookupInterruption(canonicalTitleId, target, queryIndex, title, queryStarted) {
-                    collectLookup(
-                        target.registration.descriptor.id,
-                        title,
-                        target.facetId,
-                        timeoutMillis = MAX_CODE14_LOOKUP_MILLIS.takeIf { boundedDiscovery },
-                    )
-                }
-            ) {
-                is ProviderCallResult.Failure -> {
-                    traceLookupAttempt(
-                        canonicalTitleId,
-                        target,
-                        queryIndex,
-                        title,
-                        DiagnosticOutcome.FAILED,
-                        elapsedMillis = (System.nanoTime() - queryStarted) / 1_000_000L,
-                        errorCode = result.error.code,
-                        sourceFailureCode = result.error.sourceFailureCode,
-                        malformedStage = result.error.malformedStage,
-                        httpStatus = result.error.httpStatus,
-                    )
-                    trace(
-                        canonicalTitleId,
-                        target,
-                        DiagnosticStage.LOOKUP,
-                        DiagnosticOutcome.FAILED,
-                        errorCode = result.error.code,
-                        malformedStage = result.error.malformedStage,
-                    )
-                    if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-                        result.error.code in RECOVERABLE_LOOKUP_ERRORS
-                    ) {
-                        incompleteLookup = true
-                        unresolved = true
-                        val confirmed = collectedWorkSources.values
-                            .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                        if (shouldStartProvisionalCollection(
-                                confirmed,
-                                lookupBudgetExhausted = result.error.code == ProviderErrorCode.TIMEOUT,
-                            )
-                        ) {
-                            return ProviderCallResult.Success(
-                                BindingDiscovery(
-                                    unresolved = true,
-                                    workSources = balanceWorkSources(confirmed).take(sourceCollectionLimit),
-                                    nativePreviews = nativePreviews.toMap(),
-                                ),
-                            )
-                        }
-                        continue
-                    }
-                    return result
-                }
-                is ProviderCallResult.Success -> {
-                    traceLookupAttempt(
-                        canonicalTitleId,
-                        target,
-                        queryIndex,
-                        title,
-                        if (result.value.complete) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
-                        elapsedMillis = (System.nanoTime() - queryStarted) / 1_000_000L,
-                        candidateCount = result.value.items.size,
-                        errorCode = result.value.partialErrorCode,
-                    )
-                    result.value
-                }
-            }
-            val candidates = lookup.items
-            val normalizedTitle = normalize(title)
-            val matches = exactFacetMatches(target.registration.descriptor.id, title, target.facetId, candidates)
-            val mangaAll = target.registration.descriptor.id.value == "app.tsuzuki.mangaall"
-            // Source association is deliberately a shadow work-level portfolio.
-            // Multiple corroborated HIDs never become one preferred edition or
-            // Reader authority merely because their authors/title match.
-            observeSourcePortfolio(
-                canonicalTitleId,
-                title,
-                target,
-                canonicalCreators,
-                matches,
-                nativePreviews = nativePreviews.takeIf { !lookup.complete || incompleteLookup },
-                onRetained = { assessment -> collectedWorkSources[assessment.ref] = assessment },
-            )
-            if (!lookup.complete || incompleteLookup) {
-                incompleteLookup = true
-                unresolved = true
-                // MangaAll can have more upstream source pages than the Host's
-                // bounded lookup permits. Retain verified work evidence, but
-                // never choose an edition from a non-exhaustive candidate set.
-                traceLookupCandidates(
-                    canonicalTitleId,
-                    target,
-                    queryIndex,
-                    title,
-                    candidates,
-                    matches,
-                    selected = null,
-                    primary = null,
-                )
-                trace(
-                    canonicalTitleId,
-                    target,
-                    DiagnosticStage.LOOKUP,
-                    DiagnosticOutcome.PARTIAL,
-                    candidates = candidates.size,
-                    exactMatches = matches.size,
-                    bindings = 0,
-                )
-                val confirmed = collectedWorkSources.values
-                    .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                // Do not wait for every installed source family. A missing or blocked
-                // family is not evidence against a source already verified independently.
-                if (shouldStartProvisionalCollection(
-                        confirmed,
-                        lookupBudgetExhausted = lookup.partialErrorCode == ProviderErrorCode.TIMEOUT,
-                    )
-                ) {
-                    return ProviderCallResult.Success(
-                        BindingDiscovery(
-                            unresolved = true,
-                            workSources = balanceWorkSources(confirmed).take(sourceCollectionLimit),
-                            nativePreviews = nativePreviews.toMap(),
-                        ),
-                    )
-                }
-                // A different independently observed title may expose a verified
-                // source. It cannot erase the earlier incomplete edition search.
-                continue
-            }
-            val sourcePrimaryMatches = matches.filter { normalize(it.title) == normalizedTitle }
-            val priorAmbiguous = ambiguousCandidates
-            val primary = sourcePrimaryMatches.singleOrNull()
-            val unqualifiedPrimary = sourcePrimaryMatches
-                .filterNot {
-                    ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                        target.registration.descriptor.id,
-                        it,
-                        title,
-                    )
-                }
-                .singleOrNull()
-            // An exact name does not identify an edition. An independent
-            // catalog author may eliminate a homonymous *different work*
-            // only when every rival supplies positive, contradictory authors.
-            // A missing creator, two same-author HIDs, or an explicit edition
-            // qualifier remains unresolved.
-            val canonicalCreatorKeys = canonicalCreators?.mapNotNull(::normalizedCreator)?.toSet()
-            val authorCorroborated = matches.takeIf { it.size > 1 }?.singleOrNull { contender ->
-                canonicalCreators != null &&
-                    !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                        target.registration.descriptor.id,
-                        contender,
-                        title,
-                    ) &&
-                    contender.authors.any { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() } &&
-                    matches.filter { it.externalWorkId != contender.externalWorkId }.all { rival ->
-                        rival.authors.isNotEmpty() &&
-                            rival.authors.none { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() }
-                    }
-            }
-            // Only one currently readable English source may be selected when
-            // independently verified canonical authors match *every* exact HID
-            // and all other HIDs explicitly attest a completely empty English
-            // first page. An unknown, failed, unprobed, colored or also-readable
-            // alternative remains ambiguous. This is a reading-source decision,
-            // not a claim of unique canonical edition or chapter total.
-            val uniqueReadable = matches
-                .takeIf { priorAmbiguous == null && it.size in 2..MAX_COVERAGE_CONTENDERS }
-                ?.takeIf {
-                    canonicalCreators != null && it.all { work ->
-                        !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+            for ((queryIndex, title) in titles.withIndex()) {
+                val queryStarted = System.nanoTime()
+                traceLookupAttempt(canonicalTitleId, target, queryIndex, title, DiagnosticOutcome.STARTED)
+                val lookup = when (
+                    val result = traceLookupInterruption(canonicalTitleId, target, queryIndex, title, queryStarted) {
+                        collectLookup(
                             target.registration.descriptor.id,
-                            work,
                             title,
-                        ) &&
-                            work.authors.isNotEmpty() &&
-                            work.authors.any { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() }
+                            target.facetId,
+                            timeoutMillis = MAX_CODE14_LOOKUP_MILLIS.takeIf { boundedDiscovery },
+                        )
                     }
-                }
-                ?.singleOrNull { work ->
-                    work.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
-                        work.coverageObservedCount?.let { it > 0 } == true &&
-                        matches.filter { it.externalWorkId != work.externalWorkId }.all { rival ->
-                            rival.coverageOutcome == ProviderCoverageOutcome.EMPTY &&
-                                rival.coverageObservedCount == 0 &&
-                                rival.coverageHasMore == false
-                        }
-                }
-            val proposedCandidate = when {
-                uniqueReadable != null -> uniqueReadable
-                priorAmbiguous == null && matches.size > 1 && authorCorroborated != null ->
-                    authorCorroborated
-                // An ambiguous first lookup may only be narrowed to a work
-                // already seen. All rivals must explicitly identify a different
-                // editorial variant: title similarity and chapter count alone
-                // cannot establish canonical edition identity.
-                priorAmbiguous != null -> primary?.takeIf { selected ->
-                    !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                        target.registration.descriptor.id,
-                        selected,
-                        title,
-                    ) &&
-                        priorAmbiguous.any { it.externalWorkId == selected.externalWorkId } &&
-                        priorAmbiguous
-                            .filter { it.externalWorkId != selected.externalWorkId }
-                            .all {
-                                ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                                    target.registration.descriptor.id,
-                                    it,
-                                    selected.title,
+                ) {
+                    is ProviderCallResult.Failure -> {
+                        traceLookupAttempt(
+                            canonicalTitleId,
+                            target,
+                            queryIndex,
+                            title,
+                            DiagnosticOutcome.FAILED,
+                            elapsedMillis = (System.nanoTime() - queryStarted) / 1_000_000L,
+                            errorCode = result.error.code,
+                            sourceFailureCode = result.error.sourceFailureCode,
+                            malformedStage = result.error.malformedStage,
+                            httpStatus = result.error.httpStatus,
+                        )
+                        trace(
+                            canonicalTitleId,
+                            target,
+                            DiagnosticStage.LOOKUP,
+                            DiagnosticOutcome.FAILED,
+                            errorCode = result.error.code,
+                            malformedStage = result.error.malformedStage,
+                        )
+                        if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
+                            result.error.code in RECOVERABLE_LOOKUP_ERRORS
+                        ) {
+                            incompleteLookup = true
+                            unresolved = true
+                            val confirmed = collectedWorkSources.values
+                                .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
+                            if (shouldStartProvisionalCollection(
+                                    confirmed,
+                                    lookupBudgetExhausted = result.error.code == ProviderErrorCode.TIMEOUT,
+                                )
+                            ) {
+                                return ProviderCallResult.Success(
+                                    BindingDiscovery(
+                                        unresolved = true,
+                                        workSources = balanceWorkSources(confirmed).take(sourceCollectionLimit),
+                                        nativePreviews = nativePreviews.toMap(),
+                                    ),
                                 )
                             }
-                }
-                matches.size == 1 &&
-                    !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                        target.registration.descriptor.id,
-                        matches.single(),
-                        title,
-                    ) -> matches.single()
-                primary != null &&
-                    !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                        target.registration.descriptor.id,
-                        primary,
-                        title,
-                    ) &&
-                    matches
-                        .filter { it.externalWorkId != primary.externalWorkId }
-                        .all {
-                            ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                                target.registration.descriptor.id,
-                                it,
-                                primary.title,
-                            )
-                        } -> primary
-                // Two work IDs may carry the same primary title, while only
-                // one source entry explicitly declares itself a special edition
-                // in its own alternative names. This is affirmative source
-                // metadata, not a popularity/rank/chapter-count guess.
-                unqualifiedPrimary != null && matches
-                    .filter { it.externalWorkId != unqualifiedPrimary.externalWorkId }
-                    .all {
-                        ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
-                            target.registration.descriptor.id,
-                            it,
-                            unqualifiedPrimary.title,
+                            continue
+                        }
+                        return result
+                    }
+                    is ProviderCallResult.Success -> {
+                        traceLookupAttempt(
+                            canonicalTitleId,
+                            target,
+                            queryIndex,
+                            title,
+                            if (result.value.complete) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
+                            elapsedMillis = (System.nanoTime() - queryStarted) / 1_000_000L,
+                            candidateCount = result.value.items.size,
+                            errorCode = result.value.partialErrorCode,
                         )
-                    } -> unqualifiedPrimary
-                matches.size > 1 -> {
-                    ambiguousCandidates = matches
-                    null
+                        result.value
+                    }
                 }
-                else -> null
-            }
-            val candidate = proposedCandidate?.takeUnless { proposed ->
-                mangaAll && ProviderWorkSourcePortfolio.assess(
-                    providerId = target.registration.descriptor.id,
-                    facetId = target.facetId,
-                    queryTitle = title,
-                    independentlyVerifiedAuthors = canonicalCreators,
-                    candidates = listOf(proposed),
-                ).single().workVerification.blocksReadingSource()
-            }
-            val decision = when {
-                candidate != null && candidate == uniqueReadable ->
-                    DiagnosticProviderLookupDecision.UNIQUE_READABLE_SOURCE
-                candidate != null && candidate == authorCorroborated ->
-                    DiagnosticProviderLookupDecision.AUTHOR_CORROBORATED
-                candidate != null -> DiagnosticProviderLookupDecision.SELECTED
-                sourcePrimaryMatches.size > 1 -> DiagnosticProviderLookupDecision.MULTIPLE_PRIMARY_IDENTITIES
-                matches.isNotEmpty() -> DiagnosticProviderLookupDecision.AMBIGUOUS_EDITION
-                else -> DiagnosticProviderLookupDecision.NO_MATCH
-            }
-            if (decision == DiagnosticProviderLookupDecision.MULTIPLE_PRIMARY_IDENTITIES ||
-                decision == DiagnosticProviderLookupDecision.AMBIGUOUS_EDITION
-            ) {
-                unresolved = true
-            }
-            traceLookupCandidates(
-                canonicalTitleId = canonicalTitleId,
-                target = target,
-                queryIndex = queryIndex,
-                queryTitle = title,
-                candidates = candidates,
-                matches = matches,
-                selected = candidate,
-                primary = primary,
-            )
-            trace(
-                canonicalTitleId,
-                target,
-                DiagnosticStage.LOOKUP,
-                when {
-                    candidate != null -> DiagnosticOutcome.ACCEPTED
-                    matches.isEmpty() -> DiagnosticOutcome.EMPTY
-                    else -> DiagnosticOutcome.REJECTED
-                },
-                candidates = candidates.size,
-                exactMatches = matches.size,
-                bindings = if (candidate != null) 1 else 0,
-                lookupDecision = decision,
-            )
-            if (candidate == null) {
-                // Defer native I/O until the preferred-binding decision is
-                // known; a selected binding would otherwise repeat this
-                // preview in the supplementary lane.
+                val candidates = lookup.items
+                val normalizedTitle = normalize(title)
+                val matches = exactFacetMatches(target.registration.descriptor.id, title, target.facetId, candidates)
+                val mangaAll = target.registration.descriptor.id.value == "app.tsuzuki.mangaall"
+                // Source association is deliberately a shadow work-level portfolio.
+                // Multiple corroborated HIDs never become one preferred edition or
+                // Reader authority merely because their authors/title match.
                 observeSourcePortfolio(
                     canonicalTitleId,
                     title,
                     target,
                     canonicalCreators,
-                    matches.filter { it.externalWorkId.startsWith("mangadot:") },
-                    nativePreviews,
+                    matches,
+                    nativePreviews = nativePreviews.takeIf { !lookup.complete || incompleteLookup },
                     onRetained = { assessment -> collectedWorkSources[assessment.ref] = assessment },
                 )
-                // A verified work may be represented by several HIDs. The
-                // provisional portfolio is collected when all supported families are
-                // covered or when the bounded code14 discovery lane expires.
-                // Unknown rivals and missing families stay unresolved for later refreshes.
-                val confirmedSources = collectedWorkSources.values
-                    .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
-                if (shouldStartProvisionalCollection(confirmedSources)) {
-                    return ProviderCallResult.Success(
-                        BindingDiscovery(
-                            unresolved = true,
-                            workSources = balanceWorkSources(confirmedSources).take(sourceCollectionLimit),
-                            nativePreviews = nativePreviews.toMap(),
-                        ),
+                if (!lookup.complete || incompleteLookup) {
+                    incompleteLookup = true
+                    unresolved = true
+                    // MangaAll can have more upstream source pages than the Host's
+                    // bounded lookup permits. Retain verified work evidence, but
+                    // never choose an edition from a non-exhaustive candidate set.
+                    traceLookupCandidates(
+                        canonicalTitleId,
+                        target,
+                        queryIndex,
+                        title,
+                        candidates,
+                        matches,
+                        selected = null,
+                        primary = null,
                     )
+                    trace(
+                        canonicalTitleId,
+                        target,
+                        DiagnosticStage.LOOKUP,
+                        DiagnosticOutcome.PARTIAL,
+                        candidates = candidates.size,
+                        exactMatches = matches.size,
+                        bindings = 0,
+                    )
+                    val confirmed = collectedWorkSources.values
+                        .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
+                    // Do not wait for every installed source family. A missing or blocked
+                    // family is not evidence against a source already verified independently.
+                    if (shouldStartProvisionalCollection(
+                            confirmed,
+                            lookupBudgetExhausted = lookup.partialErrorCode == ProviderErrorCode.TIMEOUT,
+                        )
+                    ) {
+                        return ProviderCallResult.Success(
+                            BindingDiscovery(
+                                unresolved = true,
+                                workSources = balanceWorkSources(confirmed).take(sourceCollectionLimit),
+                                nativePreviews = nativePreviews.toMap(),
+                            ),
+                        )
+                    }
+                    // A different independently observed title may expose a verified
+                    // source. It cannot erase the earlier incomplete edition search.
+                    continue
                 }
-                continue
-            }
-
-            val now = clock()
-            val binding = ProviderReadingBinding(
-                id = bindingId(
+                val sourcePrimaryMatches = matches.filter { normalize(it.title) == normalizedTitle }
+                val priorAmbiguous = ambiguousCandidates
+                val primary = sourcePrimaryMatches.singleOrNull()
+                val unqualifiedPrimary = sourcePrimaryMatches
+                    .filterNot {
+                        ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                            target.registration.descriptor.id,
+                            it,
+                            title,
+                        )
+                    }
+                    .singleOrNull()
+                // An exact name does not identify an edition. An independent
+                // catalog author may eliminate a homonymous *different work*
+                // only when every rival supplies positive, contradictory authors.
+                // A missing creator, two same-author HIDs, or an explicit edition
+                // qualifier remains unresolved.
+                val canonicalCreatorKeys = canonicalCreators?.mapNotNull(::normalizedCreator)?.toSet()
+                val authorCorroborated = matches.takeIf { it.size > 1 }?.singleOrNull { contender ->
+                    canonicalCreators != null &&
+                        !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                            target.registration.descriptor.id,
+                            contender,
+                            title,
+                        ) &&
+                        contender.authors.any { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() } &&
+                        matches.filter { it.externalWorkId != contender.externalWorkId }.all { rival ->
+                            rival.authors.isNotEmpty() &&
+                                rival.authors.none { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() }
+                        }
+                }
+                // Only one currently readable English source may be selected when
+                // independently verified canonical authors match *every* exact HID
+                // and all other HIDs explicitly attest a completely empty English
+                // first page. An unknown, failed, unprobed, colored or also-readable
+                // alternative remains ambiguous. This is a reading-source decision,
+                // not a claim of unique canonical edition or chapter total.
+                val uniqueReadable = matches
+                    .takeIf { priorAmbiguous == null && it.size in 2..MAX_COVERAGE_CONTENDERS }
+                    ?.takeIf {
+                        canonicalCreators != null && it.all { work ->
+                            !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                                target.registration.descriptor.id,
+                                work,
+                                title,
+                            ) &&
+                                work.authors.isNotEmpty() &&
+                                work.authors.any { normalizedCreator(it) in canonicalCreatorKeys.orEmpty() }
+                        }
+                    }
+                    ?.singleOrNull { work ->
+                        work.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
+                            work.coverageObservedCount?.let { it > 0 } == true &&
+                            matches.filter { it.externalWorkId != work.externalWorkId }.all { rival ->
+                                rival.coverageOutcome == ProviderCoverageOutcome.EMPTY &&
+                                    rival.coverageObservedCount == 0 &&
+                                    rival.coverageHasMore == false
+                            }
+                    }
+                val proposedCandidate = when {
+                    uniqueReadable != null -> uniqueReadable
+                    priorAmbiguous == null && matches.size > 1 && authorCorroborated != null ->
+                        authorCorroborated
+                    // An ambiguous first lookup may only be narrowed to a work
+                    // already seen. All rivals must explicitly identify a different
+                    // editorial variant: title similarity and chapter count alone
+                    // cannot establish canonical edition identity.
+                    priorAmbiguous != null -> primary?.takeIf { selected ->
+                        !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                            target.registration.descriptor.id,
+                            selected,
+                            title,
+                        ) &&
+                            priorAmbiguous.any { it.externalWorkId == selected.externalWorkId } &&
+                            priorAmbiguous
+                                .filter { it.externalWorkId != selected.externalWorkId }
+                                .all {
+                                    ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                                        target.registration.descriptor.id,
+                                        it,
+                                        selected.title,
+                                    )
+                                }
+                    }
+                    matches.size == 1 &&
+                        !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                            target.registration.descriptor.id,
+                            matches.single(),
+                            title,
+                        ) -> matches.single()
+                    primary != null &&
+                        !ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                            target.registration.descriptor.id,
+                            primary,
+                            title,
+                        ) &&
+                        matches
+                            .filter { it.externalWorkId != primary.externalWorkId }
+                            .all {
+                                ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                                    target.registration.descriptor.id,
+                                    it,
+                                    primary.title,
+                                )
+                            } -> primary
+                    // Two work IDs may carry the same primary title, while only
+                    // one source entry explicitly declares itself a special edition
+                    // in its own alternative names. This is affirmative source
+                    // metadata, not a popularity/rank/chapter-count guess.
+                    unqualifiedPrimary != null && matches
+                        .filter { it.externalWorkId != unqualifiedPrimary.externalWorkId }
+                        .all {
+                            ProviderWorkSourcePortfolio.hasSourceAttestedAlternateEdition(
+                                target.registration.descriptor.id,
+                                it,
+                                unqualifiedPrimary.title,
+                            )
+                        } -> unqualifiedPrimary
+                    matches.size > 1 -> {
+                        ambiguousCandidates = matches
+                        null
+                    }
+                    else -> null
+                }
+                val candidate = proposedCandidate?.takeUnless { proposed ->
+                    mangaAll && ProviderWorkSourcePortfolio.assess(
+                        providerId = target.registration.descriptor.id,
+                        facetId = target.facetId,
+                        queryTitle = title,
+                        independentlyVerifiedAuthors = canonicalCreators,
+                        candidates = listOf(proposed),
+                    ).single().workVerification.blocksReadingSource()
+                }
+                val decision = when {
+                    candidate != null && candidate == uniqueReadable ->
+                        DiagnosticProviderLookupDecision.UNIQUE_READABLE_SOURCE
+                    candidate != null && candidate == authorCorroborated ->
+                        DiagnosticProviderLookupDecision.AUTHOR_CORROBORATED
+                    candidate != null -> DiagnosticProviderLookupDecision.SELECTED
+                    sourcePrimaryMatches.size > 1 -> DiagnosticProviderLookupDecision.MULTIPLE_PRIMARY_IDENTITIES
+                    matches.isNotEmpty() -> DiagnosticProviderLookupDecision.AMBIGUOUS_EDITION
+                    else -> DiagnosticProviderLookupDecision.NO_MATCH
+                }
+                if (decision == DiagnosticProviderLookupDecision.MULTIPLE_PRIMARY_IDENTITIES ||
+                    decision == DiagnosticProviderLookupDecision.AMBIGUOUS_EDITION
+                ) {
+                    unresolved = true
+                }
+                traceLookupCandidates(
                     canonicalTitleId = canonicalTitleId,
-                    providerId = target.registration.descriptor.id,
-                    facetId = target.facetId,
-                    externalWorkId = candidate.externalWorkId,
+                    target = target,
+                    queryIndex = queryIndex,
+                    queryTitle = title,
+                    candidates = candidates,
+                    matches = matches,
+                    selected = candidate,
+                    primary = primary,
+                )
+                trace(
+                    canonicalTitleId,
+                    target,
+                    DiagnosticStage.LOOKUP,
+                    when {
+                        candidate != null -> DiagnosticOutcome.ACCEPTED
+                        matches.isEmpty() -> DiagnosticOutcome.EMPTY
+                        else -> DiagnosticOutcome.REJECTED
+                    },
+                    candidates = candidates.size,
+                    exactMatches = matches.size,
+                    bindings = if (candidate != null) 1 else 0,
+                    lookupDecision = decision,
+                )
+                if (candidate == null) {
+                    // Defer native I/O until the preferred-binding decision is
+                    // known; a selected binding would otherwise repeat this
+                    // preview in the supplementary lane.
+                    observeSourcePortfolio(
+                        canonicalTitleId,
+                        title,
+                        target,
+                        canonicalCreators,
+                        matches.filter { it.externalWorkId.startsWith("mangadot:") },
+                        nativePreviews,
+                        onRetained = { assessment -> collectedWorkSources[assessment.ref] = assessment },
+                    )
+                    // A verified work may be represented by several HIDs. The
+                    // provisional portfolio is collected when all supported families are
+                    // covered or when the bounded code14 discovery lane expires.
+                    // Unknown rivals and missing families stay unresolved for later refreshes.
+                    val confirmedSources = collectedWorkSources.values
+                        .filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters)
+                    if (shouldStartProvisionalCollection(confirmedSources)) {
+                        return ProviderCallResult.Success(
+                            BindingDiscovery(
+                                unresolved = true,
+                                workSources = balanceWorkSources(confirmedSources).take(sourceCollectionLimit),
+                                nativePreviews = nativePreviews.toMap(),
+                            ),
+                        )
+                    }
+                    continue
+                }
+
+                val now = clock()
+                val binding = ProviderReadingBinding(
+                    id = bindingId(
+                        canonicalTitleId = canonicalTitleId,
+                        providerId = target.registration.descriptor.id,
+                        facetId = target.facetId,
+                        externalWorkId = candidate.externalWorkId,
+                    ),
+                    canonicalTitleId = canonicalTitleId,
+                    ref = ProviderBindingRef(
+                        providerId = target.registration.descriptor.id,
+                        facetId = target.facetId,
+                        externalWorkId = candidate.externalWorkId,
+                    ),
+                    verification = ProviderBindingVerification.EXACT,
+                    availability = ProviderBindingAvailability.AVAILABLE,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                if (blocksCollection(binding)) {
+                    trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
+                    return ProviderCallResult.Success(BindingDiscovery(unresolved = true))
+                }
+                if (!providerCollectionIdentityCurrent(canonicalTitleId) ||
+                    !bindingRepository.insertIfAbsent(binding)
+                ) {
+                    // A user-confirmed edition or another discovery won the same slot.
+                    // Never create a second Provider identity or fetch chapters using this stale result.
+                    trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
+                    return ProviderCallResult.Success(BindingDiscovery(unresolved = true))
+                }
+                return ProviderCallResult.Success(BindingDiscovery(binding = binding))
+            }
+            return ProviderCallResult.Success(
+                BindingDiscovery(
+                    unresolved = unresolved,
+                    workSources = balanceWorkSources(
+                        collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters),
+                    ).take(sourceCollectionLimit),
+                    nativePreviews = nativePreviews.toMap(),
                 ),
-                canonicalTitleId = canonicalTitleId,
-                ref = ProviderBindingRef(
-                    providerId = target.registration.descriptor.id,
-                    facetId = target.facetId,
-                    externalWorkId = candidate.externalWorkId,
-                ),
-                verification = ProviderBindingVerification.EXACT,
-                availability = ProviderBindingAvailability.AVAILABLE,
-                createdAt = now,
-                updatedAt = now,
             )
-            if (blocksCollection(binding)) {
-                trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
-                return ProviderCallResult.Success(BindingDiscovery(unresolved = true))
-            }
-            if (!providerCollectionIdentityCurrent(canonicalTitleId) || !bindingRepository.insertIfAbsent(binding)) {
-                // A user-confirmed edition or another discovery won the same slot.
-                // Never create a second Provider identity or fetch chapters using this stale result.
-                trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
-                return ProviderCallResult.Success(BindingDiscovery(unresolved = true))
-            }
-            return ProviderCallResult.Success(BindingDiscovery(binding = binding))
-        }
-        return ProviderCallResult.Success(
-            BindingDiscovery(
-                unresolved = unresolved,
-                workSources = balanceWorkSources(
-                    collectedWorkSources.values.filter(ProviderWorkSourceAssessment::canCollectProvisionalChapters),
-                ).take(sourceCollectionLimit),
-                nativePreviews = nativePreviews.toMap(),
-            ),
-        )
         }
 
         val discovery = if (boundedDiscovery) {
