@@ -296,6 +296,7 @@ enum class DiagnosticAttribute {
     PERSISTED_UNMAPPED_COUNT,
     PERSISTED_DETACHED_COUNT,
     ROUTER_RESUMED,
+    ROUTER_HTTP_OPERATION,
     WEBCOMICS_SAMPLE_KIND,
     WEBCOMICS_SAMPLE_PAGE,
     WEBCOMICS_VARIANT_COUNT,
@@ -744,6 +745,15 @@ enum class DiagnosticProviderMalformedResultStage : DiagnosticSafeCode {
 }
 
 /** MangaAll 0.5.1 Reader stage, not an upstream message or exception class. */
+enum class DiagnosticRouterHttpOperation : DiagnosticSafeCode {
+    SEARCH,
+    DETAIL,
+    INVENTORY,
+    INTEGRITY,
+    CHAPTER_SELECTION,
+    READER_ACCESS,
+}
+
 enum class DiagnosticProviderPageFailureStage : DiagnosticSafeCode {
     INVALID_CHAPTER_ID,
     CHAPTER_DETAIL_REQUEST_FAILED,
@@ -1192,6 +1202,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderRuntimePhase }
         DiagnosticAttribute.PROVIDER_MALFORMED_STAGE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderMalformedResultStage }
+        DiagnosticAttribute.ROUTER_HTTP_OPERATION -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticRouterHttpOperation }
         DiagnosticAttribute.PROVIDER_PAGE_FAILURE_STAGE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderPageFailureStage }
         DiagnosticAttribute.PROVIDER_BROWSER_FAILURE -> (value as? DiagnosticAttributeValue.Code)
