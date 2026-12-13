@@ -1,0 +1,76 @@
+package tachiyomi.core.provider.runtime
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import okhttp3.HttpUrl
+
+/**
+ * Lossless projection of fields consumed by the MangaBall inventory adapter.
+ * Only the exact MangaALL HTTPS endpoint is eligible. Never truncate rows,
+ * infer a language, fabricate a terminal cursor, or expand the IPC budget.
+ */
+internal object MangaBallResponseProjection {
+    const val MAX_UPSTREAM_CHARS = 2 * 1024 * 1024
+    private const val MAX_ROWS = 16_000
+
+    fun applies(providerId: String, method: ProviderHttpMethod, url: HttpUrl): Boolean =
+        providerId == "app.tsuzuki.mangaall" &&
+            method == ProviderHttpMethod.POST &&
+            url.scheme == "https" &&
+            url.host == "mangaball.net" &&
+            url.port == 443 &&
+            url.encodedPath == "/api/v1/chapter/chapter-listing-by-title-id" &&
+            url.encodedQuery == null
+
+    fun project(body: String, maxChars: Int): String {
+        if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
+        if (body.length <= maxChars && fitsEnvelope(body)) return body
+        val root = try {
+            Json.parseToJsonElement(body) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: responseLimit()
+        val grouped = root["ALL_CHAPTERS"] is JsonArray
+        val key = if (grouped) "ALL_CHAPTERS" else "data"
+        val rows = root[key] as? JsonArray ?: responseLimit()
+        if (rows.size > MAX_ROWS) responseLimit()
+        var scanned = 0
+        fun translation(value: JsonElement): JsonElement {
+            if (++scanned > MAX_ROWS) responseLimit()
+            val row = value as? JsonObject ?: return value
+            val fields = row.filterKeys { it in translationFields }.toMutableMap()
+            val group = fields["group"]
+            if (group is JsonObject) fields["group"] = JsonObject(group.filterKeys { it == "name" })
+            return JsonObject(fields)
+        }
+        val projected = JsonArray(rows.map { value ->
+            if (!grouped) {
+                translation(value)
+            } else {
+                val row = value as? JsonObject ?: responseLimit()
+                val children = row["translations"] as? JsonArray ?: responseLimit()
+                if (children.size > 64) responseLimit()
+                JsonObject(
+                    row.filterKeys { it in parentFields } +
+                        ("translations" to JsonArray(children.map(::translation))),
+                )
+            }
+        })
+        val result = JsonObject(root.filterKeys { it == "code" } + (key to projected)).toString()
+        if (result.length > maxChars || !fitsEnvelope(result)) responseLimit()
+        return result
+    }
+
+    private val translationFields = setOf(
+        "id", "title_id", "language", "lang", "number", "name", "volume", "group", "created_at",
+    )
+    private val parentFields = setOf("number_float", "number", "title", "volume", "created_at")
+
+    private fun fitsEnvelope(body: String): Boolean =
+        runCatching { ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(200, body)) }.isSuccess
+
+    private fun responseLimit(): Nothing =
+        throw ProviderHostServiceException("Provider HTTP text response exceeds the size limit")
+}
