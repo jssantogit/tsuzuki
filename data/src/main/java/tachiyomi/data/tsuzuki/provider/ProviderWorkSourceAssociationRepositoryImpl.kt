@@ -16,6 +16,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderSourceEditionQualificat
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourceAssociation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkSourceAssociationRepository
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkVerification
+import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
 
 @Inject
 @SingleIn(AppScope::class)
@@ -24,7 +25,8 @@ class ProviderWorkSourceAssociationRepositoryImpl(
     private val database: Database,
 ) : ProviderWorkSourceAssociationRepository {
 
-    override suspend fun observe(association: ProviderWorkSourceAssociation): Boolean {
+    override suspend fun observe(association: ProviderWorkSourceAssociation): Boolean = database.transactionWithResult {
+        requireProviderCollectionIdentityCurrent(association.canonicalTitleId)
         database.tsuzuki_provider_work_sourcesQueries.observeTsuzukiProviderWorkSource(
             canonicalTitleId = association.canonicalTitleId,
             providerId = association.ref.providerId.value,
@@ -36,7 +38,9 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         )
         // SQLite's source identity key guarantees that a rival title can never
         // silently steal this HID, even if two collectors race concurrently.
-        return get(association.ref)?.canonicalTitleId == association.canonicalTitleId
+        val accepted = get(association.ref)?.canonicalTitleId == association.canonicalTitleId
+        requireProviderCollectionIdentityCurrent(association.canonicalTitleId)
+        accepted
     }
 
     override suspend fun get(ref: ProviderBindingRef): ProviderWorkSourceAssociation? =
