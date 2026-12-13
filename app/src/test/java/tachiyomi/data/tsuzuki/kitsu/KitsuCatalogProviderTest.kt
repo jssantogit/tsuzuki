@@ -499,6 +499,40 @@ class KitsuCatalogProviderTest {
     }
 
     @Test
+    fun `Kitsu uses only native linked story and art credits from exact details`() = runTest {
+        suspend fun load(staffOwner: String, personId: String, requested: String = "12"): Result<CatalogItem> {
+            val response = json.decodeFromString<KitsuSingleMangaResponse>(
+                """
+                {
+                  "data": {"id":"12","type":"manga","attributes":{"canonicalTitle":"Work","subtype":"manhua"},
+                    "relationships":{"mangaStaff":{"data":[{"id":"s","type":"mangaStaff"},{"id":"t","type":"mangaStaff"}]}}},
+                  "included":[
+                    {"id":"s","type":"mangaStaff","attributes":{"role":"Story & Art"},
+                     "relationships":{"manga":{"data":{"type":"manga","id":"$staffOwner"}},
+                                      "person":{"data":{"type":"people","id":"$personId"}}}},
+                    {"id":"t","type":"mangaStaff","attributes":{"role":"Translation"},
+                     "relationships":{"person":{"data":{"type":"people","id":"q"}}}},
+                    {"id":"p","type":"people","attributes":{"name":"Creator"}},
+                    {"id":"q","type":"people","attributes":{"name":"Translator"}},
+                    {"id":"u","type":"mangaStaff","attributes":{"role":"Story"},
+                     "relationships":{"person":{"data":{"type":"people","id":"q"}}}}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            val client = FakeKitsuClient(detailResult = Result.success(response))
+            return KitsuCatalogProvider(client).getDetails(requested)
+        }
+
+        val item = load("12", "p").getOrThrow()
+        item.authors shouldBe listOf("Creator")
+        item.artists shouldBe listOf("Creator")
+        load("99", "p").getOrThrow().authors shouldBe emptyList()
+        load("12", "missing").getOrThrow().authors shouldBe emptyList()
+        load("12", "p", requested = "99").isFailure shouldBe true
+    }
+
+    @Test
     fun `Kitsu cancellation propagates and an error document is not an empty search`() = runTest {
         val provider = KitsuCatalogProvider(
             FakeKitsuClient(searchResult = Result.failure(CancellationException("cancelled"))),
