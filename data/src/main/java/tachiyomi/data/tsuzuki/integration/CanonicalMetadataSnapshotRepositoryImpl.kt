@@ -13,8 +13,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 
 @Inject
 @SingleIn(AppScope::class)
@@ -102,14 +104,43 @@ class CanonicalMetadataSnapshotRepositoryImpl(
             if (existing != null && existing.refreshedAt > snapshot.refreshedAt) {
                 return@transactionWithResult existing
             }
-            database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
-                canonicalTitleId = snapshot.canonicalTitleId,
-                configurationFingerprint = snapshot.configurationFingerprint,
-                payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(snapshot.metadata),
-                refreshedAt = snapshot.refreshedAt,
-            )
-            snapshot
+            writeSnapshot(snapshot)
         }
+
+    override suspend fun upsertIfIdentitiesCurrent(
+        snapshot: CanonicalMetadataSnapshot,
+        expectedVerifiedIdentities: List<ExternalIdentity>,
+    ): CanonicalMetadataSnapshot? = database.transactionWithResult {
+        val current = database.tsuzuki_external_identitiesQueries
+            .getTsuzukiExternalIdentitiesByTitle(snapshot.canonicalTitleId, ::ExternalIdentity)
+            .awaitAsList()
+            .filter(ExternalIdentity::verified)
+        if (current.toSet() != expectedVerifiedIdentities.toSet()) return@transactionWithResult null
+
+        val activeIds = current.groupBy(ExternalIdentity::provider).mapNotNull { (provider, identities) ->
+            identities.map(ExternalIdentity::externalId).distinct().singleOrNull()?.let { IntegrationId(provider) to it }
+        }.toMap()
+        if (snapshot.metadata.externalIds != activeIds) return@transactionWithResult null
+
+        val existing = get(snapshot.canonicalTitleId)
+        if (existing != null && existing.configurationFingerprint == snapshot.configurationFingerprint &&
+            existing.metadata.externalIds == activeIds && existing.refreshedAt > snapshot.refreshedAt
+        ) {
+            return@transactionWithResult existing
+        }
+        // A newer timestamp from an obsolete identity set is not evidence of freshness.
+        writeSnapshot(snapshot)
+    }
+
+    private suspend fun writeSnapshot(snapshot: CanonicalMetadataSnapshot): CanonicalMetadataSnapshot {
+        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+            canonicalTitleId = snapshot.canonicalTitleId,
+            configurationFingerprint = snapshot.configurationFingerprint,
+            payloadJson = CanonicalMetadataSnapshotJsonCodec.encode(snapshot.metadata),
+            refreshedAt = snapshot.refreshedAt,
+        )
+        return snapshot
+    }
 
     override suspend fun invalidateTitle(canonicalTitleId: String) {
         database.tsuzuki_metadata_snapshotQueries.deleteTsuzukiMetadataSnapshot(canonicalTitleId)
