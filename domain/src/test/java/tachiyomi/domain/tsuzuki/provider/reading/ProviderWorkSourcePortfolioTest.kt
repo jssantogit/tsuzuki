@@ -760,7 +760,6 @@ class ProviderWorkSourcePortfolioTest {
         ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt", listOf(incomplete), 14L) shouldBe emptyList()
     }
 
-
     @Test
     fun `code14 Webcomics publication keeps router-equivalent exact title identity`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
@@ -793,5 +792,4 @@ class ProviderWorkSourcePortfolioTest {
         rejected.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
         rejected.canCollectProvisionalChapters shouldBe false
     }
-
 }
