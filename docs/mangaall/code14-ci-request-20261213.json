@@ -9,5 +9,12 @@
     "scope": "Formatter-only fixes; all functional Host jobs and Provider CI passed",
     "provider_green_run": 49097884566,
     "provider_green_head": "25d6c20f585c162d6aebf088d63936f885e139de"
+  },
+  "apk": {
+    "validated_host": "4772156cc65275187e92fe464f7870f3b6bc726e",
+    "host_green_run": 49100131658,
+    "provider_green_head": "25d6c20f585c162d6aebf088d63936f885e139de",
+    "provider_green_run": 49097884566,
+    "scope": "User-authorized signed ARM64 release APK; exact provider package integration still pending separately; no merge or provider publication"
   }
 }
