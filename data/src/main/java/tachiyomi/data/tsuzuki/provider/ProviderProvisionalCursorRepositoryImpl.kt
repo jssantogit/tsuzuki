@@ -13,6 +13,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorRepository
+import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
 
 @Inject
 @SingleIn(AppScope::class)
@@ -51,13 +52,14 @@ class ProviderProvisionalCursorRepositoryImpl(
             },
         ).awaitAsOneOrNull()
 
-    override suspend fun commit(progress: ProviderProvisionalCursorProgress) {
+    override suspend fun commit(progress: ProviderProvisionalCursorProgress) = database.transaction {
+        requireProviderCollectionIdentityCurrent(progress.canonicalTitleId)
         val queries = database.tsuzuki_provider_provisional_cursorsQueries
         val versionCode = progress.providerVersionCode
         val next = progress.nextCursor
         if (next == null) {
             // A newly scanned single-page source has no prior checkpoint to clear.
-            val expectedCursor = progress.expectedCursor?.value ?: return
+            val expectedCursor = progress.expectedCursor?.value ?: return@transaction
             queries.finishTsuzukiProviderProvisionalCursor(
                 canonicalTitleId = progress.canonicalTitleId,
                 providerId = progress.ref.providerId.value,
@@ -82,5 +84,6 @@ class ProviderProvisionalCursorRepositoryImpl(
                 nativePrefix = progress.nativePrefix?.encode(),
             )
         }
+        requireProviderCollectionIdentityCurrent(progress.canonicalTitleId)
     }
 }
