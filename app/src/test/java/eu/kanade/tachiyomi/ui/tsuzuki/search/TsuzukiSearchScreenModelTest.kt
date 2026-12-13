@@ -1335,6 +1335,49 @@ class TsuzukiSearchScreenModelTest {
         latest.map { it.providerId } shouldBe listOf("target")
     }
 
+    @Test
+    fun `target identity rows are not collapsed by visual title grouping`() = runTest(dispatcher) {
+        val first = CatalogItem("mal", "one", "Fixture", format = CatalogItemFormat.MANGA)
+        val second = CatalogItem("kitsu", "two", "Fixture", format = CatalogItemFormat.MANGA)
+        val providers = listOf(first, second).map { item ->
+            object : SearchProvider {
+                override val integrationId = IntegrationId(item.provider)
+
+                override suspend fun search(query: CatalogQuery) =
+                    Result.success(CatalogPage(listOf(item), false))
+            }
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun searchProviders(): List<SearchProvider> = providers
+        }
+        val recorder = NoOpStructuredDiagnosticRecorder
+        val integrations = SearchIntegrations(
+            registry = registry,
+            diagnosticRecorder = recorder,
+            ratingEnrichmentCache = RatingEnrichmentCache(backgroundScope),
+        )
+        val trace = DiagnosticTrace.start(
+            recorder = recorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        var identities = emptyList<CatalogItem>()
+        var visible = emptyList<CatalogItem>()
+
+        executeCatalogSearchPresentation(
+            searchIntegrations = integrations,
+            diagnosticRecorder = recorder,
+            trace = trace,
+            normalized = "Fixture",
+            targetFilter = { it.title == "Fixture" },
+            onIdentityRows = { identities = it },
+        ) { visible = it } shouldBe true
+
+        identities.map { it.provider to it.providerId }.toSet() shouldBe
+            setOf("mal" to "one", "kitsu" to "two")
+        visible.size shouldBe 1
+    }
+
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
         override suspend fun getById(id: String): CanonicalTitle? = null
 
