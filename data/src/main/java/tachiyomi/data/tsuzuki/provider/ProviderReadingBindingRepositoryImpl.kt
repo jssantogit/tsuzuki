@@ -62,7 +62,9 @@ class ProviderReadingBindingRepositoryImpl(
         ref.providerId.value == "app.tsuzuki.mangaall" && verification == ProviderBindingVerification.EXACT
 
     private fun ProviderReadingBinding.withCurrentAnchor(latest: Long?): ProviderReadingBinding =
-        if (isAutomaticMangaAll()) copy(newerBibliographicAnchorAt = latest?.takeIf { it > updatedAt }) else this
+        // Availability updates are not bibliographic attestations. A legacy binding
+        // has no separate verification timestamp; use its conservative creation boundary.
+        if (isAutomaticMangaAll()) copy(newerBibliographicAnchorAt = latest?.takeIf { it > createdAt }) else this
 
     private suspend fun latestBibliographicAnchor(canonicalTitleId: String): Long? =
         database.tsuzuki_external_identitiesQueries
