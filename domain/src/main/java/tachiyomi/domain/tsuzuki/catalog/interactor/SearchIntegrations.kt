@@ -158,15 +158,31 @@ class SearchIntegrations(
     ): SearchDuplicateEvidence =
         coroutineScope {
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
-            val groups = searchDuplicateCandidateGroups(items).filter { indices ->
+            val groups = searchDuplicateCandidateGroups(items)
+            // Shikimori exposes an explicit MAL mapping on native detail responses.
+            // Even a metadata-rich or visually corroborated pair may lack that evidence.
+            val mappingCandidates = groups.flatMap { indices ->
+                val rows = indices.map { items[it] }
+                if (rows.none { it.provider == "mal" }) {
+                    emptyList()
+                } else {
+                    rows.filter {
+                        it.provider == "shikimori" && !it.hasIdentityConflict &&
+                            it.externalIds["mal"].isNullOrBlank()
+                    }
+                }
+            }.filter { it.provider in providers }
+            val unresolvedGroups = groups.filter { indices ->
                 collapseCorroboratedSearchDuplicates(indices.map { items[it] }).size > 1
             }
-            val candidates = groups.flatten().distinct().map { items[it] }.filter { item ->
+            val sparseCandidates = unresolvedGroups.flatten().distinct().map { items[it] }.filter { item ->
                 item.provider in providers && (
                     (item.authors + item.artists).isEmpty() || item.startDate.isNullOrBlank() ||
                         (item.chapterCount == null && item.volumeCount == null)
                     )
-            }.distinctBy { it.provider to it.providerId }.take(8)
+            }
+            val candidates = (mappingCandidates + sparseCandidates)
+                .distinctBy { it.provider to it.providerId }.take(8)
             val gate = Semaphore(3)
             val details = candidates.map { item ->
                 async {
@@ -186,7 +202,7 @@ class SearchIntegrations(
                     details?.let { (item.provider to item.providerId) to it }
                 }
             }.awaitAll().filterNotNull().toMap()
-            val unresolved = groups.filter { indices ->
+            val unresolved = unresolvedGroups.filter { indices ->
                 applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
             }
             val aliasCandidates = unresolved.flatten().distinct().map { items[it] }.mapNotNull { item ->

@@ -42,6 +42,39 @@ import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 class SearchIntegrationsTest {
 
     @Test
+    fun `metadata rich Shikimori peers still acquire explicit MAL mappings within the detail budget`() = runTest {
+        val mal = CatalogItem(
+            "mal", "42", "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            startDate = "2024",
+            chapterCount = 10,
+        )
+        val shikimori = mal.copy(provider = "shikimori", providerId = "99")
+        val calls = mutableListOf<String>()
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId("shikimori")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                calls += externalId
+                return Result.success(shikimori.copy(externalIds = mapOf("mal" to "42")))
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(metadata)))
+        val rows = listOf(mal, shikimori)
+        collapseCorroboratedSearchDuplicates(rows).size shouldBe 1
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls shouldBe listOf("99")
+        val merged = search.consolidateEnrichedResults(rows, evidence.details).single()
+        merged.externalIds shouldBe mapOf("mal" to "42", "shikimori" to "99")
+
+        calls.clear()
+        search.fetchSearchDuplicateEvidence(listOf(shikimori))
+        calls shouldBe emptyList()
+        search.fetchSearchDuplicateEvidence(listOf(mal, shikimori.copy(externalIds = mapOf("mal" to "42"))))
+        calls shouldBe emptyList()
+    }
+
+    @Test
     fun `equal titles from unrelated providers remain distinct candidates`() = runTest {
         val search = SearchIntegrations(
             registry(

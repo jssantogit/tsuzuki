@@ -43,7 +43,6 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
-import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentation
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSectionsWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
@@ -798,10 +797,9 @@ internal suspend fun executeCatalogSearchPresentation(
             }
         }
         val duplicateEvidenceJob = launch {
-            // Normal presentation keeps the bounded fast grouping policy.
-            // An explicit identity audit must also examine visually suppressed candidates.
-            val unresolvedRows = if (onIdentityRows != null) baseItems else collapseFastCatalogPresentation(baseItems)
-            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(unresolvedRows) { partial ->
+            // Visual suppression cannot remove a native candidate from evidence acquisition.
+            // The domain interactor independently bounds native details and creator alias calls.
+            val fetched = searchIntegrations.fetchSearchDuplicateEvidence(baseItems) { partial ->
                 publicationGate.withLock {
                     details = partial
                     ratingSignals.trySend(Unit)
