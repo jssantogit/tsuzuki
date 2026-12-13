@@ -396,7 +396,11 @@ class ResolveCanonicalMetadata private constructor(
                 recordMetadataRejection(
                     trace,
                     "mangaupdates",
-                    if (linkedPeers.isEmpty()) "reading_legacy_crosswalk_unconfirmed" else "reading_legacy_crosswalk_conflict",
+                    if (linkedPeers.isEmpty()) {
+                        "reading_legacy_crosswalk_unconfirmed"
+                    } else {
+                        "reading_legacy_crosswalk_conflict"
+                    },
                 )
                 candidates.filterNot { it.providerId.value == "mangaupdates" }
             }
