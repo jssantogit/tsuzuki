@@ -495,6 +495,7 @@ class ReconcileChapterEvidenceTest {
         // The generation-validation snapshot is reused through reconciliation
         // and detachment. No second full-title evidence query is necessary.
         fixture.evidenceRepository.titleSnapshotCount shouldBe 1
+        fixture.evidenceRepository.providerWatermarkReadCount shouldBe 1
         fixture.evidenceRepository.externalKeyLookupCount shouldBe 0
     }
 
@@ -2064,8 +2065,13 @@ class ReconcileChapterEvidenceTest {
         private val records = mutableListOf<PersistedChapterEvidence>()
         private val inventoryWatermarks = mutableMapOf<String, MutableMap<String, Long>>()
 
-        override suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> =
-            inventoryWatermarks[canonicalTitleId].orEmpty().toMap()
+        var providerWatermarkReadCount = 0
+            private set
+
+        override suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> {
+            providerWatermarkReadCount++
+            return inventoryWatermarks[canonicalTitleId].orEmpty().toMap()
+        }
 
         override suspend fun markProviderInventoryComplete(
             canonicalTitleId: String,

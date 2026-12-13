@@ -181,7 +181,8 @@ class ReconcileChapterEvidence internal constructor(
         return mutationGate.withLock {
             evidenceRepository.withTransaction {
                 requireProviderCollectionIdentityCurrent(canonicalTitleId)
-                val watermark = evidenceRepository.providerInventoryWatermarks(canonicalTitleId)[producerId]
+                val inventoryWatermarks = evidenceRepository.providerInventoryWatermarks(canonicalTitleId)
+                val watermark = inventoryWatermarks[producerId]
                 if (watermark != null && watermark >= snapshotObservedAt) return@withTransaction null
                 // A newer additive page is also evidence of a newer generation, even
                 // before that generation has committed its complete inventory watermark.
@@ -234,6 +235,7 @@ class ReconcileChapterEvidence internal constructor(
                         canonicalTitleId = canonicalTitleId,
                         evidence = evidence,
                         initialEvidenceSnapshot = evidenceSnapshot,
+                        initialProviderWatermarks = inventoryWatermarks,
                     )
                 } else {
                     null
@@ -369,16 +371,16 @@ class ReconcileChapterEvidence internal constructor(
         canonicalTitleId: String,
         evidence: List<ChapterEvidence>,
         initialEvidenceSnapshot: List<PersistedChapterEvidence>? = null,
+        initialProviderWatermarks: Map<String, Long>? = null,
     ): ChapterEvidenceReconciliationResult {
         var chapterSnapshot = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
         var evidenceSnapshot = initialEvidenceSnapshot ?: evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
-        if (
-            consolidateExactLegacyDuplicates(
-                canonicalTitleId = canonicalTitleId,
-                chapters = chapterSnapshot,
-                persistedEvidence = evidenceSnapshot,
-            )
-        ) {
+        val consolidated = consolidateExactLegacyDuplicates(
+            canonicalTitleId = canonicalTitleId,
+            chapters = chapterSnapshot,
+            persistedEvidence = evidenceSnapshot,
+        )
+        if (consolidated) {
             chapterSnapshot = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
             evidenceSnapshot = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
         }
@@ -480,7 +482,10 @@ class ReconcileChapterEvidence internal constructor(
         var provisionalCount = 0
         var discardedCount = 0
         val providerWatermarks = if (evidence.any { it.producerKind == ProducerKind.PROVIDER }) {
-            evidenceRepository.providerInventoryWatermarks(canonicalTitleId)
+            // Reuse the validation read under the same mutation gate and transaction.
+            // After legacy consolidation, read again rather than assume its state is unchanged.
+            initialProviderWatermarks?.takeUnless { consolidated }
+                ?: evidenceRepository.providerInventoryWatermarks(canonicalTitleId)
         } else {
             emptyMap()
         }
