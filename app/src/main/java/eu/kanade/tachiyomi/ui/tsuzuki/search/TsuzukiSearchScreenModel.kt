@@ -692,6 +692,7 @@ internal suspend fun executeCatalogSearchPresentation(
     targetFilter: ((CatalogItem) -> Boolean)? = null,
     enrichmentBudgetMillis: Long? = null,
     onBaseReady: suspend () -> Unit = {},
+    onIdentityRows: (suspend (List<CatalogItem>) -> Unit)? = null,
     onResults: suspend (List<CatalogItem>) -> Unit,
 ): Boolean {
     suspend fun publishResults(items: List<CatalogItem>) {
@@ -721,6 +722,8 @@ internal suspend fun executeCatalogSearchPresentation(
         }
     }
     val baseItems = targetFilter?.let(nativeItems::filter) ?: nativeItems
+    // Identity consumers receive only verified merges, before any visual suppression.
+    onIdentityRows?.invoke(searchIntegrations.consolidateEnrichedResults(baseItems))
     onBaseReady()
     if (baseItems.isEmpty()) {
         trace.child().event(
@@ -748,6 +751,10 @@ internal suspend fun executeCatalogSearchPresentation(
                 searchIntegrations.consolidateEnrichedResults(candidates)
             } else {
                 candidates.toList()
+            }
+            if (onIdentityRows != null) {
+                val identityRows = if (ratingsStarted) rows else searchIntegrations.consolidateEnrichedResults(rows)
+                onIdentityRows(identityRows)
             }
             val projected = if (details.details.isEmpty() && details.creatorAliases.isEmpty()) {
                 CatalogPresentationProjection(rows, emptyList())
