@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.MihonViewModelFactory
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
+import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
@@ -149,49 +150,23 @@ class MangaAllSmokeProbe(
                 },
             )
             checkpoint()
-            val item = eligible.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
-            if (item == null) {
-                val outcome = when {
-                    exact.isEmpty() || eligible.isEmpty() -> SmokeOutcome.EMPTY
-                    else -> SmokeOutcome.AMBIGUOUS
-                }
-                val reason = when {
-                    exact.isEmpty() -> "No exact catalog title or title-map entry"
-                    eligible.isEmpty() -> "Exact candidates exist, but none use a supported MangaALL reader format"
-                    eligible.size > 1 -> "Multiple MangaALL-readable exact identities; no automatic selection"
-                    else -> "Only reader-eligible candidate has conflicting published identity evidence"
-                }
-                finish(
-                    "bibliography",
-                    outcome,
-                    identityStart,
-                    mapOf(
-                        "exact_rows" to exact.size,
-                        "reader_eligible_rows" to eligible.size,
-                        "primary_format_rows" to selection.primary.size,
-                        "fallback_format_rows" to selection.fallback.size,
-                        "direct_title_rows" to selection.directTitleMatches.size,
-                        "title_map_alias_rows" to selection.aliasMatches.size,
-                        "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) {
-                            selection.aliasMatches.size
-                        } else {
-                            0
-                        },
-                        "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
-                        "identity_conflict_rows" to eligible.count(CatalogItem::hasIdentityConflict),
-                        "reported_candidates" to report.bibliographyCandidates.size,
-                    ),
-                    reason,
-                )
+            var selected = eligible.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
+            var corroborated = false
+            if (selected == null) {
                 if (eligible.size > 1 || eligible.any(CatalogItem::hasIdentityConflict)) {
                     val detailStart = TimeSource.Monotonic.markNow()
                     val validDetailCandidates = eligible
                         .filter { it.providerId.isNotBlank() && it.providerId.length <= 128 }
-                        .sortedWith(compareBy<CatalogItem> { it.provider }.thenBy { it.providerId })
+                        .sortedWith(
+                            compareByDescending<CatalogItem> { candidate ->
+                                rows.any { it.provider == candidate.provider && it.providerId == candidate.providerId }
+                            }.thenBy { it.provider }.thenBy { it.providerId },
+                        )
                     val detailCandidates = validDetailCandidates.take(MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES)
                     val detailSkipped = eligible.size - detailCandidates.size
+                    val nativeDetails = linkedMapOf<Pair<String, String>, CatalogItem>()
                     val detailEvidence = attempt("bibliography_details", BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS) {
-                        loadAmbiguousBibliographyDetails(detailCandidates) { source, evidence ->
+                        loadAmbiguousBibliographyDetails(detailCandidates, nativeDetails) { source, evidence ->
                             report = report.copy(
                                 bibliographyCandidates = report.bibliographyCandidates.map { candidate ->
                                     if (candidate.provider == source.provider &&
@@ -236,8 +211,51 @@ class MangaAllSmokeProbe(
                                 "Candidate details were incomplete, contradictory or failed exact identity verification"
                             },
                         )
+                        if (stageOutcome == SmokeOutcome.PASSED && eligible.size > 1) {
+                            val projection = searchIntegrations.projectSearchResultsWithGroups(
+                                detailCandidates,
+                                SearchDuplicateEvidence(details = nativeDetails),
+                            )
+                            selected = selectCorroboratedSmokeCandidate(eligible, projection)
+                            corroborated = selected != null
+                        }
                     }
                 }
+            }
+            val item = selected
+            if (item == null) {
+                val outcome = when {
+                    exact.isEmpty() || eligible.isEmpty() -> SmokeOutcome.EMPTY
+                    else -> SmokeOutcome.AMBIGUOUS
+                }
+                val reason = when {
+                    exact.isEmpty() -> "No exact catalog title or title-map entry"
+                    eligible.isEmpty() -> "Exact candidates exist, but none use a supported MangaALL reader format"
+                    eligible.size > 1 -> "Multiple MangaALL-readable exact identities; no automatic selection"
+                    else -> "Only reader-eligible candidate has conflicting published identity evidence"
+                }
+                finish(
+                    "bibliography",
+                    outcome,
+                    identityStart,
+                    mapOf(
+                        "exact_rows" to exact.size,
+                        "reader_eligible_rows" to eligible.size,
+                        "primary_format_rows" to selection.primary.size,
+                        "fallback_format_rows" to selection.fallback.size,
+                        "direct_title_rows" to selection.directTitleMatches.size,
+                        "title_map_alias_rows" to selection.aliasMatches.size,
+                        "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) {
+                            selection.aliasMatches.size
+                        } else {
+                            0
+                        },
+                        "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
+                        "identity_conflict_rows" to eligible.count(CatalogItem::hasIdentityConflict),
+                        "reported_candidates" to report.bibliographyCandidates.size,
+                    ),
+                    reason,
+                )
                 return@withContext report
             }
             val presentation = rows.singleOrNull { it.provider == item.provider && it.providerId == item.providerId }
@@ -268,7 +286,8 @@ class MangaAllSmokeProbe(
                 identityStart,
                 mapOf(
                     "exact_rows" to exact.size,
-                    "reader_eligible_rows" to 1,
+                    "reader_eligible_rows" to eligible.size,
+                    "corroborated_candidate_rows" to if (corroborated) eligible.size else 0,
                     "primary_format_rows" to selection.primary.size,
                     "fallback_format_rows" to selection.fallback.size,
                     "direct_title_rows" to selection.directTitleMatches.size,
@@ -280,11 +299,12 @@ class MangaAllSmokeProbe(
                     },
                     "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                 ),
-                if (exact.size > 1) {
-                    "Selected the unique reader-eligible identity by format/title evidence; " +
+                when {
+                    corroborated -> "Selected a native record from one corroborated bibliography group; " +
+                        "no inferred external identities were materialized"
+                    exact.size > 1 -> "Selected the unique reader-eligible identity by format/title evidence; " +
                         "suppressed alternatives remain in diagnostics"
-                } else {
-                    null
+                    else -> null
                 },
             )
 
@@ -664,6 +684,7 @@ class MangaAllSmokeProbe(
 
     private suspend fun loadAmbiguousBibliographyDetails(
         candidates: List<CatalogItem>,
+        nativeDetails: MutableMap<Pair<String, String>, CatalogItem>,
         onEvidence: suspend (CatalogItem, SmokeBibliographyDetailEvidence) -> Unit,
     ): Map<Pair<String, String>, SmokeBibliographyDetailEvidence> {
         val providers = registry.metadataProviders()
@@ -701,6 +722,7 @@ class MangaAllSmokeProbe(
                 record(SmokeBibliographyDetailEvidence(outcome = "FAILED"))
                 continue
             }
+            nativeDetails[key] = detail
             record(smokeBibliographyDetailEvidence(candidate, detail))
         }
         return evidenceByIdentity
@@ -817,9 +839,9 @@ class MangaAllSmokeProbe(
         }
 
     private companion object {
-        const val MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES = 4
+        const val MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES = 8
         const val BIBLIOGRAPHY_DETAIL_ITEM_LIMIT_MS = 2_000L
-        const val BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS = 9_000L
+        const val BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS = 18_000L
         const val SEARCH_LIMIT_MS = 120_000L
         const val SEARCH_ENRICHMENT_LIMIT_MS = 25_000L
         const val DETAILS_LIMIT_MS = 150_000L
