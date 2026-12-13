@@ -1103,8 +1103,8 @@ class CollectProviderReadingEvidence private constructor(
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            target.registration.descriptor.version.code in setOf(12L, 13L, 14L, 15L)
-        val boundedDiscovery = fairDiscovery && target.registration.descriptor.version.code in setOf(14L, 15L)
+            target.registration.descriptor.version.code in setOf(12L, 13L, 14L, 15L, 16L)
+        val boundedDiscovery = fairDiscovery && target.registration.descriptor.version.code in setOf(14L, 15L, 16L)
         val supportedFamilies = supportedCollectionFamilies(target)
         val sourceCollectionLimit = maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size)
         fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
@@ -1695,9 +1695,9 @@ class CollectProviderReadingEvidence private constructor(
         val providerVersionCode = target.registration.descriptor.version.code
         if (diagnostics.detailedCaptureActive &&
             target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            providerVersionCode in setOf(13L, 14L, 15L)
+            providerVersionCode in setOf(13L, 14L, 15L, 16L)
         ) {
-            val expandedSources = setOf("mangaball", "atsumaru", "onisaga", "webcomics", "kagane")
+            val expandedSources = setOf("mangaball", "atsumaru", "webcomics")
             for ((source, rows) in matches.groupBy { it.externalWorkId.substringBefore(':') }) {
                 if (source !in expandedSources) continue
                 val rejected = rows.mapNotNull { candidate ->
@@ -1805,7 +1805,7 @@ class CollectProviderReadingEvidence private constructor(
         preferredInventoryEmpty: Boolean,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
-        val fullSupplementation = descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L)
+        val fullSupplementation = descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L)
         val supportedFacets = if (fullSupplementation) MANGAALL_MANGADEX_LANGUAGES else setOf("en", "pt-br")
         if (descriptor.id.value != "app.tsuzuki.mangaall" ||
             target.facetId !in supportedFacets ||
