@@ -156,6 +156,16 @@ internal fun smokeChapterInventoryOutcome(report: String?): String {
     }
 }
 
+/** Transport identity verification does not make contradictory metadata clean. */
+internal fun smokeBibliographyDetailStageOutcome(
+    values: Collection<SmokeBibliographyDetailEvidence>,
+    skipped: Int,
+): SmokeOutcome = when {
+    values.isEmpty() && skipped == 0 -> SmokeOutcome.EMPTY
+    skipped == 0 && values.all { it.outcome == "VERIFIED" && it.identityConflict == false } -> SmokeOutcome.PASSED
+    else -> SmokeOutcome.PARTIAL
+}
+
 /** A bounded, source-faithful record for investigating exact-title bibliography collisions. */
 internal fun smokeBibliographyDetailEvidence(
     searchItem: CatalogItem,
