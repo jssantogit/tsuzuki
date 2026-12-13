@@ -401,7 +401,8 @@ class CollectProviderReadingEvidence private constructor(
                             val registrationUnchanged = providerRegistry.registration(
                                 target.registration.descriptor.id,
                             ) == target.registration
-                            val stillEnabled = providerCollectionIdentityCurrent(canonicalTitleId) && registrationUnchanged &&
+                            val stillEnabled = providerCollectionIdentityCurrent(canonicalTitleId) &&
+                                registrationUnchanged &&
                                 (
                                     preferredBinding?.let { binding ->
                                         !blocksCollection(binding) &&
@@ -1897,7 +1898,12 @@ class CollectProviderReadingEvidence private constructor(
                         null
                     } else {
                         { candidates ->
-                            val exact = exactFacetMatches(target.registration.descriptor.id, title, target.facetId, candidates)
+                            val exact = exactFacetMatches(
+                                target.registration.descriptor.id,
+                                title,
+                                target.facetId,
+                                candidates,
+                            )
                             val trusted = if (nativeOnly) {
                                 emptyList()
                             } else {
