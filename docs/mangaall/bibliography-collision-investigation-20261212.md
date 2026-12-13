@@ -68,5 +68,5 @@ The synthetic `My Wife Is a Demon Queen` report fixture previously included `mal
 
 - All four collisions remain unresolved on the old evidence.
 - No candidate is selected by first-result order or title-only matching.
-- No production catalog identity, provider mapping or Reader permission was changed to force a match.
+- No per-title hardcoded crosswalk or Reader permission was added. Kitsu now forwards only its exact, unique provider-published mappings; no identity is synthesized from title or creator similarity.
 - The new code and regression tests have been committed with `[skip ci]`; CI and physical smoke have intentionally not been run. The next smoke must use the updated Host build and its schema-v4 report before any of these four cases can be adjudicated.
