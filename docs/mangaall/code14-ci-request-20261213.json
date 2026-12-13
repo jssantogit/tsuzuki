@@ -1,0 +1,6 @@
+{
+  "candidate": "04d85979a79459ec9a8c2e3b00babd6c821c1e5f",
+  "provider_candidate": "d1d11dd7bc46434d6350181617e4c6ab6317a745",
+  "provider_ci_head": "7ddcd27ba04657545954f001825d0fa91054cc6e",
+  "scope": "full Host CI v2.1; exact package integration gate separately pending; no publication or device smoke"
+}
