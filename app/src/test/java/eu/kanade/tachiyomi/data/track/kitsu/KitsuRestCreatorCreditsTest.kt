@@ -30,6 +30,24 @@ class KitsuRestCreatorCreditsTest {
     }
 
     @Test
+    fun `legacy staff is accepted only when complete and independently linked`() {
+        val legacy = fixture.replace("\"staff\"", "\"mangaStaff\"").replace("mediaStaff", "mangaStaff")
+        val credits = Json.decodeFromString<KitsuRestCreatorDocument>(legacy).toPublicCredits("35")
+        credits?.staff?.nodes?.single()?.person?.name shouldBe "Masashi Kishimoto"
+
+        val partial = legacy.replace(
+            "\"mangaStaff\":{\"data\"",
+            "\"mangaStaff\":{\"links\":{\"next\":\"next-page\"},\"data\"",
+        )
+        Json.decodeFromString<KitsuRestCreatorDocument>(partial).toPublicCredits("35") shouldBe null
+        val mixed = fixture.replace(
+            "\"staff\":{\"data\"",
+            "\"mangaStaff\":{\"links\":{\"next\":\"next-page\"},\"data\":[]},\"staff\":{\"data\"",
+        )
+        Json.decodeFromString<KitsuRestCreatorDocument>(mixed).toPublicCredits("35") shouldBe null
+    }
+
+    @Test
     fun `wrong work or missing relationship cannot supply credits`() {
         Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("99") shouldBe null
         val missingTitle = fixture.replace(",\"canonicalTitle\":\"Naruto\"", "")
