@@ -77,6 +77,7 @@ class ResolveCanonicalMetadataCachingTest {
                         providerId = IntegrationId("kitsu"),
                         externalId = "k1",
                     ),
+                    externalIds = mapOf(IntegrationId("kitsu") to "k1"),
                 ),
                 refreshedAt = 1_000L,
             ),
@@ -90,6 +91,47 @@ class ResolveCanonicalMetadataCachingTest {
 
         resolver.execute(TITLE_ID).getOrThrow().title?.value shouldBe "Cached"
         provider.calls shouldBe 0
+    }
+
+    @Test
+    fun `fresh metadata cache is invalidated when a verified catalog crosswalk is added`() = runTest {
+        val provider = CountingMetadataProvider()
+        val snapshots = FakeSnapshotRepository()
+        val titles = FakeCanonicalTitleRepository()
+        val resolver = resolver(
+            provider, snapshots, clock = { 1000L }, scope = backgroundScope, titleRepository = titles,
+        )
+        resolver.execute(TITLE_ID).getOrThrow().externalIds shouldBe mapOf(IntegrationId("kitsu") to "k1")
+        resolver.cached(TITLE_ID)?.title?.value shouldBe "Live"
+        provider.calls shouldBe 1
+
+        titles.linkedIds = mapOf("kitsu" to "k1", "mal" to "m1")
+        resolver.cached(TITLE_ID) shouldBe null
+        resolver.execute(TITLE_ID).getOrThrow().externalIds shouldBe
+            mapOf(IntegrationId("kitsu") to "k1", IntegrationId("mal") to "m1")
+        provider.calls shouldBe 2
+    }
+
+    @Test
+    fun `in flight metadata from an older identity set cannot satisfy the new request`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val provider = CountingMetadataProvider(gate)
+        val snapshots = FakeSnapshotRepository()
+        val titles = FakeCanonicalTitleRepository()
+        val resolver = resolver(
+            provider, snapshots, clock = { 1000L }, scope = backgroundScope, titleRepository = titles,
+        )
+        val old = async { resolver.execute(TITLE_ID) }
+        runCurrent()
+        provider.calls shouldBe 1
+        titles.linkedIds = mapOf("kitsu" to "k2")
+        val current = async { resolver.execute(TITLE_ID) }
+        runCurrent()
+        provider.calls shouldBe 2
+        gate.complete(Unit)
+        old.await().isFailure shouldBe true
+        current.await().getOrThrow().externalIds shouldBe mapOf(IntegrationId("kitsu") to "k2")
+        snapshots.get(TITLE_ID)?.metadata?.externalIds shouldBe mapOf(IntegrationId("kitsu") to "k2")
     }
 
     @Test
@@ -403,8 +445,9 @@ class ResolveCanonicalMetadataCachingTest {
             negativeTtlMillis = 1_000L,
             maxEntries = 32,
         ),
+        titleRepository: CanonicalTitleRepository = FakeCanonicalTitleRepository(),
     ) = ResolveCanonicalMetadata(
-        canonicalTitleRepository = FakeCanonicalTitleRepository(),
+        canonicalTitleRepository = titleRepository,
         registry = registry,
         titleArtworkRepository = mockk(relaxed = true),
         diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
@@ -540,18 +583,14 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
+        var linkedIds = mapOf("kitsu" to "k1")
         override suspend fun getById(id: String): CanonicalTitle? = null
         override fun getByIdAsFlow(id: String): Flow<CanonicalTitle?> = emptyFlow()
         override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? = null
-        override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> = listOf(
-            ExternalIdentity(
-                canonicalTitleId = canonicalTitleId,
-                provider = "kitsu",
-                externalId = "k1",
-                verified = true,
-                createdAt = 1L,
-            ),
-        )
+        override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> =
+            linkedIds.map { (provider, externalId) ->
+                ExternalIdentity(canonicalTitleId, provider, externalId, true, 1L)
+            }
         override suspend fun getOrCreateByExternalIdentity(
             title: CanonicalTitle,
             identity: ExternalIdentity,
