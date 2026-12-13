@@ -24,6 +24,9 @@ class MangaBallResponseProjectionTest {
         MangaBallResponseProjection.applies(provider, post, url.newBuilder().port(444).build()) shouldBe false
         MangaBallResponseProjection.applies(provider, post, url.newBuilder().query("other=1").build()) shouldBe false
         MangaBallResponseProjection.applies(provider, post, url.newBuilder().host("other.test").build()) shouldBe false
+        MangaBallResponseProjection.operation(provider, post, url) shouldBe ProviderMangaBallHttpOperation.INVENTORY
+        MangaBallResponseProjection.operation(provider, ProviderHttpMethod.GET, url) shouldBe null
+        MangaBallResponseProjection.operation("org.example.other", post, url) shouldBe null
     }
 
     @Test
@@ -119,6 +122,8 @@ class MangaBallResponseProjectionTest {
                     val expected = """{"code":200,"data":[{"id":"chapter","language":"en"}]}"""
                     response.getOrThrow() shouldBe ProviderHttpResponse(200, expected)
                     diagnostics.last().phase shouldBe ProviderHttpDiagnosticPhase.SUCCEEDED
+                    diagnostics.map { it.mangaBallOperation }.distinct() shouldBe
+                        listOf(ProviderMangaBallHttpOperation.INVENTORY)
                 } else {
                     response.isFailure shouldBe true
                     diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.RESPONSE_LIMIT
