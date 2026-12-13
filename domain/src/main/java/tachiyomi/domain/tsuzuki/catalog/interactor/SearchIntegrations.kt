@@ -122,9 +122,12 @@ class SearchIntegrations(
         consolidateEnrichedResults(enrichRatings(executeBaseNative(query)))
 
     /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
+    fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> =
+        consolidateEnrichedResults(items, emptyMap())
+
     fun consolidateEnrichedResults(
         items: List<CatalogItem>,
-        nativeDetails: Map<Pair<String, String>, CatalogItem> = emptyMap(),
+        nativeDetails: Map<Pair<String, String>, CatalogItem>,
     ): List<CatalogItem> = refreshProjectedRatings(
         mergeSearchCatalogItemsByVerifiedIdentity(reconcileNativeCatalogDetailIdentities(items, nativeDetails)),
     )
