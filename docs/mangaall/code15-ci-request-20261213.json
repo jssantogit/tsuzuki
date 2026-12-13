@@ -1,0 +1,6 @@
+{
+  "candidate": "36eb07811e02bb1aaf3835b76715852ac3da06f2",
+  "provider_candidate": "e9338893cf1512bd0eb8cc10c8a5fb5af9e8c722",
+  "provider_ci_head": "f728abcb052ec6243f1c994e1826763e70531d94",
+  "scope": "Full Host CI; no APK until official code15 publication; exact package/device gate pending"
+}
