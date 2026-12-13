@@ -32,6 +32,37 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `exact native detail crosswalk consolidates otherwise separate bibliography identities`() {
+        val kitsu = CatalogItem("kitsu", "54378", "My Wife Is a Demon Queen", format = CatalogItemFormat.MANHUA)
+        val updates = CatalogItem("mangaupdates", "152873", kitsu.title, format = CatalogItemFormat.MANHUA)
+        val items = listOf(kitsu, updates)
+        val native = kitsu.copy(externalIds = mapOf("mangaupdates" to "152873", "anilist" to "107966"))
+        val key = kitsu.provider to kitsu.providerId
+
+        mergeSearchCatalogItemsByVerifiedIdentity(items).size shouldBe 2
+        val verified = reconcileNativeCatalogDetailIdentities(items, mapOf(key to native))
+        val merged = mergeSearchCatalogItemsByVerifiedIdentity(verified).single()
+        merged.externalIds shouldBe mapOf("kitsu" to "54378", "mangaupdates" to "152873", "anilist" to "107966")
+
+        reconcileNativeCatalogDetailIdentities(items, mapOf(key to native.copy(providerId = "other"))) shouldBe items
+        reconcileNativeCatalogDetailIdentities(items, mapOf(key to native.copy(title = "Another title"))) shouldBe items
+        val conflicting = reconcileNativeCatalogDetailIdentities(
+            listOf(kitsu.copy(externalIds = mapOf("anilist" to "999")), updates),
+            mapOf(key to native),
+        )
+        conflicting.first().hasIdentityConflict shouldBe true
+        conflicting.first().externalIds shouldBe mapOf("kitsu" to "54378")
+        mergeSearchCatalogItemsByVerifiedIdentity(conflicting).size shouldBe 2
+
+        val wrongFormat = reconcileNativeCatalogDetailIdentities(
+            items,
+            mapOf(key to native.copy(format = CatalogItemFormat.NOVEL)),
+        )
+        wrongFormat.first().hasIdentityConflict shouldBe true
+        mergeSearchCatalogItemsByVerifiedIdentity(wrongFormat).size shouldBe 2
+    }
+
+    @Test
     fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
         val original = CatalogItem(
             provider = "kitsu",
