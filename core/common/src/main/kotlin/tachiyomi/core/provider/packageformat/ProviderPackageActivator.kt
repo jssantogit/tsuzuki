@@ -25,6 +25,9 @@ class ProviderPackageActivator(
         val manifest = parsed.manifest
         val descriptor = artifact.descriptor
 
+        if (manifest.publication != ProviderManifestPublication.RELEASE) {
+            fail("Development Provider packages cannot be activated")
+        }
         if (manifest.id != descriptor.providerId) {
             fail("Provider manifest identity does not match the signed repository descriptor")
         }

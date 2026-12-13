@@ -57,6 +57,37 @@ class ProviderPackageActivatorTest {
     }
 
     @Test
+    fun `development package cannot replace a release even with matching descriptor`() = runBlocking {
+        val store = ProviderArtifactStore(tempDir.resolve("development-update").toFile())
+        var validations = 0
+        val activator = ProviderPackageActivator(
+            hostApiVersion = 3,
+            parser = parser,
+            artifactStore = store,
+            contractValidator = ProviderPackageContractValidator { _, _ ->
+                validations++
+                true
+            },
+        )
+
+        val release = tsz(manifest(id = "reader.example", versionName = "1.0.1", versionCode = 1))
+        activator.activate(verified("reader.example", "1.0.1", 1, 1, release))
+
+        val development = tsz(
+            manifest(id = "reader.example", versionName = "1.0.2-dev", versionCode = 2)
+                .replace("\"settings\": []", "\"publication\": \"development\", \"settings\": []"),
+        )
+        parser.parse(development).manifest.publication shouldBe ProviderManifestPublication.DEVELOPMENT
+        shouldThrow<ProviderPackageException> {
+            activator.activate(verified("reader.example", "1.0.2-dev", 2, 1, development))
+        }
+
+        validations shouldBe 1
+        store.current("reader.example")?.versionCode shouldBe 1L
+        store.readCurrentArtifact("reader.example") shouldBe release
+    }
+
+    @Test
     fun `failed package validation preserves the previously active artifact`() = runBlocking {
         val store = ProviderArtifactStore(tempDir.resolve("failed-update").toFile())
         val activator = ProviderPackageActivator(
