@@ -135,6 +135,27 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     @Test
+    fun `recreated identical external id does not join an older in flight request`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val provider = CountingMetadataProvider(gate)
+        val titles = FakeCanonicalTitleRepository()
+        val resolver = resolver(
+            provider, FakeSnapshotRepository(), clock = { 1000L }, scope = backgroundScope,
+            titleRepository = titles,
+        )
+        val previous = async { resolver.execute(TITLE_ID) }
+        runCurrent()
+        provider.calls shouldBe 1
+        titles.identityCreatedAt = 2L
+        val current = async { resolver.execute(TITLE_ID) }
+        runCurrent()
+        provider.calls shouldBe 2
+        gate.complete(Unit)
+        previous.await().isFailure shouldBe true
+        current.await().getOrThrow().externalIds shouldBe mapOf(IntegrationId("kitsu") to "k1")
+    }
+
+    @Test
     fun `cached metadata batch returns current provenance with one fingerprinted local read`() = runTest {
         val provider = CountingMetadataProvider()
         val snapshots = FakeSnapshotRepository(
@@ -656,6 +677,7 @@ class ResolveCanonicalMetadataCachingTest {
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
         private val links = MutableStateFlow(listOf("kitsu" to "k1"))
+        var identityCreatedAt = 1L
         var linkedIds: Map<String, String>
             get() = links.value.toMap()
             set(value) { links.value = value.toList() }
@@ -677,7 +699,7 @@ class ResolveCanonicalMetadataCachingTest {
         override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? = null
         override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> =
             linkedRows.map { (provider, externalId) ->
-                ExternalIdentity(canonicalTitleId, provider, externalId, true, 1L)
+                ExternalIdentity(canonicalTitleId, provider, externalId, true, identityCreatedAt)
             }
         override suspend fun getOrCreateByExternalIdentity(
             title: CanonicalTitle,
