@@ -135,7 +135,7 @@ internal fun smokePublishedIdentities(item: CatalogItem): List<String> =
         }
         .sortedBy { it.key }
         .take(12)
-        .map { (provider, externalId) -> "${provider}:${externalId}" }
+        .map { (provider, externalId) -> "$provider:$externalId" }
         .toList()
 
 /** Read the aggregate terminal event in the actual v2 recorder format, never a per-source success. */
@@ -151,7 +151,8 @@ internal fun smokeChapterInventoryOutcome(report: String?): String {
         "EMPTY" -> "EMPTY"
         "TIMEOUT" -> "TIMEOUT"
         "FAILED", "NETWORK_ERROR", "HTTP_ERROR", "EXTENSION_ERROR",
-        "MALFORMED_RESPONSE", "SOURCE_UNAVAILABLE", "INDETERMINATE", "CAPTCHA_REQUIRED" -> "FAILED"
+        "MALFORMED_RESPONSE", "SOURCE_UNAVAILABLE", "INDETERMINATE", "CAPTCHA_REQUIRED",
+        -> "FAILED"
         else -> "UNKNOWN"
     }
 }
