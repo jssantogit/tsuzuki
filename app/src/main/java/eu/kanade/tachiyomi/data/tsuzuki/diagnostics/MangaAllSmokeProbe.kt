@@ -442,6 +442,7 @@ class MangaAllSmokeProbe(
             val inventoryStageOutcome = when (inventoryOutcome) {
                 "TECHNICALLY_COMPLETE" -> SmokeOutcome.PASSED
                 "PARTIAL" -> SmokeOutcome.PARTIAL
+                "CACHE_REUSED" -> SmokeOutcome.NOT_RUN
                 "EMPTY" -> SmokeOutcome.EMPTY
                 "FAILED" -> SmokeOutcome.FAILED
                 "TIMEOUT" -> SmokeOutcome.TIMEOUT
@@ -469,7 +470,11 @@ class MangaAllSmokeProbe(
                     SmokeOutcome.EMPTY -> "The completed refresh supplied no new evidence; cached chapters may remain."
                     SmokeOutcome.FAILED -> "The chapter refresh reported a terminal failure."
                     SmokeOutcome.TIMEOUT -> "The chapter refresh exceeded its time budget."
-                    else -> "No final chapter inventory outcome was captured; completeness remains unknown."
+                    else -> if (inventoryOutcome == "CACHE_REUSED") {
+                        "Previously completed refresh reused; no new inventory acquisition was certified."
+                    } else {
+                        "No final chapter inventory outcome was captured; completeness remains unknown."
+                    }
                 },
             )
             // Do not require an existing canonical chapter to diagnose persistence and projection.

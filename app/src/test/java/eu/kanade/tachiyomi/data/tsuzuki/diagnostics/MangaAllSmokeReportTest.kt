@@ -10,6 +10,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicatesWithGroups
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticEvent
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticOutcome
+import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticReason
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticStage
 
 class MangaAllSmokeReportTest {
@@ -266,6 +267,14 @@ class MangaAllSmokeReportTest {
         smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "PARTIAL"
         record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.SUCCESS)
         smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "TECHNICALLY_COMPLETE"
+        diagnostics.record(
+            ChapterInventoryDiagnosticEvent(
+                stage = ChapterInventoryDiagnosticStage.REFRESH_RESULT,
+                outcome = ChapterInventoryDiagnosticOutcome.SUCCESS,
+                reasons = mapOf(ChapterInventoryDiagnosticReason.CACHE_SNAPSHOT to 1),
+            ),
+        )
+        smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "CACHE_REUSED"
         record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.EMPTY)
         smokeChapterInventoryOutcome(diagnostics.report()) shouldBe "EMPTY"
         record(ChapterInventoryDiagnosticStage.REFRESH_RESULT, ChapterInventoryDiagnosticOutcome.TIMEOUT)

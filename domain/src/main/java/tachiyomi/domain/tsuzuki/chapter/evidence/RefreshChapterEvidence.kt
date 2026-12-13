@@ -200,6 +200,7 @@ class RefreshChapterEvidence private constructor(
         reconcileChapterEvidence: ReconcileChapterEvidence,
         refreshSnapshots: ChapterRefreshSnapshotRepository,
         clock: () -> Long,
+        diagnostics: ChapterInventoryDiagnostics = NoOpChapterInventoryDiagnostics,
     ) : this(
         registry = registry,
         reconcileChapterEvidence = reconcileChapterEvidence,
@@ -207,7 +208,7 @@ class RefreshChapterEvidence private constructor(
         resolveContentBinding = null,
         contentOptionCache = null,
         inFlightContentResolution = null,
-        diagnostics = NoOpChapterInventoryDiagnostics,
+        diagnostics = diagnostics,
         discoverReadableTitle = null,
         structuredDiagnostics = NoOpStructuredDiagnosticRecorder,
         refreshSnapshots = refreshSnapshots,
@@ -262,11 +263,17 @@ class RefreshChapterEvidence private constructor(
                 refreshConfigurationFingerprint()
             }
             if (!forceRefresh && isFresh(canonicalTitleId, configurationFingerprint)) {
+                // Cached completion is not a new inventory observation.
+                recordInventoryResult(
+                    canonicalTitleId,
+                    ChapterInventoryDiagnosticOutcome.SUCCESS,
+                    reason = ChapterInventoryDiagnosticReason.CACHE_SNAPSHOT,
+                )
                 trace.event(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = DiagnosticEventName.CHAPTER_REFRESH_COMPLETED,
                     stage = DiagnosticStage.COMPLETE,
-                    outcome = DiagnosticOutcome.SUCCEEDED,
+                    outcome = DiagnosticOutcome.REUSED,
                     durationMillis = started.elapsedNow().inWholeMilliseconds.coerceAtLeast(0),
                 )
                 return Result.success(Unit)

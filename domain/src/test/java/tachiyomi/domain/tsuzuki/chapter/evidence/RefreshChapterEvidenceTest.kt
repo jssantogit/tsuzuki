@@ -72,6 +72,8 @@ class RefreshChapterEvidenceTest {
         var providerCalls = 0
         var now = 1_000L
         val snapshots = FakeChapterRefreshSnapshotRepository()
+        val diagnostics = RecordingDiagnostics()
+        diagnostics.start("canonical-title")
         val chapters = FakeCanonicalChapterRepository()
         val evidenceRepository = FakeChapterEvidenceRepository()
         val provider = object : ChapterEvidenceProvider {
@@ -91,6 +93,7 @@ class RefreshChapterEvidenceTest {
             ),
             refreshSnapshots = snapshots,
             clock = { now },
+            diagnostics = diagnostics,
         )
 
         refresh.execute("canonical-title").isSuccess shouldBe true
@@ -102,6 +105,14 @@ class RefreshChapterEvidenceTest {
 
         refresh.execute("canonical-title", forceRefresh = true).isSuccess shouldBe true
         providerCalls shouldBe 2
+        val outcomes = diagnostics.events.filter { it.stage == ChapterInventoryDiagnosticStage.REFRESH_RESULT }
+        outcomes.map { it.outcome } shouldBe listOf(
+            ChapterInventoryDiagnosticOutcome.EMPTY,
+            ChapterInventoryDiagnosticOutcome.SUCCESS,
+            ChapterInventoryDiagnosticOutcome.EMPTY,
+        )
+        outcomes[1].reasons shouldBe mapOf(ChapterInventoryDiagnosticReason.CACHE_SNAPSHOT to 1)
+        outcomes[1].accepted shouldBe null
     }
 
     @Test

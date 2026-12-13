@@ -198,8 +198,9 @@ internal fun smokeChapterInventoryOutcome(report: String?): String {
         ?.lastOrNull { it.startsWith("REFRESH_RESULT|outcome=") && "|event=" in it }
         ?: return "UNKNOWN"
     val outcome = finalInventoryEvent.substringAfter("|outcome=").substringBefore('|')
+    val reasons = finalInventoryEvent.substringAfter("|reasons=", "").substringBefore('|').split(',')
     return when (outcome) {
-        "SUCCESS" -> "TECHNICALLY_COMPLETE"
+        "SUCCESS" -> if ("CACHE_SNAPSHOT:1" in reasons) "CACHE_REUSED" else "TECHNICALLY_COMPLETE"
         "PARTIAL" -> "PARTIAL"
         "EMPTY" -> "EMPTY"
         "TIMEOUT" -> "TIMEOUT"
