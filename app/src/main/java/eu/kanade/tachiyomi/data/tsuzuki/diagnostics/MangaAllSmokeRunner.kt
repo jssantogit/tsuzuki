@@ -68,7 +68,7 @@ class MangaAllSmokeRunner(
                 check(store.allowed()) { "Smoke test disabled in incognito mode" }
                 val lease = captureSession.acquireForTest()
                 var report = MangaAllSmokeReport(
-                    schemaVersion = 3,
+                    schemaVersion = 4,
                     runId = UUID.randomUUID().toString(),
                     startedAtMillis = now(),
                     captureId = lease.capture.id,
