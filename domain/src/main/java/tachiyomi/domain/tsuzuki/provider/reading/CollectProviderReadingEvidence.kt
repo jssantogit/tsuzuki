@@ -226,15 +226,28 @@ class CollectProviderReadingEvidence private constructor(
         var canonicalCreditBasis = DiagnosticProviderCanonicalCreditBasis.NONE
         var mangaAllCreatorAliases = emptySet<String>()
         val canonicalCreators = try {
-            val cached = if (canonicalMetadataResolver != null) {
+            val snapshot = if (canonicalMetadataResolver != null) {
                 canonicalMetadataResolver.cached(canonicalTitleId)
             } else {
                 canonicalMetadataSnapshotRepository?.get(canonicalTitleId)?.metadata
             }
-            // A negative cache entry is not permanent evidence that creators
-            // are unavailable. Re-enter the normal TTL-aware resolver when
-            // neither role has usable, work-correlated credits. Do not force
-            // refresh: a fresh negative snapshot still prevents request storms.
+            // A Kitsu/MU pair can contain a legacy decimal crosswalk whose
+            // provenance was not persisted. A general Details snapshot cannot
+            // attest that bridge for reading; let the narrow resolver check it.
+            val requiresMuRevalidation = canonicalMetadataResolver != null &&
+                initialIdentities.any { it.provider == "kitsu" } &&
+                initialIdentities.any { it.provider == "mangaupdates" }
+            val cached = if (requiresMuRevalidation) {
+                snapshot?.copy(
+                    authors = snapshot.authors?.takeUnless { it.providerId.value == "mangaupdates" },
+                    artists = snapshot.artists?.takeUnless { it.providerId.value == "mangaupdates" },
+                )
+            } else {
+                snapshot
+            }
+            // A negative snapshot is not evidence that credits are absent.
+            // Bootstrap the narrow reading resolver when neither role has
+            // usable work-correlated evidence.
             val useCached = cached != null && (
                 canonicalMetadataResolver == null ||
                     verifiedCreatorNames(cached, cached.authors).isNotEmpty() ||
