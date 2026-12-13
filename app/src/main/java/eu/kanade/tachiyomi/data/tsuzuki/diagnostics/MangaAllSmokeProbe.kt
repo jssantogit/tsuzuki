@@ -287,11 +287,7 @@ class MangaAllSmokeProbe(
                         "fallback_format_rows" to selection.fallback.size,
                         "direct_title_rows" to selection.directTitleMatches.size,
                         "title_map_alias_rows" to selection.aliasMatches.size,
-                        "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) {
-                            selection.aliasMatches.size
-                        } else {
-                            0
-                        },
+                        "suppressed_alias_rows" to selection.aliasMatches.count { it !in eligible },
                         "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                         "identity_conflict_rows" to eligible.count(CatalogItem::hasIdentityConflict),
                         "reported_candidates" to report.bibliographyCandidates.size,
@@ -335,11 +331,7 @@ class MangaAllSmokeProbe(
                     "fallback_format_rows" to selection.fallback.size,
                     "direct_title_rows" to selection.directTitleMatches.size,
                     "title_map_alias_rows" to selection.aliasMatches.size,
-                    "suppressed_alias_rows" to if (selection.directTitleMatches.isNotEmpty()) {
-                        selection.aliasMatches.size
-                    } else {
-                        0
-                    },
+                    "suppressed_alias_rows" to selection.aliasMatches.count { it !in eligible },
                     "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                 ),
                 when {

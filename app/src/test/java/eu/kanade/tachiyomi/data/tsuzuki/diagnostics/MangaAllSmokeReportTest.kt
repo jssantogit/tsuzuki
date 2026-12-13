@@ -76,6 +76,38 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `localized catalog aliases remain candidates alongside a primary title`() {
+        val main = CatalogItem(
+            "mal",
+            "136866",
+            "Wan Zha Chao Huang",
+            titles = mapOf("en" to "Cheating Men Must Die"),
+            format = CatalogItemFormat.MANHUA,
+            startDate = "2019-01-26",
+        )
+        val direct = main.copy(
+            provider = "kitsu",
+            providerId = "55106",
+            title = "Cheating Men Must Die",
+            titles = emptyMap(),
+        )
+        val localized = main.copy(
+            provider = "hikka",
+            providerId = "wan-zha-chao-huang",
+            title = "Обманщики повинні померти",
+            hasIdentityConflict = true,
+        )
+        val unrelated = main.copy(providerId = "other", startDate = "2000-01-01")
+        val rows = listOf(main, direct, localized, unrelated)
+        val selection = selectMangaAllSmokeCandidates("Cheating Men Must Die", rows)
+
+        selection.eligible shouldBe listOf(main, direct, localized)
+        smokeReaderEligibility(main, selection) shouldBe "PRIMARY_READER_FORMAT"
+        smokeReaderEligibility(localized, selection) shouldBe "PRIMARY_READER_FORMAT"
+        smokeReaderEligibility(unrelated, selection) shouldBe "SUPPRESSED_BY_DIRECT_TITLE_MATCH"
+    }
+
+    @Test
     fun `excluded novel title does not suppress readable manhua aliases`() {
         val novel = CatalogItem("kitsu", "1", "Please Take My Brother Away", format = CatalogItemFormat.NOVEL)
         val manhuaA = CatalogItem(

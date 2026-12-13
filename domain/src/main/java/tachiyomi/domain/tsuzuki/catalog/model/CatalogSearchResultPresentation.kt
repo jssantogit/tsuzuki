@@ -384,6 +384,26 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
     return leftDate != null && rightDate != null && leftDate != rightDate
 }
 
+/**
+ * Retrieval only: a published alias may describe a work whose primary title is
+ * in another language. Keep plausible peers for detail validation even if a
+ * prior consolidation quarantined them. This does not establish identity.
+ */
+fun isPotentialCatalogAliasPeer(anchor: CatalogItem, alias: CatalogItem): Boolean {
+    if (anchor.provider == alias.provider || anchor.format != alias.format ||
+        anchor.format == CatalogItemFormat.UNKNOWN || !sharesCorroboratableSearchName(anchor, alias)
+    ) {
+        return false
+    }
+    val anchorIds = anchor.externalIds + (anchor.provider to anchor.providerId)
+    val aliasIds = alias.externalIds + (alias.provider to alias.providerId)
+    if (anchorIds.any { (provider, id) -> aliasIds[provider]?.let { it != id } == true }) return false
+    if (anchorIds.any { (provider, id) -> aliasIds[provider] == id }) return true
+    val anchorYear = anchor.searchYear()
+    val aliasYear = alias.searchYear()
+    return anchorYear == null || aliasYear == null || anchorYear == aliasYear
+}
+
 private fun corroboratesSearchDuplicate(
     left: CatalogItem,
     right: CatalogItem,

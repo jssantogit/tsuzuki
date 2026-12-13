@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
+import tachiyomi.domain.tsuzuki.catalog.model.isPotentialCatalogAliasPeer
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import java.text.Normalizer
 import java.util.Locale
@@ -110,7 +111,18 @@ internal fun selectMangaAllSmokeCandidates(
     val formatCandidates = if (primary.isNotEmpty()) primary else fallback
     val directTitleMatches = formatCandidates.filter { smokeMatchBasis(query, it) != "TITLE_MAP_ENTRY" }
     val aliasMatches = formatCandidates.filter { smokeMatchBasis(query, it) == "TITLE_MAP_ENTRY" }
-    val eligible = if (directTitleMatches.isNotEmpty()) directTitleMatches else formatCandidates
+    val eligible = if (directTitleMatches.isEmpty()) {
+        formatCandidates
+    } else {
+        // A translated native title must not lose its opportunity to supply a
+        // published crosswalk just because another catalog uses the query as primary.
+        val directProviders = directTitleMatches.map(CatalogItem::provider).toSet()
+        formatCandidates.filter { item ->
+            item in directTitleMatches ||
+                (item.provider !in directProviders &&
+                    directTitleMatches.any { anchor -> isPotentialCatalogAliasPeer(anchor, item) })
+        }
+    }
     return SmokeCandidateSelection(exact, primary, fallback, directTitleMatches, aliasMatches, eligible)
 }
 
