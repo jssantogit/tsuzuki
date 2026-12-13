@@ -161,28 +161,43 @@ internal fun smokeBibliographyDetailEvidence(
     searchItem: CatalogItem,
     detailItem: CatalogItem,
 ): SmokeBibliographyDetailEvidence {
-    if (detailItem.provider != searchItem.provider || detailItem.providerId != searchItem.providerId) {
-        return SmokeBibliographyDetailEvidence(
-            outcome = "IDENTITY_MISMATCH",
-            provider = detailItem.provider.take(64),
-            providerItemId = detailItem.providerId.takeIf { it.isNotBlank() && it.length <= 128 },
-            sourceTitle = detailItem.title.take(256),
-            format = detailItem.format.name,
-        )
-    }
-
     fun boundedNames(values: List<String>): List<String> = values.asSequence()
         .filter { it.isNotBlank() && it.length <= 128 }
         .distinct()
         .take(8)
         .toList()
 
+    val sourceTitles = detailItem.titles.entries
+        .asSequence()
+        .filter { (key, value) ->
+            key.isNotBlank() && key.length <= 32 && value.isNotBlank() && value.length <= 256
+        }
+        .sortedBy { it.key }
+        .take(16)
+        .associate { it.key to it.value }
+
+    if (detailItem.provider != searchItem.provider || detailItem.providerId != searchItem.providerId) {
+        return SmokeBibliographyDetailEvidence(
+            outcome = "IDENTITY_MISMATCH",
+            verificationScope = "NONE",
+            provider = detailItem.provider.take(64),
+            providerItemId = detailItem.providerId.takeIf { it.isNotBlank() && it.length <= 128 },
+            sourceTitle = detailItem.title.take(256),
+            sourceTitles = sourceTitles,
+            format = detailItem.format.name,
+            identityConflict = detailItem.hasIdentityConflict,
+        )
+    }
+
     return SmokeBibliographyDetailEvidence(
         outcome = "VERIFIED",
+        verificationScope = "PROVIDER_AND_ITEM_ID",
         provider = detailItem.provider.take(64),
         providerItemId = detailItem.providerId.takeIf { it.isNotBlank() && it.length <= 128 },
         sourceTitle = detailItem.title.take(256),
+        sourceTitles = sourceTitles,
         format = detailItem.format.name,
+        identityConflict = detailItem.hasIdentityConflict,
         authors = boundedNames(detailItem.authors),
         artists = boundedNames(detailItem.artists),
         publishedIdentities = smokePublishedIdentities(detailItem),
@@ -192,6 +207,11 @@ internal fun smokeBibliographyDetailEvidence(
         volumeCount = detailItem.volumeCount,
         country = detailItem.country?.take(32),
         status = detailItem.status.name,
+        publishers = boundedNames(detailItem.publishers),
+        magazines = boundedNames(detailItem.magazines),
+        demographics = boundedNames(detailItem.demographics),
+        genres = boundedNames(detailItem.genres),
+        tags = boundedNames(detailItem.tags),
     )
 }
 
@@ -366,10 +386,14 @@ data class SmokeBibliographyCandidate(
 @Serializable
 data class SmokeBibliographyDetailEvidence(
     val outcome: String,
+    /** VERIFIED certifies the exact source provider and item ID only, not a cross-provider work identity. */
+    val verificationScope: String = "PROVIDER_AND_ITEM_ID",
     val provider: String? = null,
     val providerItemId: String? = null,
     val sourceTitle: String? = null,
+    val sourceTitles: Map<String, String> = emptyMap(),
     val format: String? = null,
+    val identityConflict: Boolean = false,
     val authors: List<String> = emptyList(),
     val artists: List<String> = emptyList(),
     val publishedIdentities: List<String> = emptyList(),
@@ -379,6 +403,11 @@ data class SmokeBibliographyDetailEvidence(
     val volumeCount: Int? = null,
     val country: String? = null,
     val status: String? = null,
+    val publishers: List<String> = emptyList(),
+    val magazines: List<String> = emptyList(),
+    val demographics: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable
@@ -471,7 +500,7 @@ data class MangaAllSmokeReport(
         "This is smoke selection only: it never merges catalog identities or publishes crosswalks. " +
         "Candidate records include provider IDs, source titles, creator/date evidence, published IDs, country, " +
         "publishers, magazines, demographics, status, genres and tags. Ambiguous exact identities also receive " +
-        "bounded metadata detail checks by exact provider ID; this never auto-selects or merges them. " +
+        "bounded metadata detail checks by exact provider ID. VERIFIED certifies only provider and item ID, not a cross-provider bibliographic identity; detail evidence preserves source title maps, identity conflicts, creators, published IDs and publisher metadata. This never auto-selects or merges them. " +
         "Per-title chapter-pipeline diagnostics are embedded when the capture slot is free; manual captures are preserved. " +
         "Technical inventory exhaustion is reported separately from observed chapters and never implies editorial completeness. " +
         "No images downloaded, pages rendered or progress changed by page-list probes. " +
