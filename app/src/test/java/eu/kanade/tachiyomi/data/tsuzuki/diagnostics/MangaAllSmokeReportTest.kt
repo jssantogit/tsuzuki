@@ -126,7 +126,7 @@ class MangaAllSmokeReportTest {
                 "zh_cn" to "我老婆是魔王大人",
             ),
             format = CatalogItemFormat.MANHUA,
-            externalIds = mapOf("anilist" to "107966", "mal" to "87844"),
+            externalIds = mapOf("anilist" to "107966", "mangaupdates" to "152873"),
             authors = listOf("Rong Rong"),
             artists = listOf("DW"),
             publishers = listOf("Tencent Animation & Comics"),
@@ -154,7 +154,7 @@ class MangaAllSmokeReportTest {
         )
         candidate.authors shouldBe listOf("Rong Rong")
         candidate.artists shouldBe listOf("DW")
-        candidate.publishedIdentities shouldBe listOf("anilist:107966", "mal:87844")
+        candidate.publishedIdentities shouldBe listOf("anilist:107966", "mangaupdates:152873")
         candidate.startDate shouldBe "2019-01-01"
         candidate.endDate shouldBe "2023-09-02"
         candidate.chapterCount shouldBe 460
