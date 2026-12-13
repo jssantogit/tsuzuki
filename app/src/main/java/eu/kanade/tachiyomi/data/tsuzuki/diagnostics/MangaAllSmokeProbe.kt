@@ -123,7 +123,10 @@ class MangaAllSmokeProbe(
                     else -> SmokeOutcome.PASSED
                 },
                 searchStart,
-                mapOf("projected_rows" to rows.size),
+                mapOf(
+                    "projected_rows" to rows.size,
+                    "verified_identity_rows" to searchResult.identityRows.size,
+                ),
                 when {
                     !searchResult.enrichmentComplete ->
                         "Target enrichment budget exhausted; retained partial projection"
@@ -132,7 +135,7 @@ class MangaAllSmokeProbe(
                 },
             )
             val identityStart = TimeSource.Monotonic.markNow()
-            val selection = selectMangaAllSmokeCandidates(query, rows)
+            val selection = selectMangaAllSmokeCandidates(query, searchResult.identityRows)
             val exact = selection.exact
             val eligible = selection.eligible
             report = report.copy(
@@ -230,15 +233,17 @@ class MangaAllSmokeProbe(
                 }
                 return@withContext report
             }
+            val presentation = rows.singleOrNull { it.provider == item.provider && it.providerId == item.providerId }
             val title = attempt("bibliography", LOCAL_LIMIT_MS) { materializeTitle.execute(item) }
                 ?: return@withContext report
             report = report.copy(
                 canonicalTitleRef = recorder.canonicalTitleReference(title.id),
                 canonicalIdentityState = title.identityState.name,
                 catalogItemRef = recorder.catalogItemReference(item.provider, item.providerId),
-                searchDisplayTitle = item.preferredDisplayTitle(),
-                searchAggregate = item.tsuzukiRating?.let { SmokeRating("tsuzuki", it.value, it.maxValue, null) },
-                searchRatings = item.scores.ifEmpty { listOfNotNull(item.score) }.mapNotNull { score ->
+                searchPresentationRowPresent = presentation != null,
+                searchDisplayTitle = presentation?.preferredDisplayTitle(),
+                searchAggregate = presentation?.tsuzukiRating?.let { SmokeRating("tsuzuki", it.value, it.maxValue, null) },
+                searchRatings = presentation?.let { it.scores.ifEmpty { listOfNotNull(it.score) } }.orEmpty().mapNotNull { score ->
                     if (score.value.isFinite() && score.maxValue.isFinite() && score.maxValue > 0) {
                         SmokeRating(score.provider, score.value, score.maxValue, score.voteCount)
                     } else {
@@ -316,6 +321,7 @@ class MangaAllSmokeProbe(
                 if (sameTitle) SmokeOutcome.PASSED else SmokeOutcome.PARTIAL,
                 titleStart,
                 reason = when {
+                    presentation == null -> "Verified identity was not independently visible in Search"
                     unexpectedScript -> "Unexpected Cyrillic display title"
                     !sameTitle -> "Display title changed; inspect identity and aliases"
                     else -> null
@@ -327,13 +333,18 @@ class MangaAllSmokeProbe(
             finish(
                 "ratings",
                 when {
-                    !searchResult.enrichmentComplete || !sameRatings || loaded.refreshError != null -> SmokeOutcome.PARTIAL
+                    presentation == null || !searchResult.enrichmentComplete || !sameRatings || loaded.refreshError != null ->
+                        SmokeOutcome.PARTIAL
                     report.searchRatings.isEmpty() && report.detailsRatings.isEmpty() -> SmokeOutcome.EMPTY
                     else -> SmokeOutcome.PASSED
                 },
                 ratingsStart,
                 mapOf("search" to report.searchRatings.size, "details" to report.detailsRatings.size),
-                if (!searchResult.enrichmentComplete) "Search rating enrichment incomplete" else null,
+                when {
+                    presentation == null -> "Verified identity was not independently visible in Search"
+                    !searchResult.enrichmentComplete -> "Search rating enrichment incomplete"
+                    else -> null
+                },
             )
 
             val chapterStart = TimeSource.Monotonic.markNow()
@@ -623,7 +634,11 @@ class MangaAllSmokeProbe(
         }
     }
 
-    private data class SmokeSearchResult(val rows: List<CatalogItem>, val enrichmentComplete: Boolean)
+    private data class SmokeSearchResult(
+        val rows: List<CatalogItem>,
+        val enrichmentComplete: Boolean,
+        val identityRows: List<CatalogItem> = emptyList(),
+    )
 
     private suspend fun loadAmbiguousBibliographyDetails(
         candidates: List<CatalogItem>,
@@ -699,6 +714,7 @@ class MangaAllSmokeProbe(
             return SmokeSearchResult(emptyList(), true)
         }
         var latest = emptyList<CatalogItem>()
+        var identities = emptyList<CatalogItem>()
         try {
             val complete = executeCatalogSearchPresentation(
                 searchIntegrations,
@@ -708,8 +724,9 @@ class MangaAllSmokeProbe(
                 targetFilter = smokeTargetFilter(query),
                 enrichmentBudgetMillis = SEARCH_ENRICHMENT_LIMIT_MS,
                 onBaseReady = onBaseReady,
+                onIdentityRows = { identities = it },
             ) { latest = it }
-            return SmokeSearchResult(searchIntegrations.projectDetailRatings(latest), complete)
+            return SmokeSearchResult(searchIntegrations.projectDetailRatings(latest), complete, identities)
         } catch (error: Throwable) {
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
