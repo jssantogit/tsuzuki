@@ -2519,7 +2519,15 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderCallResult<LookupSnapshot> {
         val items = mutableListOf<ProviderWorkCandidate>()
         if (timeoutMillis == null) {
-            return collectLookupPages(providerId, title, requestedLanguage, maxPages, stopWhen, items, diagnosticTitleVariants)
+            return collectLookupPages(
+                providerId,
+                title,
+                requestedLanguage,
+                maxPages,
+                stopWhen,
+                items,
+                diagnosticTitleVariants,
+            )
         }
         require(providerId.value == "app.tsuzuki.mangaall")
         return withTimeoutOrNull(timeoutMillis) {
