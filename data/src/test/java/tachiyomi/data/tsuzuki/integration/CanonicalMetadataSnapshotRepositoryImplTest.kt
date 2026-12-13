@@ -30,6 +30,7 @@ import tachiyomi.domain.tsuzuki.integration.model.ResolvedRating
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRating
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshot
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import java.nio.file.Files
 
 class CanonicalMetadataSnapshotRepositoryImplTest {
@@ -202,6 +203,38 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         snapshots.keys shouldBe setOf("title")
         snapshots["title"]?.metadata?.startDate?.value shouldBe "2020-06-12"
         corruptRow shouldBe listOf("corrupt-title", "cfg-a", "{not-valid-json", "1234")
+    }
+
+    @Test
+    fun `identity guarded snapshot refuses obsolete writes and replaces newer stale cache`() = runBlocking {
+        val kitsu = ExternalIdentity("title", "kitsu", "k1", true, 1L)
+        val mal = ExternalIdentity("title", "mal", "m1", true, 2L)
+        suspend fun insert(identity: ExternalIdentity) {
+            database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+                canonicalTitleId = identity.canonicalTitleId,
+                provider = identity.provider,
+                externalId = identity.externalId,
+                verified = identity.verified,
+                createdAt = identity.createdAt,
+            )
+        }
+        insert(kitsu)
+        val old = CanonicalMetadataSnapshot(
+            "title", "cfg", ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")), 200L,
+        )
+        repository.upsertIfIdentitiesCurrent(old, listOf(kitsu)) shouldBe old
+        insert(mal)
+        val obsolete = old.copy(refreshedAt = 300L)
+        repository.upsertIfIdentitiesCurrent(obsolete, listOf(kitsu)) shouldBe null
+        repository.get("title") shouldBe old
+
+        val current = old.copy(
+            metadata = ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1", IntegrationId("mal") to "m1")),
+            refreshedAt = 100L,
+        )
+        repository.upsertIfIdentitiesCurrent(current, listOf(kitsu, mal)) shouldBe current
+        repository.upsertIfIdentitiesCurrent(obsolete, listOf(kitsu, mal)) shouldBe null
+        repository.get("title") shouldBe current
     }
 
     private fun nativeLibraryArchitecture(): String = when (System.getProperty("os.arch").orEmpty().lowercase()) {
