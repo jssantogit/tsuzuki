@@ -178,25 +178,28 @@ class ReconcileChapterEvidence internal constructor(
                 requireProviderCollectionIdentityCurrent(canonicalTitleId)
                 val watermark = evidenceRepository.providerInventoryWatermarks(canonicalTitleId)[producerId]
                 if (watermark != null && watermark >= snapshotObservedAt) return@withTransaction null
+                // A newer additive page is also evidence of a newer generation, even
+                // before that generation has committed its complete inventory watermark.
+                // Apply this check to fresh and resumed complete snapshots alike.
+                val sourceRows = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
+                    .filter {
+                        it.evidence.producerKind == ProducerKind.PROVIDER &&
+                            it.evidence.producerId == producerId
+                    }
+                if (sourceRows.any { it.evidence.observedAt > snapshotObservedAt }) return@withTransaction null
+                val byKey = sourceRows.associateBy { it.evidence.externalChapterKey }
+                if (evidence.any { incoming ->
+                        val prior = byKey[incoming.externalChapterKey]?.evidence
+                        prior != null &&
+                            prior.observedAt == snapshotObservedAt &&
+                            incoming.copy(id = prior.id) != prior
+                    }
+                ) {
+                    return@withTransaction null
+                }
                 val restored = if (checkpoint == null) {
                     emptyList()
                 } else {
-                    val sourceRows = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
-                        .filter {
-                            it.evidence.producerKind == ProducerKind.PROVIDER &&
-                                it.evidence.producerId == producerId
-                        }
-                    if (sourceRows.any { it.evidence.observedAt > snapshotObservedAt }) return@withTransaction null
-                    val byKey = sourceRows.associateBy { it.evidence.externalChapterKey }
-                    if (evidence.any { suffix ->
-                            val prior = byKey[suffix.externalChapterKey]?.evidence
-                            prior != null &&
-                                prior.observedAt == snapshotObservedAt &&
-                                suffix.copy(id = prior.id) != prior
-                        }
-                    ) {
-                        return@withTransaction null
-                    }
                     val prefix = mutableListOf<ChapterEvidence>()
                     for (key in prefixKeys) {
                         val row = byKey[key]?.evidence ?: return@withTransaction null

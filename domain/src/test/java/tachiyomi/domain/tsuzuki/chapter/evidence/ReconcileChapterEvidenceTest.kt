@@ -547,6 +547,89 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
+    fun `older complete inventory cannot detach support after a newer partial page`() = runTest {
+        val fixture = fixture()
+        val first = ChapterEvidence(
+            id = "provider-first",
+            canonicalTitleId = "title",
+            producerKind = ProducerKind.PROVIDER,
+            producerId = "provider-binding:test",
+            externalChapterKey = "chapter-1",
+            rawLabel = "Chapter 1",
+            rawNumber = 1.0,
+            volume = null,
+            title = null,
+            observedAt = 10L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+        )
+        val second = first.copy(
+            id = "provider-second",
+            externalChapterKey = "chapter-2",
+            rawLabel = "Chapter 2",
+            rawNumber = 2.0,
+        )
+        fixture.reconciler.executeProviderSnapshot("title", first.producerId, 10L, listOf(first, second))
+        fixture.reconciler.execute("title", listOf(second.copy(observedAt = 30L)))
+        val before = fixture.evidenceRepository.getByCanonicalTitleId("title")
+
+        fixture.reconciler.executeProviderSnapshotAndReport(
+            "title",
+            first.producerId,
+            20L,
+            emptyList(),
+        ) shouldBe null
+        fixture.evidenceRepository.getByCanonicalTitleId("title") shouldBe before
+        fixture.evidenceRepository.providerInventoryWatermarks("title")[first.producerId] shouldBe 10L
+    }
+
+    @Test
+    fun `complete inventory rejects conflicting same generation observations before detachment`() = runTest {
+        val fixture = fixture()
+        val first = ChapterEvidence(
+            id = "provider-first",
+            canonicalTitleId = "title",
+            producerKind = ProducerKind.PROVIDER,
+            producerId = "provider-binding:test",
+            externalChapterKey = "chapter-1",
+            rawLabel = "Chapter 1",
+            rawNumber = 1.0,
+            volume = null,
+            title = null,
+            observedAt = 10L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+        )
+        val second = first.copy(
+            id = "provider-second",
+            externalChapterKey = "chapter-2",
+            rawLabel = "Chapter 2",
+            rawNumber = 2.0,
+        )
+        fixture.reconciler.executeProviderSnapshot("title", first.producerId, 10L, listOf(first, second))
+        val partial = first.copy(observedAt = 20L)
+        fixture.reconciler.execute("title", listOf(partial))
+        val before = fixture.evidenceRepository.getByCanonicalTitleId("title")
+
+        fixture.reconciler.executeProviderSnapshotAndReport(
+            "title",
+            first.producerId,
+            20L,
+            listOf(partial.copy(rawLabel = "Chapter 3", rawNumber = 3.0)),
+        ) shouldBe null
+        fixture.evidenceRepository.getByCanonicalTitleId("title") shouldBe before
+        fixture.evidenceRepository.providerInventoryWatermarks("title")[first.producerId] shouldBe 10L
+
+        fixture.reconciler.executeProviderSnapshotAndReport(
+            "title",
+            first.producerId,
+            20L,
+            listOf(partial),
+        ) shouldNotBe null
+        fixture.evidenceRepository.providerInventoryWatermarks("title")[first.producerId] shouldBe 20L
+    }
+
+    @Test
     fun `editorial evidence promotes matching provisional chapter without changing its id`() = runTest {
         val fixture = fixture()
 
