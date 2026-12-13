@@ -114,6 +114,52 @@ class ProviderHttpHostServiceTest {
     }
 
     @Test
+    fun `strict JSON endpoint receives bare media type and intact UTF8 body`() = runBlocking {
+        val server = MockWebServer()
+        val expectedBody = """{"title_id":"fixture","name":"Café 漫画"}"""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.headers["Content-Type"] == "application/json" &&
+                    request.body?.utf8() == expectedBody
+                ) {
+                    MockResponse(body = """{"code":200,"data":[]}""")
+                } else {
+                    MockResponse(code = 400)
+                }
+        }
+        server.start()
+
+        try {
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val owner = ProviderResourceOwner("org.example.strict-json", "invocation-post")
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf(origin),
+                    allowLocalNetwork = true,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+            )
+
+            http.request(
+                ProviderHttpRequest(
+                    method = ProviderHttpMethod.POST,
+                    url = server.url("/api/v1/chapter/chapter-listing-by-title-id").toString(),
+                    headers = mapOf("Content-Type" to "application/json"),
+                    body = expectedBody,
+                ),
+            ).statusCode shouldBe 200
+
+            val recorded = server.takeRequest()
+            recorded.headers["Content-Type"] shouldBe "application/json"
+            recorded.body?.utf8() shouldBe expectedBody
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun `cross origin redirects never forward provider supplied request headers`() = runBlocking {
         val first = MockWebServer()
         val second = MockWebServer()
