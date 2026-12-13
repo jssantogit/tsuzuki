@@ -78,10 +78,21 @@ class DefaultProviderHttpHostService(
             execute(
                 request = request,
                 requireSuccessful = false,
-            ) { statusCode, body ->
+            ) { statusCode, body, finalUrl ->
+                val original = request.url.toHttpUrlOrNull()
+                val mangaBallInventory = statusCode == 200 &&
+                    original == finalUrl &&
+                    MangaBallResponseProjection.applies(owner.providerId, request.method, finalUrl)
+                val text = if (mangaBallInventory) {
+                    body?.readBoundedText(MangaBallResponseProjection.MAX_UPSTREAM_CHARS)?.let {
+                        MangaBallResponseProjection.project(it, maxTextChars)
+                    }.orEmpty()
+                } else {
+                    body?.readBoundedText(maxTextChars).orEmpty()
+                }
                 ProviderHttpResponse(
                     statusCode = statusCode,
-                    body = body?.readBoundedText(maxTextChars).orEmpty(),
+                    body = text,
                 )
             }
         }
@@ -93,7 +104,7 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body ->
+        ) { _, body, _ ->
             body?.readBoundedText(maxTextChars).orEmpty()
         }
     }
@@ -105,7 +116,7 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body ->
+        ) { _, body, _ ->
             body?.readBoundedBytes(maxResponseBytes) ?: ByteArray(0)
         }
         resources.put(
@@ -122,7 +133,7 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body ->
+        ) { _, body, _ ->
             body?.readBoundedBytes(maxResponseBytes) ?: ByteArray(0)
         }
     }
@@ -130,7 +141,7 @@ class DefaultProviderHttpHostService(
     private fun <T> execute(
         request: ProviderHttpRequest,
         requireSuccessful: Boolean,
-        consume: (Int, ResponseBody?) -> T,
+        consume: (Int, ResponseBody?, HttpUrl) -> T,
     ): T {
         if (closed.get()) {
             val started = System.nanoTime()
@@ -275,7 +286,7 @@ class DefaultProviderHttpHostService(
                 if (requireSuccessful && !received.isSuccessful) {
                     throw ProviderHostServiceException("Provider HTTP response was not successful")
                 }
-                val result = consume(received.code, received.body)
+                val result = consume(received.code, received.body, received.request.url)
                 emitTerminalDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.SUCCEEDED,
                     host = received.request.url.host,
