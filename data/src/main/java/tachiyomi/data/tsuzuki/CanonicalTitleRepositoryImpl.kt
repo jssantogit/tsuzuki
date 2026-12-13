@@ -118,10 +118,25 @@ class CanonicalTitleRepositoryImpl(
                     title
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             getByExternalIdentity(identity.provider, identity.externalId)?.let { return it }
             throw e
         }
+    }
+
+    override suspend fun materializeCatalogIdentities(
+        candidate: () -> CanonicalTitle,
+        provider: String,
+        externalId: String,
+        externalIds: Map<String, String>,
+        observedAt: Long,
+    ): CanonicalTitle = database.transactionWithResult {
+        currentCoroutineContext().ensureActive()
+        super<CanonicalTitleRepository>.materializeCatalogIdentities(
+            candidate, provider, externalId, externalIds, observedAt,
+        ).also { currentCoroutineContext().ensureActive() }
     }
 
     override suspend fun insert(title: CanonicalTitle) {
