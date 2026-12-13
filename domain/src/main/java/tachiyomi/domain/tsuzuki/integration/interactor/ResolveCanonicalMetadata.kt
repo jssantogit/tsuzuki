@@ -152,7 +152,7 @@ class ResolveCanonicalMetadata private constructor(
             ?.get(canonicalTitleId)
             ?.takeIf { snapshot ->
                 snapshot.configurationFingerprint == configurationFingerprint &&
-                    snapshot.metadata.externalIds == uniqueIdentityMap(identities)
+                    snapshotMatchesIdentities(snapshot.metadata, identities)
             }
             ?.metadata ?: return null
         val transferred = overlayTransferredRatings(canonicalTitleId, metadata, configurationFingerprint)
@@ -192,7 +192,7 @@ class ResolveCanonicalMetadata private constructor(
                     ?: return@combine null
                 val transferred = overlayTransferredRatings(canonicalTitleId, metadata, fingerprint)
                 if (registry.configurationFingerprint() != fingerprint ||
-                    metadata.externalIds != uniqueIdentityMap(currentVerifiedIdentities(canonicalTitleId))
+                    !snapshotMatchesIdentities(metadata, currentVerifiedIdentities(canonicalTitleId))
                 ) {
                     null
                 } else {
@@ -367,7 +367,7 @@ class ResolveCanonicalMetadata private constructor(
         val cached = snapshotRepository
             ?.get(canonicalTitleId)
             ?.takeIf {
-                it.configurationFingerprint == configurationFingerprint && it.metadata.externalIds == activeIds
+                it.configurationFingerprint == configurationFingerprint && snapshotMatchesIdentities(it.metadata, identities)
             }
         suspend fun stillCurrent(): Boolean = registry.configurationFingerprint() == configurationFingerprint &&
             currentVerifiedIdentities(canonicalTitleId) == identities
@@ -446,9 +446,16 @@ class ResolveCanonicalMetadata private constructor(
     ): Map<String, ResolvedMetadata> = snapshots.values
         .filter { snapshot ->
             snapshot.configurationFingerprint == fingerprint &&
-                snapshot.metadata.externalIds == uniqueIdentityMap(identities[snapshot.canonicalTitleId].orEmpty())
+                snapshotMatchesIdentities(snapshot.metadata, identities[snapshot.canonicalTitleId].orEmpty())
         }
         .associate { it.canonicalTitleId to it.metadata }
+
+    // The persisted ID map cannot represent two competing IDs for one provider.
+    // Do not reuse a snapshot whose apparent identity equality hides that ambiguity.
+    private fun snapshotMatchesIdentities(metadata: ResolvedMetadata, identities: List<ExternalIdentity>): Boolean =
+        identities.filter(ExternalIdentity::verified).groupBy(ExternalIdentity::provider).values.none { rows ->
+            rows.map(ExternalIdentity::externalId).distinct().size > 1
+        } && metadata.externalIds == uniqueIdentityMap(identities)
 
     private fun uniqueIdentityMap(identities: List<ExternalIdentity>): Map<IntegrationId, String> =
         identities.filter(ExternalIdentity::verified).groupBy(ExternalIdentity::provider).mapNotNull { (provider, rows) ->
