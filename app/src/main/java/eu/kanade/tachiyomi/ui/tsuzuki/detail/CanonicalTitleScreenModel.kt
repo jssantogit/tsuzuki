@@ -328,8 +328,11 @@ class CanonicalTitleScreenModel(
             } catch (_: Exception) {
                 false
             }
-            return if (recording) ChapterDiagnosticsStartOutcome.ALREADY_RECORDING
-            else ChapterDiagnosticsStartOutcome.UNAVAILABLE
+            return if (recording) {
+                ChapterDiagnosticsStartOutcome.ALREADY_RECORDING
+            } else {
+                ChapterDiagnosticsStartOutcome.UNAVAILABLE
+            }
         }
         activateChapterDiagnostics(canonicalTitleId, sessionId)
         return ChapterDiagnosticsStartOutcome.STARTED
