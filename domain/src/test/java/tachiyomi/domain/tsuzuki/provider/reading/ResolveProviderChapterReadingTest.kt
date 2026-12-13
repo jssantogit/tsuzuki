@@ -607,6 +607,27 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `legacy binding cannot read a source owned by a different canonical title`() = runBlocking<Unit> {
+        val foreign = ProviderWorkSourceAssociation(
+            canonicalTitleId = "different-title",
+            ref = binding.ref,
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+            observedAt = 100L,
+        )
+        val observed = evidence(binding, "source-1", chapter.id)
+        for (verification in ProviderBindingVerification.entries) {
+            val reader = resolver(
+                bindings = listOf(binding.copy(verification = verification)),
+                evidence = listOf(observed),
+                sourceAssociations = listOf(foreign),
+            )
+            reader.options(chapter.id) shouldBe emptyList()
+            reader.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+        }
+    }
+
+    @Test
     fun `page result is rejected when source authority changes while request is in flight`() = runBlocking<Unit> {
         val sources = mutableListOf(
             ProviderWorkSourceAssociation(
