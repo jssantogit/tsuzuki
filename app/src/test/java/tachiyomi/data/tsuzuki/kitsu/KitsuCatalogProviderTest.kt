@@ -468,6 +468,37 @@ class KitsuCatalogProviderTest {
     }
 
     @Test
+    fun `Kitsu distinguishes MangaUpdates legacy decimal mappings from current site ids`() = runTest {
+        suspend fun mapped(first: String, second: String): Map<String, String> {
+            val response = json.decodeFromString<KitsuMangaResponse>(
+                """
+                {
+                  "data": [{"id":"12","type":"manga","attributes":{"canonicalTitle":"Work","subtype":"manhua"},
+                    "relationships":{"mappings":{"data":[{"id":"a","type":"mappings"},{"id":"b","type":"mappings"},{"id":"c","type":"mappings"}]}}}],
+                  "included":[
+                    {"id":"a","type":"mappings","attributes":{"externalSite":"mangaupdates","externalId":"$first"},
+                     "relationships":{"item":{"data":{"type":"manga","id":"12"}}}},
+                    {"id":"b","type":"mappings","attributes":{"externalSite":"mangaupdates","externalId":"$second"},
+                     "relationships":{"item":{"data":{"type":"manga","id":"12"}}}},
+                    {"id":"c","type":"mappings","attributes":{"externalSite":"myanimelist/manga","externalId":"42"},
+                     "relationships":{"item":{"data":{"type":"manga","id":"12"}}}}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            val client = FakeKitsuClient(searchResult = Result.success(response))
+            return KitsuCatalogProvider(client).search(CatalogQuery(query = "Work"))
+                .getOrThrow().items.single().externalIds
+        }
+        val mal = mapOf("mal" to "42")
+        mapped("145982", "145982") shouldBe mal
+        mapped("fscyz8q", "145982") shouldBe mal
+        mapped("fscyz8q", "i3ftdrk") shouldBe mal
+        mapped("fscyz8q", "FSCYZ8Q") shouldBe
+            (mal + ("mangaupdates" to "34366575338"))
+    }
+
+    @Test
     fun `Kitsu cancellation propagates and an error document is not an empty search`() = runTest {
         val provider = KitsuCatalogProvider(
             FakeKitsuClient(searchResult = Result.failure(CancellationException("cancelled"))),
