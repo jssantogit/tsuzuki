@@ -944,11 +944,15 @@ object StructuredDiagnosticSanitizer {
                 if (!sourceEvent || !mangaAllContext) return@mapNotNull null
             }
             if (attribute.name.startsWith("WEBCOMICS_") &&
-                (event.name != DiagnosticEventName.MANGAALL_WEBCOMICS_TITLE_SAMPLE ||
-                    event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
-                    event.attributes["mangaall_network_source"] !=
-                    DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS))
-            ) return@mapNotNull null
+                (
+                    event.name != DiagnosticEventName.MANGAALL_WEBCOMICS_TITLE_SAMPLE ||
+                        event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
+                        event.attributes["mangaall_network_source"] !=
+                        DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS)
+                    )
+            ) {
+                return@mapNotNull null
+            }
             sanitizeAttribute(attribute, value)?.let { attribute to it }
         }.toMap()
 
@@ -1239,8 +1243,12 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.WEBCOMICS_TITLE_MATCH_REASON -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf {
                 it.value in setOf(
-                    "matched", "rejectedPrefixUnqualified", "rejectedContainsNotPrefix",
-                    "rejectedTokenOverlapOnly", "rejectedNoUsableTitle", "rejectedNoTokenOverlap",
+                    "matched",
+                    "rejectedPrefixUnqualified",
+                    "rejectedContainsNotPrefix",
+                    "rejectedTokenOverlapOnly",
+                    "rejectedNoUsableTitle",
+                    "rejectedNoTokenOverlap",
                 )
             }
         DiagnosticAttribute.PROVIDER_SOURCE_REJECTION_SUMMARY -> (value as? DiagnosticAttributeValue.Text)
@@ -1298,11 +1306,13 @@ object StructuredDiagnosticSanitizer {
                     )
             }
         DiagnosticAttribute.METADATA_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Text)
-            ?.takeIf { it.value in setOf(
+            ?.takeIf {
+                it.value in setOf(
                     "disabled", "failed", "empty", "owner_mismatch", "crosswalk_conflict",
                     "reading_staff_disabled", "reading_staff_missing", "reading_staff_timeout",
                     "reading_legacy_crosswalk_unconfirmed",
-                ) }
+                )
+            }
         DiagnosticAttribute.CONFIDENCE_SCORE -> (value as? DiagnosticAttributeValue.Number)
             ?.takeIf { it.value in 0..100 }
         DiagnosticAttribute.CONFIDENCE_BUCKET -> (value as? DiagnosticAttributeValue.Code)
