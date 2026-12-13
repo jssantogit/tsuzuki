@@ -95,6 +95,9 @@ class KitsuIntegrationProvider private constructor(
 
     override suspend fun getDetails(externalId: String): Result<CatalogItem> = captureResult {
         val item = delegate.getDetails(externalId).getOrThrow()
+        // Exact JSON:API details may already supply linked story credits. Do
+        // not put those usable results behind a second, slower network route.
+        if (item.authors.isNotEmpty()) return@captureResult item
         val api = publicCreatorApi ?: return@captureResult item
         if (item.provider != integrationId.value || item.providerId != externalId) {
             return@captureResult item
@@ -127,7 +130,7 @@ class KitsuIntegrationProvider private constructor(
             .distinct()
         item.copy(
             authors = names("story", "story & art").ifEmpty { item.authors },
-            artists = names("art", "story & art").ifEmpty { item.artists },
+            artists = item.artists.ifEmpty { names("art", "story & art") },
         )
     }
 
