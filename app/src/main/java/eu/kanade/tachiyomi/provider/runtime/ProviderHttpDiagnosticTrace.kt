@@ -8,6 +8,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpRedirectReason
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticRouterHttpOperation
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -34,6 +35,11 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
         if (providerId == "app.tsuzuki.mangaall") {
             sourceFamilyForMangaAllHost(host)?.let { source ->
                 put("mangaall_network_source", DiagnosticAttributeValue.Code(source))
+                if (source == DiagnosticMangaAllNetworkSource.MANGABALL && host == "mangaball.net") {
+                    mangaBallOperation?.let {
+                        put("provider_http_operation", DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.valueOf(it.name)))
+                    }
+                }
             }
         }
         statusCode?.takeIf { it in 100..599 }?.let { code ->
