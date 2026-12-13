@@ -287,7 +287,7 @@ class KitsuIntegrationProviderTest {
         )
 
         provider.resolveExternalIds(conflicted).getOrThrow() shouldBe emptyMap()
-        (provider as RatingsProvider).ratingFor(conflicted).getOrThrow() shouldBe null
+        provider.ratingFor(conflicted).getOrThrow() shouldBe null
     }
 
     @Test
