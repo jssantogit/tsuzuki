@@ -195,6 +195,58 @@ class ProviderReadingBindingRepositoryImplTest {
     }
 
     @Test
+    fun `source attestation needs fresh corroboration after catalog anchor changes`() = runBlocking<Unit> {
+        val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
+        val source = workSource("same-hid")
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "mal", "original", true, 1L,
+        )
+        portfolio.observe(source) shouldBe true
+        portfolio.get(source.ref) shouldBe source
+
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "app.tsuzuki.mangaall", "self", true, 110L,
+        )
+        portfolio.get(source.ref) shouldBe source
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "kitsu", "new", true, 120L,
+        )
+        val stale = source.copy(
+            workVerification = ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED,
+            requiresBibliographicRevalidation = true,
+        )
+        portfolio.get(source.ref) shouldBe stale
+        portfolio.getByTitle("title") shouldBe listOf(stale)
+
+        portfolio.observe(source.copy(
+            workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+            observedAt = 130L,
+        )) shouldBe true
+        portfolio.get(source.ref) shouldBe stale
+
+        val renewed = source.copy(observedAt = 140L)
+        portfolio.observe(renewed) shouldBe true
+        portfolio.get(source.ref) shouldBe renewed
+    }
+
+    @Test
+    fun `unversioned research fingerprint cannot be interpreted as production corroboration`() = runBlocking<Unit> {
+        val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
+        val source = workSource("research")
+        database.tsuzuki_provider_work_sourcesQueries.observeTsuzukiProviderWorkSourceWithFingerprint(
+            canonicalTitleId = source.canonicalTitleId,
+            providerId = source.ref.providerId.value,
+            facetId = source.ref.facetId.orEmpty(),
+            externalWorkId = source.ref.externalWorkId,
+            workVerification = source.workVerification.name,
+            editionQualification = source.editionQualification.name,
+            observedAt = source.observedAt,
+            catalogIdentityFingerprint = "legacy-research-only",
+        )
+        portfolio.get(source.ref)?.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
+    }
+
+    @Test
     fun `shadow association cannot take a HID already preferred by another canonical work`() = runBlocking<Unit> {
         database.tsuzuki_titlesQueries.insertTsuzukiTitle(
             id = "other-title",
