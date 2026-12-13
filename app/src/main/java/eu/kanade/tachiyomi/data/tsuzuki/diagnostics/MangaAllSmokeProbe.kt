@@ -11,6 +11,9 @@ import eu.kanade.tachiyomi.ui.tsuzuki.search.executeCatalogSearchPresentation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.MihonViewModelFactory
@@ -706,41 +709,43 @@ class MangaAllSmokeProbe(
     ): Map<Pair<String, String>, SmokeBibliographyDetailEvidence> {
         val providers = registry.metadataProviders()
         val evidenceByIdentity = linkedMapOf<Pair<String, String>, SmokeBibliographyDetailEvidence>()
-        for (candidate in candidates) {
-            val key = candidate.provider to candidate.providerId
-            suspend fun record(evidence: SmokeBibliographyDetailEvidence) {
+        // Give slow independent metadata owners a bounded opportunity without
+        // consuming the whole stage serially. Publish checkpoints in input order.
+        for (batch in candidates.chunked(MAX_CONCURRENT_BIBLIOGRAPHY_DETAILS)) {
+            val loaded = coroutineScope {
+                batch.map { candidate ->
+                    async {
+                        val provider = providers.singleOrNull { it.integrationId.value == candidate.provider }
+                        if (provider == null) {
+                            return@async null to SmokeBibliographyDetailEvidence(outcome = "NO_METADATA_PROVIDER")
+                        }
+                        val result = try {
+                            withTimeoutOrNull(BIBLIOGRAPHY_DETAIL_ITEM_LIMIT_MS) {
+                                provider.getDetails(candidate.providerId)
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            return@async null to SmokeBibliographyDetailEvidence(outcome = "FAILED")
+                        }
+                        if (result == null) {
+                            return@async null to SmokeBibliographyDetailEvidence(outcome = "TIMEOUT")
+                        }
+                        val failure = result.exceptionOrNull()
+                        if (failure is CancellationException) throw failure
+                        val detail = result.getOrNull()
+                            ?: return@async null to SmokeBibliographyDetailEvidence(outcome = "FAILED")
+                        detail to smokeBibliographyDetailEvidence(candidate, detail)
+                    }
+                }.awaitAll()
+            }
+            batch.zip(loaded).forEach { (candidate, result) ->
+                val (detail, evidence) = result
+                val key = candidate.provider to candidate.providerId
+                detail?.let { nativeDetails[key] = it }
                 evidenceByIdentity[key] = evidence
                 onEvidence(candidate, evidence)
             }
-
-            val provider = providers.singleOrNull { it.integrationId.value == candidate.provider }
-            if (provider == null) {
-                record(SmokeBibliographyDetailEvidence(outcome = "NO_METADATA_PROVIDER"))
-                continue
-            }
-            val result = try {
-                withTimeoutOrNull(BIBLIOGRAPHY_DETAIL_ITEM_LIMIT_MS) {
-                    provider.getDetails(candidate.providerId)
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                record(SmokeBibliographyDetailEvidence(outcome = "FAILED"))
-                continue
-            }
-            if (result == null) {
-                record(SmokeBibliographyDetailEvidence(outcome = "TIMEOUT"))
-                continue
-            }
-            val failure = result.exceptionOrNull()
-            if (failure is CancellationException) throw failure
-            val detail = result.getOrNull()
-            if (detail == null) {
-                record(SmokeBibliographyDetailEvidence(outcome = "FAILED"))
-                continue
-            }
-            nativeDetails[key] = detail
-            record(smokeBibliographyDetailEvidence(candidate, detail))
         }
         return evidenceByIdentity
     }
@@ -858,7 +863,8 @@ class MangaAllSmokeProbe(
 
     private companion object {
         const val MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES = 8
-        const val BIBLIOGRAPHY_DETAIL_ITEM_LIMIT_MS = 2_000L
+        const val MAX_CONCURRENT_BIBLIOGRAPHY_DETAILS = 3
+        const val BIBLIOGRAPHY_DETAIL_ITEM_LIMIT_MS = 4_000L
         const val BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS = 18_000L
         const val SEARCH_LIMIT_MS = 120_000L
         const val SEARCH_ENRICHMENT_LIMIT_MS = 25_000L
