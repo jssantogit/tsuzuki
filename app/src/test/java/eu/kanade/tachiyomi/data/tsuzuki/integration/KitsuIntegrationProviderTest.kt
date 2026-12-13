@@ -520,6 +520,8 @@ class KitsuIntegrationProviderTest {
         val accepted = detailWith(verified)
         accepted.authors shouldBe listOf("Author")
         accepted.artists shouldBe listOf("Artist")
+        val authorRole = staff.copy(nodes = listOf(KitsuMangaStaff("Author", KitsuMangaStaffPerson("Writer"))))
+        detailWith(verified.copy(staff = authorRole)).authors shouldBe listOf("Writer")
         detailWith(verified.copy(id = "43")).authors shouldBe emptyList()
         detailWith(verified.copy(subtype = "NOVEL")).artists shouldBe emptyList()
         detailWith(verified.copy(staff = staff.copy(pageInfo = KitsuPublicStaffPageInfo(true))))
