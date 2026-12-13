@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnostic
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnosticPhase
 import tachiyomi.core.provider.runtime.ProviderHttpFailureFamily
+import tachiyomi.core.provider.runtime.ProviderMangaBallHttpOperation
 import tachiyomi.core.provider.runtime.ProviderRedirectPolicyReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -13,6 +14,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpRedirectReason
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticRouterHttpOperation
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 
 class ProviderHttpDiagnosticTraceTest {
@@ -116,6 +118,38 @@ class ProviderHttpDiagnosticTraceTest {
             sanitized.attributes[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe null
             sanitized.attributes.size shouldBe 2
         }
+    }
+
+    @Test
+    fun `MangaBall HTTP operation is source scoped and typed`() {
+        val diagnostic = ProviderHttpDiagnostic(
+            phase = ProviderHttpDiagnosticPhase.FAILED,
+            host = "mangaball.net",
+            elapsedMs = 100,
+            timeoutMs = 20_000,
+            statusCode = 200,
+            failureFamily = ProviderHttpFailureFamily.RESPONSE_LIMIT,
+            mangaBallOperation = ProviderMangaBallHttpOperation.INVENTORY,
+        )
+        val event = diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+        val attrs = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes
+        attrs[DiagnosticAttribute.PROVIDER_HTTP_OPERATION] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INVENTORY)
+        attrs[DiagnosticAttribute.PROVIDER_HTTP_FAILURE] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticProviderHttpFailure.RESPONSE_LIMIT)
+        val wrongProvider = diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.other", session, 2000)
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongProvider))
+            .attributes[DiagnosticAttribute.PROVIDER_HTTP_OPERATION] shouldBe null
+        val wrongHost = diagnostic.copy(host = "mangafire.to")
+            .toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongHost))
+            .attributes[DiagnosticAttribute.PROVIDER_HTTP_OPERATION] shouldBe null
+        val spoofed = event.copy(
+            attributes = event.attributes +
+                ("provider_http_operation" to DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INTEGRITY)),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(spoofed))
+            .attributes[DiagnosticAttribute.PROVIDER_HTTP_OPERATION] shouldBe null
     }
 
     @Test
