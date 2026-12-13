@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.tsuzuki.diagnostics
 import kotlinx.serialization.Serializable
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import java.text.Normalizer
 import java.util.Locale
@@ -101,6 +102,28 @@ internal fun selectMangaAllSmokeCandidates(
     val aliasMatches = formatCandidates.filter { smokeMatchBasis(query, it) == "TITLE_MAP_ENTRY" }
     val eligible = if (directTitleMatches.isNotEmpty()) directTitleMatches else formatCandidates
     return SmokeCandidateSelection(exact, primary, fallback, directTitleMatches, aliasMatches, eligible)
+}
+
+/**
+ * Accept only one fully corroborated presentation group, not a single title-first visual card.
+ * Retain the representative's own published IDs; visual corroboration cannot mint a crosswalk.
+ */
+internal fun selectCorroboratedSmokeCandidate(
+    eligible: List<CatalogItem>,
+    projection: CatalogPresentationProjection,
+): CatalogItem? {
+    if (eligible.size < 2 || eligible.any(CatalogItem::hasIdentityConflict)) return null
+    val representative = projection.items.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict) ?: return null
+    val group = projection.groups.singleOrNull() ?: return null
+    if (group.representative != representative || group.suppressed.any(CatalogItem::hasIdentityConflict)) return null
+    val original = eligible.associateBy { it.provider to it.providerId }
+    val members = listOf(group.representative) + group.suppressed
+    if (members.size != eligible.size || members.map { it.provider to it.providerId }.toSet() != original.keys) {
+        return null
+    }
+    val native = original[representative.provider to representative.providerId] ?: return null
+    if (representative.externalIds != native.externalIds || representative.format != native.format) return null
+    return native
 }
 
 internal fun smokeMatchBasis(query: String, item: CatalogItem): String {
