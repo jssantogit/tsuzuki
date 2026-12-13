@@ -2,7 +2,6 @@ package tachiyomi.domain.tsuzuki.catalog.model
 
 import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import java.text.Normalizer
-import java.time.LocalDate
 import java.util.Locale
 
 private val SEARCH_TITLE_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
@@ -376,55 +375,10 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
 internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
     val leftYear = left.searchYear()
     val rightYear = right.searchYear()
+    if (leftYear != null && rightYear != null && leftYear != rightYear) return true
     val leftDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     val rightDate = right.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
-    if (leftDate != null && rightDate != null && leftDate != rightDate &&
-        hasCorroboratedHikkaDateOffset(left, right)
-    ) {
-        return false
-    }
-    if (leftYear != null && rightYear != null && leftYear != rightYear) return true
     return leftDate != null && rightDate != null && leftDate != rightDate
-}
-
-/**
- * Smoke4 showed Hikka dates one day earlier than the linked MAL record. Treat
- * this as compatible evidence only for an explicit, uncontradicted MAL crosswalk.
- * Do not rewrite the source date or infer a link from date proximity.
- */
-private fun hasCorroboratedHikkaDateOffset(left: CatalogItem, right: CatalogItem): Boolean {
-    if (left.provider == right.provider || left.hasIdentityConflict || right.hasIdentityConflict) return false
-    val hikka = if (left.provider == "hikka") left else if (right.provider == "hikka") right else return false
-    val other = if (hikka === left) right else left
-    if (hikka.format == CatalogItemFormat.UNKNOWN || hikka.format != other.format) return false
-    val malId = hikka.externalIds["mal"]?.takeIf(String::isNotBlank) ?: return false
-    val otherMalId = if (other.provider == "mal") other.providerId else other.externalIds["mal"]
-    if (malId != otherMalId) return false
-    val leftIds = left.externalIds + (left.provider to left.providerId)
-    val rightIds = right.externalIds + (right.provider to right.providerId)
-    if (left.externalIds[left.provider]?.let { it != left.providerId } == true ||
-        right.externalIds[right.provider]?.let { it != right.providerId } == true ||
-        leftIds.any { (namespace, id) -> rightIds[namespace]?.let { it != id } == true }
-    ) {
-        return false
-    }
-    if (!sharesCorroboratableSearchName(left, right)) return false
-    val leftCreators = left.searchCreators()
-    val rightCreators = right.searchCreators()
-    if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() &&
-        leftCreators.intersect(rightCreators).isEmpty()
-    ) {
-        return false
-    }
-    if (listOf(left.chapterCount to right.chapterCount, left.volumeCount to right.volumeCount).any { (a, b) ->
-            a != null && b != null && a > 0 && b > 0 && a != b
-        }
-    ) {
-        return false
-    }
-    val hikkaDate = runCatching { LocalDate.parse(hikka.startDate.orEmpty()) }.getOrNull() ?: return false
-    val otherDate = runCatching { LocalDate.parse(other.startDate.orEmpty()) }.getOrNull() ?: return false
-    return hikkaDate.plusDays(1) == otherDate
 }
 
 private fun corroboratesSearchDuplicate(

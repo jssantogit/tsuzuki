@@ -8,6 +8,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 @Serializable
 data class HKManga(
@@ -54,6 +55,7 @@ data class HKManga(
                 .filter(String::isNotBlank)
                 .distinct()
             total_chapters = this@HKManga.chapters?.toLong() ?: 0
+            total_volumes = this@HKManga.volumes?.toLong() ?: 0
             cover_url = this@HKManga.image
             score = this@HKManga.nativeScore.takeIf { it > 0.0 } ?: -1.0
             score_votes = this@HKManga.nativeScoredBy.takeIf { it > 0 }
@@ -62,7 +64,11 @@ data class HKManga(
             publishing_type = this@HKManga.mediaType?.replace("_", " ").orEmpty()
 
             startDate?.takeIf { it != 0L }?.let {
-                val outputDf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                // The API timestamp describes a publication date, not a local event.
+                // Converting UTC midnight in a negative offset creates a false previous-day work date.
+                val outputDf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
                 start_date = try {
                     outputDf.format(it * 1000)
                 } catch (_: Exception) {

@@ -11,48 +11,6 @@ class CatalogSearchResultPresentationTest {
     private val sequel = CatalogItem("mal", "2", "Naruto Gaiden", format = CatalogItemFormat.MANGA)
 
     @Test
-    fun `smoke4 Hikka previous day is compatible only with a corroborated MAL mapping`() {
-        val mal = CatalogItem(
-            "mal",
-            "75243",
-            "Oushitsu Kyoushi Heine",
-            titles = mapOf("en" to "The Royal Tutor"),
-            format = CatalogItemFormat.MANGA,
-            startDate = "2013-11-18",
-            chapterCount = 103,
-        )
-        val hikka = CatalogItem(
-            "hikka",
-            "oushitsu-kyoushi-heine",
-            "The Royal Tutor",
-            format = CatalogItemFormat.MANGA,
-            startDate = "2013-11-17",
-            chapterCount = 103,
-            externalIds = mapOf("mal" to "75243"),
-        )
-        conflictsSearchPublicationDate(mal, hikka) shouldBe false
-        conflictsSearchPublicationDate(hikka, mal) shouldBe false
-        val merged = mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, hikka)).single()
-        merged.externalIds["hikka"] shouldBe hikka.providerId
-        merged.startDate shouldBe mal.startDate
-        merged.hasIdentityConflict shouldBe false
-
-        listOf(
-            hikka.copy(externalIds = emptyMap()),
-            hikka.copy(externalIds = mapOf("mal" to "999")),
-            hikka.copy(startDate = "2013-11-16"),
-            hikka.copy(startDate = "2013-11-19"),
-            hikka.copy(startDate = "2013-11-00"),
-            hikka.copy(chapterCount = 16),
-            hikka.copy(title = "Unrelated"),
-            hikka.copy(provider = "kitsu"),
-            hikka.copy(hasIdentityConflict = true),
-        ).forEach { candidate ->
-            conflictsSearchPublicationDate(mal, candidate) shouldBe true
-        }
-    }
-
-    @Test
     fun `same primary title extras aliases and different extents preserve separate editions`() {
         val original = CatalogItem(
             "mal",

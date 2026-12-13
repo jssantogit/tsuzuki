@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.Buffer
 import org.junit.jupiter.api.Test
+import java.util.TimeZone
 
 class HikkaApiTest {
 
@@ -40,6 +41,43 @@ class HikkaApiTest {
 
         track.score shouldBe 7.2
         track.score_votes shouldBe 42
+    }
+
+    @Test
+    fun `publication date and extent remain stable across device time zones`() {
+        val manga = Json { ignoreUnknownKeys = true }.decodeFromString<HKManga>(
+            """
+            {
+              "data_type": "manga",
+              "title_original": "Oushitsu Kyoushi Heine",
+              "media_type": "manga",
+              "translated_ua": false,
+              "status": "finished",
+              "image": "https://example.invalid/cover.jpg",
+              "scored_by": 1,
+              "score": 8.0,
+              "slug": "royal-tutor",
+              "mal_id": 75243,
+              "start_date": 1384732800,
+              "chapters": 103,
+              "volumes": 17,
+              "year": 2013
+            }
+            """.trimIndent(),
+        )
+        val previous = TimeZone.getDefault()
+        try {
+            listOf("America/Bahia", "UTC", "Asia/Tokyo").forEach { zone ->
+                TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                val track = manga.toTrack(10L)
+                track.start_date shouldBe "2013-11-18"
+                track.total_chapters shouldBe 103L
+                track.total_volumes shouldBe 17L
+                manga.copy(startDate = null).toTrack(10L).start_date shouldBe "2013"
+            }
+        } finally {
+            TimeZone.setDefault(previous)
+        }
     }
 
     @Test
