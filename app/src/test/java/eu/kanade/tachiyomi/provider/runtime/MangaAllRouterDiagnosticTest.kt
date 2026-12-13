@@ -179,7 +179,7 @@ class MangaAllRouterDiagnosticTest {
             DiagnosticAttributeValue.Text("rejectedTokenOverlapOnly")
         decode(candidate.replace("webcomics", "mangaball")) shouldBe null
         decode(candidate.replace("pt", "pt-br")) shouldBe null
-        decode(candidate.replace("sampleRank\\\":2", "sampleRank\\\":21")) shouldBe null
+        decode(candidate.replace("\"sampleRank\":2", "\"sampleRank\":21")) shouldBe null
         decode(candidate.replace("rejectedTokenOverlapOnly", "unknown")) shouldBe null
         val unsafe = candidate.replace("Nome localizado", "authorization: PRIVATE_TOKEN")
         val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(unsafe))))
