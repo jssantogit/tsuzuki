@@ -91,17 +91,19 @@ class MangaAllSourceSelectionRepositoryImpl(
             getRelease(canonicalTitleId, option.canonicalChapterId, ref) == option.providerChapterId
     }
 
-    override suspend fun select(choice: MangaAllSourceSelection): Boolean {
-        val language = choice.ref.facetId ?: return false
+    override suspend fun select(choice: MangaAllSourceSelection): Boolean = database.transactionWithResult {
+        val language = choice.ref.facetId ?: return@transactionWithResult false
+        val anchors = database.providerBibliographicAnchors(choice.canonicalTitleId)
         database.tsuzuki_mangaall_source_selectionsQueries.selectMangaAllSource(
             canonicalTitleId = choice.canonicalTitleId,
             language = language,
             externalWorkId = choice.ref.externalWorkId,
             selectedAt = choice.selectedAt,
+            currentCatalogFingerprint = catalogIdentityFingerprint(anchors),
         )
-        // The atomic INSERT...SELECT checks that the work still belongs
-        // to this canonical title. A competing reassignment cannot create a
-        // cross-title preference and failed writes cannot replace a binding.
-        return get(choice.canonicalTitleId, language)?.ref == choice.ref
+        // The fingerprint and the guarded INSERT share one SQLite transaction.
+        // An old research fingerprint or a stale catalog association cannot
+        // authorize a new selection. Existing explicit preferences remain stored.
+        get(choice.canonicalTitleId, language) == choice
     }
 }
