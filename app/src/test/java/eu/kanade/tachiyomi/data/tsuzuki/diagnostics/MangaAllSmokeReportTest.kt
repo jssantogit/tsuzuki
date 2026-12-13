@@ -204,6 +204,27 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `fully verified identity selection is independent of the presentation representative`() {
+        val mal = CatalogItem("mal", "42", "English title", format = CatalogItemFormat.MANGA)
+        val peer = mal.copy(provider = "kitsu", providerId = "99", title = "Native spelling")
+        val rows = listOf(mal, peer)
+        val exact = peer.copy(externalIds = mapOf("mal" to "42", "kitsu" to "99"))
+        selectFullyVerifiedSmokeDetailIdentity(rows, listOf(exact)) shouldBe exact
+        selectFullyVerifiedSmokeDetailIdentity(rows, listOf(mal)) shouldBe null
+        selectFullyVerifiedSmokeDetailIdentity(rows, listOf(exact, mal)) shouldBe null
+        selectFullyVerifiedSmokeDetailIdentity(rows, listOf(exact.copy(provider = "foreign"))) shouldBe null
+        selectFullyVerifiedSmokeDetailIdentity(rows, listOf(exact.copy(format = CatalogItemFormat.NOVEL))) shouldBe null
+        selectFullyVerifiedSmokeDetailIdentity(
+            listOf(mal, peer.copy(externalIds = mapOf("mal" to "different"))),
+            listOf(exact),
+        ) shouldBe null
+        selectFullyVerifiedSmokeDetailIdentity(
+            listOf(mal, peer.copy(hasIdentityConflict = true)),
+            listOf(exact),
+        ) shouldBe null
+    }
+
+    @Test
     fun `numeric ID alone does not establish cross catalog identity`() {
         val mal = CatalogItem("mal", "107931", "Blue Period", format = CatalogItemFormat.MANGA)
         val shikimori = mal.copy(provider = "shikimori")

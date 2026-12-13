@@ -242,23 +242,25 @@ class MangaAllSmokeProbe(
                             }
                         }
                         if (stageOutcome == SmokeOutcome.PASSED && eligible.size > 1 && selected == null) {
-                            val projection = searchIntegrations.projectSearchResultsWithGroups(
+                            val consolidated = searchIntegrations.consolidateEnrichedResults(
                                 detailCandidates,
-                                SearchDuplicateEvidence(details = nativeDetails),
+                                nativeDetails,
                             )
-                            val native = selectCorroboratedSmokeCandidate(eligible, projection)
-                            if (native != null) {
-                                val merged = selectVerifiedSmokeDetailMerge(
-                                    eligible = eligible,
-                                    native = native,
-                                    consolidated = searchIntegrations.consolidateEnrichedResults(
-                                        detailCandidates,
-                                        nativeDetails,
-                                    ),
-                                )
-                                selected = merged ?: native
-                                verifiedDetailMerge = merged != null
+                            val merged = selectFullyVerifiedSmokeDetailIdentity(eligible, consolidated)
+                            if (merged != null) {
+                                selected = merged
+                                verifiedDetailMerge = true
                                 corroborated = true
+                            } else {
+                                val projection = searchIntegrations.projectSearchResultsWithGroups(
+                                    detailCandidates,
+                                    SearchDuplicateEvidence(details = nativeDetails),
+                                )
+                                val native = selectCorroboratedSmokeCandidate(eligible, projection)
+                                if (native != null) {
+                                    selected = native
+                                    corroborated = true
+                                }
                             }
                         }
                     }

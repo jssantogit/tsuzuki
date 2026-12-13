@@ -157,13 +157,24 @@ internal fun selectVerifiedSmokeDetailMerge(
     native: CatalogItem,
     consolidated: List<CatalogItem>,
 ): CatalogItem? {
+    val merged = selectFullyVerifiedSmokeDetailIdentity(eligible, consolidated) ?: return null
+    return merged.takeIf {
+        it.provider == native.provider && it.providerId == native.providerId && it.format == native.format
+    }
+}
+
+/**
+ * Canonical exact consolidation is independent of presentation grouping.
+ * A fully verified set need not first satisfy the visual duplicate projection.
+ */
+internal fun selectFullyVerifiedSmokeDetailIdentity(
+    eligible: List<CatalogItem>,
+    consolidated: List<CatalogItem>,
+): CatalogItem? {
     if (eligible.size < 2 || eligible.any(CatalogItem::hasIdentityConflict)) return null
     val merged = consolidated.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict) ?: return null
-    if (merged.provider != native.provider || merged.providerId != native.providerId ||
-        merged.format != native.format
-    ) {
-        return null
-    }
+    if (eligible.none { it.provider == merged.provider && it.providerId == merged.providerId }) return null
+    if (eligible.any { it.format != merged.format }) return null
     val identities = merged.externalIds + (merged.provider to merged.providerId)
     if (eligible.any { item -> identities[item.provider] != item.providerId }) return null
     if (eligible.any { item -> item.externalIds.any { (provider, id) -> identities[provider] != id } }) return null
