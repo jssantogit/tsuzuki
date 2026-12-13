@@ -22,6 +22,7 @@ data class KitsuMappingAttributes(
 data class KitsuMappingRelationships(
     val item: KitsuMappingItemRelationship = KitsuMappingItemRelationship(),
     val manga: KitsuMappingItemRelationship = KitsuMappingItemRelationship(),
+    val media: KitsuMappingItemRelationship = KitsuMappingItemRelationship(),
     val person: KitsuMappingItemRelationship = KitsuMappingItemRelationship(),
 )
 
