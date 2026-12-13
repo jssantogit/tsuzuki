@@ -111,7 +111,7 @@ class MangaAllSmokeRunner(
                             startedAtMillis = workStarted,
                         )
                         suspend fun checkpoint(partial: SmokeWorkReport, current: String? = title) {
-                            val linked = correlated(partial)
+                            val linked = correlated(partial).copy(assessment = smokeWorkAssessment(partial, checkPageLists))
                             publish(
                                 report.copy(works = completed + linked, remainingTitles = titles.drop(index + 1)),
                                 current,
