@@ -15,6 +15,7 @@ data class MangaAllSourceAlternative(
     val requestedLanguage: String,
     val workVerification: ProviderWorkVerification,
     val editionQualification: ProviderSourceEditionQualification,
+    val requiresBibliographicRevalidation: Boolean = false,
 ) {
     /** Observing a work does not certify a readable chapter or translation. */
     val isReaderVerified: Boolean get() = false
@@ -37,6 +38,7 @@ class ListMangaAllSources(
                 requestedLanguage = language,
                 workVerification = association.workVerification,
                 editionQualification = association.editionQualification,
+                requiresBibliographicRevalidation = association.requiresBibliographicRevalidation,
             )
         }.distinctBy { it.ref }
     }
