@@ -31,6 +31,7 @@ import tachiyomi.domain.tsuzuki.integration.TrackingProvider
 import tachiyomi.domain.tsuzuki.integration.model.CapabilityPolicy
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
+import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCapability
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationCategory
 import tachiyomi.domain.tsuzuki.integration.model.IntegrationManifest
@@ -80,6 +81,37 @@ class ResolveCanonicalMetadataTest {
         resolved.ratings shouldBe emptyList()
         resolved.tsuzukiRating shouldBe null
         resolved.synopsis shouldBe null
+    }
+
+    @Test
+    fun `reading staff does not trust historical MangaUpdates decimal crosswalk without current evidence`() = runTest {
+        suspend fun resolve(kitsuMapping: Map<String, String>, includeKitsu: Boolean = true): ResolvedMetadata {
+            val repository = FakeCanonicalTitleRepository(
+                identities = listOf(identity("kitsu", "40740"), identity("mangaupdates", "145982")),
+            )
+            val kitsu = FakeMetadataProvider(
+                "kitsu",
+                CatalogItem(
+                    "kitsu", "40740", "Verified title",
+                    authors = listOf("Kitsu writer"),
+                    externalIds = kitsuMapping,
+                ),
+            )
+            val mu = FakeMetadataProvider(
+                "mangaupdates",
+                CatalogItem("mangaupdates", "145982", "Other title", authors = listOf("MU writer")),
+            )
+            return ResolveCanonicalMetadata(
+                repository,
+                FakeRegistry(if (includeKitsu) listOf(kitsu, mu) else listOf(mu)),
+                mockk(relaxed = true),
+                NoOpStructuredDiagnosticRecorder,
+            ).resolveReadingIdentity(TITLE_ID).getOrThrow()
+        }
+
+        resolve(emptyMap()).authors?.value shouldBe listOf("Kitsu writer")
+        resolve(emptyMap(), includeKitsu = false).authors shouldBe null
+        resolve(mapOf("mangaupdates" to "145982")).authors?.value shouldBe listOf("MU writer")
     }
 
     @Test
